@@ -611,10 +611,14 @@ async function quemChama(req) {
   if (!r.ok) return null;
   const u = await r.json().catch(() => null);
   if (!u || !u.id) return null;
-  const p = await sb(`perfis?id=eq.${encodeURIComponent(u.id)}&select=nome,perfil`);
+  const p = await sb(`perfis?id=eq.${encodeURIComponent(u.id)}&select=nome,perfil,modulos,modulos_ver`);
   if (!p || !p[0]) return null;
-  return { id: u.id, nome: p[0].nome || u.email || 'usuário', perfil: p[0].perfil };
+  return { id: u.id, nome: p[0].nome || u.email || 'usuário', perfil: p[0].perfil, modulos: p[0].modulos, modulos_ver: p[0].modulos_ver };
 }
+
+// Usuários › Módulos: esta tela é "só ver" para quem chama? (a mesma regra de soVerBarra(dono) no MoviOne)
+export const soVe = (quem, tela) => !!quem && quem.perfil !== 'admin'
+  && Array.isArray(quem.modulos) && Array.isArray(quem.modulos_ver) && quem.modulos_ver.includes(tela);
 
 async function rodar(cfg, { manual = null } = {}) {
   const agora = Date.now();
@@ -717,6 +721,9 @@ export default async function handler(req, res) {
        um bairro que já conta como outro, e quem apontava para `de` passa a
        apontar para o novo destino — a regra fica sempre de um nível só. */
     /* Nomear um código de motivo de cancelamento (nome vazio apaga). */
+    if ((acao === 'metricas.motivo_nomear' || acao === 'metricas.bairro_juntar') && soVe(quem, 'metricas')) {
+      return res.status(403).json({ erro: 'Seu usuário só pode ver as Métricas, sem alterar.' });
+    }
     if (acao === 'metricas.motivo_nomear') {
       const codigo = String(b.codigo || '').trim();
       const nome = String(b.nome || '').replace(/\s+/g, ' ').trim().slice(0, 80);

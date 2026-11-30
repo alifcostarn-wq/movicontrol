@@ -8335,6 +8335,8 @@ async function autenticar(e, req) {
     // e pode ALTERAR (pode_modulo_editar): alguma tela financeira da lista sem "só ver"
     financeiroEditar: p.perfil === 'admin' || !Array.isArray(p.modulos)
       || p.modulos.some(t => TELAS_FINANCEIRAS.includes(t) && !(Array.isArray(p.modulos_ver) && p.modulos_ver.includes(t))),
+    // Cobrança "só ver" no MoviOne (a mesma regra de soVerBarra('cobranca')): pode ler, não envia nem altera
+    cobrancaSoVer: p.perfil !== 'admin' && Array.isArray(p.modulos) && Array.isArray(p.modulos_ver) && p.modulos_ver.includes('cobranca'),
   };
 }
 
@@ -10425,6 +10427,7 @@ export default async function handler(req, res) {
       }
 
       case 'cobranca.regua.salvar': {
+        if (user.cobrancaSoVer) return res.status(403).json({ ok: false, error: 'Seu usuário só pode ver a Cobrança, sem alterar.' });
         if (!user.admin) return res.status(403).json({ ok: false, error: 'Apenas administradores editam a régua.' });
         const etapas = Array.isArray(body.regua) ? body.regua : null;
         if (!etapas) return res.status(400).json({ ok: false, error: 'regua deve ser uma lista.' });
@@ -10469,6 +10472,7 @@ export default async function handler(req, res) {
 
       // MoviOn envia o retrato de risco calculado pela Inteligência Financeira
       case 'cobranca.perfis.salvar': {
+        if (user.cobrancaSoVer) return res.status(403).json({ ok: false, error: 'Seu usuário só pode ver a Cobrança, sem alterar.' });
         const lista = Array.isArray(body.perfis) ? body.perfis : null;
         if (!lista) return res.status(400).json({ ok: false, error: 'perfis deve ser uma lista.' });
         const agora = new Date().toISOString();
@@ -10496,6 +10500,7 @@ export default async function handler(req, res) {
       }
 
       case 'cobranca.negativacao.salvar': {
+        if (user.cobrancaSoVer) return res.status(403).json({ ok: false, error: 'Seu usuário só pode ver a Cobrança, sem alterar.' });
         const ixcId = String(body.cliente_ixc_id || '').trim();
         const status = String(body.status || 'elegivel');
         if (!ixcId) return res.status(400).json({ ok: false, error: 'cliente_ixc_id obrigatório.' });
@@ -10545,6 +10550,7 @@ export default async function handler(req, res) {
       }
 
       case 'cobranca.config.salvar': {
+        if (user.cobrancaSoVer) return res.status(403).json({ ok: false, error: 'Seu usuário só pode ver a Cobrança, sem alterar.' });
         if (!user.admin) return res.status(403).json({ ok: false, error: 'Apenas administradores.' });
         const dados = body.config && typeof body.config === 'object' ? body.config : null;
         if (!dados) return res.status(400).json({ ok: false, error: 'config inválida.' });
@@ -10556,6 +10562,7 @@ export default async function handler(req, res) {
       }
 
       case 'cobranca.optout': {
+        if (user.cobrancaSoVer) return res.status(403).json({ ok: false, error: 'Seu usuário só pode ver a Cobrança, sem alterar.' });
         const fone = normalizarFone(String(body.fone || ''));
         if (!fone) return res.status(400).json({ ok: false, error: 'fone obrigatório.' });
         if (body.remover) {
@@ -10584,6 +10591,7 @@ export default async function handler(req, res) {
 
       // Entrega de uma cobrança já decidida pelo MoviOn
       case 'cobranca.enviar': {
+        if (user.cobrancaSoVer) return res.status(403).json({ ok: false, error: 'Seu usuário só pode ver a Cobrança, sem alterar.' });
         const fone = normalizarFone(String(body.fone || ''));
         const texto = String(body.texto || '').trim();
         const faturaId = String(body.fatura_id || '').trim();

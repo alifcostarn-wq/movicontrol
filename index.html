@@ -4966,7 +4966,7 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
           <div id="mod-trava" class="mod-trava"></div>
           <div class="mod-sec-tit">Outros sistemas</div>
           <div id="mod-sistemas"></div>
-          <div class="mod-nota">💲 = tela com dados financeiros do MoviOne. Sem nenhuma 💲 marcada, o próprio banco deixa de entregar esses dados a esta pessoa (lançamentos, contas bancárias, caixa, compras). Cobrança e Métricas mostram dados do IXC: ficam fechadas pela tela, não pelo banco.<br>👁 Só ver (operador): a tela aparece sem os botões de lançar, editar e excluir — nas telas 💲, no Estoque, em Clientes, no Campo e em Documentos (Cobrança e Métricas ainda não). Se todas as telas 💲 da pessoa forem "só ver", o banco também recusa as alterações financeiras dela; com alguma 💲 que ela altera, a trava dessas telas é só na tela. No Estoque, o banco trava só as requisições de compra; em Clientes, Campo e Documentos a trava é só na tela (a atualização da cópia do IXC continua liberada).<br>Vale no próximo acesso desta pessoa (ou quando ela recarregar a página). As telas de Sistema — Usuários, Acessos e Configurações — são só dos administradores.</div>
+          <div class="mod-nota">💲 = tela com dados financeiros do MoviOne. Sem nenhuma 💲 marcada, o próprio banco deixa de entregar esses dados a esta pessoa (lançamentos, contas bancárias, caixa, compras). Cobrança e Métricas mostram dados do IXC: ficam fechadas pela tela, não pelo banco.<br>👁 Só ver (operador): a tela aparece sem os botões de lançar, editar e excluir — em todas as telas da lista. Se todas as telas 💲 da pessoa forem "só ver", o banco também recusa as alterações financeiras dela; com alguma 💲 que ela altera, a trava dessas telas é só na tela. No Estoque, o banco trava só as requisições de compra; em Clientes, Campo e Documentos a trava é só na tela (a atualização da cópia do IXC continua liberada); em Cobrança e Métricas o servidor também recusa.<br>Vale no próximo acesso desta pessoa (ou quando ela recarregar a página). As telas de Sistema — Usuários, Acessos e Configurações — são só dos administradores.</div>
         </div>
         <div class="modal-footer">
           <span id="mod-contagem" class="mod-contagem"></span>
@@ -19683,11 +19683,12 @@ function temTelaFinanceira(u){
   return !Array.isArray(u.modulos) || u.modulos.some(t=>TELAS_FINANCEIRAS.includes(t));
 }
 /* "Só ver" (perfis.modulos_ver): a tela aparece, mas sem lançar, editar nem excluir.
-   Só nas telas já varridas (cada controle de alterar some ou é barrado): as 💲, o Estoque, Clientes,
-   o Campo (assinaturas, técnicos, movimentações) e Documentos. Nestas últimas a trava é só na tela.
+   Em todas as telas da lista, cada uma varrida (cada controle de alterar some ou é barrado). Clientes,
+   Campo e Documentos: trava só na tela. Cobrança e Métricas: a página e o servidor (MoviTalk e
+   ixc-sync) recusam as gravações de quem só vê.
    Tela por tela quem barra é a página; no banco a regra é por grupo (pode_modulo_editar):
    se TODAS as telas 💲 da pessoa forem "só ver", o banco recusa as alterações financeiras. */
-const TELAS_SO_VER = [...TELAS_FINANCEIRAS, 'cp-estoque', 'clientes', 'cp-registros', 'cp-tecnicos', 'cp-movimentacoes', 'modelos-doc'];
+const TELAS_SO_VER = [...TELAS_FINANCEIRAS, 'cp-estoque', 'clientes', 'cp-registros', 'cp-tecnicos', 'cp-movimentacoes', 'modelos-doc', 'cobranca', 'metricas'];
 function podeEditarTela(page, u){
   u = u || window._usuario; if(!u) return false;
   if(u.perfil==='admin') return true;
@@ -20577,7 +20578,7 @@ async function hbCobranca(el){
       return `<div class="hb-item"><div class="hb-tx"><div class="hb-t1">${hbEsc(it.pf.nome)}</div>
         <div class="hb-t2"><span class="hb-tag verm">${it.dias>0?it.dias+' dia'+(it.dias===1?'':'s'):'hoje'}</span> ${hbEsc(it.etapa.nome||'')}${fone?'':' · sem telefone'}</div></div>
         <div class="hb-val">${brl(it.fat.valor,true)}</div>
-        <button type="button" class="hb-btn2 hb-mini perm-edit" ${fone?'':'disabled'} onclick="ifCobEnviar('${hbEsc(key)}','${hbEsc(it.pf.ixcId)}','${hbEsc(it.fat.id)}','${hbEsc(it.etapa.id)}',this)">💬 Enviar</button></div>`;
+        ${podeEditarTela('cobranca')?`<button type="button" class="hb-btn2 hb-mini perm-edit" ${fone?'':'disabled'} onclick="ifCobEnviar('${hbEsc(key)}','${hbEsc(it.pf.ixcId)}','${hbEsc(it.fat.id)}','${hbEsc(it.etapa.id)}',this)">💬 Enviar</button>`:''}</div>`;
     }).join('')}</div>`:'<div class="hb-vazio"><b>🎉</b>Ninguém para cobrar agora.</div>'}
     <div class="hb-rodape"><button type="button" class="hb-link" onclick="hubFechar('cobranca')">Abrir a cobrança completa →</button></div>`;
   hubBalaoPosicionar();
@@ -28170,6 +28171,7 @@ function ifRegua(){
   try{const r=JSON.parse(localStorage.getItem('if_regua')||'null'); return Array.isArray(r)&&r.length?r:IF_REGUA_PADRAO;}catch(e){return IF_REGUA_PADRAO;}
 }
 async function ifSalvarRegua(r){
+  if(soVerBarra('cobranca')) return;
   await ifCobAPI('cobranca.regua.salvar',{regua:r.map(e=>({etapa_id:String(e.id),dias:e.dias,nome:e.nome,tpl:e.tpl,cor:e.cor,ativo:e.ativo!==false}))});
   await ifCobCarregar(true);
 }
@@ -28483,6 +28485,7 @@ async function ifRenderCobranca(trilha){
 }
 
 async function ifCobRegistrar(key, ixcId, fatId, etapaId, canal){
+  if(soVerBarra('cobranca')) return;
   const pf=IF_state.porId[ixcId]; const etapa=ifRegua().find(e=>e.id===etapaId);
   // o operador já mandou pelo wa.me: somente_registrar evita que o MoviTalk
   // dispare a mesma cobrança de novo e o cliente receba duas vezes
@@ -28498,6 +28501,7 @@ async function ifCobRegistrar(key, ixcId, fatId, etapaId, canal){
     contrato:((pf?.fats||[]).find(f=>String(f.id)===String(fatId))||{}).idContrato??null});
 }
 async function ifCobEnviar(key, ixcId, fatId, etapaId, btn){
+  if(soVerBarra('cobranca')) return;
   const pf=IF_state.porId[ixcId]; if(!pf)return;
   const msg=window._ifFilaMsgs[key]; const fone=ifFoneNorm(pf.fone);
   if(!fone||!msg){showToast('Cliente sem telefone cadastrado.',true);return;}
@@ -28861,6 +28865,7 @@ async function cobCarregarConfig(){
   COB_state.optout = j.optout || [];
 }
 async function cobSalvarConfig(patch){
+  if(soVerBarra('cobranca')) return;
   const novo = Object.assign({}, COB_cfg(), patch||{});
   await ifCobAPI('cobranca.config.salvar', { config: novo });
   COB_state.config = novo;
@@ -28886,6 +28891,7 @@ async function cobCarregarBase(msgEl){
 }
 
 async function cobEnviarPerfis(){
+  if(soVerBarra('cobranca')) return;
   const perfis=ifPerfisFiltrados().map(pf=>({
     ixcId:String(pf.ixcId), nome:pf.nome, fone:ifFoneNorm(pf.fone||''), grupo:pf.grupo,
     score:pf.sc?.score, probAtraso:pf.prob?.probAtraso, probRecup:pf.prob?.probRecup,
@@ -29269,6 +29275,7 @@ function cobBoasPraticas(){
    Cada linha é enviada por uma chamada separada — se uma falhar, as outras
    seguem, e o operador vê exatamente onde parou. */
 async function cobEnviarLote(trilha){
+  if(soVerBarra('cobranca')) return;
   const cfg=COB_cfg();
   const fila=ifFilaCobranca(trilha).filter(x=>!x.bloqueio);
   if(!fila.length){ showToast('Nada liberado para enviar nesta trilha.',true); return; }
@@ -29791,6 +29798,7 @@ function negRenderBaixar(lista){
 
 /* ── AÇÕES ─────────────────────────────────────────────────────────────── */
 async function negMarcar(i,status){
+  if(soVerBarra('cobranca')) return;
   const x=window._negDados.candidatos[i]; if(!x) return;
   const txt={negativado:`Confirmar que ${x.pf.nome} foi incluído no órgão de proteção ao crédito?`,
              descartado:`Descartar ${x.pf.nome} da negativação?`}[status];
@@ -29814,6 +29822,7 @@ async function negMarcar(i,status){
 }
 
 async function negAviso(i){
+  if(soVerBarra('cobranca')) return;
   const x=window._negDados.candidatos[i]; if(!x) return;
   const fone=ifFoneNorm(x.pf.fone||'');
   if(!fone){ showToast('Cliente sem telefone cadastrado.',true); return; }
@@ -29841,6 +29850,7 @@ async function negAviso(i){
 }
 
 async function negBaixar(i){
+  if(soVerBarra('cobranca')) return;
   const b=window._negDados.baixar[i]; if(!b) return;
   if(!confirm(`Confirmar que a negativação de ${b.pf.nome} foi BAIXADA no órgão?\n\nSó marque depois de retirar de fato no SPC/Serasa.`)) return;
   try{
@@ -29852,6 +29862,7 @@ async function negBaixar(i){
 }
 
 async function negAvisarBaixa(i){
+  if(soVerBarra('cobranca')) return;
   const b=window._negDados.baixar[i]; if(!b) return;
   const fone=ifFoneNorm(b.pf.fone||'');
   if(!fone){ showToast('Cliente sem telefone.',true); return; }
@@ -29868,6 +29879,7 @@ async function negAvisarBaixa(i){
 
 /* ── CARTA DE NOTIFICAÇÃO EM PDF ───────────────────────────────────────── */
 function negCarta(i){
+  if(soVerBarra('cobranca')) return;
   const x=window._negDados.candidatos[i]; if(!x) return;
   const cfg=window._negDados.cfg;
   const { jsPDF }=window.jspdf;
@@ -29969,6 +29981,7 @@ function cobRenderNaoPerturbe(){
       :'<div class="if-cli-sub" style="margin-top:12px">Ninguém na lista.</div>'}`;
 }
 async function cobAddOptout(){
+  if(soVerBarra('cobranca')) return;
   const fone=document.getElementById('op-fone').value.trim();
   if(!fone){ showToast('Informe o telefone.',true); return; }
   try{
@@ -29977,6 +29990,7 @@ async function cobAddOptout(){
   }catch(e){ showToast('Falha: '+e.message,true); }
 }
 async function cobDelOptout(fone){
+  if(soVerBarra('cobranca')) return;
   try{
     await ifCobAPI('cobranca.optout',{fone,remover:true});
     await cobCarregarConfig(); cobRenderNaoPerturbe(); showToast('Removido.');
@@ -31826,7 +31840,7 @@ function mtrBarras(lista, total, limite){
 function mtrPintar(){
   const el = document.getElementById('mtr-conteudo'); if(!el) return;
   if(MTR.erro && !MTR.linhas){
-    el.innerHTML = `<div class="mtr-card"><div class="mtr-vazio">Não consegui ler os contratos no IXC.<br><b>${mtrEsc(MTR.erro)}</b><br><br><button class="btn btn-primary" onclick="mtrCarregar(true)">Tentar novamente</button></div></div>`; return;
+    el.innerHTML = `<div class="mtr-card"><div class="mtr-vazio">Não consegui ler os contratos no IXC.<br><b>${mtrEsc(MTR.erro)}</b><br><br><button class="btn" onclick="mtrCarregar(true)">Tentar novamente</button></div></div>`; return;
   }
   if(!MTR.linhas){ el.innerHTML = '<div class="mtr-card"><div class="mtr-vazio">Lendo os contratos direto do IXC… pode levar alguns segundos.</div></div>'; return; }
   const mesAtual = mtrMesAtual();
@@ -32029,6 +32043,7 @@ function mtrPintarJuntar(aviso){
   ov.querySelectorAll('select[data-mtrde]').forEach(sel => sel.onchange = () => mtrJuntar(nomes[+sel.dataset.mtrde], sel.value, sel));
 }
 async function mtrJuntar(de, para, sel){
+  if(soVerBarra('metricas')) return;
   if(sel) sel.disabled = true;
   try{
     const r = await ixaAPI('metricas.bairro_juntar', { de, para });
@@ -32285,6 +32300,7 @@ function mtrPintarMotivos(aviso){
   ov.querySelectorAll('input[data-mtrmot]').forEach(inp => inp.onchange = () => mtrNomearMotivo(inp.dataset.mtrmot, inp.value, inp));
 }
 async function mtrNomearMotivo(codigo, nome, inp){
+  if(soVerBarra('metricas')) return;
   if(inp) inp.disabled = true;
   try{
     const r = await ixaAPI('metricas.motivo_nomear', { codigo, nome });
