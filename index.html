@@ -4562,7 +4562,7 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
               <option value="ajuste">⚙️ Ajuste</option>
             </select>
             <select class="cp-filter-select" onchange="renderMovimentacoes()" id="mov-fil-sub"><option value="">Todos os locais</option></select>
-            <button class="btn perm-edit" onclick="carregarMovimentacoes(true)" title="Recarregar">↻ Atualizar</button>
+            <button class="btn" onclick="carregarMovimentacoes(true)" title="Recarregar">↻ Atualizar</button>
           </div>
         </div>
         <div class="cp-tbl-wrap">
@@ -4966,7 +4966,7 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
           <div id="mod-trava" class="mod-trava"></div>
           <div class="mod-sec-tit">Outros sistemas</div>
           <div id="mod-sistemas"></div>
-          <div class="mod-nota">💲 = tela com dados financeiros do MoviOne. Sem nenhuma 💲 marcada, o próprio banco deixa de entregar esses dados a esta pessoa (lançamentos, contas bancárias, caixa, compras). Cobrança e Métricas mostram dados do IXC: ficam fechadas pela tela, não pelo banco.<br>👁 Só ver (operador): a tela aparece sem os botões de lançar, editar e excluir — por enquanto nas telas 💲 e no Estoque. Se todas as telas 💲 da pessoa forem "só ver", o banco também recusa as alterações financeiras dela; com alguma 💲 que ela altera, a trava dessas telas é só na tela. No Estoque, o banco trava só as requisições de compra.<br>Vale no próximo acesso desta pessoa (ou quando ela recarregar a página). As telas de Sistema — Usuários, Acessos e Configurações — são só dos administradores.</div>
+          <div class="mod-nota">💲 = tela com dados financeiros do MoviOne. Sem nenhuma 💲 marcada, o próprio banco deixa de entregar esses dados a esta pessoa (lançamentos, contas bancárias, caixa, compras). Cobrança e Métricas mostram dados do IXC: ficam fechadas pela tela, não pelo banco.<br>👁 Só ver (operador): a tela aparece sem os botões de lançar, editar e excluir — nas telas 💲, no Estoque, em Clientes, no Campo e em Documentos (Cobrança e Métricas ainda não). Se todas as telas 💲 da pessoa forem "só ver", o banco também recusa as alterações financeiras dela; com alguma 💲 que ela altera, a trava dessas telas é só na tela. No Estoque, o banco trava só as requisições de compra; em Clientes, Campo e Documentos a trava é só na tela (a atualização da cópia do IXC continua liberada).<br>Vale no próximo acesso desta pessoa (ou quando ela recarregar a página). As telas de Sistema — Usuários, Acessos e Configurações — são só dos administradores.</div>
         </div>
         <div class="modal-footer">
           <span id="mod-contagem" class="mod-contagem"></span>
@@ -15597,6 +15597,7 @@ async function abrirLiberarMoviApp(idx){
 }
 
 async function liberarMoviApp(idx){
+  if(soVerBarra()) return;
   const cli = gd('sf_clientes')[idx];
   if(!cli){ showToast('Cliente não encontrado.', true); return; }
 
@@ -16918,6 +16919,7 @@ function cosTurno(k){
 function cosErroForm(t){ const el=document.getElementById('cos-f-erro'); if(el) el.innerHTML=t?`<div class="cos-erro">${cosH(t)}</div>`:''; }
 
 async function cosEnviar(acao, id){
+  if(soVerBarra()) return;
   const o=cosOs(id); if(!o) return;
   const v=x=>{ const el=document.getElementById(x); return el?String(el.value||''):''; };
   const dados={ id_tecnico:v('cos-f-tec'), mensagem:v('cos-f-msg') };
@@ -17131,6 +17133,8 @@ function _dmContagemBloqueio(){
 // PUT no IXC (ixcsoft: editar). Função nova — chamarIXC segue
 // intocada, só de leitura.
 async function chamarIXCPut(cfg, endpoint, payload){
+  // grava no IXC: numa tela "só ver" não sai (as funções que chamam já barram; isto é a rede de segurança)
+  if(soVerBarra()) throw new Error('Seu usuário só pode ver esta tela, sem alterar.');
   const headers = {
     'Content-Type': 'application/json',
     'x-ixc-url': cfg.ixcUrl,
@@ -17293,6 +17297,7 @@ function _dmBotoesCandidatos(reg){
 // Seguro repetir: o IXC valida o formulário inteiro antes de gravar,
 // então a tentativa recusada não aplicou nada.
 async function dmTentarComCampo(campo){
+  if(soVerBarra()) return;
   const ctx = window._dmCtx;
   if(!ctx){ _dmMsg('Contexto perdido. Feche e abra o modal de novo.', 'erro'); return; }
   const { c, reg, alvo, motivo, bloquear, idx } = ctx;
@@ -17413,6 +17418,7 @@ async function dmListarMotivos(){
 }
 
 async function executarAcessoContrato(){
+  if(soVerBarra()) return;
   const idx = window._dmIdx;
   const modo = window._dmModo || 'desbloquear';
   const bloquear = modo === 'bloquear';
@@ -17556,6 +17562,7 @@ function abrirEditContrato(idx){
 }
 
 async function salvarEditContrato(){
+  if(soVerBarra()) return;
   const idx = window._editContratoIdx;
   const lista = gd('sf_clientes_contratos');
   const c = lista[idx];
@@ -17635,6 +17642,7 @@ function abrirEditLogin(idx){
 }
 
 async function salvarEditLogin(){
+  if(soVerBarra()) return;
   const idx = window._editLoginIdx;
   const lista = gd('sf_clientes_logins');
   const l = lista[idx];
@@ -18528,6 +18536,7 @@ async function _ftthCarregar(cli){
   }catch(e){ console.warn('[ftth] vínculo não carregado:', e.message); }
 }
 async function _ftthSalvar(){
+  if(soVerBarra()) return;
   const cli=window._cliAtual;
   const cid=parseInt(cli&&cli.id);
   if(isNaN(cid)){showToast('⚠️ Cliente sem id local — sincronize/salve o cliente antes.');return}
@@ -18553,6 +18562,7 @@ async function _ftthSalvar(){
   }catch(e){ showToast('⚠️ Vínculo FTTH não salvo: '+e.message); }
 }
 async function _ftthRemover(){
+  if(soVerBarra()) return;
   const cli=window._cliAtual;
   const cid=parseInt(cli&&cli.id);
   if(isNaN(cid))return;
@@ -18566,6 +18576,7 @@ async function _ftthRemover(){
 }
 
 async function salvarCliente(){
+  if(soVerBarra()) return;
   const nome = document.getElementById('cli-nome').value.trim();
   if(!nome){ showToast('Informe o nome.',true); return; }
   const dados = {};
@@ -19664,10 +19675,11 @@ function temTelaFinanceira(u){
   return !Array.isArray(u.modulos) || u.modulos.some(t=>TELAS_FINANCEIRAS.includes(t));
 }
 /* "Só ver" (perfis.modulos_ver): a tela aparece, mas sem lançar, editar nem excluir.
-   Só nas telas já varridas (cada controle de alterar some ou é barrado): as 💲 e o Estoque.
+   Só nas telas já varridas (cada controle de alterar some ou é barrado): as 💲, o Estoque, Clientes,
+   o Campo (assinaturas, técnicos, movimentações) e Documentos. Nestas últimas a trava é só na tela.
    Tela por tela quem barra é a página; no banco a regra é por grupo (pode_modulo_editar):
    se TODAS as telas 💲 da pessoa forem "só ver", o banco recusa as alterações financeiras. */
-const TELAS_SO_VER = [...TELAS_FINANCEIRAS, 'cp-estoque'];
+const TELAS_SO_VER = [...TELAS_FINANCEIRAS, 'cp-estoque', 'clientes', 'cp-registros', 'cp-tecnicos', 'cp-movimentacoes', 'modelos-doc'];
 function podeEditarTela(page, u){
   u = u || window._usuario; if(!u) return false;
   if(u.perfil==='admin') return true;
@@ -21619,6 +21631,7 @@ function abrirModalTecnico(id){
 }
 
 async function salvarTecnico(){
+  if(soVerBarra()) return;
   const nome = document.getElementById('tec-nome').value.trim();
   const telefone = document.getElementById('tec-telefone').value.trim();
   const status = document.getElementById('tec-status').value;
@@ -21674,6 +21687,7 @@ async function salvarTecnico(){
 }
 
 async function excluirTecnico(id){
+  if(soVerBarra()) return;
   if(!confirm('Excluir este técnico? O login dele não será removido automaticamente — exclua também em Authentication > Users no Supabase, se necessário.'))return;
   const { error } = await sbClient.from('campo_tecnicos').delete().eq('id', id);
   if(error){ showToast('Erro: '+error.message, true); return; }
@@ -30837,6 +30851,8 @@ async function asnToken(){
   return data?.session?.access_token || '';
 }
 async function asnProxy(action, payload){
+  // assinaturas: listar e ler o PDF pode; o resto grava (criar, enviar, marcar, cancelar, excluir…)
+  if(!['listar_lotes','pdf_documento'].includes(action) && soVerBarra()) return { ok:false, error:'Seu usuário só pode ver esta tela, sem alterar.' };
   const tk = await asnToken();
   try {
     const r = await fetch(ASN_PROXY, {
@@ -31475,6 +31491,7 @@ async function asnAbrirModelos(){
             <td style="text-align:center">${m.ativo?'✅':'❌'}</td>
             <td style="text-align:center">${m.assinavel?'✅':'❌'}</td>
             <td style="padding:9px 10px;text-align:right">
+              ${podeEditarTela('modelos-doc')?'':`<button class="btn" style="font-size:11.5px;padding:4px 9px" onclick="asnEditarModelo(${m.id},'${asnCtx}')" title="Ver o modelo">👁 Ver</button>`}
               <button class="action-btn" onclick="asnEditarModelo(${m.id},'${asnCtx}')">✏️</button>
               <button class="action-btn del" onclick="asnExcluirModelo(${m.id})">🗑️</button>
             </td>
@@ -31527,6 +31544,7 @@ function asnInserirVar(v){
   document.execCommand('insertText', false, v);
 }
 async function asnSalvarModelo(){
+  if(soVerBarra()) return;
   const dados = {
     nome: asnVal('asn-ed-nome','').trim(),
     categoria: asnVal('asn-ed-cat','geral'),
@@ -31546,6 +31564,7 @@ async function asnSalvarModelo(){
   asnAbrirModelos();
 }
 async function asnExcluirModelo(id){
+  if(soVerBarra()) return;
   if(!confirm('Excluir este modelo da biblioteca?')) return;
   const { error } = await sbClient.from('modelos_documento').delete().eq('id', id);
   if(error){ showToast('Erro: '+error.message, true); return; }
