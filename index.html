@@ -18342,6 +18342,7 @@ function abrirDevolucaoComodato(id){
 }
 
 async function confirmarDevolucaoComodato(){
+  if(soVerBarra()) return;
   const id = parseInt(document.getElementById('com-dev-id').value);
   const sub = parseInt(document.getElementById('com-dev-sub').value);
   const motivo = document.getElementById('com-dev-motivo').value.trim() || null;
@@ -18380,6 +18381,7 @@ function comAddAtualizaSaldo(){
 }
 
 async function salvarComodatoManual(){
+  if(soVerBarra()) return;
   const cli = window._cliAtual;
   if(!cli){ showToast('Cliente não identificado.', true); return; }
   const peca = parseInt(document.getElementById('com-add-peca').value);
@@ -19685,7 +19687,9 @@ const telaAtiva = () => (document.querySelector('.page.active')?.id || '').repla
 // a tela aberta é "só ver" para este operador? o CSS esconde os botões de alterar (como no Visualizador)
 function aplicarSoVer(){
   const u = window._usuario;
-  document.body.classList.toggle('tela-so-ver', !!u && u.perfil==='operador' && !podeEditarTela(telaAtiva(), u));
+  // o menu inicial aberto não é tela: a marca sai, seja qual for a ordem das chamadas
+  const hub = !!document.getElementById('hub-screen')?.classList.contains('visible');
+  document.body.classList.toggle('tela-so-ver', !hub && !!u && u.perfil==='operador' && !podeEditarTela(telaAtiva(), u));
 }
 const MSG_SO_VER = 'Seu usuário só pode ver o financeiro, sem alterar.';
 // campo que grava ao mudar: na tela "só ver" (e no Visualizador) fica só de leitura
