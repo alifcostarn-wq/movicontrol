@@ -2735,6 +2735,9 @@ body.perfil-operador #nav-sec-admin{display:none !important}
 .mod-sec-tit{font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text3);margin:14px 0 6px}
 .mod-nota{font-size:11.5px;color:var(--text3);margin-top:12px;line-height:1.5}
 .mod-contagem{margin-right:auto;font-size:12px;color:var(--text3)}
+.mod-fin{font-size:11px;line-height:1}
+.mod-trava{font-size:12px;color:var(--text2);border:1px dashed var(--border);border-radius:10px;padding:8px 11px;margin:4px 0 2px;line-height:1.5}
+.mod-trava:empty{display:none}
 
 /* ============================================================
    MÓDULO CAMPO (Chamados/OS/Técnicos/Estoque)
@@ -4939,9 +4942,10 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
             <label><input type="radio" name="mod-modo" value="escolher" onchange="modTrocarModo()"> <b>Escolher as telas</b> <span>só as marcadas aparecem no menu; as outras ficam fechadas</span></label>
           </div>
           <div id="mod-lista"></div>
+          <div id="mod-trava" class="mod-trava"></div>
           <div class="mod-sec-tit">Outros sistemas</div>
           <div id="mod-sistemas"></div>
-          <div class="mod-nota">Vale no próximo acesso desta pessoa (ou quando ela recarregar a página). As telas de Sistema — Usuários, Acessos e Configurações — são só dos administradores.</div>
+          <div class="mod-nota">💲 = tela com dados financeiros do MoviOne. Sem nenhuma 💲 marcada, o próprio banco deixa de entregar esses dados a esta pessoa (lançamentos, contas bancárias, caixa, compras). Cobrança e Métricas mostram dados do IXC: ficam fechadas pela tela, não pelo banco.<br>Vale no próximo acesso desta pessoa (ou quando ela recarregar a página). As telas de Sistema — Usuários, Acessos e Configurações — são só dos administradores.</div>
         </div>
         <div class="modal-footer">
           <span id="mod-contagem" class="mod-contagem"></span>
@@ -19555,7 +19559,16 @@ async function authEntrarCom(authUser,msgId){
    pessoa pode alterar e excluir; aqui se decide quais telas ela vê.
    As telas de Sistema (Usuários, Acessos, Configurações) seguem só do
    administrador e os Roteadores têm a chave própria: não entram na lista.
-   É controle de TELA: os dados que o banco libera pelo perfil continuam vindo. */
+   O banco também trava, por GRUPO: quem tem lista sem nenhuma tela de
+   TELAS_FINANCEIRAS não lê nem grava os dados financeiros do MoviOne
+   (pode_modulo('financeiro') nas políticas do Supabase), e as requisições de
+   compra pedem Compras ou Estoque (TELAS_REQUISICOES). As duas listas são as
+   MESMAS de telas_do_grupo() no banco e de api/atendimento.js — um teste
+   compara. Dentro do grupo a trava é de tela: quem tem Contas recebe também os
+   dados do Fluxo. Cobrança e Métricas vêm do IXC pelo servidor: só tela. */
+const TELAS_FINANCEIRAS = ['painel','diario','fluxo','contas','compras','tesouraria','caixa','simulador',
+                           'governanca','planejamento','intel','analises','bancos','plano','fornecedores'];
+const TELAS_REQUISICOES = ['compras','cp-estoque'];
 const MODULOS_MOVIONE = [
   { g:'Principal',       telas:[['painel','Painel de Controle'],['diario','Livro Diário']] },
   { g:'Financeiro',      telas:[['fluxo','Fluxo de Caixa / DRE'],['contas','Contas a Pagar/Receber'],['compras','Compras'],['tesouraria','Tesouraria'],
@@ -20583,7 +20596,7 @@ function abrirModulosUsuario(id){
   document.getElementById('mod-lista').innerHTML = MODULOS_MOVIONE.map((grp,gi)=>`
     <div class="mod-grupo">
       <label class="mod-grupo-tit"><input type="checkbox" class="mod-g" data-g="${gi}" onchange="modMarcarGrupo(${gi},this.checked)"> ${escHtml(grp.g)} <span class="mod-g-n" id="mod-g-n-${gi}"></span></label>
-      <div class="mod-telas">${grp.telas.map(([tid,nome])=>`<label class="mod-tela"><input type="checkbox" class="mod-t" data-g="${gi}" value="${tid}" ${marcadas.has(tid)?'checked':''} onchange="modAtualizar()"> ${escHtml(nome)}</label>`).join('')}</div>
+      <div class="mod-telas">${grp.telas.map(([tid,nome])=>`<label class="mod-tela"><input type="checkbox" class="mod-t" data-g="${gi}" value="${tid}" ${marcadas.has(tid)?'checked':''} onchange="modAtualizar()"> ${escHtml(nome)}${TELAS_FINANCEIRAS.includes(tid)?' <span class="mod-fin" title="Tela com dados financeiros do MoviOne">💲</span>':''}</label>`).join('')}</div>
     </div>`).join('');
   document.getElementById('mod-sistemas').innerHTML = `
     <label class="mod-tela"><input type="checkbox" id="mod-sis-movifiber" ${u.movifiber?'checked':''}> MoviFiber <span class="mod-dica">projetos e viabilidade FTTH</span></label>
@@ -20617,6 +20630,17 @@ function modAtualizar(){
     cont.textContent = sel.length ? `${sel.length} de ${MOD_TELAS.length} telas` : 'Marque pelo menos uma tela';
     btn.disabled = !sel.length;
   }else{ cont.textContent='Todas as telas do perfil'; btn.disabled=false; }
+  modMostrarTrava(sel);
+}
+// o que o BANCO entrega para esta seleção (a mesma regra de pode_modulo no Supabase)
+function modMostrarTrava(sel){
+  const el=document.getElementById('mod-trava'); if(!el) return;
+  if(!modEscolher() || !sel.length){ el.textContent=''; return; }
+  const fin = sel.some(t=>TELAS_FINANCEIRAS.includes(t)), req = sel.some(t=>TELAS_REQUISICOES.includes(t));
+  el.innerHTML = fin
+    ? '💲 Com tela financeira marcada, esta pessoa recebe os dados financeiros do MoviOne (o banco libera o grupo inteiro; as telas não marcadas só somem do menu).'
+    : '🔒 Sem tela 💲: o banco não entrega a esta pessoa lançamentos, contas bancárias, caixa nem compras.'
+      + (req ? ' As requisições de compra do Estoque continuam liberadas.' : '');
 }
 async function salvarModulosUsuario(){
   const u=_modUsr; if(!u) return;

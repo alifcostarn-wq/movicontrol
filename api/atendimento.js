@@ -8288,6 +8288,11 @@ async function avisarFilaNoChat(e, cfg) {
 // ============================================================================
 // AUTENTICAÇÃO — valida o token do usuário e devolve o perfil do módulo
 // ============================================================================
+// Telas financeiras do MoviOne: a MESMA lista de index.html (TELAS_FINANCEIRAS)
+// e da função do banco telas_do_grupo('financeiro'). Um teste compara as três.
+export const TELAS_FINANCEIRAS = ['painel', 'diario', 'fluxo', 'contas', 'compras', 'tesouraria', 'caixa', 'simulador',
+  'governanca', 'planejamento', 'intel', 'analises', 'bancos', 'plano', 'fornecedores'];
+
 async function autenticar(e, req) {
   const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
   if (!token) { const err = new Error('Token ausente.'); err.status = 401; throw err; }
@@ -8303,7 +8308,7 @@ async function autenticar(e, req) {
     const err = new Error('Sessão inválida ou expirada.'); err.status = 401; throw err;
   }
 
-  const p = await sbUm(e, `perfis?id=eq.${userId}&select=id,nome,email,perfil,atendimento,atend_setor,atend_admin,atend_pode_editar,atend_pode_apagar`);
+  const p = await sbUm(e, `perfis?id=eq.${userId}&select=id,nome,email,perfil,modulos,atendimento,atend_setor,atend_admin,atend_pode_editar,atend_pode_apagar`);
   if (!p) { const err = new Error('Perfil não encontrado.'); err.status = 403; throw err; }
   if (!p.atendimento) { const err = new Error('Seu usuário não tem acesso ao Centro de Atendimento.'); err.status = 403; throw err; }
 
@@ -8322,6 +8327,11 @@ async function autenticar(e, req) {
     // comportamento de antes (só admin), e liberar é decisão por pessoa.
     podeEditar: !!p.atend_admin || p.perfil === 'admin' || !!p.atend_pode_editar,
     podeApagar: !!p.atend_admin || p.perfil === 'admin' || !!p.atend_pode_apagar,
+    // Dados financeiros do MoviOne (lembrete de contas a pagar): a mesma regra
+    // do banco, pode_modulo('financeiro'). Administrador e quem não tem lista
+    // própria de telas: sim; com lista, só se ela tiver alguma tela financeira.
+    financeiro: p.perfil === 'admin' || !Array.isArray(p.modulos)
+      || p.modulos.some(t => TELAS_FINANCEIRAS.includes(t)),
   };
 }
 
@@ -10904,6 +10914,7 @@ export default async function handler(req, res) {
       // de quem está no atendimento.
       case 'financeiro.obter': {
         if (!user.admin) return res.status(403).json({ ok: false, error: 'Apenas administradores.' });
+        if (!user.financeiro) return res.status(403).json({ ok: false, error: 'Seu usuário não tem acesso ao financeiro.' });
         const cfg = await finCfg(e);
         const agora = partesNoFuso(new Date(), cfg.fuso);
         const dias = Math.max(0, Number(cfg.dias) || FIN_DIAS_PADRAO);
@@ -10941,6 +10952,7 @@ export default async function handler(req, res) {
 
       case 'financeiro.salvar': {
         if (!user.admin) return res.status(403).json({ ok: false, error: 'Apenas administradores.' });
+        if (!user.financeiro) return res.status(403).json({ ok: false, error: 'Seu usuário não tem acesso ao financeiro.' });
         const d = body.config && typeof body.config === 'object' ? body.config : null;
         if (!d) return res.status(400).json({ ok: false, error: 'config inválida.' });
         if (d.hora && !/^\d{2}:\d{2}$/.test(String(d.hora))) {
@@ -10976,6 +10988,7 @@ export default async function handler(req, res) {
 
       case 'financeiro.enviar': {
         if (!user.admin) return res.status(403).json({ ok: false, error: 'Apenas administradores.' });
+        if (!user.financeiro) return res.status(403).json({ ok: false, error: 'Seu usuário não tem acesso ao financeiro.' });
         const r = await avisarContasAPagar(e, { forcar: true });
         if (r.contas === 'sem destinatário') {
           return res.status(400).json({ ok: false, error: 'Nenhum WhatsApp configurado.' });
