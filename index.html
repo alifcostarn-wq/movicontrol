@@ -15209,6 +15209,7 @@ function cliFichaWa(){
   if(box){ box.hidden = !_cliWaAberto; if(_cliWaAberto) box.querySelector('textarea')?.focus(); }
 }
 async function cliFichaWaEnviar(){
+  if(soVerBarra('clientes')) return;
   const c = _cliCache('sf_clientes')[_cliFichaIdx]; if(!c) return;
   const ta = document.getElementById('clf-wa-txt'), bt = document.getElementById('clf-wa-btn');
   const texto = (ta?.value || '').trim();
@@ -15534,6 +15535,7 @@ function renderCadastro(tipo){
    via proxy (service_role) e notifica via WhatsApp
    ================================================================ */
 async function abrirLiberarMoviApp(idx){
+  if(soVerBarra('clientes')) return;
   const cli = gd('sf_clientes')[idx];
   if(!cli){ showToast('Cliente não encontrado.', true); return; }
 
@@ -15597,7 +15599,7 @@ async function abrirLiberarMoviApp(idx){
 }
 
 async function liberarMoviApp(idx){
-  if(soVerBarra()) return;
+  if(soVerBarra('clientes')) return;
   const cli = gd('sf_clientes')[idx];
   if(!cli){ showToast('Cliente não encontrado.', true); return; }
 
@@ -15701,7 +15703,7 @@ async function liberarMoviApp(idx){
   }
 }
 
-function deletarCad(tipo,idx){if(!confirm('Excluir?'))return;const l=gd('sf_'+tipo);l.splice(idx,1);sd('sf_'+tipo,l);renderCadastro(tipo);showToast('Excluído.');}
+function deletarCad(tipo,idx){if(soVerBarra(tipo==='clientes'?'clientes':null))return;if(!confirm('Excluir?'))return;const l=gd('sf_'+tipo);l.splice(idx,1);sd('sf_'+tipo,l);renderCadastro(tipo);showToast('Excluído.');}
 
 function exportarCadastroCSV(tipo){
   const l=gd('sf_'+tipo);if(!l.length){showToast('Sem dados.',true);return;}
@@ -16857,6 +16859,7 @@ function cosOpcoesColab(sel){
 }
 
 function cosForm(acao, id){
+  if(soVerBarra('clientes')) return;
   const o=cosOs(id); if(!o||!o.aberta) return; COS.atual=o.id;
   const op=(COS.dados&&COS.dados.opcoes)||{};
   let titulo, corpo, botao, classe='btn btn-primary';
@@ -16919,7 +16922,7 @@ function cosTurno(k){
 function cosErroForm(t){ const el=document.getElementById('cos-f-erro'); if(el) el.innerHTML=t?`<div class="cos-erro">${cosH(t)}</div>`:''; }
 
 async function cosEnviar(acao, id){
-  if(soVerBarra()) return;
+  if(soVerBarra('clientes')) return;
   const o=cosOs(id); if(!o) return;
   const v=x=>{ const el=document.getElementById(x); return el?String(el.value||''):''; };
   const dados={ id_tecnico:v('cos-f-tec'), mensagem:v('cos-f-msg') };
@@ -17134,7 +17137,7 @@ function _dmContagemBloqueio(){
 // intocada, só de leitura.
 async function chamarIXCPut(cfg, endpoint, payload){
   // grava no IXC: numa tela "só ver" não sai (as funções que chamam já barram; isto é a rede de segurança)
-  if(soVerBarra()) throw new Error('Seu usuário só pode ver esta tela, sem alterar.');
+  if(soVerBarra('clientes')) throw new Error('Seu usuário só pode ver esta parte, sem alterar.');
   const headers = {
     'Content-Type': 'application/json',
     'x-ixc-url': cfg.ixcUrl,
@@ -17169,6 +17172,7 @@ function abrirDesbloqueioManual(idx){ _dmAbrir(idx, 'desbloquear'); }
 function abrirBloqueioManual(idx){ _dmAbrir(idx, 'bloquear'); }
 
 function _dmAbrir(globalIdx, modo){
+  if(soVerBarra('clientes')) return;
   const c = gd('sf_clientes_contratos')[globalIdx];
   if(!c || !c.ixcId){ showToast('Contrato sem ID do IXC.', true); return; }
   window._dmIdx = globalIdx;
@@ -17297,7 +17301,7 @@ function _dmBotoesCandidatos(reg){
 // Seguro repetir: o IXC valida o formulário inteiro antes de gravar,
 // então a tentativa recusada não aplicou nada.
 async function dmTentarComCampo(campo){
-  if(soVerBarra()) return;
+  if(soVerBarra('clientes')) return;
   const ctx = window._dmCtx;
   if(!ctx){ _dmMsg('Contexto perdido. Feche e abra o modal de novo.', 'erro'); return; }
   const { c, reg, alvo, motivo, bloquear, idx } = ctx;
@@ -17418,7 +17422,7 @@ async function dmListarMotivos(){
 }
 
 async function executarAcessoContrato(){
-  if(soVerBarra()) return;
+  if(soVerBarra('clientes')) return;
   const idx = window._dmIdx;
   const modo = window._dmModo || 'desbloquear';
   const bloquear = modo === 'bloquear';
@@ -17516,6 +17520,7 @@ async function executarAcessoContrato(){
 }
 
 function abrirEditContrato(idx){
+  if(soVerBarra('clientes')) return;
   const c = gd('sf_clientes_contratos')[idx];
   if(!c) return;
   window._editContratoIdx = idx;
@@ -17562,7 +17567,7 @@ function abrirEditContrato(idx){
 }
 
 async function salvarEditContrato(){
-  if(soVerBarra()) return;
+  if(soVerBarra('clientes')) return;
   const idx = window._editContratoIdx;
   const lista = gd('sf_clientes_contratos');
   const c = lista[idx];
@@ -17586,6 +17591,7 @@ async function salvarEditContrato(){
 
 // ====== EDITAR LOGIN ======
 function abrirEditLogin(idx){
+  if(soVerBarra('clientes')) return;
   const l = gd('sf_clientes_logins')[idx];
   if(!l) return;
   window._editLoginIdx = idx;
@@ -17642,7 +17648,7 @@ function abrirEditLogin(idx){
 }
 
 async function salvarEditLogin(){
-  if(soVerBarra()) return;
+  if(soVerBarra('clientes')) return;
   const idx = window._editLoginIdx;
   const lista = gd('sf_clientes_logins');
   const l = lista[idx];
@@ -18332,6 +18338,7 @@ async function renderCliComodato(cli){
 
 // ── Devolução ──
 function abrirDevolucaoComodato(id){
+  if(soVerBarra('clientes')) return;
   const it = _comodatosCliente.find(x=>x.id==id);
   if(!it) return;
   document.getElementById('com-dev-id').value = id;
@@ -18350,7 +18357,7 @@ function abrirDevolucaoComodato(id){
 }
 
 async function confirmarDevolucaoComodato(){
-  if(soVerBarra()) return;
+  if(soVerBarra('clientes')) return;
   const id = parseInt(document.getElementById('com-dev-id').value);
   const sub = parseInt(document.getElementById('com-dev-sub').value);
   const motivo = document.getElementById('com-dev-motivo').value.trim() || null;
@@ -18367,6 +18374,7 @@ async function confirmarDevolucaoComodato(){
 
 // ── Adicionar manual ──
 function abrirAddComodato(){
+  if(soVerBarra('clientes')) return;
   const selP = document.getElementById('com-add-peca');
   selP.innerHTML = '<option value="">— Selecione —</option>' +
     (_cpEstoque||[]).map(p=>`<option value="${p.id}">${p.nome}${p.sku?' ('+p.sku+')':''}</option>`).join('');
@@ -18389,7 +18397,7 @@ function comAddAtualizaSaldo(){
 }
 
 async function salvarComodatoManual(){
-  if(soVerBarra()) return;
+  if(soVerBarra('clientes')) return;
   const cli = window._cliAtual;
   if(!cli){ showToast('Cliente não identificado.', true); return; }
   const peca = parseInt(document.getElementById('com-add-peca').value);
@@ -18536,7 +18544,7 @@ async function _ftthCarregar(cli){
   }catch(e){ console.warn('[ftth] vínculo não carregado:', e.message); }
 }
 async function _ftthSalvar(){
-  if(soVerBarra()) return;
+  if(soVerBarra('clientes')) return;
   const cli=window._cliAtual;
   const cid=parseInt(cli&&cli.id);
   if(isNaN(cid)){showToast('⚠️ Cliente sem id local — sincronize/salve o cliente antes.');return}
@@ -18562,7 +18570,7 @@ async function _ftthSalvar(){
   }catch(e){ showToast('⚠️ Vínculo FTTH não salvo: '+e.message); }
 }
 async function _ftthRemover(){
-  if(soVerBarra()) return;
+  if(soVerBarra('clientes')) return;
   const cli=window._cliAtual;
   const cid=parseInt(cli&&cli.id);
   if(isNaN(cid))return;
@@ -18576,7 +18584,7 @@ async function _ftthRemover(){
 }
 
 async function salvarCliente(){
-  if(soVerBarra()) return;
+  if(soVerBarra('clientes')) return;
   const nome = document.getElementById('cli-nome').value.trim();
   if(!nome){ showToast('Informe o nome.',true); return; }
   const dados = {};
@@ -19708,8 +19716,13 @@ const MSG_SO_VER = 'Seu usuário só pode ver o financeiro, sem alterar.';
 const roSoVer = tela => podeEditarTela(tela) ? '' : ' readonly tabindex="-1" title="Só ver"';
 // a ação que GRAVA veio de uma tela "só ver" (ou do Visualizador)? recusa com aviso.
 // O menu inicial não é tela: lá cada atalho já decide pela tela dele (podeEditarTela).
-function soVerBarra(){
-  if(!window._usuario) return false;
+function soVerBarra(dono){
+  const u = window._usuario; if(!u) return false;
+  // dado com tela dona (Clientes, Técnicos, Documentos): o "só ver" dela vale em qualquer lugar —
+  // no menu inicial, na ficha aberta a partir de outra tela —, não só com ela aberta
+  if(dono && u.perfil==='operador' && Array.isArray(u.modulos) && Array.isArray(u.modulos_ver) && u.modulos_ver.includes(dono)){
+    showToast('Seu usuário só pode ver esta parte, sem alterar.', true); return true;
+  }
   if(document.getElementById('hub-screen')?.classList.contains('visible')) return false;
   if(podeEditarTela(telaAtiva())) return false;
   showToast('Seu usuário só pode ver esta tela, sem alterar.', true);
@@ -20515,12 +20528,15 @@ function hbCliFicha(i){
   hbCorpo().innerHTML=`<button type="button" class="hb-link" onclick="hbCliente(hbCorpo(),{})">← Voltar à busca</button>
     ${hbFicha(c,{completa:true})}
     <div class="hb-acoes">
-      <button type="button" class="hb-btn2 hb-mini perm-edit" onclick="hbCliLancar(${i})">↓ Lançar recebimento</button>
+      ${HUB_ATALHO_TELAS.lancamento.some(p=>podeEditarTela(p))?`<button type="button" class="hb-btn2 hb-mini perm-edit" onclick="hbCliLancar(${i})">↓ Lançar recebimento</button>`:''}
       <button type="button" class="hb-btn2 hb-mini" onclick="abrirModalCliente(${i})">Ficha completa</button>
     </div>`;
   hubBalaoPosicionar();
 }
-function hbCliLancar(i){ const c=hbCli()[i]; hubBalao('lancamento',null,{tipo:'receber',pessoa:c?c.nome:''}); }
+function hbCliLancar(i){
+  if(!HUB_ATALHO_TELAS.lancamento.some(p=>podeEditarTela(p))){ showToast('Seu usuário só pode ver os lançamentos, sem alterar.', true); return; }
+  const c=hbCli()[i]; hubBalao('lancamento',null,{tipo:'receber',pessoa:c?c.nome:''});
+}
 
 /* ===== Cobrança ===== */
 let _hbCobCarga=null;
@@ -21631,7 +21647,7 @@ function abrirModalTecnico(id){
 }
 
 async function salvarTecnico(){
-  if(soVerBarra()) return;
+  if(soVerBarra('cp-tecnicos')) return;
   const nome = document.getElementById('tec-nome').value.trim();
   const telefone = document.getElementById('tec-telefone').value.trim();
   const status = document.getElementById('tec-status').value;
@@ -21687,7 +21703,7 @@ async function salvarTecnico(){
 }
 
 async function excluirTecnico(id){
-  if(soVerBarra()) return;
+  if(soVerBarra('cp-tecnicos')) return;
   if(!confirm('Excluir este técnico? O login dele não será removido automaticamente — exclua também em Authentication > Users no Supabase, se necessário.'))return;
   const { error } = await sbClient.from('campo_tecnicos').delete().eq('id', id);
   if(error){ showToast('Erro: '+error.message, true); return; }
@@ -30852,7 +30868,7 @@ async function asnToken(){
 }
 async function asnProxy(action, payload){
   // assinaturas: listar e ler o PDF pode; o resto grava (criar, enviar, marcar, cancelar, excluir…)
-  if(!['listar_lotes','pdf_documento'].includes(action) && soVerBarra()) return { ok:false, error:'Seu usuário só pode ver esta tela, sem alterar.' };
+  if(!['listar_lotes','pdf_documento'].includes(action) && soVerBarra('clientes')) return { ok:false, error:'Seu usuário só pode ver esta parte, sem alterar.' };
   const tk = await asnToken();
   try {
     const r = await fetch(ASN_PROXY, {
@@ -31079,6 +31095,7 @@ async function asnDesmarcarAssinado(loteId){
    vezes devolve o MESMO endereço, com a validade renovada — reenviar o
    link não pode matar o que o cliente já tinha aberto. */
 async function asnMandarLinkAssinatura(loteId){
+  if(soVerBarra('clientes')) return;   // manda pelo WhatsApp da empresa
   const cli = asnCli;
   const fone = (cli.whatsapp || cli.tel1 || '').replace(/\D/g,'');
   if(!fone || fone.length < 10){ showToast('Cliente sem WhatsApp cadastrado.', true); return; }
@@ -31167,6 +31184,7 @@ async function asnBaixarPdf(docId, bt){
    Antes ia só um link do contrato assinado, que vencia em 1 hora — o cliente
    que abria a mensagem no dia seguinte encontrava um erro. */
 async function asnEnviarPdfWhats(docId, bt){
+  if(soVerBarra('clientes')) return;   // manda pelo WhatsApp da empresa
   const cli = asnCli;
   const doc = asnDocDaTela(docId);
   if(!cli || !doc) return;
@@ -31544,7 +31562,7 @@ function asnInserirVar(v){
   document.execCommand('insertText', false, v);
 }
 async function asnSalvarModelo(){
-  if(soVerBarra()) return;
+  if(soVerBarra('modelos-doc')) return;
   const dados = {
     nome: asnVal('asn-ed-nome','').trim(),
     categoria: asnVal('asn-ed-cat','geral'),
@@ -31564,7 +31582,7 @@ async function asnSalvarModelo(){
   asnAbrirModelos();
 }
 async function asnExcluirModelo(id){
-  if(soVerBarra()) return;
+  if(soVerBarra('modelos-doc')) return;
   if(!confirm('Excluir este modelo da biblioteca?')) return;
   const { error } = await sbClient.from('modelos_documento').delete().eq('id', id);
   if(error){ showToast('Erro: '+error.message, true); return; }
