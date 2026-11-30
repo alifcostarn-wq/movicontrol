@@ -8308,7 +8308,7 @@ async function autenticar(e, req) {
     const err = new Error('Sessão inválida ou expirada.'); err.status = 401; throw err;
   }
 
-  const p = await sbUm(e, `perfis?id=eq.${userId}&select=id,nome,email,perfil,modulos,atendimento,atend_setor,atend_admin,atend_pode_editar,atend_pode_apagar`);
+  const p = await sbUm(e, `perfis?id=eq.${userId}&select=id,nome,email,perfil,modulos,modulos_ver,atendimento,atend_setor,atend_admin,atend_pode_editar,atend_pode_apagar`);
   if (!p) { const err = new Error('Perfil não encontrado.'); err.status = 403; throw err; }
   if (!p.atendimento) { const err = new Error('Seu usuário não tem acesso ao Centro de Atendimento.'); err.status = 403; throw err; }
 
@@ -8332,6 +8332,9 @@ async function autenticar(e, req) {
     // própria de telas: sim; com lista, só se ela tiver alguma tela financeira.
     financeiro: p.perfil === 'admin' || !Array.isArray(p.modulos)
       || p.modulos.some(t => TELAS_FINANCEIRAS.includes(t)),
+    // e pode ALTERAR (pode_modulo_editar): alguma tela financeira da lista sem "só ver"
+    financeiroEditar: p.perfil === 'admin' || !Array.isArray(p.modulos)
+      || p.modulos.some(t => TELAS_FINANCEIRAS.includes(t) && !(Array.isArray(p.modulos_ver) && p.modulos_ver.includes(t))),
   };
 }
 
@@ -10953,6 +10956,7 @@ export default async function handler(req, res) {
       case 'financeiro.salvar': {
         if (!user.admin) return res.status(403).json({ ok: false, error: 'Apenas administradores.' });
         if (!user.financeiro) return res.status(403).json({ ok: false, error: 'Seu usuário não tem acesso ao financeiro.' });
+        if (!user.financeiroEditar) return res.status(403).json({ ok: false, error: 'Seu usuário só pode ver o financeiro, sem alterar.' });
         const d = body.config && typeof body.config === 'object' ? body.config : null;
         if (!d) return res.status(400).json({ ok: false, error: 'config inválida.' });
         if (d.hora && !/^\d{2}:\d{2}$/.test(String(d.hora))) {
@@ -10989,6 +10993,7 @@ export default async function handler(req, res) {
       case 'financeiro.enviar': {
         if (!user.admin) return res.status(403).json({ ok: false, error: 'Apenas administradores.' });
         if (!user.financeiro) return res.status(403).json({ ok: false, error: 'Seu usuário não tem acesso ao financeiro.' });
+        if (!user.financeiroEditar) return res.status(403).json({ ok: false, error: 'Seu usuário só pode ver o financeiro, sem alterar.' });
         const r = await avisarContasAPagar(e, { forcar: true });
         if (r.contas === 'sem destinatário') {
           return res.status(400).json({ ok: false, error: 'Nenhum WhatsApp configurado.' });

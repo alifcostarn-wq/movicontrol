@@ -2736,6 +2736,26 @@ body.perfil-operador #nav-sec-admin{display:none !important}
 .mod-nota{font-size:11.5px;color:var(--text3);margin-top:12px;line-height:1.5}
 .mod-contagem{margin-right:auto;font-size:12px;color:var(--text3)}
 .mod-fin{font-size:11px;line-height:1}
+.mod-linha{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0}
+.mod-ver{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--text3);cursor:pointer;white-space:nowrap;padding:2px 6px;border-radius:8px}
+.mod-ver:has(input:checked){color:var(--text);background:var(--surface2)}
+.mod-ver:has(input:disabled){opacity:.45;cursor:default}
+.so-ver-ro{pointer-events:none;opacity:.6}
+/* Usuários › Módulos › "só ver": a tela aberta fica como a do Visualizador (sem os botões de alterar).
+   O menu inicial (#hub-screen) não entra: ele é de todas as telas. */
+body.tela-so-ver .page.active .action-btn,
+body.tela-so-ver .page.active .btn-primary,
+body.tela-so-ver .page.active .perm-edit,
+body.tela-so-ver .page.active .plano-act-btn,
+body.tela-so-ver .page.active .plano-add-row,
+body.tela-so-ver .page.active .plano-add-l1,
+body.tela-so-ver .page.active .plano-add-btn,
+body.tela-so-ver #topbar-right .btn-primary,
+body.tela-so-ver #topbar-right .perm-edit,
+body.tela-so-ver .modal-overlay .btn-primary,
+body.tela-so-ver .modal-overlay .perm-edit,
+body.tela-so-ver .modal-overlay .action-btn{display:none !important}
+body.tela-so-ver #page-title::after{content:"👁 só ver";margin-left:10px;font-size:11px;font-weight:600;padding:2px 9px;border-radius:10px;background:var(--surface2);color:var(--text2);vertical-align:middle}
 .mod-trava{font-size:12px;color:var(--text2);border:1px dashed var(--border);border-radius:10px;padding:8px 11px;margin:4px 0 2px;line-height:1.5}
 .mod-trava:empty{display:none}
 
@@ -4945,7 +4965,7 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
           <div id="mod-trava" class="mod-trava"></div>
           <div class="mod-sec-tit">Outros sistemas</div>
           <div id="mod-sistemas"></div>
-          <div class="mod-nota">💲 = tela com dados financeiros do MoviOne. Sem nenhuma 💲 marcada, o próprio banco deixa de entregar esses dados a esta pessoa (lançamentos, contas bancárias, caixa, compras). Cobrança e Métricas mostram dados do IXC: ficam fechadas pela tela, não pelo banco.<br>Vale no próximo acesso desta pessoa (ou quando ela recarregar a página). As telas de Sistema — Usuários, Acessos e Configurações — são só dos administradores.</div>
+          <div class="mod-nota">💲 = tela com dados financeiros do MoviOne. Sem nenhuma 💲 marcada, o próprio banco deixa de entregar esses dados a esta pessoa (lançamentos, contas bancárias, caixa, compras). Cobrança e Métricas mostram dados do IXC: ficam fechadas pela tela, não pelo banco.<br>👁 Só ver (operador): a tela aparece sem os botões de lançar, editar e excluir — por enquanto nas telas 💲 e no Estoque. Se todas as telas 💲 da pessoa forem "só ver", o banco também recusa as alterações financeiras dela; com alguma 💲 que ela altera, a trava dessas telas é só na tela. No Estoque, o banco trava só as requisições de compra.<br>Vale no próximo acesso desta pessoa (ou quando ela recarregar a página). As telas de Sistema — Usuários, Acessos e Configurações — são só dos administradores.</div>
         </div>
         <div class="modal-footer">
           <span id="mod-contagem" class="mod-contagem"></span>
@@ -5424,7 +5444,7 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
       <div class="sim-pane" id="sim-pane-prec">
         <div class="ts-card">
           <div class="ts-card-title"><span>🌐 CUSTOS DE INFRAESTRUTURA <span style="font-weight:600;color:var(--text3);letter-spacing:0">· base do rateio de todos os planos</span></span>
-            <button class="btn" onclick="precSalvarCfg()" style="font-size:11px;padding:5px 11px;background:var(--accent-fill);color:#fff;border-color:var(--accent)">💾 Salvar</button>
+            <button class="btn perm-edit" onclick="precSalvarCfg()" style="font-size:11px;padding:5px 11px;background:var(--accent-fill);color:#fff;border-color:var(--accent)">💾 Salvar</button>
           </div>
           <div class="pr-cfg-grid">
             <div class="pr-fld"><label>Custo do link (R$/Mbps)</label><input type="number" id="pc-mbps" step="0.5"><span class="hint">total do trânsito ÷ Mbps contratados</span></div>
@@ -5443,8 +5463,8 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
         <div class="ts-card">
           <div class="ts-card-title"><span>📦 PLANOS <span style="font-weight:600;color:var(--text3);letter-spacing:0">· edite e veja o rateio em tempo real</span></span>
             <div style="display:flex;gap:6px">
-              <button class="btn" onclick="precImportarIXC()" style="font-size:11px;padding:5px 11px">⬇ Importar do IXC</button>
-              <button class="btn" onclick="precNovoPlano()" style="font-size:11px;padding:5px 11px;background:#004E98;color:#fff;border-color:#004E98">+ Novo plano</button>
+              <button class="btn perm-edit" onclick="precImportarIXC()" style="font-size:11px;padding:5px 11px">⬇ Importar do IXC</button>
+              <button class="btn perm-edit" onclick="precNovoPlano()" style="font-size:11px;padding:5px 11px;background:#004E98;color:#fff;border-color:#004E98">+ Novo plano</button>
             </div>
           </div>
           <div id="pc-planos"></div>
@@ -5861,18 +5881,18 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
         <div class="pl-tools">
           <div class="pl-tool-grp">
             <span class="pl-tool-lbl">Preencher com</span>
-            <button class="btn" onclick="planPreencher('ano_anterior')" title="Usa o realizado do ano anterior como base">📅 Ano anterior</button>
-            <button class="btn" onclick="planPreencher('media3')" title="Usa a média dos últimos 3 meses realizados">📊 Média 3 meses</button>
-            <button class="btn" onclick="planPreencher('mes_atual')" title="Repete o orçamento do mês selecionado nos demais">📋 Repetir mês</button>
+            <button class="btn perm-edit" onclick="planPreencher('ano_anterior')" title="Usa o realizado do ano anterior como base">📅 Ano anterior</button>
+            <button class="btn perm-edit" onclick="planPreencher('media3')" title="Usa a média dos últimos 3 meses realizados">📊 Média 3 meses</button>
+            <button class="btn perm-edit" onclick="planPreencher('mes_atual')" title="Repete o orçamento do mês selecionado nos demais">📋 Repetir mês</button>
           </div>
           <div class="pl-tool-grp">
             <input type="number" id="pl-reajuste" value="0" step="0.5" style="width:62px" title="Percentual aplicado ao preencher ou reajustar">
             <span class="pl-tool-lbl">%</span>
-            <button class="btn" onclick="planReajustar()" title="Aplica o percentual sobre o orçamento já lançado">↗ Reajustar</button>
+            <button class="btn perm-edit" onclick="planReajustar()" title="Aplica o percentual sobre o orçamento já lançado">↗ Reajustar</button>
           </div>
           <button class="btn btn-ia" onclick="planSugerirIA()">🧠 Sugerir orçamento</button>
-          <button class="btn" onclick="planCopiarCenario()" title="Copiar este orçamento para outro cenário">⎘ Copiar cenário</button>
-          <button class="btn" onclick="planLimpar()" style="color:var(--danger)">🗑 Limpar</button>
+          <button class="btn perm-edit" onclick="planCopiarCenario()" title="Copiar este orçamento para outro cenário">⎘ Copiar cenário</button>
+          <button class="btn perm-edit" onclick="planLimpar()" style="color:var(--danger)">🗑 Limpar</button>
         </div>
       </div>
 
@@ -7809,7 +7829,16 @@ function gd(k){
   return JSON.parse(localStorage.getItem(k)||'[]');
 }
 
+// chaves do cache que são dados financeiros do MoviOne (trava do banco por grupo)
+const SD_FINANCEIRO = ['sf_lancamentos','sf_mov_bancarias','sf_bancos','sf_fornecedores','sf_metas'];
 function sd(k,v){
+  // quem só pode ver o financeiro (Usuários › Módulos): recusa antes de mexer na tela —
+  // o banco recusaria também, e a tela ficaria mostrando o que não foi gravado
+  if(SD_FINANCEIRO.includes(k) && window._usuario && !podeAlterarGrupo('financeiro')){
+    const antes = k==='sf_metas' ? (_cache.sf_metas||{}) : (_cache[k]||[]);
+    if(JSON.stringify(antes)!==JSON.stringify(v)) showToast(MSG_SO_VER, true);
+    return;
+  }
   if(k==='sf_metas'){
     const old = _cache.sf_metas||{};
     _cache.sf_metas = v;
@@ -8233,6 +8262,7 @@ function navTo(page,btn){
   document.getElementById('page-'+page).classList.add('active');
   // moviTec e Roteadores têm o tema deles: a tela troca antes de montar a página
   aplicarTemaDaTela();
+  aplicarSoVer();
   // o Painel BI fica dentro do Estoque: o menu marca "Estoque"
   const activeBtn = btn || document.querySelector(`[data-page="${(page==='cp-estoque-bi'||page==='cp-requisicoes')?'cp-estoque':page}"]`);
   if(activeBtn){ activeBtn.classList.add('active'); navExpandGroupOf(activeBtn); }
@@ -9689,6 +9719,7 @@ function refreshFinanceiro(){
 }
 
 async function deletarLanc(idx, id=null){
+  if(soVerBarra()) return;
   if(!confirm('Excluir lançamento?\n\nO registro é mantido no histórico (auditoria), apenas marcado como excluído.'))return;
   idx=_resolverLancIdx(_cache.sf_lancamentos,idx,id);
   if(idx<0){showToast('Este lançamento foi alterado por outro usuário. Atualize a tela.',true);refreshFinanceiro();return;}
@@ -9708,6 +9739,7 @@ async function deletarLanc(idx, id=null){
 }
 
 function efetivarLancamento(idx, id=null){
+  if(soVerBarra()) return;
   // Unifica a efetivação no modal de quitação (captura a conta bancária)
   const lc=gd('sf_lancamentos');
   idx=_resolverLancIdx(lc,idx,id);
@@ -10907,7 +10939,7 @@ function cxaPintar(){
   const f=d.fechamento, hoje=d.hoje||cxaHoje(), trava=d.trava_ate?String(d.trava_ate).slice(0,10):null;
   const fechadoAqui = !!(f && (f.status==='fechado'||f.status==='aguardando'));
   const coberto = !fechadoAqui && trava && d.dia<=trava;          // já dentro de um fechamento posterior
-  const pode = ['admin','operador'].includes(d.perfil);
+  const pode = ['admin','operador'].includes(d.perfil) && podeEditarTela('caixa');
   const adm = d.perfil==='admin';
   const base = fechadoAqui ? f : d;                                // fechado: vale o retrato guardado
   const itens = (fechadoAqui ? f.itens : d.itens) || [];
@@ -11203,6 +11235,7 @@ function govEstaFechado(ano, mes){ // mes 0-based
 }
 
 async function govFecharMes(ano, mes){ // mes 0-based
+  if(soVerBarra()) return;
   const MN=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
   if(!confirm(`Fechar ${MN[mes]}/${ano}?\n\nA DRE realizada deste mês será congelada em um snapshot. Lançamentos retroativos continuarão aparecendo no Fluxo de Caixa, mas serão registrados como ajuste pós-fechamento.`)) return;
   const dre = calcDRE('realizado', ano);
@@ -11221,6 +11254,7 @@ async function govFecharMes(ano, mes){ // mes 0-based
 }
 
 async function govReabrirMes(ano, mes){
+  if(soVerBarra()) return;
   const MN=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
   if(!confirm(`Reabrir ${MN[mes]}/${ano}?\n\nO snapshot é mantido para histórico, mas o mês volta a ser considerado aberto.`)) return;
   const f = _govFechamentos.find(x=>x.ano===ano && x.mes===(mes+1));
@@ -11239,6 +11273,7 @@ async function govReabrirMes(ano, mes){
 }
 
 async function govToggleWpp(){
+  if(soVerBarra()) return;
   const el = document.getElementById('gov-wpp-sw');
   const novo = !el.classList.contains('on');
   el.classList.toggle('on', novo);
@@ -11258,6 +11293,7 @@ async function govToggleWpp(){
 }
 
 async function govSalvarCfgWpp(){
+  if(soVerBarra()){ try{ renderGovernanca(); }catch(e){} return; }
   const payload = {
     ativo: document.getElementById('gov-wpp-sw')?.classList.contains('on')||false,
     dia_envio: parseInt(document.getElementById('gov-wpp-dia').value)||1,
@@ -11295,10 +11331,10 @@ async function renderGovernanca(){
         ${fechado
           ? `<span style="font-size:10.5px;color:var(--text3)">${f?.fechado_em?new Date(f.fechado_em).toLocaleDateString('pt-BR'):''}</span>
              <span class="gov-st fechado">✓ FECHADO</span>
-             <button class="btn" onclick="govReabrirMes(${ano},${i})" style="font-size:10.5px;padding:4px 9px">Reabrir</button>`
+             <button class="btn perm-edit" onclick="govReabrirMes(${ano},${i})" style="font-size:10.5px;padding:4px 9px">Reabrir</button>`
           : futuro
             ? `<span class="gov-st aberto">FUTURO</span>`
-            : `<button class="btn" onclick="govFecharMes(${ano},${i})" style="font-size:11px;padding:5px 10px;background:var(--accent-fill);color:#fff;border-color:var(--accent)">🔒 Fechar mês</button>
+            : `<button class="btn perm-edit" onclick="govFecharMes(${ano},${i})" style="font-size:11px;padding:5px 10px;background:var(--accent-fill);color:#fff;border-color:var(--accent)">🔒 Fechar mês</button>
                <span class="gov-st aberto">ABERTO</span>`}
       </div>
     </div>`;
@@ -11325,6 +11361,8 @@ async function renderGovernanca(){
   // whatsapp
   const cfg = _govCfgWpp||{ativo:false,dia_envio:1,hora_envio:'07:00',destinatarios:[]};
   const tels = (cfg.destinatarios||[]).map(d=>d.telefone||d).join(', ');
+  // "só ver" (e Visualizador): a configuração do resumo mensal fica só para ler
+  document.getElementById('gov-wpp').classList.toggle('so-ver-ro', !podeEditarTela('governanca'));
   document.getElementById('gov-wpp').innerHTML = `
     <div style="display:flex;align-items:center;gap:11px">
       <div class="gov-switch ${cfg.ativo?'on':''}" id="gov-wpp-sw" onclick="govToggleWpp()"></div>
@@ -11676,6 +11714,7 @@ async function precCarregar(){
 }
 
 async function precSalvarCfg(){
+  if(soVerBarra()) return;
   const cfg = {
     custo_mbps: parseFloat(document.getElementById('pc-mbps').value)||0,
     overbooking_padrao: parseFloat(document.getElementById('pc-ovb').value)||1,
@@ -11697,6 +11736,7 @@ async function precSalvarCfg(){
 }
 
 async function precNovoPlano(){
+  if(soVerBarra()) return;
   const { error } = await sbClient.from('sf_precificacao_planos').insert({
     nome:'Novo plano', banda_mbps:400, preco:99.90, custo_onu:120, custo_roteador:0,
     custo_drop:35, custo_instalacao:60, ordem:_precPlanos.length
@@ -11706,6 +11746,7 @@ async function precNovoPlano(){
 }
 
 async function precSalvarPlano(id, campo, valor){
+  if(soVerBarra()){ try{ renderSimulador(); }catch(e){} return; }   // o campo volta ao valor gravado
   const p = _precPlanos.find(x=>x.id===id);
   if(!p) return;
   const v = campo==='nome' ? valor : (parseFloat(valor)||0);
@@ -11718,6 +11759,7 @@ async function precSalvarPlano(id, campo, valor){
 }
 
 async function precExcluirPlano(id){
+  if(soVerBarra()) return;
   if(!confirm('Remover este plano da simulação? O plano no IXC não é afetado.')) return;
   const { error } = await sbClient.from('sf_precificacao_planos').update({ativo:false}).eq('id',id);
   if(error){ showToast('Erro: '+error.message, true); return; }
@@ -11727,6 +11769,7 @@ async function precExcluirPlano(id){
 
 // importa os planos reais do IXC para simular a base atual
 async function precImportarIXC(){
+  if(soVerBarra()) return;
   const reais = simPlanos();
   if(!reais.length){ showToast('Nenhum plano ativo encontrado nos clientes.', true); return; }
   if(!confirm(`Importar ${reais.length} plano(s) da base do IXC com preço médio real?\n\nOs custos de material você ajusta depois.`)) return;
@@ -11784,13 +11827,13 @@ function renderPrecPlanos(){
   el.innerHTML = _precPlanos.map(p=>{
     const r = precCalc(p);
     const b = precBadge(r);
-    const f = (campo,label,val,step,hint)=>`<div class="pr-fld"><label>${label}</label><input type="number" step="${step||1}" value="${val??0}" onchange="precSalvarPlano(${p.id},'${campo}',this.value)">${hint?`<span class="hint">${hint}</span>`:''}</div>`;
+    const f = (campo,label,val,step,hint)=>`<div class="pr-fld"><label>${label}</label><input type="number" step="${step||1}" value="${val??0}" onchange="precSalvarPlano(${p.id},'${campo}',this.value)"${roSoVer('simulador')}>${hint?`<span class="hint">${hint}</span>`:''}</div>`;
     return `<div class="pr-plano">
       <div class="pr-plano-head">
-        <input class="nome" value="${(p.nome||'').replace(/"/g,'&quot;')}" onchange="precSalvarPlano(${p.id},'nome',this.value)">
+        <input class="nome" value="${(p.nome||'').replace(/"/g,'&quot;')}" onchange="precSalvarPlano(${p.id},'nome',this.value)"${roSoVer('simulador')}>
         <span class="pr-badge ${b.cls}">${b.txt}</span>
         <span style="font-size:11.5px;color:var(--text3);font-weight:700">MC ${(r.mcPct*100).toFixed(1)}%</span>
-        <button class="btn" onclick="precExcluirPlano(${p.id})" style="font-size:10.5px;padding:4px 9px;color:var(--danger);border-color:var(--rosa-bg)">✕</button>
+        <button class="btn perm-edit" onclick="precExcluirPlano(${p.id})" style="font-size:10.5px;padding:4px 9px;color:var(--danger);border-color:var(--rosa-bg)">✕</button>
       </div>
       <div class="pr-plano-body">
         <div>
@@ -12963,15 +13006,18 @@ function ctxCapacidades(lado){
   const sel=ctxSelecionados(lado), n=sel.length;
   const abertos=sel.filter(s=>s.status===stAberto).length;
   const efet=sel.filter(s=>s.status===stFeito && !s.estornoDe).length;
-  return {n, total:sel.reduce((s,x)=>s+x.valor,0), sel,
-    detalhes:n===1, quitar:n===1&&abertos===1, editar:n===1,
-    estornar:n>=1&&efet===n, cancelar:n>=1&&abertos===n, excluir:n>=1};
+  // tela "só ver" (Usuários › Módulos) ou Visualizador: só os detalhes
+  const altera = podeEditarTela('contas');
+  return {n, total:sel.reduce((s,x)=>s+x.valor,0), sel, altera,
+    detalhes:n===1, quitar:altera&&n===1&&abertos===1, editar:altera&&n===1,
+    estornar:altera&&n>=1&&efet===n, cancelar:altera&&n>=1&&abertos===n, excluir:altera&&n>=1};
 }
 function ctxMotivo(lado,acao){
   const stAberto = lado==='pagar' ? 'A Pagar' : 'A Receber';
   const stFeito  = lado==='pagar' ? 'Pago'    : 'Recebido';
   const K=ctxCapacidades(lado);
   if(K.n===0) return 'Selecione ao menos um título';
+  if(!K.altera && acao!=='detalhes') return 'Seu usuário só pode ver esta tela, sem alterar';
   if(acao==='quitar')   return K.n>1?'A baixa abre um modal por título — selecione apenas um'
                                    :`Só títulos em aberto (${stAberto}) podem ser baixados`;
   if(acao==='detalhes') return 'Selecione apenas um título para ver os detalhes';
@@ -13976,6 +14022,7 @@ function preencherContasQuitar(contaNomeAtual, contaIdAtual){
 }
 
 function abrirModalReceber(idx, id=null){
+  if(soVerBarra()) return;
   const lc=gd('sf_lancamentos');
   idx=_resolverLancIdx(lc,idx,id);
   if(idx<0){showToast('Este título foi alterado por outro usuário. Atualize a tela.',true);refreshFinanceiro();return;}
@@ -14004,6 +14051,7 @@ function abrirModalReceber(idx, id=null){
 }
 
 function abrirModalQuitar(idx, id=null){
+  if(soVerBarra()) return;
   const lc=gd('sf_lancamentos');
   idx=_resolverLancIdx(lc,idx,id);
   if(idx<0){showToast('Este título foi alterado por outro usuário. Atualize a tela.',true);refreshFinanceiro();return;}
@@ -14099,6 +14147,7 @@ function _pushMultaJuros(lc, isRec, multa, juros, contaNome, contaId, dataEfet, 
 }
 
 function salvarQuitar(){
+  if(soVerBarra()) return;
   if(_quitarIdx===null)return;
   const dataEfet=document.getElementById('mq-data').value;
   const valor=parseFloat(document.getElementById('mq-valor').value);
@@ -14191,6 +14240,7 @@ function salvarQuitar(){
 }
 
 async function cancelarLancamento(idx, id=null){
+  if(soVerBarra()) return;
   const lc=gd('sf_lancamentos');
   idx=_resolverLancIdx(lc,idx,id);
   if(idx<0){showToast('Este título foi alterado por outro usuário. Atualize a tela.',true);refreshFinanceiro();return;}
@@ -14217,6 +14267,7 @@ async function cancelarLancamento(idx, id=null){
 }
 
 function estornarLancamento(idx, id=null){
+  if(soVerBarra()) return;
   const lc=gd('sf_lancamentos');
   idx=_resolverLancIdx(lc,idx,id);
   if(idx<0){showToast('Este título foi alterado por outro usuário. Atualize a tela.',true);refreshFinanceiro();return;}
@@ -14465,7 +14516,7 @@ function renderPlan(){
       const prop = (m===mesCorrente && !isResultLine) ? pctMes : null;
       const s = semaforo(orc, real, receita, prop);
       const cellOrc = editavel
-        ? `<input class="pcv-input" value="${orc?orc.toFixed(2).replace('.',','):''}" placeholder="—" onchange="planSalvar('${l.id}',${m},this.value)" ${l.n===0?'style="font-weight:700"':''}>`
+        ? `<input class="pcv-input" value="${orc?orc.toFixed(2).replace('.',','):''}" placeholder="—" onchange="planSalvar('${l.id}',${m},this.value)" ${l.n===0?'style="font-weight:700"':''}${roSoVer('planejamento')}>`
         : `<div class="pcv p ${orc?'somado':''}" title="${orc?'Soma do detalhamento abaixo':''}">${orc?brlN(orc):'—'}</div>`;
       return `<td>${cellOrc}</td>
         <td class="pcv ${real===0?'zero':'pos'}">${real?brlN(real):'—'}</td>
@@ -14534,6 +14585,7 @@ function renderPlanKpis(ano, d, mVis, mesCorrente, pctMes){
 }
 
 function planSalvar(id, m, val){
+  if(soVerBarra()){ try{ renderPlan(); }catch(e){} return; }   // o campo volta ao valor gravado
   const ano = parseInt(document.getElementById('pl-ano')?.value)||new Date().getFullYear();
   planSetMeta(ano, id, m, val);
   planStatus('salvo');
@@ -14560,6 +14612,7 @@ function planSetCenario(v){
 // ============================================================
 // preenche o ano todo a partir de uma base histórica
 async function planPreencher(origem){
+  if(soVerBarra()) return;
   const ano = parseInt(document.getElementById('pl-ano').value)||new Date().getFullYear();
   const reaj = parseFloat(document.getElementById('pl-reajuste')?.value)||0;
   const struct = planStruct();
@@ -14606,6 +14659,7 @@ async function planPreencher(origem){
 
 // aplica reajuste percentual sobre o orçamento já existente
 function planReajustar(){
+  if(soVerBarra()) return;
   const ano = parseInt(document.getElementById('pl-ano').value)||new Date().getFullYear();
   const pct = parseFloat(document.getElementById('pl-reajuste')?.value)||0;
   if(!pct){ showToast('Informe o percentual de reajuste.', true); return; }
@@ -14628,6 +14682,7 @@ function planReajustar(){
 
 // copia o orçamento do cenário atual para outro
 function planCopiarCenario(){
+  if(soVerBarra()) return;
   const destino = prompt('Copiar o orçamento deste cenário para qual?\n\nDigite: base, conservador ou otimista');
   if(!destino) return;
   const dest = destino.trim().toLowerCase();
@@ -14647,6 +14702,7 @@ function planCopiarCenario(){
 }
 
 function planLimpar(){
+  if(soVerBarra()) return;
   const ano = parseInt(document.getElementById('pl-ano').value)||new Date().getFullYear();
   if(!confirm(`Apagar TODO o orçamento de ${ano} no cenário ${_planCenario}?\n\nEsta ação não pode ser desfeita.`)) return;
   const metas = gd('sf_metas');
@@ -15790,7 +15846,15 @@ let PLANO_DATA = (_planoSalvo && _planoSalvo.length > 0) ? _planoSalvo : [
   ]},
 ];
 
-function savePlano() { _cache.sf_plano = PLANO_DATA; _salvarPlanoSupabase(PLANO_DATA); }
+function savePlano() {
+  if(window._usuario && !podeAlterarGrupo('financeiro')){
+    showToast(MSG_SO_VER, true);
+    // a tela já mexeu no plano: volta ao que está gravado
+    _recarregarTabela('plano').then(()=>{ try{ renderPlano(); }catch(e){} });
+    return;
+  }
+  _cache.sf_plano = PLANO_DATA; _salvarPlanoSupabase(PLANO_DATA);
+}
 
 // SVG icons
 const _icoEdit = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="13" height="13"><path d="M11.5 2.5l2 2-8 8-2.5.5.5-2.5 8-8z"/></svg>`;
@@ -16285,6 +16349,7 @@ function atualizarResumoLanc(){
 }
 
 function abrirModalLancamento(tipo=null,idx=null){
+  if(soVerBarra()) return;
   // Popular o select de plano de contas dinamicamente.
   // Limpa a busca antes: filtro remanescente da abertura anterior esconderia
   // o plano do lançamento em edição e a atribuição de .value falharia.
@@ -16333,6 +16398,7 @@ function abrirModalLancamento(tipo=null,idx=null){
 }
 
 function salvarLancamento(){
+  if(soVerBarra()) return;
   const data=document.getElementById('l-data').value;
   if(!data){showToast('Informe a data.',true);return;}
   const isRec=lancTipo==='receber';
@@ -19553,6 +19619,7 @@ async function authEntrarCom(authUser,msgId){
     movifiber: !!perfil?.movifiber,
     // telas liberadas (Usuários › Módulos): null = todas as do perfil
     modulos: Array.isArray(perfil?.modulos) ? perfil.modulos.map(String) : null,
+    modulos_ver: Array.isArray(perfil?.modulos_ver) ? perfil.modulos_ver.map(String) : null,
   };
   await entrarNoSistema(user);
   return true;
@@ -19578,6 +19645,44 @@ const TELAS_REQUISICOES = ['compras','cp-estoque'];
 function temTelaFinanceira(u){
   u = u || window._usuario; if(!u) return false; if(u.perfil==='admin') return true;
   return !Array.isArray(u.modulos) || u.modulos.some(t=>TELAS_FINANCEIRAS.includes(t));
+}
+/* "Só ver" (perfis.modulos_ver): a tela aparece, mas sem lançar, editar nem excluir.
+   Só nas telas já varridas (cada controle de alterar some ou é barrado): as 💲 e o Estoque.
+   Tela por tela quem barra é a página; no banco a regra é por grupo (pode_modulo_editar):
+   se TODAS as telas 💲 da pessoa forem "só ver", o banco recusa as alterações financeiras. */
+const TELAS_SO_VER = [...TELAS_FINANCEIRAS, 'cp-estoque'];
+function podeEditarTela(page, u){
+  u = u || window._usuario; if(!u) return false;
+  if(u.perfil==='admin') return true;
+  if(u.perfil!=='operador') return false;
+  if(!podeTela(page, u)) return false;
+  return !(Array.isArray(u.modulos) && Array.isArray(u.modulos_ver) && u.modulos_ver.includes(modTela(page)));
+}
+// o banco aceita alterações deste grupo? (a mesma regra de pode_modulo_editar)
+function podeAlterarGrupo(grupo, u){
+  u = u || window._usuario; if(!u) return false; if(u.perfil==='admin') return true;
+  if(!Array.isArray(u.modulos)) return true;
+  const telas = grupo==='requisicoes' ? TELAS_REQUISICOES : TELAS_FINANCEIRAS;
+  const ver = Array.isArray(u.modulos_ver) ? u.modulos_ver : [];
+  return u.modulos.some(t=>telas.includes(t) && !ver.includes(t));
+}
+const telaAtiva = () => (document.querySelector('.page.active')?.id || '').replace(/^page-/, '');
+// a tela aberta é "só ver" para este operador? o CSS esconde os botões de alterar (como no Visualizador)
+function aplicarSoVer(){
+  const u = window._usuario;
+  document.body.classList.toggle('tela-so-ver', !!u && u.perfil==='operador' && !podeEditarTela(telaAtiva(), u));
+}
+const MSG_SO_VER = 'Seu usuário só pode ver o financeiro, sem alterar.';
+// campo que grava ao mudar: na tela "só ver" (e no Visualizador) fica só de leitura
+const roSoVer = tela => podeEditarTela(tela) ? '' : ' readonly tabindex="-1" title="Só ver"';
+// a ação que GRAVA veio de uma tela "só ver" (ou do Visualizador)? recusa com aviso.
+// O menu inicial não é tela: lá cada atalho já decide pela tela dele (podeEditarTela).
+function soVerBarra(){
+  if(!window._usuario) return false;
+  if(document.getElementById('hub-screen')?.classList.contains('visible')) return false;
+  if(podeEditarTela(telaAtiva())) return false;
+  showToast('Seu usuário só pode ver esta tela, sem alterar.', true);
+  return true;
 }
 const MODULOS_MOVIONE = [
   { g:'Principal',       telas:[['painel','Painel de Controle'],['diario','Livro Diário']] },
@@ -19638,7 +19743,7 @@ function mostrarSemTelas(){
    vem ativo no HTML; quem não tem o Painel cai na primeira tela liberada. */
 function modulosNaEntrada(u){
   aplicarModulosNoMenu(u);
-  if(podeTela('painel', u)){ renderPainel(); return 'painel'; }
+  if(podeTela('painel', u)){ renderPainel(); aplicarSoVer(); return 'painel'; }
   const prim=primeiraTela(u);
   if(prim){ navTo(prim); return prim; }
   mostrarSemTelas();
@@ -19764,7 +19869,7 @@ async function entrarNoSistema(user){
   }
 
   // Aplica classe de perfil no body (controla permissões via CSS)
-  document.body.classList.remove('perfil-admin','perfil-operador','perfil-visualizador');
+  document.body.classList.remove('perfil-admin','perfil-operador','perfil-visualizador','tela-so-ver');
   const perfilClasse = ['admin','operador','visualizador'].includes(user.perfil) ? user.perfil : 'visualizador';
   document.body.classList.add('perfil-'+perfilClasse);
 
@@ -19854,7 +19959,8 @@ function hubAtalhosPorModulo(u){
   let algum=false;
   document.querySelectorAll('.hub-chip[data-hb]').forEach(c=>{
     const telas=HUB_ATALHO_TELAS[c.dataset.hb];
-    const pode=!telas || telas.some(p=>podeTela(p,u));
+    // "+ Lançamento" grava: pede uma tela onde a pessoa altera (não basta ver)
+    const pode=!telas || telas.some(p=>c.dataset.hb==='lancamento' ? podeEditarTela(p,u) : podeTela(p,u));
     c.style.display = pode ? '' : 'none';
     if(pode) algum=true;
   });
@@ -19966,6 +20072,7 @@ function hubAbrir(){
   hubSeloMoviApp();
 
   document.getElementById('hub-screen').classList.add('visible');
+  document.body.classList.remove('tela-so-ver');   // o menu inicial não é tela "só ver"; volta ao fechar
   aplicarTemaDaTela();             // o menu inicial é do MoviOne
   try{ sessionStorage.setItem(HUB_VISTO_KEY,'1'); }catch(e){}
 }
@@ -20053,7 +20160,7 @@ function hubFechar(pagina){
     if(!pagina){ mostrarSemTelas(); return; }
   }
   if(pagina) navTo(pagina);
-  else if(aplicarTemaDaTela()) redesenharTema();
+  else { if(aplicarTemaDaTela()) redesenharTema(); aplicarSoVer(); }
 }
 
 // ---------- balões dos atalhos rápidos ----------
@@ -20326,7 +20433,7 @@ function hbContas(el){
   const soma=a=>a.reduce((s,{l})=>s+(+l.aPagar||0),0);
   const venc=lista.filter(x=>(x.l.data||'')<hj), hoj=lista.filter(x=>x.l.data===hj), prox=lista.filter(x=>x.l.data>hj);
   const qtd=n=>`${n} conta${n===1?'':'s'}`;
-  const pode=!document.body.classList.contains('perfil-visualizador');
+  const pode=!document.body.classList.contains('perfil-visualizador') && podeEditarTela('contas');
   el.innerHTML=`
     <div class="hb-kpis">
       <div class="hb-kpi verm"><small>Vencidas</small><b>${brl(soma(venc),true)}</b><span>${qtd(venc.length)}</span></div>
@@ -20589,7 +20696,8 @@ let _usuariosLista = [], _modUsr = null;
 function modResumo(u){
   if(!Array.isArray(u.modulos)) return 'Todas as telas';
   const n = u.modulos.filter(p=>MOD_TELAS.includes(p)).length;
-  return `${n} de ${MOD_TELAS.length} telas`;
+  const k = Array.isArray(u.modulos_ver) ? u.modulos_ver.filter(p=>u.modulos.includes(p)).length : 0;
+  return `${n} de ${MOD_TELAS.length} telas${k?` · ${k} só ver`:''}`;
 }
 function abrirModulosUsuario(id){
   const u=_usuariosLista.find(x=>x.id===id); if(!u) return;
@@ -20597,16 +20705,19 @@ function abrirModulosUsuario(id){
   document.getElementById('mod-titulo').textContent = 'Módulos — '+(u.nome||u.email||'usuário');
   const perfilLabel={operador:'Operador',visualizador:'Visualizador',user:'Visualizador'};
   const pode = u.perfil==='operador' ? 'pode lançar e editar, sem excluir' : 'só consulta, sem alterar nada';
+  const soVerOk = u.perfil==='operador';   // o Visualizador já só vê; o administrador altera tudo
   document.getElementById('mod-perfil-aviso').innerHTML = `Perfil <b>${escHtml(perfilLabel[u.perfil]||u.perfil)}</b>: ${pode} — isso continua igual (muda em ✎ Editar). `
-    + `Aqui você escolhe <b>quais telas e sistemas</b> esta pessoa vê.`;
+    + `Aqui você escolhe <b>quais telas e sistemas</b> esta pessoa vê`
+    + (soVerOk ? ` e em quais ela <b>só vê</b>, sem alterar (👁 só ver).` : '.');
   const lista = Array.isArray(u.modulos) ? u.modulos : null;
   document.querySelector(`input[name="mod-modo"][value="${lista?'escolher':'todas'}"]`).checked = true;
   // ao passar para "escolher", começa com tudo marcado (ou com a lista salva)
   const marcadas = new Set(lista || MOD_TELAS);
+  const soVer = new Set(lista && Array.isArray(u.modulos_ver) ? u.modulos_ver : []);
   document.getElementById('mod-lista').innerHTML = MODULOS_MOVIONE.map((grp,gi)=>`
     <div class="mod-grupo">
       <label class="mod-grupo-tit"><input type="checkbox" class="mod-g" data-g="${gi}" onchange="modMarcarGrupo(${gi},this.checked)"> ${escHtml(grp.g)} <span class="mod-g-n" id="mod-g-n-${gi}"></span></label>
-      <div class="mod-telas">${grp.telas.map(([tid,nome])=>`<label class="mod-tela"><input type="checkbox" class="mod-t" data-g="${gi}" value="${tid}" ${marcadas.has(tid)?'checked':''} onchange="modAtualizar()"> ${escHtml(nome)}${TELAS_FINANCEIRAS.includes(tid)?' <span class="mod-fin" title="Tela com dados financeiros do MoviOne">💲</span>':''}</label>`).join('')}</div>
+      <div class="mod-telas">${grp.telas.map(([tid,nome])=>`<div class="mod-linha"><label class="mod-tela"><input type="checkbox" class="mod-t" data-g="${gi}" value="${tid}" ${marcadas.has(tid)?'checked':''} onchange="modAtualizar()"> ${escHtml(nome)}${TELAS_FINANCEIRAS.includes(tid)?' <span class="mod-fin" title="Tela com dados financeiros do MoviOne">💲</span>':''}</label>${soVerOk && TELAS_SO_VER.includes(tid)?`<label class="mod-ver" title="Só ver: a tela aparece, mas sem lançar, editar nem excluir"><input type="checkbox" class="mod-v" data-t="${tid}" ${soVer.has(tid)?'checked':''} onchange="modAtualizar()"> 👁 só ver</label>`:''}</div>`).join('')}</div>
     </div>`).join('');
   document.getElementById('mod-sistemas').innerHTML = `
     <label class="mod-tela"><input type="checkbox" id="mod-sis-movifiber" ${u.movifiber?'checked':''}> MoviFiber <span class="mod-dica">projetos e viabilidade FTTH</span></label>
@@ -20617,6 +20728,8 @@ function abrirModulosUsuario(id){
 }
 const modEscolher = () => document.querySelector('input[name="mod-modo"]:checked')?.value==='escolher';
 const modSelecionadas = () => [...document.querySelectorAll('#mod-lista .mod-t:checked')].map(i=>i.value);
+// "só ver" só conta para tela marcada
+const modSoVer = () => { const sel=modSelecionadas(); return [...document.querySelectorAll('#mod-lista .mod-v:checked')].map(i=>i.dataset.t).filter(t=>sel.includes(t)); };
 function modTrocarModo(){
   const esc = modEscolher();
   document.getElementById('mod-lista').classList.toggle('desligado', !esc);
@@ -20636,29 +20749,40 @@ function modAtualizar(){
     const el=document.getElementById('mod-g-n-'+gi); if(el) el.textContent=`${n}/${ts.length}`;
   });
   const sel=modSelecionadas(), btn=document.getElementById('mod-btn-salvar'), cont=document.getElementById('mod-contagem');
+  // o "só ver" de uma tela desmarcada fica apagado (e não é gravado)
+  document.querySelectorAll('#mod-lista .mod-v').forEach(v=>{ v.disabled = !modEscolher() || !sel.includes(v.dataset.t); });
+  const ver=modSoVer();
   if(modEscolher()){
-    cont.textContent = sel.length ? `${sel.length} de ${MOD_TELAS.length} telas` : 'Marque pelo menos uma tela';
+    cont.textContent = sel.length ? `${sel.length} de ${MOD_TELAS.length} telas${ver.length?` · ${ver.length} só ver`:''}` : 'Marque pelo menos uma tela';
     btn.disabled = !sel.length;
   }else{ cont.textContent='Todas as telas do perfil'; btn.disabled=false; }
-  modMostrarTrava(sel);
+  modMostrarTrava(sel, ver);
 }
 // o que o BANCO entrega para esta seleção (a mesma regra de pode_modulo no Supabase)
-function modMostrarTrava(sel){
+function modMostrarTrava(sel, ver){
+  ver = ver || [];
   const el=document.getElementById('mod-trava'); if(!el) return;
   if(!modEscolher() || !sel.length){ el.textContent=''; return; }
-  const fin = sel.some(t=>TELAS_FINANCEIRAS.includes(t)), req = sel.some(t=>TELAS_REQUISICOES.includes(t));
-  el.innerHTML = fin
-    ? '💲 Com tela financeira marcada, esta pessoa recebe os dados financeiros do MoviOne (o banco libera o grupo inteiro; as telas não marcadas só somem do menu).'
-    : '🔒 Sem tela 💲: o banco não entrega a esta pessoa lançamentos, contas bancárias, caixa nem compras.'
-      + (req ? ' As requisições de compra do Estoque continuam liberadas.' : '');
+  const fin = sel.filter(t=>TELAS_FINANCEIRAS.includes(t)), req = sel.filter(t=>TELAS_REQUISICOES.includes(t));
+  const finAltera = fin.some(t=>!ver.includes(t)), reqAltera = req.some(t=>!ver.includes(t));
+  if(!fin.length){
+    el.innerHTML = '🔒 Sem tela 💲: o banco não entrega a esta pessoa lançamentos, contas bancárias, caixa nem compras.'
+      + (req.length ? (reqAltera ? ' As requisições de compra do Estoque continuam liberadas.' : ' As requisições de compra do Estoque ficam só para ver.') : '');
+  }else if(!finAltera){
+    el.innerHTML = '👁 Todas as telas 💲 marcadas são "só ver": o banco mostra os dados financeiros do MoviOne, mas recusa qualquer alteração desta pessoa.';
+  }else{
+    el.innerHTML = '💲 Com tela financeira marcada, esta pessoa recebe os dados financeiros do MoviOne (o banco libera o grupo inteiro; as telas não marcadas só somem do menu).'
+      + (fin.some(t=>ver.includes(t)) ? ' Nas telas 💲 "só ver" os botões de alterar somem, mas o banco ainda aceita alterações dela, porque há tela 💲 que ela altera.' : '');
+  }
 }
 async function salvarModulosUsuario(){
   const u=_modUsr; if(!u) return;
   const sel = modEscolher() ? modSelecionadas() : null;
   if(sel && !sel.length){ showToast('Marque pelo menos uma tela.', true); return; }
+  const ver = sel && u.perfil==='operador' ? modSoVer() : [];
   const btn=document.getElementById('mod-btn-salvar'); btn.disabled=true;
   try{
-    const { error } = await sbClient.rpc('admin_set_modulos', { p_id:u.id, p_modulos:sel });
+    const { error } = await sbClient.rpc('admin_set_modulos', { p_id:u.id, p_modulos:sel, p_ver: ver.length ? ver : null });
     if(error) throw error;
     const mf=document.getElementById('mod-sis-movifiber').checked, rt=document.getElementById('mod-sis-roteadores').checked;
     if(mf!==!!u.movifiber){ const { error:e1 } = await sbClient.rpc('admin_set_movifiber',{ p_id:u.id, p_liberado:mf }); if(e1) throw e1; }
@@ -22399,7 +22523,7 @@ const cmpR = v => estFmtBRL(+v||0);
 const cmpR4 = v => (+v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL',minimumFractionDigits:2,maximumFractionDigits:4});
 const cmpN = v => (+v||0).toLocaleString('pt-BR',{maximumFractionDigits:2});
 const cmpGerencia = () => (window._usuario||{}).perfil==='admin';
-const cmpPodeEditar = () => ['admin','operador'].includes((window._usuario||{}).perfil);
+const cmpPodeEditar = () => ['admin','operador'].includes((window._usuario||{}).perfil) && podeEditarTela(telaAtiva());
 function cmpD(d){ return d ? fmtData(String(d).slice(0,10)) : '—'; }
 function cmpDH(ts){ if(!ts) return '—'; const d=new Date(ts); return isNaN(d)?'—':d.toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'}); }
 function cmpDiasAte(iso){ if(!iso) return null; const a=new Date(hoje()+'T12:00:00'), b=new Date(String(iso).slice(0,10)+'T12:00:00'); return Math.round((b-a)/864e5); }
@@ -22463,6 +22587,12 @@ function cmpPeca(id){ return id==null ? null : (_cpEstoque||[]).find(p=>p.id===i
 function cmpSaldoTotal(pid){ return (_cpSaldos||[]).filter(s=>s.peca_id===pid).reduce((a,s)=>a+(s.qtd||0),0); }
 
 async function cmpRpc(nome, args){
+  // quem só pode ver (Usuários › Módulos) nem chega ao banco — que recusaria também
+  const grupo = /^compras_requisicao_/.test(nome) ? 'requisicoes' : 'financeiro';
+  if(window._usuario && !podeAlterarGrupo(grupo)){
+    const m = grupo==='requisicoes' ? 'Seu usuário só pode ver as requisições de compra, sem alterar.' : 'Seu usuário só pode ver as compras, sem alterar.';
+    showToast(m, true); return { erro:{ message:m } };
+  }
   try{
     const { data, error } = await sbClient.rpc(nome, args);
     if(error){ showToast(cmpMsgErro(error), true); return { erro:error }; }
