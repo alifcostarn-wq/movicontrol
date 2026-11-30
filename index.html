@@ -19683,9 +19683,10 @@ function temTelaFinanceira(u){
   return !Array.isArray(u.modulos) || u.modulos.some(t=>TELAS_FINANCEIRAS.includes(t));
 }
 /* "Só ver" (perfis.modulos_ver): a tela aparece, mas sem lançar, editar nem excluir.
-   Em todas as telas da lista, cada uma varrida (cada controle de alterar some ou é barrado). Clientes,
-   Campo e Documentos: trava só na tela. Cobrança e Métricas: a página e o servidor (MoviTalk e
-   ixc-sync) recusam as gravações de quem só vê.
+   Em todas as telas da lista. As 💲, o Estoque, Clientes, Campo e Documentos foram varridos com dados de
+   exemplo (cada controle de alterar some ou é barrado); Cobrança e Métricas dependem do IXC para mostrar
+   dados e ficam garantidas pela barreira nas funções e pelo servidor (MoviTalk e ixc-sync recusam as
+   gravações de quem só vê). Clientes, Campo e Documentos: trava só na tela.
    Tela por tela quem barra é a página; no banco a regra é por grupo (pode_modulo_editar):
    se TODAS as telas 💲 da pessoa forem "só ver", o banco recusa as alterações financeiras. */
 const TELAS_SO_VER = [...TELAS_FINANCEIRAS, 'cp-estoque', 'clientes', 'cp-registros', 'cp-tecnicos', 'cp-movimentacoes', 'modelos-doc', 'cobranca', 'metricas'];
