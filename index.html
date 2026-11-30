@@ -2718,6 +2718,24 @@ body.perfil-operador #nav-cp-acessos,
 body.perfil-operador #nav-config,
 body.perfil-operador #nav-sec-admin{display:none !important}
 
+/* Usuários › Módulos */
+.mod-btn-usr{padding:4px 10px;font-size:11.5px;white-space:nowrap}
+.mod-aviso{font-size:12.5px;color:var(--text2);background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:12px;line-height:1.5}
+.mod-modo{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+.mod-modo label{display:flex;gap:8px;align-items:baseline;cursor:pointer;font-size:13px;flex-wrap:wrap}
+.mod-modo label span{color:var(--text3);font-size:11.5px}
+#mod-lista.desligado{opacity:.45}
+.mod-grupo{border:1px solid var(--border);border-radius:10px;padding:8px 10px;margin-bottom:8px}
+.mod-grupo-tit{display:flex;align-items:center;gap:8px;font-weight:700;font-size:12.5px;cursor:pointer}
+.mod-g-n{margin-left:auto;font-weight:500;color:var(--text3);font-size:11px;font-variant-numeric:tabular-nums}
+.mod-telas{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:2px 12px;margin-top:6px;padding-left:22px}
+.mod-tela{display:flex;align-items:center;gap:7px;font-size:12.5px;cursor:pointer;padding:3px 0;flex-wrap:wrap}
+.mod-dica{color:var(--text3);font-size:11px}
+.mod-ro{cursor:default}
+.mod-sec-tit{font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text3);margin:14px 0 6px}
+.mod-nota{font-size:11.5px;color:var(--text3);margin-top:12px;line-height:1.5}
+.mod-contagem{margin-right:auto;font-size:12px;color:var(--text3)}
+
 /* ============================================================
    MÓDULO CAMPO (Chamados/OS/Técnicos/Estoque)
    ============================================================ */
@@ -4153,7 +4171,7 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
             <thead><tr>
               <th>Nome</th>
               <th>E-mail</th>
-              <th>Perfil</th><th>MoviFiber</th><th>Roteadores</th>
+              <th>Perfil</th><th>Módulos</th><th>MoviFiber</th><th>Roteadores</th>
               <th>Cadastrado em</th>
               <th></th>
             </tr></thead>
@@ -4903,6 +4921,32 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
         <div class="modal-footer">
           <button class="btn" onclick="fecharModal('modal-novo-usuario')">Cancelar</button>
           <button class="btn btn-primary" id="mu-btn-salvar" onclick="salvarNovoUsuario()">Criar usuário</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL MÓDULOS DO USUÁRIO (Usuários › Módulos) -->
+    <div class="modal-overlay" id="modal-modulos">
+      <div class="modal md">
+        <div class="modal-header">
+          <div class="modal-title" id="mod-titulo">Módulos do usuário</div>
+          <button class="modal-close" onclick="fecharModal('modal-modulos')">✕</button>
+        </div>
+        <div class="modal-body" style="max-height:68vh;overflow:auto">
+          <div id="mod-perfil-aviso" class="mod-aviso"></div>
+          <div class="mod-modo">
+            <label><input type="radio" name="mod-modo" value="todas" onchange="modTrocarModo()"> <b>Todas as telas do perfil</b> <span>como sempre foi</span></label>
+            <label><input type="radio" name="mod-modo" value="escolher" onchange="modTrocarModo()"> <b>Escolher as telas</b> <span>só as marcadas aparecem no menu; as outras ficam fechadas</span></label>
+          </div>
+          <div id="mod-lista"></div>
+          <div class="mod-sec-tit">Outros sistemas</div>
+          <div id="mod-sistemas"></div>
+          <div class="mod-nota">Vale no próximo acesso desta pessoa (ou quando ela recarregar a página). As telas de Sistema — Usuários, Acessos e Configurações — são só dos administradores.</div>
+        </div>
+        <div class="modal-footer">
+          <span id="mod-contagem" class="mod-contagem"></span>
+          <button class="btn" onclick="fecharModal('modal-modulos')">Cancelar</button>
+          <button class="btn btn-primary" id="mod-btn-salvar" onclick="salvarModulosUsuario()">Salvar</button>
         </div>
       </div>
     </div>
@@ -8178,6 +8222,8 @@ function navInitAccordion(){
 document.addEventListener('DOMContentLoaded', navInitAccordion);
 
 function navTo(page,btn){
+  // tela não liberada para o usuário (Usuários › Módulos): fica onde está
+  if(window._usuario && !podeTela(page)){ showToast('Seu usuário não tem acesso a esta tela.', true); return; }
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(i=>i.classList.remove('active'));
   document.getElementById('page-'+page).classList.add('active');
@@ -19496,9 +19542,84 @@ async function authEntrarCom(authUser,msgId){
     roteadores: !!perfil?.roteadores,
     atendimento: !!perfil?.atendimento,
     movifiber: !!perfil?.movifiber,
+    // telas liberadas (Usuários › Módulos): null = todas as do perfil
+    modulos: Array.isArray(perfil?.modulos) ? perfil.modulos.map(String) : null,
   };
   await entrarNoSistema(user);
   return true;
+}
+
+/* ===== MÓDULOS POR USUÁRIO (Usuários › Módulos) ==============================
+   perfis.modulos: null = todas as telas do perfil (como sempre foi); uma lista =
+   só as telas dela. O administrador vê tudo. O perfil continua decidindo o que a
+   pessoa pode alterar e excluir; aqui se decide quais telas ela vê.
+   As telas de Sistema (Usuários, Acessos, Configurações) seguem só do
+   administrador e os Roteadores têm a chave própria: não entram na lista.
+   É controle de TELA: os dados que o banco libera pelo perfil continuam vindo. */
+const MODULOS_MOVIONE = [
+  { g:'Principal',       telas:[['painel','Painel de Controle'],['diario','Livro Diário']] },
+  { g:'Financeiro',      telas:[['fluxo','Fluxo de Caixa / DRE'],['contas','Contas a Pagar/Receber'],['compras','Compras'],['tesouraria','Tesouraria'],
+                                ['caixa','Fechamento de caixa'],['simulador','Simulador de Lucros'],['governanca','Governança'],['planejamento','Planejamento Financeiro']] },
+  { g:'Análises',        telas:[['intel','Inteligência Financeira'],['cobranca','Cobrança'],['metricas','Métricas recorrentes'],['analises','Diagnóstico']] },
+  { g:'Cadastros',       telas:[['clientes','Clientes'],['fornecedores','Fornecedores'],['bancos','Contas Bancárias'],['plano','Plano de Contas']] },
+  { g:'Campo (moviTec)', telas:[['cp-registros','Assinaturas e fotos'],['cp-tecnicos','Técnicos'],['cp-estoque','Estoque (com painel e requisições)'],['cp-movimentacoes','Movimentações']] },
+  { g:'Outros',          telas:[['modelos-doc','Documentos']] },
+];
+const MOD_TELAS = MODULOS_MOVIONE.flatMap(x=>x.telas.map(t=>t[0]));
+// abas que são parte de outra tela (o Estoque tem o painel e as requisições)
+const MOD_MAE = { 'cp-estoque-bi':'cp-estoque', 'cp-requisicoes':'cp-estoque' };
+const modTela = p => MOD_MAE[p] || p;
+function podeTela(page, u){
+  u = u || window._usuario;
+  if(!u) return false;
+  if(u.perfil==='admin') return true;
+  const p = modTela(page);
+  if(p==='roteadores') return !!u.roteadores;           // a chave própria
+  if(!Array.isArray(u.modulos)) return true;             // padrão do perfil: como sempre foi
+  return u.modulos.includes(p);                          // lista própria: só o que está nela
+}
+// a primeira tela liberada, na ordem do menu (com prefixo: só daquele grupo, ex.: 'cp-')
+function primeiraTela(u, prefixo){
+  return MOD_TELAS.find(p=>(!prefixo || p.startsWith(prefixo)) && podeTela(p, u)) || null;
+}
+/* Esconde do menu as telas não liberadas (e o grupo que ficar vazio). Só
+   esconde: o que o perfil e as chaves já escondem continua escondido. */
+function aplicarModulosNoMenu(u){
+  document.querySelectorAll('.nav-item[data-page]').forEach(b=>{
+    if(!podeTela(b.dataset.page, u)) b.style.display='none';
+  });
+  document.querySelectorAll('.nav-group').forEach(g=>{
+    const itens=[...g.querySelectorAll('.nav-item')];
+    const vazio = itens.length && itens.every(b=>getComputedStyle(b).display==='none');
+    const cab=document.querySelector(`.nav-section[data-group="${g.id.replace('nav-group-','')}"]`);
+    if(vazio){ g.style.display='none'; if(cab) cab.style.display='none'; }
+  });
+}
+// Sem nenhuma tela liberada: um aviso no lugar de um sistema em branco
+function mostrarSemTelas(){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  let el=document.getElementById('page-sem-telas');
+  if(!el){
+    el=document.createElement('div'); el.className='page'; el.id='page-sem-telas';
+    el.innerHTML=`<div class="card" style="max-width:520px;margin:40px auto;text-align:center;padding:28px">
+      <div style="font-size:34px;margin-bottom:8px">🔒</div>
+      <div style="font-weight:700;font-size:16px;margin-bottom:6px">Nenhuma tela liberada para o seu usuário</div>
+      <div style="color:var(--text3);font-size:13px;line-height:1.5">Peça ao administrador para liberar as telas em Usuários › Módulos.</div></div>`;
+    (document.getElementById('page-painel')?.parentNode || document.body).appendChild(el);
+  }
+  el.classList.add('active');
+  document.getElementById('page-title').textContent='Sem telas liberadas';
+  document.getElementById('page-sub').textContent='';
+}
+/* Na entrada (login ou F5): menu ajustado e a primeira tela certa. O Painel já
+   vem ativo no HTML; quem não tem o Painel cai na primeira tela liberada. */
+function modulosNaEntrada(u){
+  aplicarModulosNoMenu(u);
+  if(podeTela('painel', u)){ renderPainel(); return 'painel'; }
+  const prim=primeiraTela(u);
+  if(prim){ navTo(prim); return prim; }
+  mostrarSemTelas();
+  return null;
 }
 
 async function fazerLogin(){
@@ -19651,7 +19772,8 @@ async function entrarNoSistema(user){
   document.getElementById('nav-config').style.display='';
   // Menu de documentos/modelos visível para todos que logam (CSS oculta de visualizador)
   document.getElementById('nav-modelos-doc').style.display='';
-  renderPainel();
+  // telas liberadas (Usuários › Módulos): menu e primeira tela — vale também no F5
+  modulosNaEntrada(user);
   atualizarBadges();
   // Carrega dados do módulo de campo (chamados/OS/técnicos/estoque)
   carregarCampo();
@@ -19690,9 +19812,9 @@ const HUB_ICO={
    sessão é a mesma do MoviOne — o clique derrubaria o login daqui também.
    `abre`: página do MoviOne. `url`: outro sistema, numa aba própria. */
 const HUB_APPS=[
-  { id:'movione',    nome:'MoviOne',    desc:'Financeiro, cobrança, clientes e campo',     cor:'#5056E0', ico:'grade',    logo:'/movione-icon.svg', abre:'painel' },
+  { id:'movione',    nome:'MoviOne',    desc:'Financeiro, cobrança, clientes e campo',     cor:'#5056E0', ico:'grade',    logo:'/movione-icon.svg', abre:'painel', pode:u=>!!primeiraTela(u) },
   { id:'movitalk',   nome:'MoviTalk',   desc:'Atendimento pelo WhatsApp',                  cor:'#00A859', ico:'chat',     logo:'/movitalk-icon.svg', url:'/atendimento.html', pode:u=>u.perfil==='admin'||u.atendimento },
-  { id:'movitec',    nome:'moviTec',    desc:'Assinaturas, fotos, técnicos e estoque do campo',  cor:'#004E98', ico:'chave',    logo:'/movitec-icon.svg', abre:'cp-registros' },
+  { id:'movitec',    nome:'moviTec',    desc:'Assinaturas, fotos, técnicos e estoque do campo',  cor:'#004E98', ico:'chave',    logo:'/movitec-icon.svg', abre:'cp-registros', pode:u=>!!primeiraTela(u,'cp-') },
   { id:'movifiber',  nome:'MoviFiber',  desc:'Projetos e viabilidade FTTH',                cor:'#3C9D23', ico:'antena',   logo:'/movifiber-icon.svg', url:'/movifiber.html', pode:u=>u.perfil==='admin'||u.movifiber, semSelo:true },
   { id:'roteadores', nome:'Roteadores', desc:'Equipamentos dos clientes (TR-069)',         cor:'#FF8C2E', ico:'roteador', abre:'roteadores', pode:u=>u.perfil==='admin'||u.roteadores },
   { id:'moviapp',    nome:'MoviApp',    desc:'App do assinante (abre como o cliente vê)',   cor:'#7B4FC7', ico:'celular',  url:'/moviapp.html' },
@@ -19702,6 +19824,20 @@ const hubSvg=(n,cls)=>`<svg class="ic${cls?' '+cls:''}" viewBox="0 0 24 24" aria
 const hubMarca=a=>a.logo?`<img src="${a.logo}" alt="" width="48" height="48">`:hubSvg(a.ico);
 const hubPode=(a,u)=>!a.pode||!!a.pode(u||{});
 const hubPlural=(n,um,varios)=>n===1?um:n.toLocaleString('pt-BR')+' '+varios;
+
+// atalhos rápidos: cada um some quando a tela dele não está liberada (Usuários › Módulos)
+const HUB_ATALHO_TELAS={ lancamento:['diario','contas'], contas:['contas'], cliente:['clientes'], cobranca:['cobranca'], fluxo:['fluxo'] };
+function hubAtalhosPorModulo(u){
+  let algum=false;
+  document.querySelectorAll('.hub-chip[data-hb]').forEach(c=>{
+    const telas=HUB_ATALHO_TELAS[c.dataset.hb];
+    const pode=!telas || telas.some(p=>podeTela(p,u));
+    c.style.display = pode ? '' : 'none';
+    if(pode) algum=true;
+  });
+  const sec=document.querySelector('.hub-atalhos');
+  if(sec) sec.style.display = algum ? '' : 'none';
+}
 
 function hubRender(){
   const u=window._usuario||{};
@@ -19728,6 +19864,8 @@ function hubSelo(id,texto,tom){
 }
 
 function hubSeloMoviOne(){
+  // o selo fala das contas a pagar: só para quem tem essa tela
+  if(!podeTela('contas')){ hubSelo('movione',''); return; }
   const lc=gd('sf_lancamentos'), hj=hoje();
   const venc=lc.filter(l=>l.status==='A Pagar'&&(l.data||'')<hj).length;
   const vHoje=lc.filter(l=>l.status==='A Pagar'&&l.data===hj).length;
@@ -19795,6 +19933,7 @@ function hubAbrir(){
 
   hubBalaoFechar();
   hubRender();
+  hubAtalhosPorModulo(u);
   hubSeloMoviOne();
   if(_hubCampoPronto) hubSeloCampo();
   else setTimeout(()=>{ if(!_hubCampoPronto) hubSelo('movitec',''); },20000);
@@ -19885,6 +20024,11 @@ function hubSisNovaAba(){
 function hubFechar(pagina){
   hubBalaoFechar();
   document.getElementById('hub-screen').classList.remove('visible');
+  // a tela do cartão não está liberada: a primeira liberada daquele sistema
+  if(pagina && !podeTela(pagina)){
+    pagina = pagina.startsWith('cp-') ? primeiraTela(window._usuario,'cp-') : primeiraTela(window._usuario);
+    if(!pagina){ mostrarSemTelas(); return; }
+  }
   if(pagina) navTo(pagina);
   else if(aplicarTemaDaTela()) redesenharTema();
 }
@@ -20417,6 +20561,81 @@ async function toggleMovifiber(id, liberado, el){
   }
   showToast(liberado?'✅ Acesso ao MoviFiber liberado.':'Acesso ao MoviFiber removido.');
 }
+/* ---- Usuários › Módulos: a janela de escolher as telas de cada pessoa ---- */
+let _usuariosLista = [], _modUsr = null;
+function modResumo(u){
+  if(!Array.isArray(u.modulos)) return 'Todas as telas';
+  const n = u.modulos.filter(p=>MOD_TELAS.includes(p)).length;
+  return `${n} de ${MOD_TELAS.length} telas`;
+}
+function abrirModulosUsuario(id){
+  const u=_usuariosLista.find(x=>x.id===id); if(!u) return;
+  _modUsr = u;
+  document.getElementById('mod-titulo').textContent = 'Módulos — '+(u.nome||u.email||'usuário');
+  const perfilLabel={operador:'Operador',visualizador:'Visualizador',user:'Visualizador'};
+  const pode = u.perfil==='operador' ? 'pode lançar e editar, sem excluir' : 'só consulta, sem alterar nada';
+  document.getElementById('mod-perfil-aviso').innerHTML = `Perfil <b>${escHtml(perfilLabel[u.perfil]||u.perfil)}</b>: ${pode} — isso continua igual (muda em ✎ Editar). `
+    + `Aqui você escolhe <b>quais telas e sistemas</b> esta pessoa vê.`;
+  const lista = Array.isArray(u.modulos) ? u.modulos : null;
+  document.querySelector(`input[name="mod-modo"][value="${lista?'escolher':'todas'}"]`).checked = true;
+  // ao passar para "escolher", começa com tudo marcado (ou com a lista salva)
+  const marcadas = new Set(lista || MOD_TELAS);
+  document.getElementById('mod-lista').innerHTML = MODULOS_MOVIONE.map((grp,gi)=>`
+    <div class="mod-grupo">
+      <label class="mod-grupo-tit"><input type="checkbox" class="mod-g" data-g="${gi}" onchange="modMarcarGrupo(${gi},this.checked)"> ${escHtml(grp.g)} <span class="mod-g-n" id="mod-g-n-${gi}"></span></label>
+      <div class="mod-telas">${grp.telas.map(([tid,nome])=>`<label class="mod-tela"><input type="checkbox" class="mod-t" data-g="${gi}" value="${tid}" ${marcadas.has(tid)?'checked':''} onchange="modAtualizar()"> ${escHtml(nome)}</label>`).join('')}</div>
+    </div>`).join('');
+  document.getElementById('mod-sistemas').innerHTML = `
+    <label class="mod-tela"><input type="checkbox" id="mod-sis-movifiber" ${u.movifiber?'checked':''}> MoviFiber <span class="mod-dica">projetos e viabilidade FTTH</span></label>
+    <label class="mod-tela"><input type="checkbox" id="mod-sis-roteadores" ${u.roteadores?'checked':''}> Roteadores (TR-069) <span class="mod-dica">ver e mexer nos roteadores dos clientes</span></label>
+    <div class="mod-tela mod-ro">${u.atendimento?'✅':'⛔'} MoviTalk <span class="mod-dica">${u.atendimento?'liberado':'não liberado'} · quem libera é o administrador do MoviTalk, em Equipe</span></div>`;
+  modTrocarModo();
+  abrirModal('modal-modulos');
+}
+const modEscolher = () => document.querySelector('input[name="mod-modo"]:checked')?.value==='escolher';
+const modSelecionadas = () => [...document.querySelectorAll('#mod-lista .mod-t:checked')].map(i=>i.value);
+function modTrocarModo(){
+  const esc = modEscolher();
+  document.getElementById('mod-lista').classList.toggle('desligado', !esc);
+  document.querySelectorAll('#mod-lista input').forEach(i=>{ i.disabled=!esc; });
+  modAtualizar();
+}
+function modMarcarGrupo(gi, on){
+  document.querySelectorAll(`#mod-lista .mod-t[data-g="${gi}"]`).forEach(i=>{ i.checked=on; });
+  modAtualizar();
+}
+function modAtualizar(){
+  MODULOS_MOVIONE.forEach((grp,gi)=>{
+    const ts=[...document.querySelectorAll(`#mod-lista .mod-t[data-g="${gi}"]`)];
+    const n=ts.filter(i=>i.checked).length;
+    const g=document.querySelector(`#mod-lista .mod-g[data-g="${gi}"]`);
+    if(g){ g.checked = n===ts.length; g.indeterminate = n>0 && n<ts.length; }
+    const el=document.getElementById('mod-g-n-'+gi); if(el) el.textContent=`${n}/${ts.length}`;
+  });
+  const sel=modSelecionadas(), btn=document.getElementById('mod-btn-salvar'), cont=document.getElementById('mod-contagem');
+  if(modEscolher()){
+    cont.textContent = sel.length ? `${sel.length} de ${MOD_TELAS.length} telas` : 'Marque pelo menos uma tela';
+    btn.disabled = !sel.length;
+  }else{ cont.textContent='Todas as telas do perfil'; btn.disabled=false; }
+}
+async function salvarModulosUsuario(){
+  const u=_modUsr; if(!u) return;
+  const sel = modEscolher() ? modSelecionadas() : null;
+  if(sel && !sel.length){ showToast('Marque pelo menos uma tela.', true); return; }
+  const btn=document.getElementById('mod-btn-salvar'); btn.disabled=true;
+  try{
+    const { error } = await sbClient.rpc('admin_set_modulos', { p_id:u.id, p_modulos:sel });
+    if(error) throw error;
+    const mf=document.getElementById('mod-sis-movifiber').checked, rt=document.getElementById('mod-sis-roteadores').checked;
+    if(mf!==!!u.movifiber){ const { error:e1 } = await sbClient.rpc('admin_set_movifiber',{ p_id:u.id, p_liberado:mf }); if(e1) throw e1; }
+    if(rt!==!!u.roteadores){ const { error:e2 } = await sbClient.rpc('admin_set_roteadores',{ p_id:u.id, p_liberado:rt }); if(e2) throw e2; }
+    fecharModal('modal-modulos');
+    showToast('Módulos salvos. Valem no próximo acesso desta pessoa (ou quando ela recarregar a página).');
+    await renderUsuarios();
+  }catch(e){ showToast('Erro ao salvar: '+(e.message||e), true); }
+  finally{ btn.disabled=false; }
+}
+
 async function renderUsuarios(){
   const { data: usuariosRaw, error } = await sbClient.from('perfis').select('*').order('criado_em',{ascending:true});
   // Esconde técnicos da lista do sistema financeiro (gerenciados na aba Técnicos)
@@ -20425,13 +20644,17 @@ async function renderUsuarios(){
   const perfilCor={admin:'s-recebido',operador:'s-a-receber',visualizador:'s-a-pagar',user:'s-a-pagar'};
   const tb=document.getElementById('tbody-usuarios');
   if(!tb)return;
-  if(error){tb.innerHTML='<tr><td colspan="7" style="text-align:center;color:var(--text3);padding:24px">Erro ao carregar usuários.</td></tr>';return;}
+  if(error){tb.innerHTML='<tr><td colspan="8" style="text-align:center;color:var(--text3);padding:24px">Erro ao carregar usuários.</td></tr>';return;}
+  _usuariosLista = usuarios;
   const eu = (await sbClient.auth.getUser()).data?.user?.id;
   tb.innerHTML=usuarios.map(u=>`
     <tr>
       <td><b>${u.nome||'—'}</b></td>
       <td class="td-muted">${u.email||'—'}</td>
       <td><span class="status-badge ${perfilCor[u.perfil]||''}">${perfilLabel[u.perfil]||u.perfil}</span></td>
+      <td>${u.perfil==='admin'
+        ? '<span class="status-badge s-recebido" title="Administradores sempre veem todas as telas">🔓 todas</span>'
+        : `<button type="button" class="btn mod-btn-usr" onclick="abrirModulosUsuario('${u.id}')" title="Escolher as telas e os sistemas que esta pessoa vê">${modResumo(u)} ✎</button>`}</td>
       <td>${u.perfil==='admin'
         ? '<span class="status-badge s-recebido" title="Administradores sempre têm acesso">🧵 sempre</span>'
         : `<label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:11px;color:var(--text3)">
