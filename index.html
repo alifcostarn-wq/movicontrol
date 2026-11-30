@@ -17581,6 +17581,11 @@ async function salvarEditLogin(){
 
 function renderCliFinanceiro(cli){
   const target = document.getElementById('cli-financ-content');
+  // sem tela financeira o banco não entrega lançamentos: dizer "nenhum lançamento" seria mentira
+  if(!temTelaFinanceira()){
+    target.innerHTML = '<div class="cli-empty-pane">Os lançamentos do MoviOne não aparecem para o seu usuário (nenhuma tela financeira liberada em Módulos).</div>';
+    return;
+  }
   const nome = (cli.nome||'').toLowerCase();
   const lc = gd('sf_lancamentos').filter(l => (l.cliente||'').toLowerCase()===nome);
   if(!lc.length){
@@ -19569,6 +19574,11 @@ async function authEntrarCom(authUser,msgId){
 const TELAS_FINANCEIRAS = ['painel','diario','fluxo','contas','compras','tesouraria','caixa','simulador',
                            'governanca','planejamento','intel','analises','bancos','plano','fornecedores'];
 const TELAS_REQUISICOES = ['compras','cp-estoque'];
+// o banco entrega os dados financeiros a este usuário? (a mesma regra de pode_modulo('financeiro'))
+function temTelaFinanceira(u){
+  u = u || window._usuario; if(!u) return false; if(u.perfil==='admin') return true;
+  return !Array.isArray(u.modulos) || u.modulos.some(t=>TELAS_FINANCEIRAS.includes(t));
+}
 const MODULOS_MOVIONE = [
   { g:'Principal',       telas:[['painel','Painel de Controle'],['diario','Livro Diário']] },
   { g:'Financeiro',      telas:[['fluxo','Fluxo de Caixa / DRE'],['contas','Contas a Pagar/Receber'],['compras','Compras'],['tesouraria','Tesouraria'],
