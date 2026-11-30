@@ -4587,7 +4587,7 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
         </div>
         <div class="modal-footer">
           <button class="btn" onclick="fecharModal('modal-fin-lembrete')">Fechar</button>
-          <button class="btn" id="fin-btn-enviar" onclick="finEnviarAgora()">📤 Enviar agora</button>
+          <button class="btn perm-edit" id="fin-btn-enviar" onclick="finEnviarAgora()">📤 Enviar agora</button>
           <button class="btn btn-primary" id="fin-btn-salvar" onclick="finSalvar()">Salvar</button>
         </div>
       </div>
@@ -5283,7 +5283,7 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
             <textarea id="fx-drill-nota" placeholder="Ex: energia alta — ar-condicionado do POP quebrou" style="width:100%;border:1.5px solid var(--border);border-radius:10px;padding:9px 12px;font-family:inherit;font-size:13px;resize:vertical;min-height:56px;background:var(--surface);color:var(--text)"></textarea>
             <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px">
               <span id="fx-drill-nota-meta" style="font-size:11px;color:var(--text3)"></span>
-              <button class="btn" onclick="fxSalvarNota()" style="font-size:11.5px;padding:6px 13px;background:#004E98;color:#fff;border-color:#4DA3E8">Salvar anotação</button>
+              <button class="btn perm-edit" onclick="fxSalvarNota()" style="font-size:11.5px;padding:6px 13px;background:#004E98;color:#fff;border-color:#4DA3E8">Salvar anotação</button>
             </div>
           </div>
         </div>
@@ -7835,10 +7835,12 @@ const SD_FINANCEIRO = ['sf_lancamentos','sf_mov_bancarias','sf_bancos','sf_forne
 function sd(k,v){
   // quem só pode ver o financeiro (Usuários › Módulos): recusa antes de mexer na tela —
   // o banco recusaria também, e a tela ficaria mostrando o que não foi gravado
-  if(SD_FINANCEIRO.includes(k) && window._usuario && !podeAlterarGrupo('financeiro')){
+  if(SD_FINANCEIRO.includes(k) && window._usuario){
     const antes = k==='sf_metas' ? (_cache.sf_metas||{}) : (_cache[k]||[]);
-    if(JSON.stringify(antes)!==JSON.stringify(v)) showToast(MSG_SO_VER, true);
-    return;
+    const mudou = JSON.stringify(antes)!==JSON.stringify(v);
+    if(!podeAlterarGrupo('financeiro')){ if(mudou) showToast(MSG_SO_VER, true); return; }
+    // tela "só ver": a mesma barreira, tela por tela (o menu inicial decide pelo atalho dele)
+    if(mudou && soVerBarra()) return;
   }
   if(k==='sf_metas'){
     const old = _cache.sf_metas||{};
@@ -9553,6 +9555,7 @@ function getTransferenciasDiario(){
 }
 
 async function cancelarTransferencia(pairId){
+  if(soVerBarra()) return;
   if(!pairId)return;
   if(!confirm('Cancelar esta transferência?\n\nAs DUAS movimentações (origem e destino) serão revertidas. O registro é mantido no histórico (auditoria).'))return;
   const u=window._usuario||{};
@@ -10031,6 +10034,7 @@ function fxLancamentosDoId(rootId, modo, ano, meses, dias){
 }
 
 async function fxSalvarNota(){
+  if(soVerBarra()) return;
   if(!_fxDrillCtx || !_fxDrillCtx.mes){ showToast('Anotações são por mês — selecione uma célula de mês/dia.', true); return; }
   const texto = document.getElementById('fx-drill-nota').value.trim();
   const u = window._usuario||{};
@@ -10123,6 +10127,7 @@ async function fxHistLer(arq){
   }
 }
 async function fxHistGravar(){
+  if(soVerBarra()) return;
   if(!_fxHistLido) return;
   const anos=[...document.querySelectorAll('#fx-hist-prev .fx-hist-ano:checked')].map(c=>c.value);
   if(!anos.length){ showToast('Marque pelo menos um ano.', true); return; }
@@ -11085,6 +11090,7 @@ function cxaAtualizarTotais(){
 function cxaErro(t){ const e=document.getElementById('cxa-erro'); if(e) e.innerHTML=t?`<div class="cxa-aviso cxa-aviso-rec" style="margin-top:10px">${cxaH(t)}</div>`:''; }
 
 async function cxaFechar(){
+  if(soVerBarra()) return;
   const d=CXA.dados; if(!d) return;
   const r=CXA.rascunho[cxaChave()]||{cont:{},just:''};
   const contado=cxaContado(r.cont), esperado=cxaN(d.esperado), dif=Math.round((contado-esperado)*100)/100, lim=cxaN(d.limite)||10;
@@ -11140,6 +11146,7 @@ function cxaFormAcao(){
       <button class="btn ${a==='recusar'?'btn-danger':'btn-primary'}" id="cxa-acao-ok" onclick="cxaConfirmarAcao()">${a==='aprovar'?'✓ Aprovar':a==='recusar'?'✖ Recusar':'↺ Reabrir'}</button></div></div>`;
 }
 async function cxaConfirmarAcao(){
+  if(soVerBarra()) return;
   const a=CXA.acao, f=CXA.dados&&CXA.dados.fechamento; if(!a||!f) return;
   const mot=String((document.getElementById('cxa-acao-mot')||{}).value||'').trim();
   const erro=t=>{ const e=document.getElementById('cxa-acao-erro'); if(e) e.innerHTML=t?`<div class="cxa-aviso cxa-aviso-rec" style="margin-top:8px">${cxaH(t)}</div>`:''; };
@@ -15854,6 +15861,7 @@ function savePlano() {
     _recarregarTabela('plano').then(()=>{ try{ renderPlano(); }catch(e){} });
     return;
   }
+  if(soVerBarra()){ _recarregarTabela('plano').then(()=>{ try{ renderPlano(); }catch(e){} }); return; }
   _cache.sf_plano = PLANO_DATA; _salvarPlanoSupabase(PLANO_DATA);
 }
 
@@ -16542,6 +16550,7 @@ function abrirModalCadastro(tipo,idx=null){
 }
 
 function salvarCadastro(){
+  if(soVerBarra()) return;
   const nome=document.getElementById('c-nome').value.trim();
   if(!nome){showToast('Informe o nome.',true);return;}
   const item={nome,razao:document.getElementById('c-razao').value,cnpj:document.getElementById('c-cnpj').value,ie:document.getElementById('c-ie').value,contato:document.getElementById('c-contato').value,datacad:document.getElementById('c-datacad').value,tel1:document.getElementById('c-tel1').value,tel2:document.getElementById('c-tel2').value,email:document.getElementById('c-email').value,site:document.getElementById('c-site').value,end:document.getElementById('c-end').value,bairro:document.getElementById('c-bairro').value,cep:document.getElementById('c-cep').value,cidade:document.getElementById('c-cidade').value,obs:document.getElementById('c-obs').value};
@@ -19037,6 +19046,7 @@ function renderConciliacao(){
 }
 
 async function concMarcar(lanc, fitid){
+  if(soVerBarra()) return;
   if(lanc._tipo==='lanc'){
     const lc = gd('sf_lancamentos');
     const i = _resolverLancIdx(lc, lanc._idx, lanc.id);
@@ -19277,6 +19287,7 @@ function abrirModalBanco(idx=null){
 }
 
 function salvarConta(){
+  if(soVerBarra()) return;
   const nome=document.getElementById('bc-nome').value.trim();
   if(!nome){showToast('Informe o nome da conta.',true);return;}
   const saldo=parseFloat(document.getElementById('bc-saldo').value)||0;
@@ -19304,6 +19315,7 @@ function salvarConta(){
 }
 
 function excluirConta(idx){
+  if(soVerBarra()) return;
   const bancos=gdBancos();
   // CONTROLE: informa quantos lançamentos quitados estão vinculados à conta —
   // após a exclusão eles ficam órfãos e o valor deles sai do saldo total.
@@ -19393,6 +19405,7 @@ function salvarMovimento(){
 }
 
 async function excluirMovimento(id){
+  if(soVerBarra()) return;
   if(!confirm('Excluir esta movimentação?\n\nÉ mantida no histórico, apenas marcada como excluída.'))return;
   if(id != null){
     const u = window._usuario || {};
@@ -19429,6 +19442,7 @@ function atualizarSaldoOrigem(){
 }
 
 function salvarTransferencia(){
+  if(soVerBarra()) return;
   const bancos=gdBancos();
   const origIdx=parseInt(document.getElementById('tr-origem').value);
   const destIdx=parseInt(document.getElementById('tr-destino').value);
@@ -21775,6 +21789,7 @@ function abrirModalPeca(id){
 }
 
 async function salvarPeca(){
+  if(soVerBarra()) return;
   const nome = document.getElementById('peca-nome').value.trim();
   if(!nome){ showToast('Informe o nome da peça.', true); return; }
   const id = document.getElementById('peca-id').value;
@@ -21802,6 +21817,7 @@ async function salvarPeca(){
 }
 
 async function excluirPeca(id){
+  if(soVerBarra()) return;
   if(!confirm('Inativar esta peça? Ela some das listas, mas o histórico e os saldos ficam preservados.'))return;
   const { error } = await sbClient.from('campo_estoque').update({ ativo:false }).eq('id', id);
   if(error){ showToast('Erro: '+error.message, true); return; }
@@ -21906,6 +21922,7 @@ function entResumoCusto(){
   el.innerHTML = `Custo médio: <b>${estFmtBRL(medio)}</b> → <b>${estFmtBRL(novo)}</b><br><span style="color:var(--text3)">Valor da entrada: <b>${estFmtBRL(q*c)}</b> · saldo ${st} → ${st+q}</span>`;
 }
 async function salvarEntrada(){
+  if(soVerBarra()) return;
   const peca = parseInt(document.getElementById('ent-peca').value);
   const sub  = parseInt(document.getElementById('ent-sub').value);
   const qtd  = parseInt(document.getElementById('ent-qtd').value)||0;
@@ -21964,6 +21981,7 @@ function saiAtualiza(){
   } else { box.style.display='none'; qg.style.display=''; }
 }
 async function salvarSaida(){
+  if(soVerBarra()) return;
   const pid = parseInt(document.getElementById('sai-peca').value);
   const sub = parseInt(document.getElementById('sai-sub').value);
   const motivo = document.getElementById('sai-motivo').value.trim();
@@ -22014,6 +22032,7 @@ function ajAtualiza(){
   } else dEl.style.display='none';
 }
 async function salvarAjuste(){
+  if(soVerBarra()) return;
   const pid = parseInt(document.getElementById('aj-peca').value);
   const sub = parseInt(document.getElementById('aj-sub').value);
   const novo = parseInt(document.getElementById('aj-novo').value);
@@ -22075,6 +22094,7 @@ function invResumo(sub){
     : `<b>${contadas}</b> contadas · <b style="color:${div?'var(--warn)':'var(--accent)'}">${div} divergência${div!==1?'s':''}</b>${div?` · impacto: <b>${estFmtBRL(valDiv)}</b> · serão gerados ${div} ajustes`:' — tudo confere ✓'}`;
 }
 async function concluirInventario(){
+  if(soVerBarra()) return;
   const sub = parseInt(document.getElementById('inv-sub').value);
   const divs = [];
   estPecasScope().forEach(p=>{
@@ -22196,6 +22216,7 @@ function trContaSeriais(){
   document.getElementById('etr-ser-cont').textContent = n ? `${n} marcado${n>1?'s':''}` : 'nenhum marcado';
 }
 async function salvarTransfer(){
+  if(soVerBarra()) return;
   const peca = parseInt(document.getElementById('etr-peca').value);
   const orig = parseInt(document.getElementById('etr-origem').value);
   const dest = parseInt(document.getElementById('etr-destino').value);
@@ -22243,6 +22264,7 @@ function renderSubEstoquesLista(){
   }).join('');
 }
 async function criarSubEstoque(){
+  if(soVerBarra()) return;
   const tecId = parseInt(document.getElementById('sub-tec').value);
   if(!tecId){ showToast('Selecione um técnico.', true); return; }
   const tec = _cpTecnicos.find(t=>t.id==tecId);
@@ -22255,6 +22277,7 @@ async function criarSubEstoque(){
   showToast('Sub-estoque criado!');
 }
 async function excluirSubEstoque(id){
+  if(soVerBarra()) return;
   const temSaldo = _cpSaldos.some(x=>x.sub_estoque_id==id && x.qtd>0);
   if(temSaldo){ showToast('Há saldo neste sub-estoque. Transfira de volta antes de excluir.', true); return; }
   if(!confirm('Excluir este sub-estoque?'))return;
@@ -22594,6 +22617,7 @@ async function cmpRpc(nome, args){
     const m = grupo==='requisicoes' ? 'Seu usuário só pode ver as requisições de compra, sem alterar.' : 'Seu usuário só pode ver as compras, sem alterar.';
     showToast(m, true); return { erro:{ message:m } };
   }
+  if(soVerBarra()) return { erro:{ message:'Seu usuário só pode ver esta tela, sem alterar.' } };
   try{
     const { data, error } = await sbClient.rpc(nome, args);
     if(error){ showToast(cmpMsgErro(error), true); return { erro:error }; }
@@ -24930,6 +24954,7 @@ function _ebiRenderSaude(d){
 
 // ---------- ações ----------
 async function estBiAplicarMinimos(){
+  if(soVerBarra()) return;
   if(_ebiF.local || _ebiF.tec!=null){ showToast('O mínimo vale para o estoque todo: tire o filtro de local/técnico.', true); return; }
   const d = _ebiDados || estBiCalcular();
   // só sobe: um mínimo maior que o sugerido foi decisão de alguém e fica como está
@@ -27995,6 +28020,7 @@ function finColetar(){
 }
 
 async function finSalvar(){
+  if(soVerBarra()) return;
   const cfg = finColetar();
   if(cfg.ativo && !cfg.dias_semana.length){
     showToast('Marque ao menos um dia da semana.',true); return;
@@ -28015,6 +28041,7 @@ async function finSalvar(){
 /* "Enviar agora" manda mesmo com o lembrete desligado e fora da hora — quem
    aperta o botão está olhando a prévia e quer aquilo no celular. */
 async function finEnviarAgora(){
+  if(soVerBarra()) return;
   if(_finEnviando) return;
   const tels = (document.getElementById('fin-tel')?.value||'').replace(/\D/g,'');
   if(!tels){ showToast('Informe o WhatsApp antes de enviar.',true); return; }
