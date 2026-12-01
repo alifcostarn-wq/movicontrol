@@ -4128,8 +4128,8 @@ async function recarregarConversas(){
       nova.avatarUrl = nova.avatarUrl || antiga.avatarUrl;
       nova.avatarEm = nova.avatarEm || antiga.avatarEm;
       nova._avatarBuscando = antiga._avatarBuscando;
-      nova._anexo = antiga._anexo;
-      nova._anexoOrig = antiga._anexoOrig; nova._anexoEdicao = antiga._anexoEdicao; nova._anexoMini = antiga._anexoMini;
+      // o anexo da caixa de envio também NÃO é copiado: mora em ANEXOS, pelo
+      // mesmo motivo do rascunho (ver lá)
     }
     return nova;
   });
@@ -9613,16 +9613,29 @@ async function renderizarImagem(file, ed){
 async function redimensionarImagem(file, ladoMax){ return renderizarImagem(file, { lado: ladoMax }); }
 async function comprimirImagem(file){ return redimensionarImagem(file, IMG_LADO_PADRAO); }
 
+/* O ANEXO que vai sair (o arquivo, o original para editar e a edição feita)
+   mora AQUI, por id de conversa, e não no objeto da conversa. A recarga da
+   lista (de minuto em minuto e a cada aviso em tempo real) troca os objetos, e
+   o modal aberto continua segurando o antigo até o próximo redesenho. Com o
+   anexo no objeto, o envio tirava a imagem do antigo, a cópia que a recarga
+   tinha posto no novo voltava para a caixa no redesenho — e ia junto com cada
+   mensagem seguinte. Mesmo motivo do RASCUNHOS. */
+const ANEXOS = new Map();
+const anexoDe = id => ANEXOS.get(id) || null;
+function definirAnexo(id, a){ if(id!=null) ANEXOS.set(id, a); }
+function limparAnexo(id){ ANEXOS.delete(id); }
+// miniatura da barra: uma URL só (a barra é uma só), trocada a cada pintura
+let MINI_ANEXO = null;
+
 /* Imagem escolhida ou colada na conversa: guarda o ORIGINAL ao lado da versão
    que vai sair, para o atendente poder recortar, desenhar e trocar de tamanho
    sem escolher o arquivo de novo. */
 async function prepararImagemAnexo(c, f){
   pintarBarraAnexo(c,f,'preparando imagem…');
   const arq=await comprimirImagem(f);
-  if(arq.size>ANEXO_MAX_BYTES){ toast('Imagem grande demais (limite ~3 MB).'); c._anexo=null; c._anexoOrig=null; pintarBarraResposta(c); return; }
-  c._anexoOrig = imgRedimensionavel(f) ? f : null;
-  c._anexoEdicao = edicaoVazia();
-  c._anexo=arq; pintarBarraAnexo(c,arq);
+  if(arq.size>ANEXO_MAX_BYTES){ toast('Imagem grande demais (limite ~3 MB).'); limparAnexo(c.id); if(modalId===c.id) pintarBarraResposta(c); return; }
+  definirAnexo(c.id, { arq, orig: imgRedimensionavel(f) ? f : null, edicao: edicaoVazia() });
+  pintarBarraAnexo(c,arq);
 }
 
 const fmtKB = n => n>1048576 ? (n/1048576).toFixed(1).replace('.',',')+' MB' : Math.max(1,Math.round(n/1024))+' KB';
@@ -9634,11 +9647,11 @@ const ED_ESP=[['fina','Fino',3],['media','Médio',6],['grossa','Grosso',12]];   
    final (JPEG) só é gerado com uma pausa, para mostrar medidas e peso exatos
    sem travar enquanto se arrasta. */
 async function abrirEditorImagem(c, aba){
-  const orig=c._anexoOrig; if(!orig) return;
+  const an=anexoDe(c.id), orig=an&&an.orig; if(!orig) return;
   let img;
   try{ img=await decodificarImagem(orig); }catch{ toast('Não consegui abrir a imagem.'); return; }
   const W=img.naturalWidth, H=img.naturalHeight;
-  const ed=JSON.parse(JSON.stringify(c._anexoEdicao||edicaoVazia()));
+  const ed=JSON.parse(JSON.stringify(an.edicao||edicaoVazia()));
   const hist=[];                                  // fotos do estado para o "Desfazer"
   const guardar=()=>{ hist.push(JSON.stringify({recorte:ed.recorte,tracos:ed.tracos})); if(hist.length>60) hist.shift(); pintarBotoes(); };
   let ferr=aba||'recortar', cor=ED_CORES[0][0], esp=ED_ESP[1][2], atual=null, seq=0, k=1, R=null;
@@ -9868,7 +9881,8 @@ async function abrirEditorImagem(c, aba){
   function mudou(ja){ pintarBotoes(); clearTimeout(debF); debF=setTimeout(gerar, ja?0:250); }
   q('#rzAplicar').onclick=()=>{
     if(!atual) return;
-    c._anexo=atual; c._anexoEdicao=JSON.parse(JSON.stringify(ed));
+    if(anexoDe(c.id)!==an){ fechar(); return; }   // a imagem já saiu ou foi trocada: não volta
+    definirAnexo(c.id, { ...an, arq:atual, edicao:JSON.parse(JSON.stringify(ed)) });
     fechar(); pintarBarraAnexo(c, atual);
     toast(`Imagem pronta: ${atual._w}×${atual._h} px · ${fmtKB(atual.size)}`);
   };
@@ -9880,15 +9894,19 @@ async function abrirEditorImagem(c, aba){
 const abrirRedimensionar = c => abrirEditorImagem(c, 'tamanho');
 
 function pintarBarraAnexo(c, arq, estado){
+  // a barra é a da conversa ABERTA: pintura atrasada de outra (envio ou preparo
+  // que terminou depois da troca de conversa) não mexe nela nem na miniatura
+  if(modalId!==c.id) return;
   const el=$('#mReplyBar'); if(!el) return;
   if(!arq){ pintarBarraResposta(c); return; }
   const kb = fmtKB(arq.size);
   const ico = /^image\//.test(arq.type)?'🖼️':/^video\//.test(arq.type)?'🎬':/^audio\//.test(arq.type)?'🎵':'📄';
-  // miniatura da imagem que vai sair (uma URL por conversa, trocada a cada pintura)
-  if(c._anexoMini){ URL.revokeObjectURL(c._anexoMini); c._anexoMini=null; }
-  const mini = /^image\//.test(arq.type) && !estado ? (c._anexoMini=URL.createObjectURL(arq)) : null;
+  // miniatura da imagem que vai sair
+  if(MINI_ANEXO){ URL.revokeObjectURL(MINI_ANEXO); MINI_ANEXO=null; }
+  const mini = /^image\//.test(arq.type) && !estado ? (MINI_ANEXO=URL.createObjectURL(arq)) : null;
   const medidas = arq._w ? `${arq._w}×${arq._h} px · ` : '';
-  const pode = !estado && c._anexoOrig && c._anexo===arq;
+  const an=anexoDe(c.id);
+  const pode = !estado && an && an.orig && an.arq===arq;
   el.innerHTML=`<div class="anexo-bar">
     ${mini?`<img class="ab-mini" src="${mini}" alt="">`:`<span class="ab-i">${ico}</span>`}
     <div class="ab-l">
@@ -9903,7 +9921,7 @@ function pintarBarraAnexo(c, arq, estado){
     ${estado?'':'<button class="ab-x" id="abX" title="Cancelar">✕</button>'}
   </div>`;
   const x=$('#abX');
-  if(x) x.onclick=()=>{ c._anexo=null; c._anexoOrig=null; c._anexoEdicao=null; pintarBarraResposta(c); };
+  if(x) x.onclick=()=>{ limparAnexo(c.id); pintarBarraResposta(c); };
   el.querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>abrirEditorImagem(c, b.dataset.ed));
 }
 
@@ -10826,19 +10844,18 @@ function openModal(id){
         inpArq.value='';                       // permite reescolher o mesmo arquivo
         if(!f) return;
         if(/^image\//.test(f.type)){ await prepararImagemAnexo(c, f); inp.focus(); return; }
-        c._anexoOrig=null;
         const arq=f;
         if(arq.size>ANEXO_MAX_BYTES){
           const mb=(arq.size/1048576).toFixed(1);
           toast(`Arquivo de ${mb} MB é grande demais (limite ~3 MB).`);
-          c._anexo=null; pintarBarraResposta(c); return;
+          limparAnexo(c.id); pintarBarraResposta(c); return;
         }
-        c._anexo=arq;
+        definirAnexo(c.id, { arq, orig:null, edicao:null });
         pintarBarraAnexo(c,arq);
         inp.focus();
       };
     }
-    if(c._anexo) pintarBarraAnexo(c, c._anexo);
+    { const an=anexoDe(c.id); if(an) pintarBarraAnexo(c, an.arq); }
 
     const bEmo=$('#mEmoji');
     if(bEmo) bEmo.onclick=ev=>{
@@ -11095,30 +11112,48 @@ O WhatsApp só permite isso por cerca de dois dias depois do envio.`)) return;
   // send
   const send=async ()=>{
     const v=$('#mInput').value.trim();
-    const anexo=c._anexo;
+    // o anexo é lido e tirado da caixa pelo id: `c` pode ser um objeto que a
+    // recarga da lista já substituiu (ver ANEXOS)
+    const an=anexoDe(c.id), anexo=an&&an.arq;
     if(!v && !anexo) return;
 
     // com anexo, o texto digitado vira legenda da mídia
     if(anexo){
-      c._anexo=null;
-      const origAnexo=c._anexoOrig, edAnexo=c._anexoEdicao; c._anexoOrig=null; c._anexoEdicao=null;
+      limparAnexo(c.id);
       $('#mInput').value=''; $('#mInput').style.height='auto';
       limparRascunho(c.id); guardarRascunho(c.id,{ digitando:true });
       respondendoA=null;
       pintarBarraAnexo(c, anexo, 'enviando…');
+      // a barra volta a mostrar o que estiver na caixa (outro arquivo escolhido
+      // durante o envio) ou fica vazia
+      const repintar=()=>{ const ag=anexoDe(c.id); if(ag) pintarBarraAnexo(c, ag.arq); else if(modalId===c.id) pintarBarraResposta(c); };
       try{
         await api.enviarMidia(c, anexo, v);
+      }catch(err){
+        // não saiu: devolve o MESMO anexo (com o original e a edição) para tentar
+        // de novo sem reescolher — a não ser que outro já tenha sido escolhido
+        if(!anexoDe(c.id)) definirAnexo(c.id, an);
+        repintar();
+        toast('Falha ao enviar arquivo: '+err.message);
+        return;
+      }
+      // saiu. Daqui em diante nenhuma falha devolve o arquivo para a caixa: ele
+      // iria de novo junto com a próxima mensagem
+      const atual=()=>state.conversas.find(x=>x.id===c.id)||c;
+      try{
         c._msgsCarregadas=false;
         await api.carregarMensagens(c);
-        if(c.col==='novos'||c.col==='fila') c.col='atendimento';
-        c.atendente=USUARIO.nome; c.atendenteId=c.atendenteId||USUARIO.id; c.botAtivo=false;
-        rolarThreadAoFim(); openModal(c.id); renderAll();
       }catch(err){
-        // devolve o arquivo para o atendente tentar de novo, sem reescolher
-        c._anexo=anexo; c._anexoOrig=origAnexo; c._anexoEdicao=edAnexo;
-        pintarBarraAnexo(c, anexo);
-        toast('Falha ao enviar arquivo: '+err.message);
+        atual()._msgsCarregadas=false;            // a próxima abertura relê
+        repintar();
+        toast('Arquivo enviado, mas a conversa não atualizou na tela: '+err.message);
+        return;
       }
+      const a=atual();
+      if(a.col==='novos'||a.col==='fila') a.col='atendimento';
+      a.atendente=USUARIO.nome; a.atendenteId=a.atendenteId||USUARIO.id; a.botAtivo=false;
+      if(modalId===c.id){ rolarThreadAoFim(); openModal(c.id); }
+      renderAll();
       return;
     }
 
