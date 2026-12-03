@@ -3359,10 +3359,11 @@ const IA_LIMITE = { regra: 2500, fato: 4000, exemplo: 3000, exemplos: 6 };
    estas — antes a promoção morava no texto de um bloco de mensagem e, quando
    acabava, alguém tinha de lembrar de tirá-la de lá (e da IA). */
 async function lerPromocoesNoAr(e) {
-  const agora = new Date().toISOString();
-  const l = await sb(e, `atend_promocoes?ativa=is.true&or=(valida_ate.is.null,valida_ate.gt.${agora})`
-    + '&select=id,titulo,texto,valida_ate&order=id.asc&limit=10');
-  return Array.isArray(l) ? l : [];
+  // a validade é conferida aqui, não na consulta: são poucas linhas, e um filtro
+  // de data malformado no PostgREST viraria "nenhuma promoção" sem aviso
+  const l = await sb(e, 'atend_promocoes?ativa=is.true&select=id,titulo,texto,valida_ate&order=id.asc&limit=20');
+  const agora = Date.now();
+  return (Array.isArray(l) ? l : []).filter(p => !p.valida_ate || new Date(p.valida_ate).getTime() > agora).slice(0, 10);
 }
 
 async function baseExtraDaIA(e, conversaTexto) {
