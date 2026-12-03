@@ -25,6 +25,9 @@ import { avisarAssinaturas } from './atendimento.js';
 // folgado do 1MB padrão.
 export const config = { api: { bodyParser: { sizeLimit: '4mb' } }, maxDuration: 60 };
 
+// endereço do link que o cliente recebe (ver baseDoLink): só a assinatura abre nele
+export const BASE_ASSINATURA = 'https://movion-assinatura.vercel.app';
+
 /* Assinou: avisa a equipe no MoviTalk e manda a via assinada ao cliente pelo
    WhatsApp (atendimento.js › avisarAssinaturas). Nunca segura a resposta ao
    cliente por mais de 15 s nem derruba a assinatura: o que não sair aqui o
@@ -430,18 +433,17 @@ function soNomeDeLugar(v) {
 
   const LINK_DIAS = Number(process.env.ASSINATURA_LINK_DIAS || 30);
 
-  /* De onde sai o endereço que o cliente vai ver.
-
-     ASSINATURA_BASE_URL manda em tudo, e é por ela que se troca o domínio
-     sem tocar em código: apontado um "assinar.movion.com.br" para o
-     projeto, o link deixa de dizer "movicontrol" para todo cliente que
-     recebe um contrato. Sem essa variável o endereço herda o host de quem
-     pediu — que é o painel do atendente, ou seja, o domínio do sistema. */
+  /* De onde sai o endereço que o cliente vai ver: sempre o endereço próprio da
+     assinatura, que só abre a página de assinar (o vercel.json bloqueia o
+     resto nele). Antes herdava o host de quem pedia — o painel da equipe —, e
+     o cliente recebia o domínio do MoviControl, cuja raiz é a tela de login.
+     ASSINATURA_BASE_URL troca o domínio sem tocar em código (ex.: um
+     "assinar.movion.com.br" apontado para o projeto), mas uma que aponte para
+     o próprio sistema não vale. Domínio novo: incluir no vercel.json também. */
   function baseDoLink() {
-    if (process.env.ASSINATURA_BASE_URL) return String(process.env.ASSINATURA_BASE_URL).replace(/\/+$/, '');
-    const host = req.headers['x-forwarded-host'] || req.headers.host;
-    if (host) return `https://${host}`;
-    return 'https://movicontrol.vercel.app';
+    const env = String(process.env.ASSINATURA_BASE_URL || '').trim().replace(/\/+$/, '');
+    if (/^https:\/\/[a-z0-9.-]+$/i.test(env) && !/movicontrol/i.test(env)) return env;
+    return BASE_ASSINATURA;
   }
 
   try {
