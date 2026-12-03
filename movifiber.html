@@ -8427,6 +8427,7 @@ async function salvarVinculoCTO(){
     store.set('movifiber_clientes_one',JSON.stringify(clientesOne));
     // reflete no projeto local também — no mesmo registro se o cliente já está lá
     // (antes, "Alterar caixa" criava outro e a porta antiga continuava ocupada)
+    if(!Array.isArray(projAtual.clientes))projAtual.clientes=[];
     let cl=projAtual.clientes.find(x=>String(x._moId)===String(c.id)||x.idIxc===c.id);
     if(!cl){
       projAtual.seq.cliente=(projAtual.seq.cliente||0)+1;
