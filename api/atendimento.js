@@ -3354,9 +3354,25 @@ function relevanciaIA(chave, texto) {
 }
 const IA_LIMITE = { regra: 2500, fato: 4000, exemplo: 3000, exemplos: 6 };
 
+/* Promoções no ar (Configurações › Promoção): ligadas e dentro da validade.
+   O bloco "promocao" do fluxo manda cada uma ao cliente, e a IA só oferece
+   estas — antes a promoção morava no texto de um bloco de mensagem e, quando
+   acabava, alguém tinha de lembrar de tirá-la de lá (e da IA). */
+async function lerPromocoesNoAr(e) {
+  const agora = new Date().toISOString();
+  const l = await sb(e, `atend_promocoes?ativa=is.true&or=(valida_ate.is.null,valida_ate.gt.${agora})`
+    + '&select=id,titulo,texto,valida_ate&order=id.asc&limit=10');
+  return Array.isArray(l) ? l : [];
+}
+
 async function baseExtraDaIA(e, conversaTexto) {
   // só o aprovado: sugestão aprendida sozinha espera um admin
-  const linhas = (await sb(e, 'atend_ia_base?ativo=is.true&status=eq.aprovado&select=id,tipo,titulo,conteudo,setor&order=id.desc&limit=500').catch(() => null)) || [];
+  const [linhasLidas, promocoes] = await Promise.all([
+    sb(e, 'atend_ia_base?ativo=is.true&status=eq.aprovado&select=id,tipo,titulo,conteudo,setor&order=id.desc&limit=500').catch(() => null),
+    // null = não deu para ler (não afirma nada); [] = não há promoção no ar
+    lerPromocoesNoAr(e).catch(() => null),
+  ]);
+  const linhas = linhasLidas || [];
   const chave = palavrasIA(conversaTexto);
   const ordenar = lista => lista.map(x => ({ x, r: relevanciaIA(chave, `${x.titulo || ''} ${x.conteudo}`) }))
     .sort((a, b) => b.r - a.r || b.x.id - a.x.id);
@@ -3377,17 +3393,23 @@ async function baseExtraDaIA(e, conversaTexto) {
   const regras = caber(linhas.filter(x => x.tipo === 'regra').map(x => ({ x })), IA_LIMITE.regra).sort(porId);
   const fatos = caber(ordenar(linhas.filter(x => x.tipo === 'fato')), IA_LIMITE.fato).sort(porId);
   const exemplos = caber(ordenar(linhas.filter(x => x.tipo === 'exemplo')), IA_LIMITE.exemplo, IA_LIMITE.exemplos);
-  return { regras, fatos, exemplos };
+  return { regras, fatos, exemplos, promocoes };
 }
 
 /* Devolve { fixo, exemplos }: o fixo (informações e regras da equipe) vai no
    meio do pedido; os exemplos, escolhidos pela conversa, vão no fim. */
-function textoBaseExtra({ regras, fatos, exemplos }) {
+function textoBaseExtra({ regras, fatos, exemplos, promocoes }) {
   const partes = [];
   if (fatos.length) partes.push('INFORMAÇÕES CADASTRADAS PELA EQUIPE (também são fatos da MoviOn):\n'
     + fatos.map(x => `• ${x.titulo ? x.titulo.trim() + ': ' : ''}${x.conteudo.trim().replace(/\n+/g, ' / ')}`).join('\n'));
   if (regras.length) partes.push('REGRAS DA EQUIPE (siga sempre; valem mais que as regras gerais):\n'
     + regras.map(x => `- ${x.conteudo.trim().replace(/\n+/g, ' ')}`).join('\n'));
+  // promoção válida é só a da aba Promoção: a que a IA aprendeu num atendimento
+  // da época (ou que ficou num exemplo) continuava sendo oferecida depois do fim
+  if (Array.isArray(promocoes)) partes.push(promocoes.length
+    ? 'PROMOÇÕES NO AR AGORA (cadastradas pela equipe; são as ÚNICAS válidas — ofereça e confirme só estas, com exatamente estas condições):\n'
+      + promocoes.map(p => `• ${String(p.titulo || '').trim()}: ${String(p.texto || '').trim().replace(/\n+/g, ' / ')}`).join('\n')
+    : 'PROMOÇÕES: no momento não há nenhuma promoção no ar. Não ofereça nem confirme promoção, nem as que aparecerem em exemplos ou informações antigas.');
   const ex = exemplos.length ? 'EXEMPLOS DE RESPOSTAS APROVADAS PELA EQUIPE (quando a situação for parecida, use a mesma informação e a mesma decisão de encaminhar ou não, falando do seu jeito):\n'
     + exemplos.map(x => `Cliente: ${String(x.titulo || '').trim()}\nResposta: ${x.conteudo.trim()}${x.setor ? `\n[ENCAMINHAR:${x.setor}]` : ''}`).join('\n---\n') : '';
   return { fixo: partes.join('\n\n'), exemplos: ex };
@@ -3551,6 +3573,7 @@ async function aprenderComConversas(e, cfg, inicioCiclo = Date.now()) {
           'Ignore: dados pessoais; valores, datas e vencimentos de um cliente específico; protocolos; endereços; combinados só daquele caso; o que a equipe fez naquele atendimento ("verificamos sua conexão", "já corrigimos", "segue sua fatura"); saudações, despedidas e avisos de transferência; e o que já está em "JÁ NA BASE".',
           'Tipos: "fato" = informação geral da empresa (ex.: prazo de liberação depois do pagamento, formas de pagamento aceitas, horário de atendimento).',
           '"exemplo" = pergunta comum de cliente (titulo) e, em conteudo, a RESPOSTA PRONTA PARA MANDAR ao cliente, falando com ele ("você"), do jeito que o atendente respondeu mas servindo a qualquer cliente, em tom natural e simpático de WhatsApp (nada de "Informamos que", "Prezado") — nunca uma descrição como "o atendente envia…"; "setor" = o setor que cuida disso quando depende de uma pessoa, senão null.',
+          'Não aprenda promoções (preço promocional, desconto por tempo limitado, "assine X e leve Y"): a equipe cadastra cada promoção na aba Promoção, e ela sai do ar quando acaba.',
           'Em "prova", copie a frase do ATENDENTE, como está na conversa, que mostra isso. Sem uma frase do atendente que prove, não inclua o item.',
           `SETORES: ${setores.join(', ')}.`,
           'No máximo 3 itens. Se não houver nada geral para aprender, devolva {"itens": []}.',
@@ -4155,7 +4178,7 @@ function inferirSetorEscolhido(aresta, noDestino, setores) {
  * um fluxo no editor não consulta nada, e o custo da consulta só aparece
  * quando o nó que precisa dela é realmente alcançado.
  */
-async function rodarFluxo(e, { fluxo, sessao, conversa, texto, pesquisaLiberada, foraDoHorario, iaAtiva }) {
+async function rodarFluxo(e, { fluxo, sessao, conversa, texto, pesquisaLiberada, foraDoHorario, iaAtiva, promocoesAtivas }) {
   // sem quem pergunte (simulação do editor), a IA vale como ligada
   const iaLigada = async () => !iaAtiva || await iaAtiva();
   const { nodes, saidas } = indexarFluxo(fluxo);
@@ -4257,6 +4280,17 @@ async function rodarFluxo(e, { fluxo, sessao, conversa, texto, pesquisaLiberada,
       case 'mensagem': {
         const t = montarTexto(no.texto, vars);
         if (t.trim()) out.enviar.push({ texto: t, node: no.id });
+        break;
+      }
+
+      // promoções ligadas em Configurações › Promoção: cada uma vira uma
+      // mensagem. Sem nenhuma no ar, o bloco não diz nada e segue direto.
+      case 'promocao': {
+        const lista = promocoesAtivas ? await promocoesAtivas() : [];
+        for (const p of lista) {
+          const t = montarTexto(p.texto, vars);
+          if (t.trim()) out.enviar.push({ texto: t, node: no.id });
+        }
         break;
       }
 
@@ -5697,8 +5731,14 @@ async function tratarWebhookInterno(e, body) {
     }
     return iaLida;
   };
+  // promoções no ar: lidas só se o caminho do cliente passar pelo bloco delas
+  let promosLidas;
+  const promocoesAtivas = async () => {
+    if (promosLidas === undefined) promosLidas = await lerPromocoesNoAr(e).catch(() => []);
+    return promosLidas;
+  };
   const out = await rodarFluxo(e, {
-    fluxo, sessao: sessaoValida, conversa, texto, pesquisaLiberada, foraDoHorario, iaAtiva,
+    fluxo, sessao: sessaoValida, conversa, texto, pesquisaLiberada, foraDoHorario, iaAtiva, promocoesAtivas,
   });
   await aplicarResultado(e, conversa, out);
 
@@ -12369,6 +12409,72 @@ export default async function handler(req, res) {
           desde: alerta ? sem[0].created_at : null });
       }
 
+      // ---- Promoções (Configurações › Promoção) ----
+      // Ligada (e dentro da validade) entra sozinha no robô, pelo bloco
+      // "promocao" do fluxo, e na IA; desligada sai dos dois na hora.
+      case 'promocoes.listar': {
+        if (!user.admin) return res.status(403).json({ ok: false, error: 'Apenas administradores.' });
+        const [lista, fluxo] = await Promise.all([
+          sb(e, 'atend_promocoes?select=*&order=id.desc&limit=200'),
+          sbUm(e, 'atend_fluxos?ativo=is.true&select=nome,nodes&limit=1').catch(() => null),
+        ]);
+        return res.status(200).json({
+          ok: true, promocoes: lista || [], agora: new Date().toISOString(),
+          // sem o bloco no bot em produção, ligar a promoção não muda nada no robô
+          fluxo: fluxo ? { nome: fluxo.nome, tem_bloco: (fluxo.nodes || []).some(n => n.tipo === 'promocao') } : null,
+        });
+      }
+
+      case 'promocoes.salvar': {
+        if (!user.admin) return res.status(403).json({ ok: false, error: 'Apenas administradores.' });
+        const titulo = String(body.titulo || '').trim().slice(0, 120);
+        const texto = String(body.texto || '').trim().slice(0, 2000);
+        if (!titulo) return res.status(400).json({ ok: false, error: 'Dê um nome para a promoção.' });
+        if (!texto) return res.status(400).json({ ok: false, error: 'Escreva a mensagem que o robô vai mandar.' });
+        let validaAte = null;
+        if (body.valida_ate) {
+          const d = new Date(body.valida_ate);
+          if (isNaN(d.getTime())) return res.status(400).json({ ok: false, error: 'Data de validade inválida.' });
+          validaAte = d.toISOString();
+        }
+        const agora = new Date().toISOString();
+        const ligar = body.ativa === true;
+        if (ligar && validaAte && validaAte <= agora) {
+          return res.status(400).json({ ok: false, error: 'A validade já passou: escolha uma data futura para colocar no ar.' });
+        }
+        const id = Number(body.id) || 0;
+        const linha = { titulo, texto, valida_ate: validaAte, atualizado_em: agora, atualizado_por: user.id,
+          ...(typeof body.ativa === 'boolean' ? { ativa: ligar } : {}) };
+        const r = id
+          ? await sbUm(e, `atend_promocoes?id=eq.${id}`, { method: 'PATCH', body: linha })
+          : await sbUm(e, 'atend_promocoes', { method: 'POST', body: { ...linha, ativa: ligar, criado_por: user.id } });
+        if (!r) return res.status(404).json({ ok: false, error: 'Promoção não encontrada.' });
+        return res.status(200).json({ ok: true, promocao: r });
+      }
+
+      case 'promocoes.ativar': {
+        if (!user.admin) return res.status(403).json({ ok: false, error: 'Apenas administradores.' });
+        const id = Number(body.id);
+        if (!id) return res.status(400).json({ ok: false, error: 'id obrigatório' });
+        const ligar = body.ativa !== false;
+        const atual = await sbUm(e, `atend_promocoes?id=eq.${id}&select=id,valida_ate`);
+        if (!atual) return res.status(404).json({ ok: false, error: 'Promoção não encontrada.' });
+        if (ligar && atual.valida_ate && new Date(atual.valida_ate).getTime() <= Date.now()) {
+          return res.status(400).json({ ok: false, error: 'A validade dessa promoção já passou: mude a data em Editar antes de colocar no ar.' });
+        }
+        const r = await sbUm(e, `atend_promocoes?id=eq.${id}`, { method: 'PATCH',
+          body: { ativa: ligar, atualizado_em: new Date().toISOString(), atualizado_por: user.id } });
+        return res.status(200).json({ ok: true, promocao: r });
+      }
+
+      case 'promocoes.excluir': {
+        if (!user.admin) return res.status(403).json({ ok: false, error: 'Apenas administradores.' });
+        const id = Number(body.id);
+        if (!id) return res.status(400).json({ ok: false, error: 'id obrigatório' });
+        await sb(e, `atend_promocoes?id=eq.${id}`, { method: 'DELETE', prefer: 'return=minimal' });
+        return res.status(200).json({ ok: true });
+      }
+
       // lista todos os bots (rascunhos + o que está em produção)
       case 'fluxo.listar': {
         const lista = await sb(e, 'atend_fluxos?select=id,nome,ativo,versao,updated_at,nodes&order=ativo.desc,updated_at.desc');
@@ -12750,6 +12856,8 @@ export default async function handler(req, res) {
           sessao: body.sessao || null,
           conversa: conversaFake,
           texto: String(body.texto || ''),
+          // o teste mostra as promoções que estão no ar de verdade (só leitura)
+          promocoesAtivas: () => lerPromocoesNoAr(e).catch(() => []),
         });
         return res.status(200).json({ ok: true, respostas: out.enviar, sessao: out.sessao, patch: out.patch, logs: out.logs });
       }

@@ -2103,6 +2103,33 @@ body.flow-full .flow-wrap{position:fixed;inset:0;z-index:6000;height:100vh;min-h
 .fn-type.inicio{background:var(--green-soft);color:var(--green-deep);}
 .fn-type.menu{background:var(--blue-soft);color:var(--blue-txt);}
 .fn-type.mensagem{background:var(--chip);color:var(--text-mid);}
+.fn-type.promocao{background:#ffedd5;color:#9a3412;}
+/* Configurações › Promoção */
+.promo-aviso{background:var(--amber-soft);color:var(--amber-txt);border-radius:10px;padding:10px 12px;font-size:12.5px;line-height:1.5;margin:10px 0}
+.promo-aviso a{color:inherit;font-weight:700}
+.promo-topo{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:14px 0 10px;font-size:13px}
+.promo-lista{display:flex;flex-direction:column;gap:10px}
+.promo-card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.promo-card.no-ar{border-color:#fdba74;box-shadow:0 0 0 1px #fdba74 inset}
+.promo-cab{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.promo-nome{font-weight:700;font-size:13.5px;flex:1;min-width:140px}
+.promo-sit{font-size:11px;font-weight:700;border-radius:999px;padding:2px 9px;background:var(--chip);color:var(--text-mid)}
+.promo-sit.no-ar{background:#ffedd5;color:#9a3412}
+.promo-sit.venceu{background:var(--red-soft);color:var(--red-txt)}
+.promo-liga{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;cursor:pointer;user-select:none}
+.promo-liga input{width:16px;height:16px;accent-color:#f97316;cursor:pointer}
+.promo-msg,.promo-previa{white-space:pre-wrap;font-size:13px;line-height:1.5;background:var(--green-bubble);color:var(--text);border-radius:10px;padding:9px 11px;margin:10px 0 8px;max-width:520px;word-break:break-word}
+.promo-previa .vazio{color:var(--text-low);font-style:italic}
+.promo-acoes{display:flex;gap:8px}
+.promo-form{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+.promo-form textarea{min-height:130px}
+.promo-dica{font-size:10.5px;color:var(--text-low);margin-top:4px}
+.promo-agora{display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;margin:6px 0 10px;cursor:pointer}
+.promo-previa-t{font-size:11px;font-weight:700;color:var(--text-mid);margin-top:6px}
+.promo-erro{color:var(--red-txt);font-size:12px;font-weight:600;margin:6px 0}
+.promo-botoes{display:flex;gap:8px;margin-top:8px}
+body.dark-mode .promo-card.no-ar{border-color:#9a3412;box-shadow:0 0 0 1px #9a3412 inset}
+body.dark-mode .promo-sit.no-ar{background:#431407;color:#fdba74}
 .fn-type.condicao{background:var(--amber-soft);color:var(--amber-txt);}
 .fn-type.acao{background:#ccfbf1;color:var(--teal-txt);}
 .flow-node.acao-node{border-color:var(--teal-line);}
@@ -3318,6 +3345,7 @@ body.dark-mode .hr-agora.off{background:#3b1a22;border-color:#7f2d2d;color:#fca5
 body.dark-mode .flow-canvas-outer{background-image:radial-gradient(#2c3a52 1.4px,transparent 1.4px);}
 body.dark-mode .fn-type.acao{background:#0f3b37;}
 body.dark-mode .fn-type.ia{color:#c4b5fd;}
+body.dark-mode .fn-type.promocao{background:#431407;color:#fdba74;}
 body.dark-mode .flow-node.ia-node{border-color:#5b4a9e;}
 body.dark-mode .flow-dica{background:rgba(30,41,59,.92);}
 body.dark-mode .sector-lbl{color:rgba(255,255,255,.8);}
@@ -3659,6 +3687,7 @@ const FLUXO_INICIAL = {
       {id:25,tipo:'acao',conector:'desbloqueio_confianca',titulo:'Executar desbloqueio',texto:'',x:1260,y:870},
 
       {id:30,tipo:'menu',titulo:'Sub-menu Vendas',texto:'Ótimo! O que você procura?\n1️⃣ Conhecer planos e preços\n2️⃣ Consultar cobertura no meu endereço\n3️⃣ Upgrade do meu plano',x:760,y:1050},
+      {id:62,tipo:'promocao',titulo:'Promoções no ar',texto:'',x:1010,y:1160},
       {id:31,tipo:'mensagem',titulo:'Tabela de planos',texto:'Nossos planos:\n📶 300 mega — R$ 79,90\n📶 500 mega — R$ 99,90\n📶 800 mega — R$ 129,90\nTodos com Wi-Fi incluso e instalação grátis!',x:1010,y:1000},
       {id:32,tipo:'menu',titulo:'Quer contratar?',texto:'Deseja falar com um consultor para contratar?\n1️⃣ Sim, quero contratar\n2️⃣ Agora não',x:1260,y:1000},
       {id:33,tipo:'acao',conector:'consultar_viabilidade',titulo:'Consultar viabilidade',texto:'Me envie seu endereço completo (rua, número e bairro) que eu verifico a cobertura na sua região. 📍',x:1010,y:1150},
@@ -3702,7 +3731,8 @@ const FLUXO_INICIAL = {
       {id:28,from:24,to:23,label:'não elegível'},
       {id:29,from:25,to:40,label:''},
       {id:64,from:25,to:23,label:'manual'},
-      {id:30,from:30,to:31,label:'1 · planos'},
+      {id:30,from:30,to:62,label:'1 · planos'},
+      {id:65,from:62,to:31,label:''},
       {id:31,from:31,to:32,label:''},
       {id:32,from:32,to:34,label:'1 · sim'},
       {id:33,from:32,to:40,label:'2 · não'},
@@ -12535,6 +12565,7 @@ function renderAux(){
     const abas=`<div class="cfg-tabs" id="cfgTabs">
         <div class="cfg-tab ${configTab==='regras'?'on':''}" data-tab="regras">Auto-responder</div>
         <div class="cfg-tab ${configTab==='fluxo'?'on':''}" data-tab="fluxo">🔀 Fluxo do Bot</div>
+        ${USUARIO&&USUARIO.admin?`<div class="cfg-tab ${configTab==='promocoes'?'on':''}" data-tab="promocoes">🔥 Promoção</div>`:''}
         ${USUARIO&&USUARIO.admin?`<div class="cfg-tab ${configTab==='iabase'?'on':''}" data-tab="iabase">🤖 IA</div>`:''}
         <div class="cfg-tab ${configTab==='atalhos'?'on':''}" data-tab="atalhos">⚡ Atalhos</div>
         <div class="cfg-tab ${configTab==='etiquetas'?'on':''}" data-tab="etiquetas">🏷️ Etiquetas</div>
@@ -12579,6 +12610,7 @@ function renderAux(){
     else if(configTab==='bloqueados'){ renderBloqueados(body); }
     else if(configTab==='tempos' && USUARIO&&USUARIO.admin){ renderTempos(body); }
     else if(configTab==='iabase' && USUARIO&&USUARIO.admin){ renderBaseIA(body); }
+    else if(configTab==='promocoes' && USUARIO&&USUARIO.admin){ renderPromocoes(body); }
     else if(configTab==='horarios' && USUARIO&&USUARIO.admin){ renderHorarios(body); }
     else if(configTab==='equipe' && USUARIO&&USUARIO.admin){ renderEquipe(body); }
     else if(configTab==='integracoes' && USUARIO&&USUARIO.admin){
@@ -13185,11 +13217,134 @@ function abrirNovaTarefa(a){
   };
 }
 
+/* ================= PROMOÇÃO (Configurações › Promoção) =================
+   Promoção ligada entra sozinha no robô: o bloco "🔥 Promoções" do fluxo de
+   vendas manda cada uma, e a IA passa a oferecer só estas. Desligar tira dos
+   dois na hora. "Sai do ar em" é opcional: passou da data, ela some sozinha —
+   foi o que faltou na Black, que seguiu no robô depois de acabar. */
+const PROMO = { lista:null, fluxo:null, editando:null, erro:'' };
+const promoData = iso => new Date(iso).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
+// valor de <input type="datetime-local"> (hora local) a partir de um ISO
+const promoParaCampo = iso => { const d=new Date(iso), p=n=>String(n).padStart(2,'0');
+  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
+function promoSituacao(p){
+  if(!p.ativa) return { k:'fora', t:'Fora do ar' };
+  if(p.valida_ate && new Date(p.valida_ate).getTime() <= Date.now()) return { k:'venceu', t:'Venceu em '+promoData(p.valida_ate) };
+  return { k:'no-ar', t: p.valida_ate ? 'No ar até '+promoData(p.valida_ate) : 'No ar' };
+}
+async function renderPromocoes(el, recarregar=true){
+  if(recarregar || !PROMO.lista){
+    if(!PROMO.lista) el.innerHTML='<div class="vsub">Carregando as promoções…</div>';
+    try{
+      const j=await chamar('promocoes.listar',{});
+      PROMO.lista=j.promocoes||[]; PROMO.fluxo=j.fluxo||null;
+    }catch(err){
+      el.innerHTML=`<div class="vsub" style="color:var(--red-txt)">Não consegui carregar as promoções: ${esc(err.message)}</div>`;
+      return;
+    }
+  }
+  const lista=PROMO.lista, ed=PROMO.editando;
+  const noAr=lista.filter(p=>promoSituacao(p).k==='no-ar');
+  const avisoFluxo = PROMO.fluxo && !PROMO.fluxo.tem_bloco
+    ? `<div class="promo-aviso">⚠ O bot em produção (<b>${esc(PROMO.fluxo.nome||'')}</b>) não tem o bloco <b>🔥 Promoções</b>:
+        ligar uma promoção não muda nada no robô. Coloque o bloco no caminho de vendas em <a href="#" id="prIrFluxo">🔀 Fluxo do Bot</a>.</div>`
+    : '';
+  const cartao = p => { const s=promoSituacao(p); return `<div class="promo-card ${s.k}" data-promo="${p.id}">
+      <div class="promo-cab">
+        <label class="promo-liga" title="${p.ativa?'Desligar: sai do robô na hora':'Ligar: entra no robô na hora'}">
+          <input type="checkbox" data-prliga="${p.id}" ${p.ativa?'checked':''}> <span>${p.ativa?'Ligada':'Desligada'}</span></label>
+        <div class="promo-nome">${esc(p.titulo)}</div>
+        <span class="promo-sit ${s.k}">${esc(s.t)}</span>
+      </div>
+      <div class="promo-msg">${fmtWA(esc(p.texto))}</div>
+      <div class="promo-acoes">
+        <button class="fbtn" type="button" data-predit="${p.id}">✏️ Editar</button>
+        <button class="fbtn" type="button" data-prexc="${p.id}">🗑 Excluir</button>
+      </div>
+    </div>`; };
+  const form = ed ? `<div class="promo-form">
+      <div class="flow-field"><label>Nome da promoção (só a equipe vê)</label>
+        <input id="prTitulo" maxlength="120" value="${esc(ed.titulo||'')}" placeholder="ex.: Black Fibra 2026"></div>
+      <div class="flow-field"><label>Mensagem que o robô manda ao cliente</label>
+        <textarea id="prTexto" maxlength="2000" placeholder="ex.: 🔥 *PROMOÇÃO* 🔥 Assine 300 mega e leve 600…">${esc(ed.texto||'')}</textarea>
+        <div class="promo-dica">*negrito* · _itálico_ · ~riscado~ — como no WhatsApp.</div></div>
+      <div class="flow-field"><label>Sai do ar sozinha em (opcional)</label>
+        <input type="datetime-local" id="prValida" value="${ed.valida_ate?promoParaCampo(ed.valida_ate):''}"></div>
+      ${ed.id?'':`<label class="promo-agora"><input type="checkbox" id="prLigar" ${ed.ligar?'checked':''}> Colocar no ar ao salvar</label>`}
+      <div class="promo-previa-t">Como o cliente vê:</div>
+      <div class="promo-previa" id="prPrevia">${ed.texto?fmtWA(esc(ed.texto)):'<span class="vazio">a mensagem aparece aqui</span>'}</div>
+      ${PROMO.erro?`<div class="promo-erro">${esc(PROMO.erro)}</div>`:''}
+      <div class="promo-botoes">
+        <button class="btn primary" type="button" id="prSalvar">${ed.id?'Salvar alterações':'Salvar promoção'}</button>
+        <button class="fbtn" type="button" id="prCancelar">Cancelar</button>
+      </div>
+    </div>` : '';
+  el.innerHTML = `<div class="vsub">Promoção <b>ligada</b> entra sozinha no robô: quem escolhe <b>Vendas → planos</b> recebe a mensagem dela
+      (bloco 🔥 Promoções do fluxo), e a IA passa a oferecer só as promoções ligadas aqui. Desligou, sai dos dois na hora.</div>
+    ${avisoFluxo}
+    <div class="promo-topo"><b>${noAr.length ? (noAr.length===1?'1 promoção no ar agora':noAr.length+' promoções no ar agora') : 'Nenhuma promoção no ar'}</b>
+      ${ed?'':'<button class="btn primary" type="button" id="prNova">+ Nova promoção</button>'}</div>
+    ${form}
+    <div class="promo-lista">${lista.length ? lista.map(cartao).join('') : (ed?'':'<div class="flow-empty">Nenhuma promoção cadastrada ainda.</div>')}</div>`;
+
+  const q=s=>el.querySelector(s);
+  const irFluxo=q('#prIrFluxo'); if(irFluxo) irFluxo.onclick=ev=>{ ev.preventDefault(); configTab='fluxo'; renderAux(); };
+  const nova=q('#prNova'); if(nova) nova.onclick=()=>{
+    PROMO.editando={ titulo:'', texto:'', valida_ate:null, ligar:false }; PROMO.erro='';
+    renderPromocoes(el,false); const t=q('#prTitulo'); if(t) t.focus();
+  };
+  if(ed){
+    const ti=q('#prTitulo'), tx=q('#prTexto'), va=q('#prValida'), lg=q('#prLigar'), pv=q('#prPrevia');
+    ti.oninput=()=>{ ed.titulo=ti.value; };
+    tx.oninput=()=>{ ed.texto=tx.value; pv.innerHTML=tx.value?fmtWA(esc(tx.value)):'<span class="vazio">a mensagem aparece aqui</span>'; };
+    va.onchange=()=>{ ed.valida_ate = va.value ? new Date(va.value).toISOString() : null; };
+    if(lg) lg.onchange=()=>{ ed.ligar=lg.checked; };
+    q('#prCancelar').onclick=()=>{ PROMO.editando=null; PROMO.erro=''; renderPromocoes(el,false); };
+    const bs=q('#prSalvar');
+    bs.onclick=async()=>{
+      bs.disabled=true; bs.textContent='Salvando…';
+      try{
+        await chamar('promocoes.salvar',{ id:ed.id||undefined, titulo:ed.titulo, texto:ed.texto, valida_ate:ed.valida_ate||null,
+          ...(ed.id?{}:{ ativa: !!ed.ligar }) });
+        toast(!ed.id&&ed.ligar ? '🔥 Promoção no ar: já entra no robô' : 'Promoção salva');
+        PROMO.editando=null; PROMO.erro='';
+        renderPromocoes(el,true);
+      }catch(err){ PROMO.erro=err.message; renderPromocoes(el,false); }
+    };
+  }
+  el.querySelectorAll('[data-prliga]').forEach(ck=>ck.onchange=async()=>{
+    const p=lista.find(x=>x.id===+ck.dataset.prliga); if(!p) return;
+    const ligar=ck.checked;
+    // ligar fala com cliente: confirma. Desligar é a urgência — vai direto
+    if(ligar && !confirm(`Colocar "${p.titulo}" no ar?\n\nO robô passa a mandar esta promoção a quem escolher Vendas → planos, e a IA passa a oferecê-la.`)){ ck.checked=false; return; }
+    ck.disabled=true;
+    try{
+      await chamar('promocoes.ativar',{ id:p.id, ativa:ligar });
+      toast(ligar?'🔥 No ar: já entra no robô':'Promoção fora do ar: saiu do robô');
+    }catch(err){ toast('Falha: '+err.message); }
+    renderPromocoes(el,true);
+  });
+  el.querySelectorAll('[data-predit]').forEach(b=>b.onclick=()=>{
+    const p=lista.find(x=>x.id===+b.dataset.predit); if(!p) return;
+    PROMO.editando={ id:p.id, titulo:p.titulo, texto:p.texto, valida_ate:p.valida_ate||null }; PROMO.erro='';
+    renderPromocoes(el,false); el.scrollIntoView({block:'start'});
+  });
+  el.querySelectorAll('[data-prexc]').forEach(b=>b.onclick=async()=>{
+    const p=lista.find(x=>x.id===+b.dataset.prexc); if(!p) return;
+    if(!confirm(`Excluir a promoção "${p.titulo}"?${p.ativa?'\n\nEla está ligada: sai do robô na hora.':''}`)) return;
+    b.disabled=true;
+    try{ await chamar('promocoes.excluir',{ id:p.id }); toast('Promoção excluída'); }
+    catch(err){ toast('Falha: '+err.message); }
+    renderPromocoes(el,true);
+  });
+}
+
 /* ================= FLUXO DO BOT (canvas) ================= */
 const FLOW_TIPOS={
   inicio:{lbl:'Início',cor:'#00a859'},
   menu:{lbl:'Menu',cor:'#3b82f6'},
   mensagem:{lbl:'Mensagem',cor:'#64748b'},
+  promocao:{lbl:'Promoções',cor:'#f97316'},
   condicao:{lbl:'Condição',cor:'#f59e0b'},
   acao:{lbl:'Ação',cor:'#14b8a6'},
   setor:{lbl:'Setor',cor:'#f59e0b'},
@@ -13305,6 +13460,7 @@ async function renderFluxo(a){
       <span class="ftlabel">Adicionar:</span>
       <button class="fbtn" data-addnode="menu">💬 Menu</button>
       <button class="fbtn" data-addnode="mensagem">📝 Mensagem</button>
+      <button class="fbtn" data-addnode="promocao" title="Manda as promoções ligadas em Configurações › Promoção">🔥 Promoções</button>
       <button class="fbtn" data-addnode="condicao">🔀 Condição</button>
       <button class="fbtn" data-addnode="acao">⚙️ Ação</button>
       <button class="fbtn" data-addnode="setor">🏷️ Setor</button>
@@ -13417,7 +13573,9 @@ function bindBotBar(a){
 }
 
 function flowNodeHTML(n){
-  const t=FLOW_TIPOS[n.tipo];
+  // tipo que esta versão da página não conhece (bloco novo, página aberta antes
+  // da atualização) aparece com o nome cru em vez de derrubar o editor inteiro
+  const t=FLOW_TIPOS[n.tipo]||{lbl:String(n.tipo||'?'),cor:'#94a3b8'};
   const typeStyle = n.tipo==='setor' ? `style="--sc:${corSetor(n.setor)}"` : '';
   const conn = n.tipo==='acao' ? CONECTORES[n.conector] : null;
   return `<div class="flow-node ${n.tipo==='ia'?'ia-node':''} ${n.tipo==='acao'?'acao-node':''} ${flowSelected===n.id?'selected':''} ${flowConnecting===n.id?'connecting':''}" data-fid="${n.id}" style="left:${n.x}px;top:${n.y}px;">
@@ -13431,6 +13589,7 @@ function flowNodeHTML(n){
     </div>
     <div class="fn-title">${conn?conn.ico+' ':''}${esc(n.titulo)}</div>
     ${conn?`<div class="fn-conn-desc">⚙ ${esc(conn.lbl)} — ${esc(conn.desc)}</div>`:''}
+    ${n.tipo==='promocao'?`<div class="fn-conn-desc">🔥 Manda as promoções ligadas em Configurações › Promoção. Sem promoção no ar, segue direto.</div>`:''}
     ${n.texto?`<div class="fn-text">${esc(n.texto)}</div>`:''}
   </div>`;
 }
@@ -13478,6 +13637,12 @@ function flowSideHTML(){
   }
   if(n.tipo==='menu'||n.tipo==='mensagem'||n.tipo==='ia'||n.tipo==='condicao'||n.tipo==='fim'||n.tipo==='acao'){
     fields+=`<div class="flow-field"><label>${n.tipo==='condicao'?'Regra da condição':'Mensagem enviada ao cliente'+(n.tipo==='acao'?' (junto com a ação)':'')}</label><textarea id="fTexto">${esc(n.texto||'')}</textarea></div>`;
+  }
+  if(n.tipo==='promocao'){
+    // o texto não mora no bloco: é o da aba Promoção, ligada ou não
+    fields+=`<div class="flow-hint">🔥 Este bloco manda, uma por mensagem, as promoções <b>ligadas</b> em Configurações › Promoção.
+      Sem nenhuma no ar, ele não diz nada e segue direto para a próxima conexão.</div>
+      <button class="fbtn" id="fIrPromo" type="button" style="margin-bottom:12px">🔥 Abrir a aba Promoção</button>`;
   }
   if(n.tipo==='setor'){
     // setor interno (Gerência) não aparece para o cliente: o bot nunca encaminha para ele
@@ -13749,6 +13914,7 @@ function bindFlowEvents(a){
     let novo;
     if(tipo==='setor'){ const s0=(setoresDoCliente()[0]||SETORES[0]).id; novo={id,tipo,titulo:'Encaminhar → '+s0,texto:'',...base,setor:s0}; }
     else if(tipo==='acao') novo={id,tipo,conector:'abrir_chamado',titulo:'Nova ação',texto:'',...base};
+    else if(tipo==='promocao') novo={id,tipo,titulo:'Promoções no ar',texto:'',...base};
     else novo={id,tipo,
       titulo: tipo==='menu'?'Novo menu' : tipo==='ia'?'IA (fallback)' : tipo==='condicao'?'Nova condição' : tipo==='fim'?'Encerrar atendimento' : 'Nova mensagem',
       texto: tipo==='menu'?'Escolha uma opção:\n1️⃣ ...\n2️⃣ ...' : tipo==='condicao'?'Descreva a regra (ex: cliente bloqueado?)' : '',
@@ -13835,6 +14001,11 @@ function bindFlowEvents(a){
     const fx=$('#fTexto'); if(fx) fx.oninput=()=>upd(()=>{ n.texto=fx.value; });
     const fc=$('#fCaptura'); if(fc) fc.oninput=()=>{ const v=fc.value.trim().replace(/[^\w]/g,''); if(v) n.captura=v; else delete n.captura; agendarSalvarFluxo(); };
     const fs=$('#fSetor'); if(fs) fs.onchange=()=>{ n.setor=fs.value; n.titulo='Encaminhar → '+n.setor; agendarSalvarFluxo(); renderFluxo(a); };
+    const fp=$('#fIrPromo'); if(fp) fp.onclick=async()=>{
+      if(fluxoSujo){ try{ await salvarFluxoAgora(); }catch(err){ return; } }
+      document.body.classList.remove('flow-full');
+      configTab='promocoes'; renderAux();
+    };
     a.querySelectorAll('[data-connpick]').forEach(el=>el.onclick=()=>{
       n.conector=el.dataset.connpick;
       if(n.titulo==='Nova ação') n.titulo=CONECTORES[n.conector].lbl;
