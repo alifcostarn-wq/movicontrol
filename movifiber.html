@@ -2661,7 +2661,7 @@ function salvarCat(){store.set(CAT_KEY,JSON.stringify(CAT))}
 let projAtual=null, mapa=null, miniMapa=null, modo='navegar';
 /* padrão: a rede aparece de cara (caixas + cabos). Postes e drop ficam fora
    porque poluem em zoom baixo. O estado é lembrado por projeto. */
-const CAMADAS_PADRAO={satelite:true,luzfibra:true,pop:true,cto:true,ceo:true,reserva:false,backbone:true,distribuicao:true,drop:false,area:true,cliente:true,poste:false,clienteone:false,nomes:true};
+const CAMADAS_PADRAO={satelite:true,luzfibra:true,pop:true,cto:true,ceo:true,reserva:false,backbone:true,distribuicao:true,drop:false,area:true,cliente:true,poste:false,clienteone:true,nomes:true};
 let camadasVisiveis={...CAMADAS_PADRAO};
 let layerRefs={}, caboTemp=null, areaTemp=null;
 /* Tecnologias PON: TX típico da OLT e faixa de sensibilidade da ONU */
@@ -3074,7 +3074,8 @@ async function abrirProjetos(ids,opts){
     cfg:Object.assign({tx:3.0,folgaPadrao:10,raioVinculo:35,raioViab:250,tiles:'google-h'},(sel2[0]&&sel2[0].cfg)||{}),
     seq:{pop:0,cto:0,ceo:0,reserva:0,poste:0,cabo:0,area:0,cliente:0}};
   document.getElementById('shell').style.display='none';
-  if(!opts.manterVista){clientesOne=[];store.set('movifiber_clientes_one','[]');camadasVisiveis.clienteone=false}
+  // os clientes do mapa são os do IXC e são buscados de novo ao abrir (carregarClientesAoAbrir)
+  clientesOne=[];store.set('movifiber_clientes_one','[]');
   cfg();undoStack=[];redoStack=[];_estadoAtual=null;
   document.getElementById('tela-editor').style.display='block';
   document.getElementById('dr-nome-proj').textContent=projAtual.nome;
@@ -3089,6 +3090,7 @@ async function abrirProjetos(ids,opts){
   try{_multiRecolhida=store.get('movifiber_multibarra')==='1'}catch(e){}
   restaurarCamadas();setModo('navegar');renderCamadas();renderTudo();renderSeletorAlvo();restaurarSecoes();renderPainelProjetos();
   if(!opts.manterVista)toast('✏️ '+sel2.length+' projetos abertos para EDIÇÃO · '+elementos.length+' elementos · '+cabos.length+' cabos');
+  carregarClientesAoAbrir();
 }
 /* Em qual projeto os itens NOVOS serão gravados */
 function _projAlvo(){
@@ -3320,7 +3322,8 @@ async function abrirProjeto(id,opts){
     catch(e){toast('Falha ao carregar da nuvem: '+e.message,true);return}
   }
   document.getElementById('shell').style.display='none';
-  if(!opts.manterVista){clientesOne=[];store.set('movifiber_clientes_one','[]');camadasVisiveis.clienteone=false}
+  // os clientes do mapa são os do IXC e são buscados de novo ao abrir (carregarClientesAoAbrir)
+  clientesOne=[];store.set('movifiber_clientes_one','[]');
   if(!projAtual.clientes)projAtual.clientes=[];
   limparClientesNaoMoviOne(true);   // MoviOne é a fonte única de clientes
   if(projAtual.seq.cliente===undefined)projAtual.seq.cliente=0;
@@ -3336,6 +3339,7 @@ async function abrirProjeto(id,opts){
   _migrarNotasFibra();
   restaurarCamadas();renderCamadas();renderTudo();setModo('navegar');restaurarSecoes();renderSeletorAlvo();renderPainelProjetos();
   _estadoAtual=snapProj();
+  carregarClientesAoAbrir();
 }
 async function garantirMapa(centro,zoom){
   if(typeof L==='undefined'&&window.__leafletPronto){await window.__leafletPronto}
@@ -3917,30 +3921,11 @@ function renderTudo(){
     hoverAbrePopup(mk);
     layerRefs['one-'+c.id]=mk.addTo(mapa);
   });
-  // clientes
-  if(camadasVisiveis.cliente)projAtual.clientes.forEach(cl=>{
-    // se este cliente veio do MoviOne e a camada do MoviOne está ligada,
-    // quem desenha é ela (tem status online/RX). Evita o ícone duplicado.
-    if(cl._moId&&camadasVisiveis.clienteone&&clientesOne.some(c=>String(c.id)===String(cl._moId)))return;
-    const ic=L.divIcon({className:'',html:`<div class="mk"><div class="pin" style="background:${cl.ctoId?'#1A7C4A':'#8A8A8A'};width:20px;height:20px">${ICONS.cliente_v}</div></div>`,iconSize:[20,20],iconAnchor:[10,10]});
-    const mk=L.marker(posCliente('lo:'+cl.id,cl.lat,cl.lng),{icon:ic,draggable:true});
-    mk.on('dragend',ev=>{const p=ev.target.getLatLng();cl.lat=p.lat;cl.lng=p.lng;salvar();renderTudo()});
-    mk.bindPopup(`<div class="pp-title">${cl.nome}<span class="pp-badge">CLIENTE</span></div>
-      <div class="pp-meta">${cl.ctoId?('Atendido por <b>'+(nomeEl(cl.ctoId)||'?')+'</b> · porta <b class="mono">'+cl.porta+'</b>'):'<span style="color:var(--warn)">⚠️ Sem CTO vinculada</span>'}</div>
-      <div class="pp-meta" style="display:flex;align-items:center;gap:6px">
-        <b>🏷️ Plaqueta:</b>
-        <input value="${cl.plaqueta||''}" placeholder="nº da etiqueta" onclick="event.stopPropagation()" onchange="setPlaquetaLocal('${cl.id}',this.value)"
-          style="flex:1;min-width:0;padding:3px 7px;border-radius:6px;border:1px solid ${cl.plaqueta?'#3CB371':'var(--border)'};background:var(--surface2);color:${cl.plaqueta?'#5FE0A0':'var(--text-dim)'};font-family:'DM Mono';font-size:11.5px">
-      </div>
-      ${cl._moId
-        ? '<div class="pp-meta" style="font-size:11px;color:var(--text-dim)">Vínculo gerenciado no <b>MoviOne</b> (aba Logins do cliente).</div>'
-        : `<div class="pp-acoes">
-        <button class="btn sm ghost" onclick="revincularCliente('${cl.id}')">🔄 Revincular</button>
-        <button class="btn sm danger" onclick="excluirCliente('${cl.id}')">Excluir</button>
-      </div>`}`);
-    hoverAbrePopup(mk);
-    layerRefs[cl.id]=mk.addTo(mapa);
-  });
+  /* A lista de clientes guardada DENTRO do projeto (projAtual.clientes) não é
+     desenhada: a casa do cliente no mapa é só a do IXC (a camada acima, que lê
+     a cópia do MoviOne — o sincronismo a mantém igual ao cadastro do IXC). A
+     lista continua existindo para a ocupação das portas e a plaqueta, mas a
+     posição gravada nela é a de quando o projeto foi salvo e ficava velha. */
   // elementos
   projAtual.elementos.forEach(e=>{
     if(!camadasVisiveis[e.tipo])return;
@@ -4195,7 +4180,7 @@ function restaurarCamadas(){
     const raw=projAtual?store.get(_chaveCamadas()):null;
     if(raw)Object.assign(camadasVisiveis,JSON.parse(raw));
   }catch(e){}
-  camadasVisiveis.clienteone=false;    // a lista do MoviOne é carregada sob demanda
+  camadasVisiveis.clienteone=true;     // os clientes do mapa são os do IXC, buscados ao abrir o projeto
   try{const ab=store.get('movifiber_camadas_abertas')==='1';togglePainelCamadas(ab)}catch(e){}
 }
 function toggleCamada(k){
@@ -7754,15 +7739,7 @@ function renderListaElementos(){
         </span></div>`;
     });
   }
-  if(projAtual.clientes.length){
-    const fech=grpFechado['cliente'];
-    html+=`<div class="el-grp-h" onclick="grpFechado['cliente']=!grpFechado['cliente'];renderListaElementos()">Clientes <span class="cnt">${projAtual.clientes.length} ${fech?'▸':'▾'}</span></div>`;
-    if(!fech)projAtual.clientes.forEach(cl=>{
-      html+=`<div class="el-row" onclick="irParaCliente('${cl.id}')">
-        <span class="dot" style="background:${cl.ctoId?'var(--st-impl)':'var(--warn)'}"></span><span class="nm">${cl.nome}</span>
-        <span class="ac"><button title="Excluir" onclick="event.stopPropagation();excluirCliente('${cl.id}')">🗑</button></span></div>`;
-    });
-  }
+  // a lista de clientes guardada no projeto não entra aqui: os clientes são os do IXC (grupo abaixo)
   // Clientes do MoviOne (localização + status IXC) — só quando a camada está ativa
   if(clientesOne.length&&camadasVisiveis.clienteone){
     const fech=grpFechado['clienteone'];
@@ -7830,8 +7807,9 @@ function irParaCabo(id){
 function irParaCliente(id){
   const cl=projAtual.clientes.find(x=>x.id===id);
   if(!cl)return;
+  // a casa no mapa é a do IXC: vai até ela (a posição guardada no projeto não aparece mais)
+  if(cl._moId&&clientesOne.some(c=>String(c.id)===String(cl._moId))){irParaClienteOne(String(cl._moId));return}
   mapa.setView([cl.lat,cl.lng],19);
-  if(layerRefs[id])layerRefs[id].openPopup();
 }
 
 /* ================= POSTES ================= */
@@ -8156,14 +8134,44 @@ async function proxyMovifiber(body){
 
 /* 1) MoviOne: localização + vínculo caixa (filtra pelo projeto atual) */
 function _normProj(s){return String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'')}
+// os clientes vinculados ao projeto aberto (ou a qualquer um dos projetos conectados)
+function clientesDoProjetoAtual(todos){
+  const nomes=new Set(((projAtual&&projAtual._multi)?(projAtual._nomes||[]):[projAtual&&projAtual.nome]).map(_normProj).filter(Boolean));
+  return (todos||[]).filter(c=>nomes.has(_normProj(c.projeto)));
+}
+/* Ao abrir o projeto, os clientes do mapa vêm do IXC (pela cópia do MoviOne,
+   que o sincronismo mantém igual ao cadastro do IXC). Antes a camada abria
+   desligada e o mapa mostrava a lista guardada no projeto, com a posição de
+   quando ele foi salvo. Sem o status online aqui: ele lê os logins no IXC e
+   continua no botão "↻ Status IXC". */
+let _cargaClientesSeq=0;
+async function carregarClientesAoAbrir(){
+  if(!projAtual)return;
+  const seq=++_cargaClientesSeq, proj=projAtual;
+  try{
+    const d=await proxyMovifiber({acao:'clientes-movione'});
+    if(seq!==_cargaClientesSeq||projAtual!==proj)return;   // outro projeto foi aberto no meio
+    const lista=clientesDoProjetoAtual(d.clientes);
+    // nenhum cliente com este nome de projeto (projeto sem clientes, ou renomeado
+    // de um lado só): não mexe nos vínculos guardados — eles carregam a plaqueta
+    if(!lista.length){clientesOne=[];store.set('movifiber_clientes_one','[]');renderTudo();renderCamadas();return}
+    // trazer o vínculo para dentro do projeto ao abrir não vira um passo do "desfazer"
+    if(!undoStack.length)_estadoAtual=null;
+    aplicarClientesMoviOne(lista);
+    if(_estadoAtual===null)_estadoAtual=snapProj();
+    renderCamadas();
+  }catch(e){
+    if(seq!==_cargaClientesSeq||projAtual!==proj)return;
+    toast('Não consegui buscar os clientes do IXC: '+e.message,true);
+  }
+}
 async function carregarClientesMoviOne(){
   toast('Buscando clientes do projeto "'+projAtual.nome+'" no MoviOne…');
   try{
     // busca TODOS e filtra pelo projeto no cliente (tolerante a hífen/espaço/caixa)
     const d=await proxyMovifiber({acao:'clientes-movione'});
-    const alvo=_normProj(projAtual.nome);
     const todos=d.clientes||[];
-    let lista=todos.filter(c=>_normProj(c.projeto)===alvo);
+    let lista=clientesDoProjetoAtual(todos);
     aplicarClientesMoviOne(lista);
     if(!clientesOne.length){
       // diagnóstico útil: mostra quais projetos existem no MoviOne
@@ -8247,14 +8255,7 @@ function calcularEspalhamento(){
   };
   if(typeof clientesOne!=='undefined')clientesOne.forEach(c=>add('mo:'+c.id,c.lat,c.lng));
   Object.values(grupos).forEach(g=>_distribuir(g));
-  // camada local (usada quando a do MoviOne está desligada) agrupa em separado
-  const gl={};
-  ((projAtual&&projAtual.clientes)||[]).forEach(cl=>{
-    if(cl.lat==null||cl.lng==null||isNaN(cl.lat)||isNaN(cl.lng))return;
-    const key=(+cl.lat).toFixed(5)+','+(+cl.lng).toFixed(5);
-    (gl[key]=gl[key]||[]).push({k:'lo:'+cl.id,lat:+cl.lat,lng:+cl.lng});
-  });
-  Object.values(gl).forEach(g=>_distribuir(g));
+  // a lista guardada no projeto não é mais desenhada (ver renderTudo): não entra aqui
 }
 function _distribuir(g){
   {
@@ -8314,7 +8315,11 @@ function sincronizarVinculosMoviOne(){
         ||projAtual.clientes.find(x=>!x._moId&&x.ctoId===c.caixaId&&x.porta===c.porta)
         // mesmo nome (normalizado, sem acento/caixa)
         ||(nm?projAtual.clientes.find(x=>!x._moId&&_normNome(x.nome)===nm):null);
-    if(!cl){cl={id:uid('cli'),nome:c.nome||'Cliente',lat:c.lat,lng:c.lng};projAtual.clientes.push(cl);mudou=true}
+    if(!cl){
+      cl={id:uid('cli'),nome:c.nome||'Cliente',lat:c.lat,lng:c.lng};
+      // vários projetos abertos juntos: o vínculo vai para o projeto dono da caixa
+      if(projAtual._multi){const cx=projAtual.elementos.find(e=>e.id===c.caixaId);if(cx&&cx._projId)cl._projId=cx._projId}
+      projAtual.clientes.push(cl);mudou=true}
     if(cl.ctoId!==c.caixaId||cl.porta!==c.porta||String(cl._moId)!==String(c.id))mudou=true;
     cl._moId=String(c.id);cl.ctoId=c.caixaId;cl.porta=c.porta;
     if(c.nome)cl.nome=c.nome;
