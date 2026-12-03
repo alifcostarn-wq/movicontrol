@@ -174,7 +174,24 @@ async function sbGetAll(baseUrl, pageSize = 1000) {
   }
   return out;
 }
-async function clientesMoviOne(projeto) {
+/* Quem deixou de ser cliente: tem contrato no IXC e nenhum ativo (A) ou em
+   pré-contrato (P) — cancelado, inativo, negativado. O vínculo de caixa/porta
+   continua gravado (o sincronismo da fibra não o apaga, e apagar poderia mandar
+   o IXC limpar a caixa), então o mapa o esconde. Só some com prova: cliente
+   sem nenhum contrato no espelho continua aparecendo (um buraco no espelho não
+   pode tirar ninguém do mapa — o botão Clientes tiraria do projeto, com a plaqueta). */
+export function exClientes(contratos) {
+  const tem = new Set(), vivo = new Set();
+  for (const c of contratos || []) {
+    if (c == null || c.cliente_id == null) continue;
+    const id = String(c.cliente_id);
+    tem.add(id);
+    if (['A', 'P'].includes(String(c.status_contrato || '').trim().toUpperCase())) vivo.add(id);
+  }
+  return id => tem.has(String(id)) && !vivo.has(String(id));
+}
+
+export async function clientesMoviOne(projeto) {
   // Consulta a partir do VINCULO (poucas linhas) embutindo o cliente.
   // Antes partia de "clientes" (1900+ linhas) e o corte de 1000 do PostgREST
   // escondia quem estivesse depois dessa posicao (ex.: cliente na linha 1058).
@@ -182,12 +199,19 @@ async function clientesMoviOne(projeto) {
     `?select=projeto_ftth,caixa_id,caixa_nome,porta,` +
     `${SB_CLIENTES}!${SB_INSTAL}_cliente_id_fkey(${SB_ID},${SB_NOME},${SB_IXCID},${SB_LOGIN},${SB_LAT},${SB_LNG})` +
     `&order=id.asc`;
-  const rows = await sbGetAll(base);
+  // sem os contratos não dá para saber quem saiu: se a leitura falhar, falha tudo
+  // (mostrar ex-cliente de novo, ou esconder todo mundo, seria pior que o aviso de erro)
+  const [rows, contratos] = await Promise.all([
+    sbGetAll(base),
+    sbGetAll(`${process.env.SUPABASE_URL}/rest/v1/clientes_contratos?select=cliente_id,status_contrato&cliente_id=not.is.null&order=id.asc`),
+  ]);
+  const saiu = exClientes(contratos);
   let semCoord = 0;
   const out = [];
   for (const x of rows) {
     const c = Array.isArray(x[SB_CLIENTES]) ? x[SB_CLIENTES][0] : x[SB_CLIENTES];
     if (!c) continue;
+    if (saiu(c[SB_ID])) continue;
     const lat = c[SB_LAT], lng = c[SB_LNG];
     if (lat == null || lng == null) semCoord++;
     out.push({
