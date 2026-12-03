@@ -191,6 +191,41 @@ export function exClientes(contratos) {
   return id => tem.has(String(id)) && !vivo.has(String(id));
 }
 
+/* Instalados no IXC sem caixa: o cadastro de fibra (ONU) tem o PROJETO, mas não
+   a caixa (CTO) nem a porta. Sem a caixa o sincronismo da fibra não tem o que
+   trazer, e o cliente nunca aparecia no mapa (ex.: os instalados de out/nov no
+   APODI APAMA). Aparecem na própria localização, como "não vinculada": o
+   🔗 Vincular grava a caixa/porta e o sincronismo leva ao IXC.
+   O cadastro de cada cliente é escolhido como no sincronismo (_ixc_fibra_sinc.js):
+   login ativo primeiro, depois o que tem caixa, depois o mais novo. O projeto do
+   IXC casa com o do MoviFiber pelo nome sem acento/espaço/hífen. */
+const idIxcOk = v => (v != null && /^\d+$/.test(String(v).trim()) && Number(v) > 0 ? String(v).trim() : null);
+export const nomeProjNorm = s => String(s ?? '').trim().normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+export function instaladosSemCaixa({ fibras, logins, projetosIxc, projetosMf, jaNoMapa, saiu }) {
+  const loginDe = new Map((logins || []).map(l => [String(l.ixc_id), l]));
+  const melhor = new Map();
+  for (const f of fibras || []) {
+    const l = loginDe.get(String(f.id_login));
+    if (!l || l.cliente_id == null) continue;
+    const k = String(l.cliente_id);
+    const nota = (l.ativo === false ? 0 : 4) + (idIxcOk(f.id_caixa_ftth) ? 2 : 0);
+    const atual = melhor.get(k);
+    if (!atual || nota > atual.nota || (nota === atual.nota && Number(f.id) > Number(atual.f.id))) melhor.set(k, { f, l, nota });
+  }
+  const projIxc = new Map((projetosIxc || []).map(p => [String(p.id), nomeProjNorm(p.nome)]));
+  const projMf = new Map();
+  for (const p of projetosMf || []) { const k = nomeProjNorm(p.nome); if (k && !projMf.has(k)) projMf.set(k, p.nome); }
+  const out = [];
+  for (const [k, { f, l }] of melhor) {
+    if (l.ativo === false || idIxcOk(f.id_caixa_ftth)) continue;   // login desligado; ou tem caixa (é do sincronismo)
+    const pid = idIxcOk(f.id_projeto);
+    const projeto = pid ? projMf.get(projIxc.get(pid) || '') : null;
+    if (!projeto || (jaNoMapa && jaNoMapa.has(k)) || (saiu && saiu(k))) continue;
+    out.push({ cliente_id: Number(k), projeto });
+  }
+  return out.sort((a, b) => a.cliente_id - b.cliente_id);
+}
+
 export async function clientesMoviOne(projeto) {
   // Consulta a partir do VINCULO (poucas linhas) embutindo o cliente.
   // Antes partia de "clientes" (1900+ linhas) e o corte de 1000 do PostgREST
@@ -212,6 +247,7 @@ export async function clientesMoviOne(projeto) {
     const c = Array.isArray(x[SB_CLIENTES]) ? x[SB_CLIENTES][0] : x[SB_CLIENTES];
     if (!c) continue;
     if (saiu(c[SB_ID])) continue;
+    if (!x.projeto_ftth && !x.caixa_nome) continue;   // vínculo esvaziado: não diz onde o cliente está
     const lat = c[SB_LAT], lng = c[SB_LNG];
     if (lat == null || lng == null) semCoord++;
     out.push({
@@ -227,11 +263,43 @@ export async function clientesMoviOne(projeto) {
       porta: x.porta
     });
   }
+  // somam-se aos vinculados: se esta parte falhar, o mapa abre só com os vinculados
+  let semCaixaErro = false;
+  try {
+    const U = `${process.env.SUPABASE_URL}/rest/v1/`;
+    const [fibras, logins, projetosIxc, projetosMf] = await Promise.all([
+      sbGetAll(`${U}ixc_fibras?select=id,id_login,id_caixa_ftth,id_projeto&id_login=not.is.null&order=id.asc`),
+      sbGetAll(`${U}clientes_logins?select=ixc_id,cliente_id,ativo&cliente_id=not.is.null&order=id.asc`),
+      sbGetAll(`${U}ixc_projetos_fibra?select=id,nome&order=id.asc`),
+      sbGetAll(`${U}movifiber_projetos?select=nome&order=id.asc`),
+    ]);
+    const cand = instaladosSemCaixa({ fibras, logins, projetosIxc, projetosMf, jaNoMapa: new Set(out.map(c => String(c.id_cliente))), saiu });
+    const det = new Map();
+    for (let i = 0; i < cand.length; i += 150) {
+      const ids = cand.slice(i, i + 150).map(x => x.cliente_id).join(',');
+      for (const c of await sbGetAll(`${U}${SB_CLIENTES}?select=${SB_ID},${SB_NOME},${SB_IXCID},${SB_LOGIN},${SB_LAT},${SB_LNG}&${SB_ID}=in.(${ids})&order=id.asc`)) det.set(String(c[SB_ID]), c);
+    }
+    for (const x of cand) {
+      const c = det.get(String(x.cliente_id));
+      if (!c) continue;
+      const lat = c[SB_LAT], lng = c[SB_LNG];
+      out.push({
+        id_cliente: c[SB_ID], nome: c[SB_NOME], ixc_id: c[SB_IXCID], login: c[SB_LOGIN],
+        latitude: lat == null ? null : +lat, longitude: lng == null ? null : +lng,
+        projeto: x.projeto, caixa_id: null, caixa: null, porta: null, sem_caixa_ixc: true
+      });
+    }
+  } catch (e) {
+    semCaixaErro = true;
+    console.error('[movifiber] instalados sem caixa:', String(e.message || e).slice(0, 160));
+  }
   const filtrados = projeto ? out.filter(c => String(c.projeto) === String(projeto)) : out;
   return {
     clientes: filtrados,
     total: filtrados.length,
     sem_coordenada: filtrados.filter(c => c.latitude == null || c.longitude == null).length,
+    sem_caixa_ixc: filtrados.filter(c => c.sem_caixa_ixc).length,
+    ...(semCaixaErro ? { sem_caixa_erro: true } : {}),
     projetos: projetosDistintos(out)
   };
 }

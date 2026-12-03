@@ -3886,7 +3886,9 @@ function renderTudo(){
     const casa=`<svg viewBox="0 0 24 24" width="24" height="24" style="${glow}"><path d="M12 3l9 8h-2.5v8h-13v-8H3z" fill="${cor}" stroke="#0B0D11" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
     const nAp=aprox('mo:'+c.id);
     const selo=nAp?`<div style="position:absolute;top:-4px;right:-6px;background:#E0913C;color:#0B0D11;border-radius:3px;font-size:7.5px;font-weight:700;padding:0 3px;line-height:1.5">≈</div>`:'';
-    const ic=L.divIcon({className:'',html:`<div style="position:relative">${casa}${selo}</div>`,iconSize:[26,26],iconAnchor:[13,19]});
+    // instalado sem caixa no IXC: selo "?" à esquerda, para achar no mapa quem falta vincular
+    const seloCx=c.semCaixaIxc?`<div title="Sem caixa (CTO) no IXC" style="position:absolute;top:-4px;left:-6px;background:#FFD86B;color:#0B0D11;border:1px solid #0B0D11;border-radius:50%;width:11px;height:11px;font-size:8px;font-weight:800;line-height:10px;text-align:center">?</div>`:'';
+    const ic=L.divIcon({className:'',html:`<div style="position:relative">${casa}${selo}${seloCx}</div>`,iconSize:[26,26],iconAnchor:[13,19]});
     const badge=c.online===null||c.online===undefined?'<span class="tag nao-implantado">status IXC não carregado</span>':(online?'<span class="tag" style="background:rgba(0,255,102,.18);color:#00FF66;font-weight:700;text-shadow:0 0 6px rgba(0,255,102,.6)">● ONLINE</span>':'<span class="tag" style="background:rgba(248,113,104,.15);color:#F87168">● OFFLINE</span>');
     let rxTxt=c.rx!=null?`<div class="pp-meta mono">ONU RX <b style="color:${c.rx>=-27&&c.rx<=-8?'var(--accent)':'var(--danger)'}">${c.rx.toFixed(1)} dBm</b>${c.tx!=null?' · TX '+c.tx.toFixed(1):''}${c.onu?' · '+c.onu:''}</div>`:'';
     try{
@@ -3907,6 +3909,7 @@ function renderTudo(){
         <b>Caixa (CTO):</b> ${c.caixa||'<span style="color:var(--warn)">não vinculada</span>'}<br>
         <b>Porta:</b> <span class="mono">${c.porta??'—'}</span>${c.projeto?'<br><b>Projeto:</b> '+c.projeto:''}
       </div>
+      ${c.semCaixaIxc?`<div class="pp-meta" style="color:#E0913C;font-size:11px">⚠️ Instalado no IXC neste projeto, mas sem caixa (CTO) e porta. Use <b>🔗 Vincular</b>: a caixa e a porta vão para o IXC sozinhas em alguns minutos.</div>`:''}
       <div class="pp-meta" style="display:flex;align-items:center;gap:6px">
         <b>🏷️ Plaqueta:</b>
         <input value="${c.plaqueta||''}" placeholder="nº da etiqueta" onclick="event.stopPropagation()" onchange="setPlaquetaPorMoId('${c.id}',this.value)"
@@ -8227,6 +8230,7 @@ function aplicarClientesMoviOne(lista,{sincronizar=true}={}){
         lat,lng,semCoord,
         projeto:c.projeto||null,
         caixa:c.caixa||null,caixaId:c.caixa_id||null,porta:c.porta??null,
+        semCaixaIxc:!!c.sem_caixa_ixc&&!c.caixa,   // instalado no IXC com o projeto, sem caixa/porta
         login:c.login||st.login||null,
         online:st.online!==undefined?st.online:null,   // null = status IXC ainda não carregado
         rx:st.rx??null,tx:st.tx??null,onu:st.onu??null,
@@ -8412,17 +8416,26 @@ async function salvarVinculoCTO(){
   const ctoId=document.getElementById('vc-caixa').value;
   const cto=projAtual.elementos.find(e=>e.id===ctoId);
   const porta=+document.getElementById('vc-porta').value;
+  // com vários projetos abertos, o vínculo vai com o nome do projeto DONO da caixa:
+  // o da visão combinada ("🔗 N projetos conectados") não casa com projeto nenhum,
+  // e o cliente sumia do mapa ao reabrir
+  const projeto=(projAtual._multi&&cto&&cto._projId)?(cto._proj||_nomeProj(cto._projId)):projAtual.nome;
   try{
     await proxyMovifiber({acao:'salvar-instalacao',cliente_id:c.idCliente,
-      projeto:projAtual.nome,caixa_id:ctoId,caixa_nome:cto.nome,porta});
-    c.caixa=cto.nome;c.caixaId=ctoId;c.porta=porta;c.projeto=projAtual.nome;
+      projeto,caixa_id:ctoId,caixa_nome:cto.nome,porta});
+    c.caixa=cto.nome;c.caixaId=ctoId;c.porta=porta;c.projeto=projeto;c.semCaixaIxc=false;
     store.set('movifiber_clientes_one',JSON.stringify(clientesOne));
-    // reflete no projeto local também
-    if(!projAtual.clientes.some(x=>x.idIxc===c.id)){
+    // reflete no projeto local também — no mesmo registro se o cliente já está lá
+    // (antes, "Alterar caixa" criava outro e a porta antiga continuava ocupada)
+    let cl=projAtual.clientes.find(x=>String(x._moId)===String(c.id)||x.idIxc===c.id);
+    if(!cl){
       projAtual.seq.cliente=(projAtual.seq.cliente||0)+1;
-      projAtual.clientes.push({id:uid('cli'),idIxc:c.id,nome:c.nome,lat:c.lat,lng:c.lng,ctoId,porta,sinal:c.rx,statusPorta:'ativa'});
-      salvar();
+      cl={id:uid('cli'),idIxc:c.id,nome:c.nome,lat:c.lat,lng:c.lng,sinal:c.rx,statusPorta:'ativa'};
+      projAtual.clientes.push(cl);
     }
+    cl._moId=String(c.id);cl.ctoId=ctoId;cl.porta=porta;
+    if(projAtual._multi&&cto._projId)cl._projId=cto._projId;
+    salvar();
     renderTudo();fecharModal('md-vincular-cto');mapa.closePopup();
     toast(c.nome+' vinculado a '+cto.nome+' porta '+porta+' (salvo no MoviOne)');
   }catch(e){toast('Falha ao salvar: '+e.message,true)}
