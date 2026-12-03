@@ -13536,7 +13536,11 @@ function bindBotBar(a){
   if(bAtiv) bAtiv.onclick=async()=>{
     if(fluxoSujo){
       if(!confirm('Existem alterações não salvas neste bot. Salvar antes de publicar?')) return;
+      // salvarFluxoAgora mostra o erro e não o repassa: se a gravação falhou
+      // (ex.: o bot mudou em outra tela), não publica a versão do banco achando
+      // que é a desta tela
       try{ await salvarFluxoAgora(); }catch(err){ return; }
+      if(fluxoSujo) return;
     }
     if(!confirm(`Publicar "${state.fluxo.nome}" em produção?\n\nEle passa a responder no canal imediatamente. O bot que está em produção agora vira rascunho.`)) return;
     bAtiv.disabled=true; bAtiv.textContent='Publicando…';
@@ -14002,7 +14006,7 @@ function bindFlowEvents(a){
     const fc=$('#fCaptura'); if(fc) fc.oninput=()=>{ const v=fc.value.trim().replace(/[^\w]/g,''); if(v) n.captura=v; else delete n.captura; agendarSalvarFluxo(); };
     const fs=$('#fSetor'); if(fs) fs.onchange=()=>{ n.setor=fs.value; n.titulo='Encaminhar → '+n.setor; agendarSalvarFluxo(); renderFluxo(a); };
     const fp=$('#fIrPromo'); if(fp) fp.onclick=async()=>{
-      if(fluxoSujo){ try{ await salvarFluxoAgora(); }catch(err){ return; } }
+      if(fluxoSujo){ try{ await salvarFluxoAgora(); }catch(err){ return; } if(fluxoSujo) return; }
       document.body.classList.remove('flow-full');
       configTab='promocoes'; renderAux();
     };

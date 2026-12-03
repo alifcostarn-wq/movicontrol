@@ -12523,9 +12523,19 @@ export default async function handler(req, res) {
         if (!nodes.some(n => n.tipo === 'inicio')) {
           return res.status(400).json({ ok: false, error: 'O bot precisa de um bloco de início.' });
         }
+        // a tela manda a versão que carregou. Se o bot mudou depois (outra aba,
+        // outra pessoa, ou um bloco posto direto no banco), salvar por cima
+        // apagaria essa mudança em silêncio — uma aba aberta desde antes da
+        // retirada da Black a teria trazido de volta
+        const atual = await sbUm(e, `atend_fluxos?id=eq.${id}&select=versao`);
+        if (!atual) return res.status(404).json({ ok: false, error: 'Bot não encontrado.' });
+        const versaoAtual = Number(atual.versao) || 1;
+        if (body.versao != null && Number(body.versao) !== versaoAtual) {
+          return res.status(409).json({ ok: false, error: 'Este bot foi alterado em outra tela depois que você o abriu. Recarregue a página (F5) antes de salvar — senão a outra alteração seria apagada.' });
+        }
         const f = await sbUm(e, `atend_fluxos?id=eq.${id}`, {
           method: 'PATCH',
-          body: { nodes, edges, updated_by: user.id, updated_at: new Date().toISOString(), versao: (body.versao || 1) + 1 },
+          body: { nodes, edges, updated_by: user.id, updated_at: new Date().toISOString(), versao: versaoAtual + 1 },
         });
         return res.status(200).json({ ok: true, fluxo: f });
       }
