@@ -3922,10 +3922,11 @@ function renderTudo(){
     layerRefs['one-'+c.id]=mk.addTo(mapa);
   });
   /* A lista de clientes guardada DENTRO do projeto (projAtual.clientes) não é
-     desenhada: a casa do cliente no mapa é só a do IXC (a camada acima, que lê
-     a cópia do MoviOne — o sincronismo a mantém igual ao cadastro do IXC). A
-     lista continua existindo para a ocupação das portas e a plaqueta, mas a
-     posição gravada nela é a de quando o projeto foi salvo e ficava velha. */
+     desenhada: a casa do cliente no mapa é só a da camada acima, que lê o
+     cadastro do cliente no MoviOne — copiado do IXC pelo sincronismo (a
+     localização fixada em campo vai para o IXC pela fila). A lista continua
+     existindo para a ocupação das portas e a plaqueta, mas a posição gravada
+     nela é a de quando o projeto foi salvo e ficava velha. */
   // elementos
   projAtual.elementos.forEach(e=>{
     if(!camadasVisiveis[e.tipo])return;
@@ -8139,11 +8140,14 @@ function clientesDoProjetoAtual(todos){
   const nomes=new Set(((projAtual&&projAtual._multi)?(projAtual._nomes||[]):[projAtual&&projAtual.nome]).map(_normProj).filter(Boolean));
   return (todos||[]).filter(c=>nomes.has(_normProj(c.projeto)));
 }
-/* Ao abrir o projeto, os clientes do mapa vêm do IXC (pela cópia do MoviOne,
-   que o sincronismo mantém igual ao cadastro do IXC). Antes a camada abria
+/* Ao abrir o projeto, os clientes do mapa vêm do cadastro do cliente no
+   MoviOne, que o sincronismo copia do IXC (a localização fixada em campo vai
+   para o IXC pela fila e não é sobrescrita pela cópia). Antes a camada abria
    desligada e o mapa mostrava a lista guardada no projeto, com a posição de
-   quando ele foi salvo. Sem o status online aqui: ele lê os logins no IXC e
-   continua no botão "↻ Status IXC". */
+   quando ele foi salvo. Só MOSTRA: abrir não grava nada no projeto (quem está
+   com ele aberto ao mesmo tempo não é atropelado) — trazer os vínculos para
+   dentro dele continua no botão Clientes. Sem o status online aqui: ele lê os
+   logins no IXC e continua no botão "↻ Status IXC". */
 let _cargaClientesSeq=0;
 async function carregarClientesAoAbrir(){
   if(!projAtual)return;
@@ -8151,14 +8155,7 @@ async function carregarClientesAoAbrir(){
   try{
     const d=await proxyMovifiber({acao:'clientes-movione'});
     if(seq!==_cargaClientesSeq||projAtual!==proj)return;   // outro projeto foi aberto no meio
-    const lista=clientesDoProjetoAtual(d.clientes);
-    // nenhum cliente com este nome de projeto (projeto sem clientes, ou renomeado
-    // de um lado só): não mexe nos vínculos guardados — eles carregam a plaqueta
-    if(!lista.length){clientesOne=[];store.set('movifiber_clientes_one','[]');renderTudo();renderCamadas();return}
-    // trazer o vínculo para dentro do projeto ao abrir não vira um passo do "desfazer"
-    if(!undoStack.length)_estadoAtual=null;
-    aplicarClientesMoviOne(lista);
-    if(_estadoAtual===null)_estadoAtual=snapProj();
+    aplicarClientesMoviOne(clientesDoProjetoAtual(d.clientes),{sincronizar:false});
     renderCamadas();
   }catch(e){
     if(seq!==_cargaClientesSeq||projAtual!==proj)return;
@@ -8172,7 +8169,9 @@ async function carregarClientesMoviOne(){
     const d=await proxyMovifiber({acao:'clientes-movione'});
     const todos=d.clientes||[];
     let lista=clientesDoProjetoAtual(todos);
-    aplicarClientesMoviOne(lista);
+    // nenhum cliente com este nome de projeto (sem clientes, ou renomeado de um
+    // lado só): não mexe nos vínculos guardados no projeto — eles levam a plaqueta
+    aplicarClientesMoviOne(lista,{sincronizar:lista.length>0});
     if(!clientesOne.length){
       // diagnóstico útil: mostra quais projetos existem no MoviOne
       const outros=[...new Set(todos.map(c=>c.projeto).filter(Boolean))];
@@ -8205,7 +8204,8 @@ async function carregarClientesMoviOne(){
     toast('Falha ao carregar clientes: '+e.message,true);
   }
 }
-function aplicarClientesMoviOne(lista){
+// sincronizar=false: só mostra (não traz os vínculos para dentro do projeto, que grava nele)
+function aplicarClientesMoviOne(lista,{sincronizar=true}={}){
   const statusPrev={};
   clientesOne.forEach(c=>{if(c.online!=null||c.rx!=null)statusPrev[c.id]={online:c.online,rx:c.rx,tx:c.tx,onu:c.onu,login:c.login}});
   clientesOne=lista
@@ -8235,7 +8235,7 @@ function aplicarClientesMoviOne(lista){
     })
     .filter(Boolean);
   store.set('movifiber_clientes_one',JSON.stringify(clientesOne));
-  sincronizarVinculosMoviOne();
+  if(sincronizar)sincronizarVinculosMoviOne();
   renderTudo();
 }
 /* Traz o vínculo (caixa + porta) salvo no MoviOne para dentro do projeto.
