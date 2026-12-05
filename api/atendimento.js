@@ -11202,6 +11202,77 @@ export default async function handler(req, res) {
         return res.status(200).json({ ok: true, pessoas: pessoas || [], setores: setores || [], carga: porSetor });
       }
 
+      /* Novo usuário do MoviTalk (administrador do atendimento). O login é criado
+         pelo servidor (Auth do Supabase, como o cadastro de técnico): não mexe
+         na sessão de quem cria. O perfil sai SÓ com o MoviTalk, escrito aqui e
+         conferido: perfil 'user' (as leituras do cadastro de clientes, contratos
+         e financeiro pedem admin/operador/visualizador) e nenhuma tela do MoviOne
+         — modulos [] de verdade: o gatilho do banco cria a linha com modulos
+         nulo, e nulo libera TODAS as telas. Se o perfil não conferir, o login é
+         desfeito. Perfil, admin e telas do pedido são ignorados. A senha só
+         passa por aqui a caminho do Auth: não é guardada nem volta na resposta. */
+      case 'equipe.criar': {
+        if (!user.admin) return res.status(403).json({ ok: false, error: 'Apenas administradores.' });
+        const nome = String(body.nome || '').trim().replace(/\s+/g, ' ');
+        const email = String(body.email || '').trim().toLowerCase();
+        const senha = typeof body.senha === 'string' ? body.senha : '';
+        if (nome.length < 2 || nome.length > 80) return res.status(400).json({ ok: false, error: 'Informe o nome (de 2 a 80 letras).' });
+        if (email.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || /@moviapp\.local$/.test(email)) {
+          return res.status(400).json({ ok: false, error: 'E-mail inválido.' });
+        }
+        if (senha.length < 8 || senha.length > 72) return res.status(400).json({ ok: false, error: 'A senha precisa ter de 8 a 72 caracteres.' });
+        let setor = null;
+        if (body.setor) {
+          const nomes = ((await sb(e, 'atend_setores?select=nome')) || []).map(x => x.nome);
+          setor = nomes.find(n => n === String(body.setor)) || null;
+          if (!setor) return res.status(400).json({ ok: false, error: 'Esse setor não existe.' });
+        }
+        // e-mail de alguém que já existe: no MoviTalk, avisa; só no MoviOne, oferece liberar
+        const ja = await sbUm(e, `perfis?email=eq.${encodeURIComponent(email)}&select=id,nome,atendimento`);
+        if (ja) {
+          if (ja.atendimento) return res.status(409).json({ ok: false, error: `${ja.nome || email} já está na equipe do MoviTalk.` });
+          return res.status(409).json({ ok: false, error: `Este e-mail já é de um usuário do MoviOne (${ja.nome || email}).`,
+            existente: { id: ja.id, nome: ja.nome || email } });
+        }
+        const hAuth = { apikey: e.SRV, Authorization: `Bearer ${e.SRV}`, 'Content-Type': 'application/json' };
+        let novoId = null;
+        try {
+          const ru = await fetch(`${e.SUPA_URL}/auth/v1/admin/users`, {
+            method: 'POST', headers: hAuth,
+            body: JSON.stringify({ email, password: senha, email_confirm: true, user_metadata: { nome } }),
+          });
+          const du = await ru.json().catch(() => ({}));
+          if (!ru.ok) {
+            const msg = String(du.msg || du.message || du.error_description || du.error || '');
+            if (/already|exist|registered|duplicate/i.test(msg)) return res.status(409).json({ ok: false, error: 'Este e-mail já está em uso por outra conta.' });
+            if (/password|weak|senha/i.test(msg)) return res.status(400).json({ ok: false, error: 'O sistema de login recusou essa senha. Use uma mais forte, com letras e números.' });
+            return res.status(502).json({ ok: false, error: `Não consegui criar o login (HTTP ${ru.status}).` });
+          }
+          novoId = du.id || (du.user && du.user.id) || null;
+        } catch (err) {
+          return res.status(502).json({ ok: false, error: 'Não consegui falar com o sistema de login. Tente de novo.' });
+        }
+        if (!/^[0-9a-f-]{36}$/i.test(String(novoId || ''))) return res.status(502).json({ ok: false, error: 'O login foi criado sem identificação. Avise o suporte.' });
+        const linha = { id: novoId, nome, email, perfil: 'user', atendimento: true, atend_setor: setor, atend_admin: false,
+          atend_so_proprias: body.so_proprias === true, atend_pode_editar: false, atend_pode_apagar: false, modulos: [], modulos_ver: [] };
+        let conferido = false;
+        try {
+          await sb(e, 'perfis?on_conflict=id', { method: 'POST', prefer: 'resolution=merge-duplicates,return=minimal', body: linha });
+          const p = await sbUm(e, `perfis?id=eq.${novoId}&select=perfil,atendimento,atend_admin,atend_setor,modulos,modulos_ver`);
+          conferido = !!p && p.perfil === 'user' && p.atendimento === true && p.atend_admin === false && (p.atend_setor || null) === setor
+            && Array.isArray(p.modulos) && p.modulos.length === 0 && Array.isArray(p.modulos_ver) && p.modulos_ver.length === 0;
+        } catch { conferido = false; }
+        if (!conferido) {
+          // login sem o perfil certo não pode ficar no ar (com modulos nulo ele abriria o MoviOne inteiro)
+          let desfeito = false;
+          try { const rd = await fetch(`${e.SUPA_URL}/auth/v1/admin/users/${novoId}`, { method: 'DELETE', headers: hAuth }); desfeito = rd.ok; } catch { desfeito = false; }
+          return res.status(502).json({ ok: false, error: desfeito
+            ? 'Não consegui preparar o acesso e o login foi desfeito. Tente de novo.'
+            : `Não consegui preparar o acesso nem desfazer o login de ${email}. Peça a um administrador do MoviOne para excluir esse usuário.` });
+        }
+        return res.status(200).json({ ok: true, pessoa: { id: novoId, nome, email, atend_setor: setor, atend_so_proprias: linha.atend_so_proprias } });
+      }
+
       case 'equipe.salvar': {
         if (!user.admin) return res.status(403).json({ ok: false, error: 'Apenas administradores.' });
         const alvo = String(body.id || '').trim();

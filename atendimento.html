@@ -1648,6 +1648,16 @@ body.dark-mode{--meter-ok:#4ade80;--meter-ok-track:#12382a;--meter-warn:#fbbf24;
 .es-int{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text-mid);margin-top:7px;cursor:pointer;}
 .es-tag{font-size:9.5px;font-weight:800;letter-spacing:.03em;padding:2px 6px;border-radius:5px;background:var(--card-2);color:var(--text-mid);border:1px solid var(--line);}
 .eq-novo{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
+.eq-usu-topo{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px;}
+.eq-usu-topo h3{margin:0;}
+.eq-form-usu{border:1px solid var(--border);border-radius:12px;padding:14px;margin:0 0 14px;background:var(--surface2,transparent);display:grid;gap:10px;}
+.eq-form-usu[hidden]{display:none;}
+.eq-form-usu .nu-linha{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;}
+.eq-form-usu label.nu-campo{display:grid;gap:4px;font-size:12px;font-weight:600;color:var(--text2,inherit);}
+.eq-form-usu .nu-senha{display:flex;gap:6px;}
+.eq-form-usu .nu-senha input{flex:1;min-width:0;}
+.eq-form-usu .nu-acoes{display:flex;gap:8px;flex-wrap:wrap;}
+.nu-ok{border:1px solid var(--green-deep,#15803d);border-radius:12px;padding:12px 14px;margin:0 0 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;}
 .eq-novo input[type=color]{width:38px;height:34px;border:1px solid var(--line);border-radius:8px;padding:2px;cursor:pointer;}
 .eq-sel{border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-family:inherit;font-size:12.5px;min-width:140px;}
 .eq-sel:disabled{opacity:.5;}
@@ -3850,7 +3860,9 @@ async function chamar(acao, dados, ms){
   const j = await r.json().catch(()=>({ok:false,error:'Resposta inválida do servidor.'}));
   if(!j.ok){
     if(r.status === 403 && j.error === CONVERSA_DE_OUTRO) saiuDeVista(dados && (dados.conversa_id || dados.id));
-    throw new Error(j.error||('Erro '+r.status));
+    const erro = new Error(j.error||('Erro '+r.status));
+    erro.status = r.status; erro.dados = j;
+    throw erro;
   }
   return j;
 }
@@ -8092,6 +8104,70 @@ async function renderTempos(el){
    errada para um atendente comum. */
 let EQ = { pessoas:[], setores:[], carga:{}, carregado:false };
 
+/* + Novo atendente: cria o login só com o MoviTalk (o servidor escreve e
+   confere o perfil). A senha fica só no campo e, depois de criar, num botão de
+   copiar até a caixa ser fechada — nunca no armazenamento do navegador. Se o
+   e-mail já é de alguém do MoviOne, oferece liberar o MoviTalk para essa pessoa. */
+function gerarSenhaForte(){
+  const al = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+  const v = new Uint32Array(12); crypto.getRandomValues(v);
+  let s = ''; for(const x of v) s += al[x % al.length];
+  if(!/\d/.test(s)) s = s.slice(0, 11) + '7';
+  if(!/[a-z]/.test(s)) s = 'k' + s.slice(1);
+  return s;
+}
+function eqLigarNovoUsuario(el){
+  const fu = el.querySelector('#eqFormUsu'), bn = el.querySelector('#eqNovoUsu');
+  if(!fu || !bn) return;
+  const q = s => el.querySelector(s);
+  const erro = html => { q('#nuErro').innerHTML = html ? `<div class="ms-erro">${html}</div>` : ''; };
+  bn.onclick = () => { fu.hidden = !fu.hidden; q('#nuOk').innerHTML = ''; if(!fu.hidden) q('#nuNome').focus(); };
+  q('#nuCancelar').onclick = () => { fu.reset(); q('#nuSenha').type = 'password'; erro(''); fu.hidden = true; };
+  q('#nuVer').onclick = () => { const i = q('#nuSenha'); i.type = i.type === 'password' ? 'text' : 'password'; };
+  q('#nuGerar').onclick = () => { const i = q('#nuSenha'); i.value = gerarSenhaForte(); i.type = 'text'; erro(''); };
+  // mexeu no formulário: o aviso anterior já não vale
+  fu.oninput = () => { if(!q('#nuLiberar')) erro(''); };
+  fu.onsubmit = async ev => {
+    ev.preventDefault();
+    const dados = { nome: q('#nuNome').value.trim(), email: q('#nuEmail').value.trim(), senha: q('#nuSenha').value,
+      setor: q('#nuSetor').value || null, so_proprias: q('#nuProprias').checked };
+    if(dados.nome.length < 2){ erro('Informe o nome.'); q('#nuNome').focus(); return; }
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(dados.email)){ erro('Informe um e-mail válido.'); q('#nuEmail').focus(); return; }
+    if(dados.senha.length < 8){ erro('A senha precisa ter pelo menos 8 caracteres (use “Gerar”).'); q('#nuSenha').focus(); return; }
+    const bt = q('#nuCriar'); bt.disabled = true; bt.textContent = 'Criando…'; erro('');
+    let senhaCriada = dados.senha;
+    q('#nuSenha').value = ''; q('#nuSenha').type = 'password';
+    try{
+      const j = await chamar('equipe.criar', dados);
+      fu.reset(); fu.hidden = true;
+      const ok = q('#nuOk');
+      ok.innerHTML = `<div class="nu-ok"><span>✅ <b>${esc(j.pessoa.nome)}</b> criado. Entra no MoviTalk com <b>${esc(j.pessoa.email)}</b> e a senha definida.</span>
+        <button class="btn" type="button" id="nuCopiar">Copiar senha</button><button class="btn" type="button" id="nuFechar">Fechar</button></div>`;
+      q('#nuCopiar').onclick = async () => { try{ await navigator.clipboard.writeText(senhaCriada); toast('Senha copiada'); }catch(e){ toast('Não consegui copiar: anote a senha'); } };
+      q('#nuFechar').onclick = () => { senhaCriada = ''; ok.innerHTML = ''; };
+      toast('Usuário criado');
+      // a lista recarrega sem apagar a caixa de confirmação
+      const caixa = ok.innerHTML, copiar = q('#nuCopiar').onclick, fechar = q('#nuFechar').onclick;
+      await renderEquipe(el);
+      const novo = el.querySelector('#nuOk');
+      if(novo && senhaCriada){ novo.innerHTML = caixa; novo.querySelector('#nuCopiar').onclick = copiar; novo.querySelector('#nuFechar').onclick = () => { senhaCriada = ''; novo.innerHTML = ''; }; }
+    }catch(err){
+      senhaCriada = '';
+      const ex = err && err.dados && err.dados.existente;
+      if(ex){
+        erro(`${esc(err.message)} <button class="btn" type="button" id="nuLiberar">Liberar o MoviTalk para ${esc(ex.nome)}</button>`);
+        q('#nuLiberar').onclick = async () => {
+          try{
+            await chamar('equipe.salvar', { id: ex.id, atendimento: true, setor: dados.setor, so_proprias: dados.so_proprias });
+            toast(`MoviTalk liberado para ${ex.nome}`);
+            renderEquipe(el);
+          }catch(e2){ erro('Não consegui liberar: ' + esc(e2.message)); }
+        };
+      }else erro(esc(err.message || 'Não consegui criar o usuário.'));
+    }finally{ bt.disabled = false; bt.textContent = 'Criar usuário'; }
+  };
+}
+
 async function renderEquipe(el){
   el.innerHTML='<div class="pn-load">Carregando equipe…</div>';
   try{
@@ -8145,7 +8221,29 @@ function eqPintar(el){
     </div>
 
     <div class="eq-secao">
-      <h3>Quem atende</h3>
+      <div class="eq-usu-topo"><h3>Quem atende</h3>
+        <button class="btn primary" id="eqNovoUsu" type="button">+ Novo atendente</button></div>
+      <div id="nuOk"></div>
+      <form class="eq-form-usu" id="eqFormUsu" hidden autocomplete="off" novalidate>
+        <div class="nu-linha">
+          <label class="nu-campo">Nome<input class="cp-nome" id="nuNome" maxlength="80" autocomplete="off"></label>
+          <label class="nu-campo">E-mail (é o login)<input class="cp-nome" id="nuEmail" type="email" maxlength="120" autocomplete="off"></label>
+        </div>
+        <div class="nu-linha">
+          <label class="nu-campo">Senha (mínimo 8)<span class="nu-senha">
+            <input class="cp-nome" id="nuSenha" type="password" maxlength="72" autocomplete="new-password">
+            <button type="button" class="btn" id="nuVer" title="Mostrar ou esconder a senha">👁</button>
+            <button type="button" class="btn" id="nuGerar" title="Gerar uma senha forte">Gerar</button></span></label>
+          <label class="nu-campo">Setor<select class="eq-sel" id="nuSetor"><option value="">— sem setor —</option>
+            ${EQ.setores.map(st=>`<option value="${esc(st.nome)}">${esc(st.nome)}</option>`).join('')}</select></label>
+        </div>
+        <label class="cob-check" style="margin:0"><input type="checkbox" id="nuProprias"> Vê só as próprias conversas (e a fila do setor)</label>
+        <div id="nuErro" role="alert"></div>
+        <div class="nu-acoes"><button class="btn primary" id="nuCriar" type="submit">Criar usuário</button>
+          <button class="btn" id="nuCancelar" type="button">Cancelar</button></div>
+        <div class="rel-nota" style="margin:0">A pessoa entra no MoviTalk com este e-mail e esta senha. O acesso é <b>só ao MoviTalk</b>:
+          nenhuma tela do MoviOne. Passe a senha pessoalmente ou por um canal seguro.</div>
+      </form>
       <div class="rel-tab-wrap"><table class="rel-tab eq-tab">
         <thead><tr><th>Pessoa</th><th>Setor</th><th>Enxerga</th><th>Admin do atendimento</th>
           <th title="Corrigir o texto de uma mensagem já enviada (o WhatsApp dá 15 minutos)">Pode editar</th>
@@ -8223,6 +8321,8 @@ function eqPintar(el){
       renderEquipe(el);
     }catch(e){ toast('Falha: '+e.message); ck.checked=!ck.checked; ck.disabled=false; }
   });
+
+  eqLigarNovoUsuario(el);
 
   el.querySelectorAll('[data-proprias]').forEach(ck=>ck.onchange=async()=>{
     ck.disabled = true;
