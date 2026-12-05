@@ -9444,6 +9444,13 @@ export default async function handler(req, res) {
         const permitido = ['coluna', 'setor', 'atendente_id', 'tags', 'notas', 'nao_lidas', 'bot_ativo', 'rating', 'contato_nome'];
         const patch = { updated_by: user.id };
         for (const k of permitido) if (k in body) patch[k] = body[k];
+        // voltar para a Fila (ou para o bot) é ficar SEM dono, como na varredura
+        // de inatividade: com o dono antigo grudado, o card ficava na fila mas
+        // invisível para quem vê só as próprias — ninguém o assumiria
+        if ((patch.coluna === 'fila' || patch.coluna === 'novos') && atual.coluna !== patch.coluna && !('atendente_id' in body)) {
+          Object.assign(patch, { atendente_id: null, assumido_em: null, assumido_por: null });
+          if (patch.coluna === 'fila') patch.fila_desde = new Date().toISOString();
+        }
         const r = await sbUm(e, `atend_conversas?id=eq.${id}`, { method: 'PATCH', body: patch });
         // mover para Resolvidos pela etapa (o seletor do celular) também
         // encerra: fica a mesma nota do "Finalizar atendimento"
