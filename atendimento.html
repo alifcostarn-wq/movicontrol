@@ -976,6 +976,19 @@ mark.achou.atual{background:var(--orange-fill);color:#fff;}
   border-radius:5px;background:var(--green-soft);color:var(--green-deep);margin-right:5px;
   vertical-align:middle;
 }
+/* andamento do envio/publicação, dentro da janela (o aviso solto ficava atrás dela) */
+.st-estado:empty{display:none;}
+.st-estado{margin-top:10px;border-radius:10px;padding:10px 12px;font-size:12.5px;line-height:1.45;border:1px solid var(--line);background:var(--card-3);color:var(--text);}
+.st-estado.ok{border-color:var(--green-deep);background:var(--green-soft);color:var(--green-deep);}
+.st-estado.erro{border-color:var(--red-line);background:var(--red-tint);color:var(--red);}
+.st-estado .st-acoes{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;}
+.st-barra{height:8px;border-radius:99px;background:var(--line);overflow:hidden;margin:8px 0 6px;}
+.st-barra i{display:block;height:100%;width:0;background:var(--green);transition:width .2s;}
+.st-barra.indef i{width:35%;animation:stIndef 1.2s ease-in-out infinite;}
+@keyframes stIndef{0%{transform:translateX(-100%);}100%{transform:translateX(300%);}}
+.st-nota{font-size:11px;color:var(--text-mid);}
+.st-recusa{margin-top:9px;border:1px solid var(--red-line);background:var(--red-tint);color:var(--red);border-radius:9px;padding:8px 10px;font-size:12px;line-height:1.45;}
+.st-alerta{margin-top:7px;border:1px solid var(--amber-line);background:var(--orange-soft);color:var(--brown-txt);border-radius:9px;padding:7px 10px;font-size:11.5px;line-height:1.45;}
 /* no celular a coluna de 240px da prévia espremia o editor: empilha */
 @media (max-width:640px){
   .st-wrap{grid-template-columns:1fr;}
@@ -1977,7 +1990,7 @@ select.transf:focus,input.transf:focus{border-color:var(--green);}
 .toast{
   position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(80px);
   background:#1e293b;color:#fff;font-size:13px;font-weight:600;padding:11px 20px;border-radius:11px;
-  transition:transform .25s;z-index:99;box-shadow:var(--shadow-lg);
+  transition:transform .25s;z-index:10000;box-shadow:var(--shadow-lg);   /* acima das janelas (a do Status é 320) */
   /* recusa do WhatsApp vem com explicação: sem isto a frase saía da tela */
   max-width:min(92vw,520px);line-height:1.45;text-align:center;
 }
@@ -9340,9 +9353,66 @@ async function ntNaoPerturbe(){
 
 /* ===== STATUS DO WHATSAPP DA EMPRESA ===== */
 const ST_CORES = ['#00A859','#0F766E','#1D4ED8','#7C3AED','#B91C1C','#B45309','#0F172A','#475569'];
-// vídeo não dá para comprimir no navegador: acima disso o corpo da requisição
-// estoura o limite da function e o envio falharia sem explicação
-const ST_VIDEO_MAX = 2.6 * 1024 * 1024;
+// Vídeo não passa mais pela função da Vercel (que recusa corpo acima de ~4,5 MB):
+// sobe direto ao Storage (status.preparar_envio). O teto é o do servidor; o
+// WhatsApp aceita até 64 MB por vídeo e mostra até 90 segundos de status.
+const ST_VIDEO_MAX = 50 * 1024 * 1024;
+const ST_VIDEO_SEG = 90;
+// Celular às vezes entrega o arquivo sem tipo: o nome resolve
+const ST_TIPO_EXT = { mp4:'video/mp4', m4v:'video/x-m4v', mov:'video/quicktime', '3gp':'video/3gpp', webm:'video/webm', mkv:'video/x-matroska',
+  jpg:'image/jpeg', jpeg:'image/jpeg', png:'image/png', webp:'image/webp', gif:'image/gif', heic:'image/heic', heif:'image/heif' };
+function tipoDoArquivo(f){
+  const t = String(f && f.type || '').toLowerCase();
+  if(/^(image|video)\//.test(t)) return t;
+  const ext = String(f && f.name || '').toLowerCase().split('.').pop();
+  return ST_TIPO_EXT[ext] || t;
+}
+// Duração do vídeo (segundos), se o navegador conseguir ler; senão null
+function lerDuracaoVideo(f){
+  return new Promise(ok=>{
+    let url=null, feito=false;
+    const fim=v=>{ if(feito) return; feito=true; if(url) URL.revokeObjectURL(url); ok(v); };
+    try{
+      const v=document.createElement('video');
+      v.preload='metadata'; v.muted=true;
+      v.onloadedmetadata=()=>fim(Number.isFinite(v.duration) ? v.duration : null);
+      v.onerror=()=>fim(null);
+      url=URL.createObjectURL(f); v.src=url;
+      setTimeout(()=>fim(null), 6000);
+    }catch(e){ fim(null); }
+  });
+}
+// Sobe o arquivo direto ao Storage pelo link de envio, com progresso e cancelar.
+// Mesmo formato do supabase-js no navegador (multipart, campo vazio).
+function subirComProgresso(url, arquivo, aoProgresso){
+  let xhr=null;
+  const promessa = new Promise((ok, falha)=>{
+    xhr = new XMLHttpRequest();
+    xhr.open('PUT', url);
+    xhr.setRequestHeader('x-upsert', 'false');
+    xhr.upload.onprogress = ev=>{ if(ev.lengthComputable) aoProgresso(ev.loaded, ev.total); };
+    xhr.onload = ()=>{
+      if(xhr.status>=200 && xhr.status<300) return ok();
+      let msg=''; try{ const j=JSON.parse(xhr.responseText||'{}'); msg=String(j.message||j.error||''); }catch(e){}
+      const err=new Error(msg||('HTTP '+xhr.status)); err.status=xhr.status; falha(err);
+    };
+    xhr.onerror = ()=>{ const err=new Error('rede'); err.rede=true; falha(err); };
+    xhr.onabort = ()=>{ const err=new Error('cancelado'); err.cancelado=true; falha(err); };
+    const fd=new FormData();
+    fd.append('cacheControl','3600');
+    fd.append('', arquivo);
+    xhr.send(fd);
+  });
+  return { promessa, cancelar: ()=>{ try{ xhr && xhr.abort(); }catch(e){} } };
+}
+function textoFalhaEnvio(err){
+  if(err && err.cancelado) return 'Envio cancelado.';
+  if(err && err.rede) return 'A conexão caiu durante o envio. Confira a internet, mantenha a tela ligada e toque em “Tentar de novo”.';
+  const m=String(err && err.message || '');
+  if((err && err.status===413) || /too large|exceed|maximum/i.test(m)) return 'O armazenamento recusou o vídeo por ser grande demais. Grave mais curto ou em qualidade menor (720p).';
+  if(/jwt|token|signature|expired/i.test(m)) return 'A autorização de envio venceu. Toque em “Tentar de novo”.';
+  return 'Não consegui enviar o vídeo'+(err && err.status ? ` (armazenamento ${err.status})` : '')+'. Toque em “Tentar de novo”.';
+}
 
 /* Diálogo de finalização.
    Era um prompt() que só perguntava a mensagem e avisava, em texto corrido,
@@ -9583,6 +9653,10 @@ function abrirStatusWA(){
   let modo = 'text';            // 'text' | 'midia'
   let arquivo = null;           // File escolhido no modo mídia
   let previewURL = null;        // objectURL da prévia (liberado ao trocar/fechar)
+  let recusa = '';              // por que o último arquivo escolhido não serve (aparece na janela)
+  let alertaArq = '';           // aviso que não impede (vídeo longo)
+  let envioFeito = null;        // { arquivo, caminho }: vídeo já no armazenamento (nova tentativa não sobe de novo)
+  let cancelarEnvio = null;     // aborta o envio em andamento
 
   const ov = document.createElement('div');
   ov.className = 'tr-overlay';
@@ -9612,7 +9686,7 @@ function abrirStatusWA(){
             <div class="st-drop" id="stDrop">
               <span class="st-ico">🖼️</span>
               <b>Escolher imagem ou vídeo</b>
-              <span>Clique aqui ou arraste o arquivo.<br>Imagem é reduzida automaticamente; vídeo até 2,6 MB.</span>
+              <span>Clique aqui ou arraste o arquivo.<br>Imagem é reduzida automaticamente; vídeo de até 50 MB e 90 segundos.</span>
             </div>
             <input type="file" id="stFile" accept="image/*,video/*" style="display:none;">
             <div id="stArqInfo"></div>
@@ -9625,6 +9699,7 @@ function abrirStatusWA(){
           <div style="font-size:11px;font-weight:700;color:var(--text-low);margin-bottom:7px;">PRÉVIA</div>
           <div class="st-preview" id="stPrev" style="background:${cor}">Digite o texto…</div>
           <button class="btn primary" id="stEnviar" style="width:100%;margin-top:12px;">Publicar status</button>
+          <div class="st-estado" id="stEstado" role="status" aria-live="polite"></div>
         </div>
       </div>
       <div class="st-hist">
@@ -9636,7 +9711,13 @@ function abrirStatusWA(){
   document.body.appendChild(ov);
 
   const soltarPreview=()=>{ if(previewURL){ URL.revokeObjectURL(previewURL); previewURL=null; } };
-  const fechar=()=>{ soltarPreview(); ov.remove(); };
+  const fechar=()=>{
+    if(cancelarEnvio){
+      if(!confirm('O vídeo ainda está sendo enviado. Fechar cancela o envio. Fechar mesmo assim?')) return;
+      cancelarEnvio();
+    }
+    soltarPreview(); ov.remove();
+  };
   ov.onclick=e=>{ if(e.target===ov) fechar(); };
   ov.querySelector('#stX').onclick=fechar;
 
@@ -9645,7 +9726,7 @@ function abrirStatusWA(){
   const painelTexto=ov.querySelector('#stPainelTexto'), painelMidia=ov.querySelector('#stPainelMidia');
   const arqInfo=ov.querySelector('#stArqInfo'), file=ov.querySelector('#stFile'), drop=ov.querySelector('#stDrop');
 
-  const ehVideo=()=>!!arquivo && /^video\//.test(arquivo.type);
+  const ehVideo=()=>!!arquivo && /^video\//.test(tipoDoArquivo(arquivo));
   const fmtTam=b=> b>1048576 ? (b/1048576).toFixed(1)+' MB' : Math.round(b/1024)+' KB';
 
   const pintar=()=>{
@@ -9675,36 +9756,55 @@ function abrirStatusWA(){
   };
 
   const mostrarArquivo=()=>{
-    if(!arquivo){ arqInfo.innerHTML=''; return; }
+    const rec = recusa ? `<div class="st-recusa" role="alert">${esc(recusa)}</div>` : '';
+    if(!arquivo){ arqInfo.innerHTML=rec; return; }
     arqInfo.innerHTML=`<div class="st-arq">
       <span>${ehVideo()?'🎬':'🖼️'}</span>
       <span class="st-nome">${esc(arquivo.name)}</span>
       <span class="st-tam">${fmtTam(arquivo.size)}</span>
       <button id="stArqX" title="Remover arquivo">✕</button>
-    </div>`;
-    arqInfo.querySelector('#stArqX').onclick=()=>{ soltarPreview(); arquivo=null; file.value=''; mostrarArquivo(); pintar(); };
+    </div>${alertaArq?`<div class="st-alerta">${esc(alertaArq)}</div>`:''}${rec}`;
+    arqInfo.querySelector('#stArqX').onclick=()=>{ soltarPreview(); arquivo=null; alertaArq=''; recusa=''; file.value=''; mostrarArquivo(); pintar(); };
   };
+  // andamento do envio/publicação, logo abaixo do botão
+  const estadoEl=ov.querySelector('#stEstado');
+  const estado=(html, cls='')=>{ estadoEl.className='st-estado'+(cls?' '+cls:''); estadoEl.innerHTML=html; };
 
+  const recusar=msg=>{ recusa=msg; mostrarArquivo(); toast(msg); };
   const escolher=async(f)=>{
     if(!f) return;
-    if(!/^(image|video)\//.test(f.type)){ toast('O status aceita só imagem ou vídeo.'); return; }
+    recusa=''; estado('');
+    const tipo=tipoDoArquivo(f);
+    if(!/^(image|video)\//.test(tipo)){ recusar('O status aceita só imagem ou vídeo.'); return; }
     let final=f;
-    if(/^image\//.test(f.type)){
+    if(/^image\//.test(tipo)){
       final = await comprimirImagem(f);
       // comprimirImagem devolve o original quando não consegue encolher (GIF,
       // webp, foto já otimizada): sem esta trava o envio só falharia no servidor
       if(final.size > ANEXO_MAX_BYTES){
-        toast('Imagem grande demais mesmo depois de reduzir. Salve em JPG e tente de novo.');
+        recusar('Imagem grande demais mesmo depois de reduzir. Salve em JPG e tente de novo.');
         return;
       }
-    } else if(f.size > ST_VIDEO_MAX){
-      toast('Vídeo acima de 2,6 MB. Reduza a duração ou a qualidade antes de publicar.');
-      return;
+    } else {
+      if(f.size > ST_VIDEO_MAX){
+        recusar(`Vídeo de ${fmtTam(f.size)}: o limite é 50 MB. Grave mais curto ou em qualidade menor (no celular, câmera em 720p).`);
+        return;
+      }
+      // sem tipo (alguns celulares): leva o tipo certo para o armazenamento
+      if(f.type !== tipo) final = new File([f], f.name || ('video.'+(tipo.split('/')[1]||'mp4')), { type: tipo });
     }
     soltarPreview();
-    arquivo = final;
+    arquivo = final; alertaArq = ''; envioFeito = null;
     previewURL = URL.createObjectURL(final);
     mostrarArquivo(); pintar();
+    if(ehVideo()){
+      const seg = await lerDuracaoVideo(final);
+      if(arquivo === final && seg && seg > ST_VIDEO_SEG + 0.5){
+        const m=Math.floor(seg/60), r=Math.round(seg%60);
+        alertaArq = `Vídeo de ${m?m+'min':''}${r}s: o status do WhatsApp mostra até ${ST_VIDEO_SEG} segundos; o restante pode ser cortado.`;
+        mostrarArquivo();
+      }
+    }
   };
 
   file.onchange=()=>escolher(file.files && file.files[0]);
@@ -9733,13 +9833,18 @@ function abrirStatusWA(){
   const hist=ov.querySelector('#stHist');
   // enquanto houver status "publicando", a lista se atualiza sozinha: é por
   // ela que o operador vê o WhatsApp confirmar
-  let vigia=null;
+  let vigia=null, assinaturaHist='', rolarAoHist=false;
   const pararVigia=()=>{ if(vigia){ clearTimeout(vigia); vigia=null; } };
   const carregarHist=()=>chamar('status.listar',{})
     .then(j=>{
       const st=j.status||[];
       pararVigia();
       if(document.body.contains(ov) && st.some(x=>x.situacao==='publicando')) vigia=setTimeout(carregarHist, 5000);
+      // a cada 5s o link assinado muda; o resto, não. Sem mudança de verdade
+      // não redesenha: a miniatura de vídeo não é baixada de novo à toa
+      const assinatura=JSON.stringify(st.map(x=>[x.id,x.situacao,x.erro,x.wa_id,x.legenda,x.publicado_em,x.situacao==='publicando'?0:Date.now()>new Date(x.publicado_em).getTime()+864e5]));
+      if(assinatura===assinaturaHist && hist.querySelector('.st-item')){ if(rolarAoHist){ rolarAoHist=false; hist.scrollIntoView({behavior:'smooth',block:'start'}); } return; }
+      assinaturaHist=assinatura;
       hist.innerHTML = st.length ? st.map(x=>{
         const midia = x.tipo && x.tipo!=='text';
         const rotuloTipo = x.tipo==='image' ? 'IMAGEM' : x.tipo==='video' ? 'VÍDEO' : '';
@@ -9748,7 +9853,7 @@ function abrirStatusWA(){
         const thumb = midia && x.midia_link
           ? (x.tipo==='image'
               ? `<img class="sh-thumb" src="${esc(x.midia_link)}" alt="">`
-              : `<video class="sh-thumb" src="${esc(x.midia_link)}" muted playsinline></video>`)
+              : `<video class="sh-thumb" src="${esc(x.midia_link)}#t=0.1" preload="metadata" muted playsinline></video>`)
           : '';
         const sit = situacaoStatus(x);
         return `
@@ -9772,56 +9877,99 @@ function abrirStatusWA(){
           const r=await chamar('status.excluir',{ status_id:Number(b.dataset.delst) });
           toast(r.aviso || 'Status excluído');
         }catch(err){ toast('Falha: '+err.message); }
-        carregarHist();
+        assinaturaHist=''; carregarHist();
       });
+      if(rolarAoHist){ rolarAoHist=false; hist.scrollIntoView({behavior:'smooth',block:'start'}); }
     })
-    .catch(()=>{ hist.innerHTML='<div style="font-size:12px;color:var(--text-low)">Não consegui carregar o histórico.</div>'; });
+    .catch(()=>{ assinaturaHist=''; hist.innerHTML='<div style="font-size:12px;color:var(--text-low)">Não consegui carregar o histórico.</div>'; });
   carregarHist();
   // fechou a janela: para de perguntar
   const fecharOriginal=fechar;
-  ov.querySelector('#stX').onclick=()=>{ pararVigia(); fecharOriginal(); };
-  ov.onclick=e=>{ if(e.target===ov){ pararVigia(); fecharOriginal(); } };
+  const fecharTudo=()=>{ fecharOriginal(); if(!document.body.contains(ov)) pararVigia(); };
+  ov.querySelector('#stX').onclick=fecharTudo;
+  ov.onclick=e=>{ if(e.target===ov) fecharTudo(); };
 
   const btn=ov.querySelector('#stEnviar');
-  btn.onclick=async()=>{
+  const mostrarFalha=msg=>{
+    estado(`❌ <b>Não foi publicado.</b> ${esc(msg)}<div class="st-acoes"><button class="btn" type="button" data-st="denovo">Tentar de novo</button></div>`, 'erro');
+    estadoEl.querySelector('[data-st="denovo"]').onclick=()=>publicar(true);
+  };
+  const publicar=async(denovo)=>{
     if(enviando) return;
     let dados;
     if(modo==='text'){
       const v=txt.value.trim();
-      if(!v){ toast('Escreva o texto do status'); txt.focus(); return; }
+      if(!v){ estado('Escreva o texto do status.', 'erro'); txt.focus(); return; }
       dados={ tipo:'text', conteudo:v, cor_fundo:cor, fonte:1 };
     } else {
-      if(!arquivo){ toast('Escolha a imagem ou o vídeo do status'); return; }
+      if(!arquivo){ estado(recusa ? esc(recusa) : 'Escolha a imagem ou o vídeo do status.', 'erro'); return; }
       dados={ tipo: ehVideo()?'video':'image', legenda: leg.value.trim() };
     }
-    if(!confirm('Publicar este status no WhatsApp da empresa?')) return;
+    if(!denovo && !confirm('Publicar este status no WhatsApp da empresa?')) return;
     enviando=true; btn.disabled=true; btn.textContent='Publicando…';
+    let etapa='publicar';
     try{
-      if(modo==='midia'){
-        // o arquivo só é lido agora: converter antes travaria a prévia à toa
-        btn.textContent='Enviando arquivo…';
+      if(modo==='midia' && ehVideo()){
+        // vídeo sobe direto ao armazenamento (a função da Vercel não aguenta);
+        // se já subiu numa tentativa anterior, não sobe de novo
+        let caminho = envioFeito && envioFeito.arquivo===arquivo ? envioFeito.caminho : null;
+        if(!caminho){
+          etapa='preparar';
+          btn.textContent='Enviando vídeo…';
+          estado('Preparando o envio…<div class="st-barra indef"><i></i></div>');
+          const prep = await chamar('status.preparar_envio', { mimetype: tipoDoArquivo(arquivo), tamanho: arquivo.size, nome: arquivo.name });
+          etapa='enviar';
+          const total=arquivo.size;
+          estado(`<div data-st="txt">Enviando o vídeo… 0% (0 de ${fmtTam(total)})</div><div class="st-barra"><i data-st="barra"></i></div>
+            <div class="st-nota">Mantenha a tela ligada até terminar.</div>
+            <div class="st-acoes"><button class="btn" type="button" data-st="cancelar">Cancelar envio</button></div>`);
+          const up = subirComProgresso(prep.upload_url, arquivo, (env, tot)=>{
+            const pc=Math.min(100, Math.round(env*100/(tot||total)));
+            const t=estadoEl.querySelector('[data-st="txt"]'), b=estadoEl.querySelector('[data-st="barra"]');
+            if(t) t.textContent=`Enviando o vídeo… ${pc}% (${fmtTam(Math.min(env,total))} de ${fmtTam(total)})`;
+            if(b) b.style.width=pc+'%';
+          });
+          cancelarEnvio=up.cancelar;
+          estadoEl.querySelector('[data-st="cancelar"]').onclick=()=>up.cancelar();
+          try{ await up.promessa; } finally { cancelarEnvio=null; }
+          caminho=prep.caminho;
+          envioFeito={ arquivo, caminho };
+        }
+        etapa='publicar';
+        dados.caminho=caminho;
+      } else if(modo==='midia'){
+        // imagem: já reduzida, cabe na chamada
+        btn.textContent='Enviando imagem…';
         dados.base64 = await lerArquivo(arquivo);
-        dados.mimetype = arquivo.type || (ehVideo()?'video/mp4':'image/jpeg');
+        dados.mimetype = tipoDoArquivo(arquivo) || 'image/jpeg';
       }
       // O servidor responde assim que a Evolution aceita o pedido; a entrega
       // para todos os contatos continua lá e a confirmação chega pela lista.
       btn.textContent='Publicando…';
+      estado('Publicando no WhatsApp…<div class="st-barra indef"><i></i></div>');
       const r = await chamar('status.publicar', dados, 90000);
-      toast(r && r.situacao==='no_ar'
-        ? 'Status no ar ✅'
-        : 'Status enviado ✅ O WhatsApp está entregando para os contatos — a confirmação aparece na lista.');
+      const noAr = r && r.situacao==='no_ar';
+      estado(noAr
+        ? '✅ <b>Status no ar.</b> Ele aparece em “Publicados recentemente”, logo abaixo.'
+        : '✅ <b>Status enviado.</b> O WhatsApp entrega aos contatos aos poucos: acompanhe em “Publicados recentemente”, logo abaixo (⏳ publicando → ✅ no ar).', 'ok');
+      toast(noAr ? 'Status no ar ✅' : 'Status enviado ✅');
       if(modo==='text'){ txt.value=''; }
-      else { soltarPreview(); arquivo=null; file.value=''; leg.value=''; mostrarArquivo(); }
+      else { soltarPreview(); arquivo=null; envioFeito=null; alertaArq=''; file.value=''; leg.value=''; mostrarArquivo(); }
       pintar();
+      rolarAoHist=true;
     }catch(err){
-      toast('Falha: '+err.message);
+      const msg = etapa==='enviar' ? textoFalhaEnvio(err) : String(err && err.message || 'Falha ao publicar.');
+      if(err && err.cancelado){ estado('Envio cancelado. O vídeo continua escolhido: toque em “Publicar status” para enviar de novo.'); }
+      else mostrarFalha(msg);
+      toast(err && err.cancelado ? 'Envio cancelado' : 'Não foi publicado: '+msg);
     }finally{
       // finally garante que o botão volte mesmo se algo estourar no meio:
       // travar em "Publicando…" esconde o erro e não deixa tentar de novo
       enviando=false; btn.disabled=false; btn.textContent='Publicar status';
-      carregarHist();
+      assinaturaHist=''; carregarHist();
     }
   };
+  btn.onclick=()=>publicar(false);
 }
 
 /* ===== ENVIO DE ANEXOS ===== */
