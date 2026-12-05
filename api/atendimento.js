@@ -8372,6 +8372,8 @@ async function autenticar(e, req) {
     // finalizadas continuam; a conversa em andamento com outro atendente, não.
     // Administrador sempre vê tudo.
     soProprias: !!p.atend_so_proprias && !(!!p.atend_admin || p.perfil === 'admin'),
+    // administrador do MoviOne: o único que mexe na conta (e-mail/senha) de quem também usa o MoviOne
+    adminMoviOne: p.perfil === 'admin',
     // Editar e apagar mensagem enviada: o admin sempre pode; os demais só com
     // a permissão liberada na tela Equipe e setores. Nasce desligado — era o
     // comportamento de antes (só admin), e liberar é decisão por pessoa.
@@ -8416,6 +8418,22 @@ async function podeVerCliente(e, user, ixcId) {
   const alguma = await sbUm(e,
     `atend_conversas?cliente_ixc_id=eq.${encodeURIComponent(id)}&deleted_at=is.null&select=id&limit=1`);
   return !alguma;
+}
+
+/* Nome e e-mail de uma conta criada/editada pelo MoviTalk. O nome aparece em
+   telas do MoviOne (Usuários): sem < > " ` \ — nada que vire HTML ou feche um
+   atributo. O e-mail: só o formato comum, sem aspas nem sinais. */
+const nomeContaValido = n => n.length >= 2 && n.length <= 80 && !/[<>"`\\]/.test(n);
+const emailContaValido = m => m.length <= 120 && /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(m) && !/@moviapp\.local$/i.test(m);
+/* Conta SÓ do MoviTalk: perfil 'user', nenhuma tela do MoviOne, sem MoviFiber
+   nem roteadores. Mexer no e-mail ou na senha é ser dono da conta: o
+   administrador do MoviOne mexe em qualquer uma; o administrador só do MoviTalk,
+   na própria e nas que são só do MoviTalk. A regra sai do cadastro da pessoa. */
+function contaSoMoviTalk(p) {
+  return !!p && p.perfil === 'user' && Array.isArray(p.modulos) && p.modulos.length === 0 && !p.movifiber && !p.roteadores;
+}
+function podeEditarConta(user, p) {
+  return !!user && !!p && user.admin && (user.adminMoviOne || p.id === user.id || contaSoMoviTalk(p));
 }
 
 /* Quem pode ver e mexer numa conversa — a regra única de todas as ações.
@@ -11204,14 +11222,16 @@ export default async function handler(req, res) {
         if (!user.admin) return res.status(403).json({ ok: false, error: 'Apenas administradores.' });
         const pessoas = await sb(e,
           'perfis?atendimento=is.true&select=id,nome,email,perfil,atend_setor,atend_setores,atend_admin,'
-          + 'atend_pode_editar,atend_pode_apagar,atend_so_proprias&order=nome.asc');
+          + 'atend_pode_editar,atend_pode_apagar,atend_so_proprias,modulos,movifiber,roteadores&order=nome.asc');
         const setores = await sb(e, 'atend_setores?select=*&order=nome.asc');
         // quantas conversas abertas cada setor tem: ajuda a decidir a lotação
         const carga = await sb(e,
           'atend_conversas?deleted_at=is.null&coluna=in.(novos,fila,atendimento,aguardando)&select=setor');
         const porSetor = {};
         (carga || []).forEach(c => { const k = c.setor || '(sem setor)'; porSetor[k] = (porSetor[k] || 0) + 1; });
-        return res.status(200).json({ ok: true, pessoas: pessoas || [], setores: setores || [], carga: porSetor });
+        const lista = (pessoas || []).map(({ modulos, movifiber, roteadores, ...pe }) =>
+          ({ ...pe, pode_editar_conta: podeEditarConta(user, { ...pe, modulos, movifiber, roteadores }) }));
+        return res.status(200).json({ ok: true, pessoas: lista, setores: setores || [], carga: porSetor });
       }
 
       /* Novo usuário do MoviTalk (administrador do atendimento). O login é criado
@@ -11228,10 +11248,8 @@ export default async function handler(req, res) {
         const nome = String(body.nome || '').trim().replace(/\s+/g, ' ');
         const email = String(body.email || '').trim().toLowerCase();
         const senha = typeof body.senha === 'string' ? body.senha : '';
-        if (nome.length < 2 || nome.length > 80) return res.status(400).json({ ok: false, error: 'Informe o nome (de 2 a 80 letras).' });
-        if (email.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || /@moviapp\.local$/.test(email)) {
-          return res.status(400).json({ ok: false, error: 'E-mail inválido.' });
-        }
+        if (!nomeContaValido(nome)) return res.status(400).json({ ok: false, error: 'Informe o nome (de 2 a 80 letras, sem < > " ` \\).' });
+        if (!emailContaValido(email)) return res.status(400).json({ ok: false, error: 'E-mail inválido.' });
         if (senha.length < 8 || senha.length > 72) return res.status(400).json({ ok: false, error: 'A senha precisa ter de 8 a 72 caracteres.' });
         let setor = null;
         if (body.setor) {
@@ -11283,6 +11301,75 @@ export default async function handler(req, res) {
             : `Não consegui preparar o acesso nem desfazer o login de ${email}. Peça a um administrador do MoviOne para excluir esse usuário.` });
         }
         return res.status(200).json({ ok: true, pessoa: { id: novoId, nome, email, atend_setor: setor, atend_so_proprias: linha.atend_so_proprias } });
+      }
+
+      /* Editar nome, e-mail e senha de quem atende (Equipe e setores › Editar).
+         Quem pode: podeEditarConta (acima). Só o que mudou vai para o login (Auth
+         do Supabase, pelo servidor), depois para o cadastro. Senha em branco não
+         muda nada; a nova não volta na resposta. Uma senha nova não derruba quem
+         já está com o MoviTalk aberto: vale no próximo login. */
+      case 'equipe.editar': {
+        if (!user.admin) return res.status(403).json({ ok: false, error: 'Apenas administradores.' });
+        const alvo = String(body.id || '').trim();
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(alvo)) {
+          return res.status(400).json({ ok: false, error: 'id obrigatório.' });
+        }
+        const p = await sbUm(e, `perfis?id=eq.${alvo}&select=id,nome,email,perfil,modulos,movifiber,roteadores`);
+        if (!p) return res.status(404).json({ ok: false, error: 'Pessoa não encontrada.' });
+        if (!podeEditarConta(user, p)) {
+          return res.status(403).json({ ok: false, error:
+            'Esta pessoa também usa o MoviOne: nome, e-mail e senha dela se mudam no MoviOne › Usuários, por um administrador de lá.' });
+        }
+        const mudar = {};
+        if ('nome' in body) {
+          const nome = String(body.nome || '').trim().replace(/\s+/g, ' ');
+          if (!nomeContaValido(nome)) return res.status(400).json({ ok: false, error: 'Informe o nome (de 2 a 80 letras, sem < > " ` \\).' });
+          if (nome !== (p.nome || '')) mudar.nome = nome;
+        }
+        if ('email' in body) {
+          const email = String(body.email || '').trim().toLowerCase();
+          if (!emailContaValido(email)) return res.status(400).json({ ok: false, error: 'E-mail inválido.' });
+          if (email !== String(p.email || '').toLowerCase()) mudar.email = email;
+        }
+        if (typeof body.senha === 'string' && body.senha !== '') {
+          if (body.senha.length < 8 || body.senha.length > 72) return res.status(400).json({ ok: false, error: 'A senha precisa ter de 8 a 72 caracteres.' });
+          mudar.senha = body.senha;
+        }
+        if (!Object.keys(mudar).length) return res.status(400).json({ ok: false, error: 'Nada mudou.' });
+        if (mudar.email) {
+          const outro = await sbUm(e, `perfis?email=eq.${encodeURIComponent(mudar.email)}&id=neq.${alvo}&select=id`);
+          if (outro) return res.status(409).json({ ok: false, error: 'Já existe outro usuário com este e-mail.' });
+        }
+        // 1) login: só o que mudou (nunca uma senha vazia)
+        const corpoAuth = {};
+        if (mudar.email) { corpoAuth.email = mudar.email; corpoAuth.email_confirm = true; }
+        if (mudar.senha) corpoAuth.password = mudar.senha;
+        if (mudar.nome) corpoAuth.user_metadata = { nome: mudar.nome };
+        try {
+          const ru = await fetch(`${e.SUPA_URL}/auth/v1/admin/users/${alvo}`, {
+            method: 'PUT', headers: { apikey: e.SRV, Authorization: `Bearer ${e.SRV}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify(corpoAuth),
+          });
+          if (!ru.ok) {
+            const du = await ru.json().catch(() => ({}));
+            const msg = String(du.msg || du.message || du.error_description || du.error || '');
+            if (/already|exist|registered|duplicate/i.test(msg)) return res.status(409).json({ ok: false, error: 'Já existe outra conta com este e-mail.' });
+            if (/password|weak|senha/i.test(msg)) return res.status(400).json({ ok: false, error: 'O sistema de login recusou essa senha. Use uma mais forte, com letras e números.' });
+            return res.status(502).json({ ok: false, error: `Não consegui atualizar o login (HTTP ${ru.status}).` });
+          }
+        } catch (err) {
+          return res.status(502).json({ ok: false, error: 'Não consegui falar com o sistema de login. Tente de novo.' });
+        }
+        // 2) cadastro
+        const pp = {};
+        if (mudar.nome) pp.nome = mudar.nome;
+        if (mudar.email) pp.email = mudar.email;
+        if (Object.keys(pp).length) {
+          try { await sb(e, `perfis?id=eq.${alvo}`, { method: 'PATCH', prefer: 'return=minimal', body: pp }); }
+          catch { return res.status(502).json({ ok: false, error: 'O login foi atualizado, mas o cadastro não. Tente salvar de novo.' }); }
+        }
+        return res.status(200).json({ ok: true, pessoa: { id: alvo, nome: mudar.nome || p.nome, email: mudar.email || p.email },
+          mudou: Object.keys(mudar) });
       }
 
       case 'equipe.salvar': {
