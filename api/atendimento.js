@@ -11306,8 +11306,8 @@ export default async function handler(req, res) {
       /* Editar nome, e-mail e senha de quem atende (Equipe e setores › Editar).
          Quem pode: podeEditarConta (acima). Só o que mudou vai para o login (Auth
          do Supabase, pelo servidor), depois para o cadastro. Senha em branco não
-         muda nada; a nova não volta na resposta. Ao trocar a senha, o próprio
-         login encerra as sessões da pessoa: ela entra de novo com a nova. */
+         muda nada; a nova não volta na resposta e vale no próximo login (o login
+         do Supabase pode encerrar as sessões abertas da pessoa). */
       case 'equipe.editar': {
         if (!user.admin) return res.status(403).json({ ok: false, error: 'Apenas administradores.' });
         const alvo = String(body.id || '').trim();
@@ -11321,15 +11321,20 @@ export default async function handler(req, res) {
             'Esta pessoa também usa o MoviOne: nome, e-mail e senha dela se mudam no MoviOne › Usuários, por um administrador de lá.' });
         }
         const mudar = {};
+        // só o que mudou é conferido: um nome antigo (do MoviOne) com aspas não impede trocar só a senha
         if ('nome' in body) {
           const nome = String(body.nome || '').trim().replace(/\s+/g, ' ');
-          if (!nomeContaValido(nome)) return res.status(400).json({ ok: false, error: 'Informe o nome (de 2 a 80 letras, sem < > " ` \\).' });
-          if (nome !== (p.nome || '')) mudar.nome = nome;
+          if (nome !== (p.nome || '')) {
+            if (!nomeContaValido(nome)) return res.status(400).json({ ok: false, error: 'Informe o nome (de 2 a 80 letras, sem < > " ` \\).' });
+            mudar.nome = nome;
+          }
         }
         if ('email' in body) {
           const email = String(body.email || '').trim().toLowerCase();
-          if (!emailContaValido(email)) return res.status(400).json({ ok: false, error: 'E-mail inválido.' });
-          if (email !== String(p.email || '').toLowerCase()) mudar.email = email;
+          if (email !== String(p.email || '').toLowerCase()) {
+            if (!emailContaValido(email)) return res.status(400).json({ ok: false, error: 'E-mail inválido.' });
+            mudar.email = email;
+          }
         }
         if (typeof body.senha === 'string' && body.senha !== '') {
           if (body.senha.length < 8 || body.senha.length > 72) return res.status(400).json({ ok: false, error: 'A senha precisa ter de 8 a 72 caracteres.' });

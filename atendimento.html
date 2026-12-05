@@ -8243,33 +8243,39 @@ function eqAbrirEdicao(el, pid){
   fo.onsubmit = async ev => {
     ev.preventDefault();
     const nome = q('nome').value.trim().replace(/\s+/g,' '), email = q('email').value.trim().toLowerCase(), senha = q('senha').value;
-    if(nome.length < 2 || nome.length > 80){ erro('Informe o nome (de 2 a 80 letras).'); q('nome').focus(); return; }
-    if(/[<>"`\\]/.test(nome)){ erro(esc('O nome não pode ter < > " ` ou \\.')); q('nome').focus(); return; }
-    if(!/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(email)){ erro('Informe um e-mail válido.'); q('email').focus(); return; }
-    if(senha && (senha.length < 8 || senha.length > 72)){ erro('A senha precisa ter de 8 a 72 caracteres (use “Gerar”).'); q('senha').focus(); return; }
+    const eu = !!(USUARIO && USUARIO.id === pid);
+    // só o que mudou é conferido e enviado: um nome antigo com aspas não impede trocar só a senha
     const dados = { id: pid };
     if(nome !== (p.nome || '')) dados.nome = nome;
     if(email !== String(p.email || '').toLowerCase()) dados.email = email;
     if(senha) dados.senha = senha;
     if(Object.keys(dados).length === 1){ erro('Nada mudou.'); return; }
+    if('nome' in dados){
+      if(nome.length < 2 || nome.length > 80){ erro('Informe o nome (de 2 a 80 letras).'); q('nome').focus(); return; }
+      if(/[<>"`\\]/.test(nome)){ erro(esc('O nome não pode ter < > " ` ou \\.')); q('nome').focus(); return; }
+    }
+    if('email' in dados && !/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(email)){ erro('Informe um e-mail válido.'); q('email').focus(); return; }
+    if(senha && (senha.length < 8 || senha.length > 72)){ erro('A senha precisa ter de 8 a 72 caracteres (use “Gerar”).'); q('senha').focus(); return; }
+    // a própria senha: depois de salvar, o MoviTalk volta para a entrada — a senha nova tem de estar guardada antes
+    if(senha && eu && !confirm('Você vai trocar a SUA senha.\n\nDepois de salvar, o MoviTalk volta para a tela de entrada e você entra com a senha nova.\n\nJá guardou a senha nova? (Cancelar volta ao formulário com a senha ainda no campo; use 👁 para ver.)')) return;
     const bt = q('salvar'); bt.disabled = true; bt.textContent = 'Salvando…'; erro('');
     q('senha').value = ''; q('senha').type = 'password';
     try{
       const j = await chamar('equipe.editar', dados);
       const mudou = j.mudou || [];
       p.nome = j.pessoa.nome; p.email = j.pessoa.email;
-      if(USUARIO && USUARIO.id === pid){ USUARIO.nome = p.nome; USUARIO.email = p.email; }   // a própria conta
+      if(eu){ USUARIO.nome = p.nome; USUARIO.email = p.email; renderUsuarioRodape(); }   // a própria conta
       // a linha da pessoa mostra o novo nome/e-mail sem redesenhar a tela
       tr.querySelector('td b').textContent = p.nome || p.email;
       tr.querySelector('td .if-cli-sub').textContent = p.email || '';
       q('nome').value = p.nome || ''; q('email').value = p.email || '';
       senhaNova = mudou.includes('senha') ? senha : '';
       const itens = [mudou.includes('nome') && 'nome', mudou.includes('email') && 'e-mail (o login agora é ' + esc(p.email) + ')', mudou.includes('senha') && 'senha'].filter(Boolean);
-      const ok = q('ok'), eu = !!(USUARIO && USUARIO.id === pid);
+      const ok = q('ok');
       ok.hidden = false;
-      ok.innerHTML = `<span>✅ Atualizado: ${itens.join(', ')}.${senhaNova ? (eu ? ' Você vai entrar de novo com a senha nova.' : ' A pessoa foi desconectada e entra de novo com a senha nova.') : ''}</span>`
+      ok.innerHTML = `<span>✅ Atualizado: ${itens.join(', ')}.${senhaNova ? (eu ? ' Você vai entrar de novo com a senha nova.' : ' A senha nova vale no próximo login; se a pessoa estiver com o MoviTalk aberto, pode precisar entrar de novo.') : ''}</span>`
         + (senhaNova && !eu ? '<button class="btn" type="button" data-ed="copiar">Copiar senha</button>' : '');
-      // trocou a própria senha: o login encerrou as sessões desta conta, então volta para a entrada
+      // trocou a própria senha: volta para a entrada (o login pode ter encerrado as sessões desta conta)
       if(senhaNova && eu){
         senhaNova = '';
         toast('Sua senha foi trocada: entre de novo com a senha nova');
@@ -8412,8 +8418,8 @@ function eqPintar(el){
         pegar uma dessas, o colega transfere. O administrador sempre vê tudo.<br>
         <b>✎ Editar</b> muda nome, e-mail (o login) e senha. Daqui só dá para editar quem usa
         <b>só o MoviTalk</b> (e a sua própria conta); quem também usa o MoviOne (🔒) é editado no
-        MoviOne › Usuários, por um administrador de lá. Trocar a senha desconecta a pessoa em todos
-        os aparelhos: ela entra de novo com a senha nova.
+        MoviOne › Usuários, por um administrador de lá. A senha nova vale no próximo login; se a
+        pessoa estiver com o MoviTalk aberto, pode precisar entrar de novo.
       </div>
     </div>`;
 
