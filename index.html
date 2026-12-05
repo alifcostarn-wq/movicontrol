@@ -4938,6 +4938,7 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
                 <option value="admin">Administrador — acesso total</option>
                 <option value="operador">Operador — pode lançar e editar</option>
                 <option value="visualizador" selected>Visualizador — somente leitura</option>
+                <option value="user" hidden disabled>Só MoviTalk — nenhuma tela do MoviOne</option>
               </select>
             </div>
           </div>
@@ -20652,12 +20653,21 @@ function abrirCadastroUsuario(){
   document.getElementById('mu-senha').value='';
   document.getElementById('mu-senha-label').innerHTML='Senha <span>*</span>';
   document.getElementById('mu-senha-hint').style.display='none';
+  muOpcaoSoMoviTalk(false);
   document.getElementById('mu-perfil').value='visualizador';
   document.getElementById('mu-btn-salvar').textContent='Criar usuário';
   abrirModal('modal-novo-usuario');
 }
 
+// Perfil 'user' = conta criada no MoviTalk (só o MoviTalk, nenhuma tela do MoviOne).
+// A opção existe no select, mas só aparece ao editar quem já tem esse perfil.
+function muOpcaoSoMoviTalk(mostrar){
+  const o=document.querySelector('#mu-perfil option[value="user"]');
+  if(o){ o.hidden=!mostrar; o.disabled=!mostrar; }
+}
 function editarUsuario(id, nome, email, perfil){
+  const u=_usuariosLista.find(x=>x.id===id);
+  if(u){ nome=u.nome||''; email=u.email||''; perfil=u.perfil||''; }
   document.getElementById('mu-id').value=id;
   document.getElementById('mu-titulo').textContent='Editar usuário';
   document.getElementById('mu-nome').value=nome;
@@ -20666,8 +20676,9 @@ function editarUsuario(id, nome, email, perfil){
   document.getElementById('mu-senha').value='';
   document.getElementById('mu-senha-label').innerHTML='Nova senha <span style="color:var(--text3);font-weight:400">(opcional)</span>';
   document.getElementById('mu-senha-hint').style.display='';
-  // Perfis legados (user) caem em visualizador
-  const perfilFixo = ['admin','operador','visualizador'].includes(perfil) ? perfil : 'visualizador';
+  // 'user' (só MoviTalk) continua 'user' ao salvar; outro perfil desconhecido cai em visualizador
+  muOpcaoSoMoviTalk(perfil==='user');
+  const perfilFixo = ['admin','operador','visualizador','user'].includes(perfil) ? perfil : 'visualizador';
   document.getElementById('mu-perfil').value=perfilFixo;
   document.getElementById('mu-btn-salvar').textContent='Salvar alterações';
   abrirModal('modal-novo-usuario');
@@ -20752,8 +20763,9 @@ function abrirModulosUsuario(id){
   const u=_usuariosLista.find(x=>x.id===id); if(!u) return;
   _modUsr = u;
   document.getElementById('mod-titulo').textContent = 'Módulos — '+(u.nome||u.email||'usuário');
-  const perfilLabel={operador:'Operador',visualizador:'Visualizador',user:'Visualizador'};
-  const pode = u.perfil==='operador' ? 'pode lançar e editar, sem excluir' : 'só consulta, sem alterar nada';
+  const perfilLabel={operador:'Operador',visualizador:'Visualizador',user:'Só MoviTalk'};
+  const pode = u.perfil==='operador' ? 'pode lançar e editar, sem excluir'
+    : u.perfil==='user' ? 'não recebe os dados de clientes e do financeiro do MoviOne' : 'só consulta, sem alterar nada';
   const soVerOk = u.perfil==='operador';   // o Visualizador já só vê; o administrador altera tudo
   document.getElementById('mod-perfil-aviso').innerHTML = `Perfil <b>${escHtml(perfilLabel[u.perfil]||u.perfil)}</b>: ${pode} — isso continua igual (muda em ✎ Editar). `
     + `Aqui você escolhe <b>quais telas e sistemas</b> esta pessoa vê`
@@ -20847,8 +20859,10 @@ async function renderUsuarios(){
   const { data: usuariosRaw, error } = await sbClient.from('perfis').select('*').order('criado_em',{ascending:true});
   // Esconde técnicos da lista do sistema financeiro (gerenciados na aba Técnicos)
   const usuarios = (usuariosRaw||[]).filter(u => u.perfil !== 'tecnico');
-  const perfilLabel={admin:'Administrador',operador:'Operador',visualizador:'Visualizador',user:'Visualizador'};
+  const perfilLabel={admin:'Administrador',operador:'Operador',visualizador:'Visualizador'};
   const perfilCor={admin:'s-recebido',operador:'s-a-receber',visualizador:'s-a-pagar',user:'s-a-pagar'};
+  // 'user': conta do MoviTalk (o banco não entrega a ela os dados de clientes e do financeiro)
+  const rotuloPerfil=u=>u.perfil==='user' ? (u.atendimento ? 'Só MoviTalk' : 'Sem perfil') : (perfilLabel[u.perfil]||u.perfil||'—');
   const tb=document.getElementById('tbody-usuarios');
   if(!tb)return;
   if(error){tb.innerHTML='<tr><td colspan="8" style="text-align:center;color:var(--text3);padding:24px">Erro ao carregar usuários.</td></tr>';return;}
@@ -20856,9 +20870,9 @@ async function renderUsuarios(){
   const eu = (await sbClient.auth.getUser()).data?.user?.id;
   tb.innerHTML=usuarios.map(u=>`
     <tr>
-      <td><b>${u.nome||'—'}</b></td>
-      <td class="td-muted">${u.email||'—'}</td>
-      <td><span class="status-badge ${perfilCor[u.perfil]||''}">${perfilLabel[u.perfil]||u.perfil}</span></td>
+      <td><b>${escHtml(u.nome)||'—'}</b></td>
+      <td class="td-muted">${escHtml(u.email)||'—'}</td>
+      <td><span class="status-badge ${perfilCor[u.perfil]||''}">${escHtml(rotuloPerfil(u))}</span></td>
       <td>${u.perfil==='admin'
         ? '<span class="status-badge s-recebido" title="Administradores sempre veem todas as telas">🔓 todas</span>'
         : `<button type="button" class="btn mod-btn-usr" onclick="abrirModulosUsuario('${u.id}')" title="Escolher as telas e os sistemas que esta pessoa vê">${modResumo(u)} ✎</button>`}</td>
@@ -20874,7 +20888,7 @@ async function renderUsuarios(){
            </label>`}</td>
       <td class="td-muted td-mono">${u.criado_em?new Date(u.criado_em).toLocaleDateString('pt-BR'):'—'}</td>
       <td><div class="action-btns">
-        <button class="action-btn" title="Editar" onclick="editarUsuario('${u.id}','${(u.nome||'').replace(/'/g,"\\'")}','${u.email||''}','${u.perfil||''}')">
+        <button class="action-btn" title="Editar" onclick="editarUsuario('${u.id}')">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
         </button>
         ${u.id!==eu?`<button class="action-btn del" title="Excluir" onclick="excluirUsuario('${u.id}')">

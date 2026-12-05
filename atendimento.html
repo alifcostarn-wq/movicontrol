@@ -1675,6 +1675,12 @@ body.dark-mode{--meter-ok:#4ade80;--meter-ok-track:#12382a;--meter-warn:#fbbf24;
 .eq-tag.admin{background:var(--purple-soft);color:var(--purple);}
 .eq-tag.alerta{background:var(--orange-soft);color:var(--amber-txt);}
 .eq-tab td{vertical-align:middle;}
+.eq-editar{margin-top:6px;font-size:11.5px;padding:3px 9px;}
+.eq-conta-trava{display:inline-block;margin-top:6px;font-size:11px;color:var(--text-mid);cursor:help;}
+.eq-edit-linha>td{background:var(--card-3);}
+.eq-edit-linha .eq-form-usu{margin:4px 0;}
+.eq-edit-linha .nu-ok{margin:0;}
+.eq-edit-linha .nu-ok[hidden]{display:none;}
 
 
 /* ---- tempos do atendimento ---- */
@@ -8196,6 +8202,83 @@ function eqLigarNovoUsuario(el){
   };
 }
 
+/* ✎ Editar: nome, e-mail e senha de quem atende. Abre uma linha logo abaixo da
+   pessoa (uma de cada vez). A senha é opcional: em branco, não muda. Depois de
+   salvar, a senha nova fica só num botão de copiar até a caixa ser fechada —
+   nunca no armazenamento do navegador. O servidor decide quem pode editar quem. */
+function eqAbrirEdicao(el, pid){
+  const aberta = el.querySelector('.eq-edit-linha');
+  const eraDela = aberta && aberta.dataset.edit === pid;
+  if(aberta) aberta.remove();
+  if(eraDela) return;                                   // clicou de novo: fecha
+  const p = EQ.pessoas.find(x=>x.id===pid), tr = el.querySelector(`tr[data-linha="${pid}"]`);
+  if(!p || !tr) return;
+  const lin = document.createElement('tr');
+  lin.className = 'eq-edit-linha'; lin.dataset.edit = pid;
+  lin.innerHTML = `<td colspan="${tr.children.length}">
+    <form class="eq-form-usu" autocomplete="off" novalidate>
+      <div class="nu-ok" data-ed="ok" hidden></div>
+      <div class="nu-linha">
+        <label class="nu-campo">Nome<input class="cp-nome" data-ed="nome" maxlength="80" autocomplete="off"></label>
+        <label class="nu-campo">E-mail (é o login)<input class="cp-nome" data-ed="email" type="email" maxlength="120" autocomplete="off"></label>
+        <label class="nu-campo">Nova senha (opcional, mínimo 8)<span class="nu-senha">
+          <input class="cp-nome" data-ed="senha" type="password" maxlength="72" autocomplete="new-password" placeholder="em branco: não muda">
+          <button type="button" class="btn" data-ed="ver" title="Mostrar ou esconder a senha">👁</button>
+          <button type="button" class="btn" data-ed="gerar" title="Gerar uma senha forte">Gerar</button></span></label>
+      </div>
+      <div data-ed="erro" role="alert"></div>
+      <div class="nu-acoes"><button class="btn primary" data-ed="salvar" type="submit">Salvar</button>
+        <button class="btn" data-ed="fechar" type="button">Fechar</button></div>
+    </form></td>`;
+  tr.after(lin);
+  const q = k => lin.querySelector(`[data-ed="${k}"]`), fo = lin.querySelector('form');
+  const erro = html => { q('erro').innerHTML = html ? `<div class="ms-erro">${html}</div>` : ''; };
+  let senhaNova = '';
+  q('nome').value = p.nome || ''; q('email').value = p.email || '';
+  q('fechar').onclick = () => { senhaNova = ''; lin.remove(); };
+  q('ver').onclick = () => { const i = q('senha'); i.type = i.type === 'password' ? 'text' : 'password'; };
+  q('gerar').onclick = () => { const i = q('senha'); i.value = gerarSenhaForte(); i.type = 'text'; erro(''); };
+  fo.oninput = () => erro('');
+  fo.onsubmit = async ev => {
+    ev.preventDefault();
+    const nome = q('nome').value.trim().replace(/\s+/g,' '), email = q('email').value.trim().toLowerCase(), senha = q('senha').value;
+    if(nome.length < 2 || nome.length > 80){ erro('Informe o nome (de 2 a 80 letras).'); q('nome').focus(); return; }
+    if(/[<>"`\\]/.test(nome)){ erro(esc('O nome não pode ter < > " ` ou \\.')); q('nome').focus(); return; }
+    if(!/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(email)){ erro('Informe um e-mail válido.'); q('email').focus(); return; }
+    if(senha && (senha.length < 8 || senha.length > 72)){ erro('A senha precisa ter de 8 a 72 caracteres (use “Gerar”).'); q('senha').focus(); return; }
+    const dados = { id: pid };
+    if(nome !== (p.nome || '')) dados.nome = nome;
+    if(email !== String(p.email || '').toLowerCase()) dados.email = email;
+    if(senha) dados.senha = senha;
+    if(Object.keys(dados).length === 1){ erro('Nada mudou.'); return; }
+    const bt = q('salvar'); bt.disabled = true; bt.textContent = 'Salvando…'; erro('');
+    q('senha').value = ''; q('senha').type = 'password';
+    try{
+      const j = await chamar('equipe.editar', dados);
+      const mudou = j.mudou || [];
+      p.nome = j.pessoa.nome; p.email = j.pessoa.email;
+      if(USUARIO && USUARIO.id === pid){ USUARIO.nome = p.nome; USUARIO.email = p.email; }   // a própria conta
+      // a linha da pessoa mostra o novo nome/e-mail sem redesenhar a tela
+      tr.querySelector('td b').textContent = p.nome || p.email;
+      tr.querySelector('td .if-cli-sub').textContent = p.email || '';
+      q('nome').value = p.nome || ''; q('email').value = p.email || '';
+      senhaNova = mudou.includes('senha') ? senha : '';
+      const itens = [mudou.includes('nome') && 'nome', mudou.includes('email') && 'e-mail (o login agora é ' + esc(p.email) + ')', mudou.includes('senha') && 'senha'].filter(Boolean);
+      const ok = q('ok');
+      ok.hidden = false;
+      ok.innerHTML = `<span>✅ Atualizado: ${itens.join(', ')}.${senhaNova ? ' A senha nova vale no próximo login.' : ''}</span>`
+        + (senhaNova ? '<button class="btn" type="button" data-ed="copiar">Copiar senha</button>' : '');
+      if(senhaNova) q('copiar').onclick = async () => {
+        try{ await navigator.clipboard.writeText(senhaNova); toast('Senha copiada'); }catch(e){ toast('Não consegui copiar: anote a senha'); }
+      };
+      toast('Dados salvos');
+    }catch(err){
+      erro(esc(err.message || 'Não consegui salvar.'));
+    }finally{ bt.disabled = false; bt.textContent = 'Salvar'; }
+  };
+  q('nome').focus();
+}
+
 async function renderEquipe(el){
   el.innerHTML='<div class="pn-load">Carregando equipe…</div>';
   try{
@@ -8279,8 +8362,10 @@ function eqPintar(el){
           <th title="Apagar para todos uma mensagem enviada daqui">Pode apagar</th>
           <th title="Vê a fila do setor e as finalizadas, mas não as conversas em atendimento com outro colega">Só as próprias</th></tr></thead>
         <tbody>${EQ.pessoas.map(p=>`
-          <tr>
-            <td><b>${esc(p.nome||p.email)}</b><div class="if-cli-sub">${esc(p.email||'')}</div></td>
+          <tr data-linha="${p.id}">
+            <td><b>${esc(p.nome||p.email)}</b><div class="if-cli-sub">${esc(p.email||'')}</div>${
+              p.pode_editar_conta === true ? `<button class="btn eq-editar" type="button" data-editconta="${p.id}" title="Mudar nome, e-mail ou senha">✎ Editar</button>`
+              : p.pode_editar_conta === false ? `<span class="eq-conta-trava" title="Esta pessoa também usa o MoviOne: nome, e-mail e senha dela se mudam no MoviOne › Usuários, por um administrador de lá.">🔒 conta do MoviOne</span>` : ''}</td>
             <td>${p.atend_admin
               ? '<span class="eq-sel eq-sel-trava" title="Administrador vê todos os setores">— todos (admin) —</span>'
               : `<details class="eq-msel" data-msel="${p.id}">
@@ -8317,7 +8402,11 @@ function eqPintar(el){
         texto anterior e todo apagado guarda quem apagou.<br>
         <b>Só as próprias</b>: a pessoa continua vendo a fila do setor (para assumir) e as conversas
         finalizadas, mas não as que estão em atendimento com outro colega — nem pela busca. Para
-        pegar uma dessas, o colega transfere. O administrador sempre vê tudo.
+        pegar uma dessas, o colega transfere. O administrador sempre vê tudo.<br>
+        <b>✎ Editar</b> muda nome, e-mail (o login) e senha. Daqui só dá para editar quem usa
+        <b>só o MoviTalk</b> (e a sua própria conta); quem também usa o MoviOne (🔒) é editado no
+        MoviOne › Usuários, por um administrador de lá. A senha nova vale no próximo login: quem
+        já está com o MoviTalk aberto continua conectado.
       </div>
     </div>`;
 
@@ -8370,6 +8459,7 @@ function eqPintar(el){
   });
 
   eqLigarNovoUsuario(el);
+  el.querySelectorAll('[data-editconta]').forEach(b=>b.onclick=()=>eqAbrirEdicao(el, b.dataset.editconta));
 
   el.querySelectorAll('[data-proprias]').forEach(ck=>ck.onchange=async()=>{
     ck.disabled = true;
