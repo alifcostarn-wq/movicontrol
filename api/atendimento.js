@@ -11306,8 +11306,8 @@ export default async function handler(req, res) {
       /* Editar nome, e-mail e senha de quem atende (Equipe e setores › Editar).
          Quem pode: podeEditarConta (acima). Só o que mudou vai para o login (Auth
          do Supabase, pelo servidor), depois para o cadastro. Senha em branco não
-         muda nada; a nova não volta na resposta. Uma senha nova não derruba quem
-         já está com o MoviTalk aberto: vale no próximo login. */
+         muda nada; a nova não volta na resposta. Ao trocar a senha, o próprio
+         login encerra as sessões da pessoa: ela entra de novo com a nova. */
       case 'equipe.editar': {
         if (!user.admin) return res.status(403).json({ ok: false, error: 'Apenas administradores.' });
         const alvo = String(body.id || '').trim();
@@ -11352,9 +11352,12 @@ export default async function handler(req, res) {
           });
           if (!ru.ok) {
             const du = await ru.json().catch(() => ({}));
+            // o código do erro decide; o texto só quando não vier código (versões antigas do login)
+            const cod = String(du.error_code || '');
             const msg = String(du.msg || du.message || du.error_description || du.error || '');
-            if (/already|exist|registered|duplicate/i.test(msg)) return res.status(409).json({ ok: false, error: 'Já existe outra conta com este e-mail.' });
-            if (/password|weak|senha/i.test(msg)) return res.status(400).json({ ok: false, error: 'O sistema de login recusou essa senha. Use uma mais forte, com letras e números.' });
+            if (cod === 'email_exists' || (!cod && /already|registered|duplicate/i.test(msg))) return res.status(409).json({ ok: false, error: 'Já existe outra conta com este e-mail.' });
+            if (cod === 'same_password' || (!cod && /different from the old/i.test(msg))) return res.status(400).json({ ok: false, error: 'A senha nova é igual à atual.' });
+            if (cod === 'weak_password' || (!cod && /password|weak/i.test(msg))) return res.status(400).json({ ok: false, error: 'O sistema de login recusou essa senha. Use uma mais forte, com letras e números.' });
             return res.status(502).json({ ok: false, error: `Não consegui atualizar o login (HTTP ${ru.status}).` });
           }
         } catch (err) {

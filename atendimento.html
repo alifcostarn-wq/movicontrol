@@ -5014,6 +5014,7 @@ function cargaFalhou(msg, tentarDeNovo){
 
 async function entrar(session){
   TOKEN = session.access_token;
+  sessaoJaMorreu = false;          // entrou de novo: se esta sessão cair, a tela avisa outra vez
   $('#tela-login').style.display='none';
   cargaComecou();
   try{
@@ -8264,10 +8265,16 @@ function eqAbrirEdicao(el, pid){
       q('nome').value = p.nome || ''; q('email').value = p.email || '';
       senhaNova = mudou.includes('senha') ? senha : '';
       const itens = [mudou.includes('nome') && 'nome', mudou.includes('email') && 'e-mail (o login agora é ' + esc(p.email) + ')', mudou.includes('senha') && 'senha'].filter(Boolean);
-      const ok = q('ok');
+      const ok = q('ok'), eu = !!(USUARIO && USUARIO.id === pid);
       ok.hidden = false;
-      ok.innerHTML = `<span>✅ Atualizado: ${itens.join(', ')}.${senhaNova ? ' A senha nova vale no próximo login.' : ''}</span>`
-        + (senhaNova ? '<button class="btn" type="button" data-ed="copiar">Copiar senha</button>' : '');
+      ok.innerHTML = `<span>✅ Atualizado: ${itens.join(', ')}.${senhaNova ? (eu ? ' Você vai entrar de novo com a senha nova.' : ' A pessoa foi desconectada e entra de novo com a senha nova.') : ''}</span>`
+        + (senhaNova && !eu ? '<button class="btn" type="button" data-ed="copiar">Copiar senha</button>' : '');
+      // trocou a própria senha: o login encerrou as sessões desta conta, então volta para a entrada
+      if(senhaNova && eu){
+        senhaNova = '';
+        toast('Sua senha foi trocada: entre de novo com a senha nova');
+        setTimeout(() => { sessaoMorreu(); _lgErro('Sua senha foi trocada. Entre de novo com a senha nova.'); }, 1800);
+      }
       if(senhaNova) q('copiar').onclick = async () => {
         try{ await navigator.clipboard.writeText(senhaNova); toast('Senha copiada'); }catch(e){ toast('Não consegui copiar: anote a senha'); }
       };
@@ -8405,8 +8412,8 @@ function eqPintar(el){
         pegar uma dessas, o colega transfere. O administrador sempre vê tudo.<br>
         <b>✎ Editar</b> muda nome, e-mail (o login) e senha. Daqui só dá para editar quem usa
         <b>só o MoviTalk</b> (e a sua própria conta); quem também usa o MoviOne (🔒) é editado no
-        MoviOne › Usuários, por um administrador de lá. A senha nova vale no próximo login: quem
-        já está com o MoviTalk aberto continua conectado.
+        MoviOne › Usuários, por um administrador de lá. Trocar a senha desconecta a pessoa em todos
+        os aparelhos: ela entra de novo com a senha nova.
       </div>
     </div>`;
 
