@@ -8332,7 +8332,7 @@ function eqPintar(el){
         await chamar('equipe.salvar',{ id:pid, setores:lista });
         mudou = true;
         const p = EQ.pessoas.find(x=>x.id===pid);
-        if(p){ p.atend_setores = lista; p.atend_setor = lista[0]||null; }
+        if(p){ p.atend_setor = (p.atend_setor && lista.includes(p.atend_setor)) ? p.atend_setor : (lista[0]||null); p.atend_setores = lista; }
         det.querySelector('.eq-msel-txt').textContent = resumoSetores(p||{atend_setores:lista});
         const cel = el.querySelector(`[data-enxerga="${pid}"]`); if(cel && p) cel.innerHTML = textoEnxerga(p);
         toast(lista.length ? `Setores de ${(p&&p.nome)||'…'}: ${lista.join(', ')}` : `${(p&&p.nome)||'…'} fica sem setor — passa a ver tudo`);
@@ -14368,9 +14368,19 @@ function iniciarFiltroSetor(){
   const ok=new Set(opcoesSetor());
   let salvo=null;
   try{ salvo=JSON.parse(localStorage.getItem(chaveFiltroSetor())||'null'); }catch(e){}
-  // sem escolha guardada, como sempre foi: quem tem setor começa nele
-  meusSetores = Array.isArray(salvo) ? salvo.filter(v=>ok.has(v))
-    : (USUARIO && !USUARIO.admin ? setoresDoUsuario().filter(v=>ok.has(v)) : []);
+  // guardado: {sel, meus} (antes, só a lista). `meus` = os setores que a pessoa
+  // tinha quando escolheu: setor que ela ganhou depois entra marcado, senão os
+  // cards dele ficariam escondidos por uma escolha feita antes de ele existir
+  const sel = Array.isArray(salvo) ? salvo : (salvo && Array.isArray(salvo.sel) ? salvo.sel : null);
+  const tinha = salvo && Array.isArray(salvo.meus) ? salvo.meus : (Array.isArray(salvo) ? salvo.filter(v=>v!==SEM_SETOR) : []);
+  if(sel){
+    const novos = (USUARIO && !USUARIO.admin) ? setoresDoUsuario().filter(v=>!tinha.includes(v)) : [];
+    const junta = new Set([...sel, ...(sel.length ? novos : [])]);
+    meusSetores = opcoesSetor().filter(v=>ok.has(v) && junta.has(v));
+  } else {
+    // sem escolha guardada, como sempre foi: quem tem setor começa neles
+    meusSetores = (USUARIO && !USUARIO.admin ? setoresDoUsuario().filter(v=>ok.has(v)) : []);
+  }
   pintarFiltroSetor();
 }
 function textoFiltroSetor(){
@@ -14425,7 +14435,7 @@ $('#sectorPop').addEventListener('change', ev=>{
     if(i.checked) sel.add(v); else sel.delete(v);
     meusSetores=opcoesSetor().filter(x=>sel.has(x));   // na ordem da lista
   }
-  try{ localStorage.setItem(chaveFiltroSetor(), JSON.stringify(meusSetores)); }catch(e){}
+  try{ localStorage.setItem(chaveFiltroSetor(), JSON.stringify({ sel: meusSetores, meus: setoresDoUsuario() })); }catch(e){}
   pintarFiltroSetor();
   renderAll();
 });

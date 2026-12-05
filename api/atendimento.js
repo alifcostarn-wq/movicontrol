@@ -11304,7 +11304,10 @@ export default async function handler(req, res) {
           const falta = lista.find(x => !existem.has(x));
           if (falta) return res.status(400).json({ ok: false, error: `Setor "${falta}" não existe.` });
           patch.atend_setores = lista;
-          patch.atend_setor = lista[0] || null;
+          // o principal (padrão ao abrir atendimento) não muda só porque ganhou
+          // outro setor: fica o atual se continuar marcado; senão, o primeiro
+          const atualP = await sbUm(e, `perfis?id=eq.${alvo}&select=atend_setor`);
+          patch.atend_setor = (atualP && atualP.atend_setor && lista.includes(atualP.atend_setor)) ? atualP.atend_setor : (lista[0] || null);
         }
         if ('admin' in body) patch.atend_admin = !!body.admin;
         if ('atendimento' in body) patch.atendimento = !!body.atendimento;
