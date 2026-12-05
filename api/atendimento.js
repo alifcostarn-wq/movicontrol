@@ -8349,7 +8349,7 @@ async function autenticar(e, req) {
     const err = new Error('Sessão inválida ou expirada.'); err.status = 401; throw err;
   }
 
-  const p = await sbUm(e, `perfis?id=eq.${userId}&select=id,nome,email,perfil,modulos,modulos_ver,atendimento,atend_setor,atend_admin,atend_pode_editar,atend_pode_apagar,atend_so_proprias`);
+  const p = await sbUm(e, `perfis?id=eq.${userId}&select=id,nome,email,perfil,modulos,modulos_ver,atendimento,atend_setor,atend_setores,atend_admin,atend_pode_editar,atend_pode_apagar,atend_so_proprias`);
   if (!p) { const err = new Error('Perfil não encontrado.'); err.status = 403; throw err; }
   if (!p.atendimento) { const err = new Error('Seu usuário não tem acesso ao Centro de Atendimento.'); err.status = 403; throw err; }
 
@@ -8357,7 +8357,12 @@ async function autenticar(e, req) {
     id: p.id,
     nome: p.nome,
     email: p.email,
-    setor: p.atend_setor || null,                                     // null = vê tudo
+    // setores que a pessoa atende (Equipe e setores › Setor). Vazio = vê tudo.
+    // `setor` é o principal: o padrão ao abrir um atendimento.
+    setores: (Array.isArray(p.atend_setores) && p.atend_setores.length
+      ? [...new Set(p.atend_setores.filter(Boolean).map(String))]
+      : (p.atend_setor ? [p.atend_setor] : [])),
+    setor: p.atend_setor || (Array.isArray(p.atend_setores) && p.atend_setores[0]) || null,
     // Admin do ATENDIMENTO é decidido pelo atend_admin, não pelo perfil do
     // MoviOn. 'operador' ali significa acesso ao financeiro/estoque — herdar
     // isso como admin do atendimento anulava o filtro de setor: quem fosse
@@ -8394,7 +8399,7 @@ async function autenticar(e, req) {
    — inclusive de conversa que ele não pode abrir. Admin e usuário sem setor
    definido continuam vendo tudo. */
 async function podeVerCliente(e, user, ixcId) {
-  if (user.admin || (!user.setor && !user.soProprias)) return true;
+  if (user.admin || (!user.setores.length && !user.soProprias)) return true;
   const id = String(ixcId || '').trim();
   if (!id) return false;
   // conversa dele que eu posso ver: do meu setor (ou sem setor) e, para quem vê
@@ -8424,7 +8429,7 @@ const SEM_ACESSO_DONO = 'Esta conversa está com outro atendente.';
 function motivoSemAcesso(user, c) {
   if (!c) return 'Conversa não encontrada.';
   if (user.admin) return null;
-  if (user.setor && c.setor && c.setor !== user.setor) return 'Conversa de outro setor.';
+  if (user.setores.length && c.setor && !user.setores.includes(c.setor)) return 'Conversa de outro setor.';
   if (user.soProprias) {
     if (c.atendente_id === undefined || c.coluna === undefined) return SEM_ACESSO_DONO;
     if (c.coluna !== 'resolvidos' && c.atendente_id && c.atendente_id !== user.id) return SEM_ACESSO_DONO;
@@ -8443,8 +8448,14 @@ function donoExpr(user) {
 function filtroSetor(user) {
   if (user.admin) return '';
   const dono = donoExpr(user);
-  // sem a opção: o filtro de sempre, igual byte a byte
-  if (!dono) return user.setor ? `&or=(setor.eq.${encodeURIComponent(user.setor)},setor.is.null)` : '';
+  // sem a opção: o filtro de sempre (com um setor só, igual byte a byte ao de antes)
+  if (!dono) {
+    const l = user.setores;
+    if (!l.length) return '';
+    return l.length === 1
+      ? `&or=(setor.eq.${encodeURIComponent(l[0])},setor.is.null)`
+      : `&or=(setor.in.(${l.map(x => encodeURIComponent(pgQ(x))).join(',')}),setor.is.null)`;
+  }
   return '&and=' + encodeURIComponent(`(${[setorExpr(user), dono].filter(Boolean).join(',')})`);
 }
 
@@ -8464,8 +8475,9 @@ const CONV_PAGINA = 300;
 const CONV_ORDEM = 'order=ultima_msg_em.desc.nullslast,id.desc';
 const pgQ = v => '"' + String(v).replace(/["\\]/g, '') + '"';
 function setorExpr(user) {
-  if (user.admin || !user.setor) return '';
-  return `or(setor.eq.${pgQ(user.setor)},setor.is.null)`;
+  if (user.admin || !user.setores.length) return '';
+  const l = user.setores;
+  return l.length === 1 ? `or(setor.eq.${pgQ(l[0])},setor.is.null)` : `or(setor.in.(${l.map(pgQ).join(',')}),setor.is.null)`;
 }
 function filtroLogico(user, expr) {
   return '&and=' + encodeURIComponent(`(${[setorExpr(user), donoExpr(user), expr].filter(Boolean).join(',')})`);
@@ -9141,7 +9153,7 @@ export default async function handler(req, res) {
           `atend_agendamentos?select=id,conversa_id,texto,quando,enviado_em,erro&enviado_em=is.null&order=quando&limit=200`) || [];
         // só os das conversas que a pessoa pode abrir: o texto agendado é
         // conversa também (vinha de todos os setores e de todos os atendentes)
-        if (!user.admin && (user.setor || user.soProprias) && agendamentos.length) {
+        if (!user.admin && (user.setores.length || user.soProprias) && agendamentos.length) {
           const ids = [...new Set(agendamentos.map(a => Number(a.conversa_id)).filter(Boolean))];
           const vis = ids.length ? (await sb(e, `atend_conversas?select=id&deleted_at=is.null&id=in.(${ids.join(',')})${filtroSetor(user)}`) || []) : [];
           const pode = new Set(vis.map(c => Number(c.id)));
@@ -9477,7 +9489,7 @@ export default async function handler(req, res) {
         }
         // setor interno: só quem é dele (ou admin) abre atendimento direto nele;
         // os demais chegam lá transferindo uma conversa em atendimento
-        if (setorEscolhido && nomesInternos(linhasSetor).has(setorEscolhido) && !user.admin && user.setor !== setorEscolhido) {
+        if (setorEscolhido && nomesInternos(linhasSetor).has(setorEscolhido) && !user.admin && !user.setores.includes(setorEscolhido)) {
           return res.status(400).json({ ok: false, error: `${setorEscolhido} é um setor interno: abra o atendimento no seu setor e transfira depois.` });
         }
         // Quem abre a conversa manda no setor; o do usuário é só o padrão.
@@ -11191,7 +11203,7 @@ export default async function handler(req, res) {
       case 'equipe.listar': {
         if (!user.admin) return res.status(403).json({ ok: false, error: 'Apenas administradores.' });
         const pessoas = await sb(e,
-          'perfis?atendimento=is.true&select=id,nome,email,perfil,atend_setor,atend_admin,'
+          'perfis?atendimento=is.true&select=id,nome,email,perfil,atend_setor,atend_setores,atend_admin,'
           + 'atend_pode_editar,atend_pode_apagar,atend_so_proprias&order=nome.asc');
         const setores = await sb(e, 'atend_setores?select=*&order=nome.asc');
         // quantas conversas abertas cada setor tem: ajuda a decidir a lotação
@@ -11253,7 +11265,7 @@ export default async function handler(req, res) {
           return res.status(502).json({ ok: false, error: 'Não consegui falar com o sistema de login. Tente de novo.' });
         }
         if (!/^[0-9a-f-]{36}$/i.test(String(novoId || ''))) return res.status(502).json({ ok: false, error: 'O login foi criado sem identificação. Avise o suporte.' });
-        const linha = { id: novoId, nome, email, perfil: 'user', atendimento: true, atend_setor: setor, atend_admin: false,
+        const linha = { id: novoId, nome, email, perfil: 'user', atendimento: true, atend_setor: setor, atend_setores: setor ? [setor] : [], atend_admin: false,
           atend_so_proprias: body.so_proprias === true, atend_pode_editar: false, atend_pode_apagar: false, modulos: [], modulos_ver: [] };
         let conferido = false;
         try {
@@ -11283,6 +11295,17 @@ export default async function handler(req, res) {
 
         const patch = {};
         if ('setor' in body) patch.atend_setor = body.setor || null;   // null = vê todos
+        // vários setores: só os que existem, sem repetir, na ordem da tela; o
+        // primeiro vira o principal (o gatilho do banco mantém as duas colunas juntas)
+        if ('setores' in body) {
+          if (!Array.isArray(body.setores)) return res.status(400).json({ ok: false, error: 'setores deve ser uma lista.' });
+          const existem = new Set(((await sb(e, 'atend_setores?select=nome')) || []).map(x => x.nome));
+          const lista = [...new Set(body.setores.map(x => String(x || '').trim()).filter(Boolean))];
+          const falta = lista.find(x => !existem.has(x));
+          if (falta) return res.status(400).json({ ok: false, error: `Setor "${falta}" não existe.` });
+          patch.atend_setores = lista;
+          patch.atend_setor = lista[0] || null;
+        }
         if ('admin' in body) patch.atend_admin = !!body.admin;
         if ('atendimento' in body) patch.atendimento = !!body.atendimento;
         if ('pode_editar' in body) patch.atend_pode_editar = !!body.pode_editar;
@@ -11311,8 +11334,14 @@ export default async function handler(req, res) {
           // apagar, devolve para "sem setor", que a fila geral enxerga
           await sb(e, `atend_conversas?setor=eq.${encodeURIComponent(nome)}`,
             { method: 'PATCH', prefer: 'return=minimal', body: { setor: null } });
-          await sb(e, `perfis?atend_setor=eq.${encodeURIComponent(nome)}`,
-            { method: 'PATCH', prefer: 'return=minimal', body: { atend_setor: null } });
+          // sai da lista de setores de cada pessoa (o principal é refeito pelo gatilho do banco)
+          const pessoas = (await sb(e, 'perfis?select=id,atend_setor,atend_setores')) || [];
+          for (const pe of pessoas) {
+            const lista = Array.isArray(pe.atend_setores) ? pe.atend_setores : [];
+            if (!lista.includes(nome) && pe.atend_setor !== nome) continue;
+            await sb(e, `perfis?id=eq.${encodeURIComponent(pe.id)}`, { method: 'PATCH', prefer: 'return=minimal',
+              body: { atend_setores: lista.filter(x => x !== nome), atend_setor: pe.atend_setor === nome ? null : pe.atend_setor } });
+          }
           await sb(e, `atend_setores?nome=eq.${encodeURIComponent(nome)}`,
             { method: 'DELETE', prefer: 'return=minimal' });
           return res.status(200).json({ ok: true, removido: nome });

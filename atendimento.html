@@ -1650,16 +1650,25 @@ body.dark-mode{--meter-ok:#4ade80;--meter-ok-track:#12382a;--meter-warn:#fbbf24;
 .eq-novo{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
 .eq-usu-topo{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px;}
 .eq-usu-topo h3{margin:0;}
-.eq-form-usu{border:1px solid var(--border);border-radius:12px;padding:14px;margin:0 0 14px;background:var(--surface2,transparent);display:grid;gap:10px;}
+.eq-form-usu{border:1px solid var(--line);border-radius:12px;padding:14px;margin:0 0 14px;background:var(--card);display:grid;gap:10px;}
 .eq-form-usu[hidden]{display:none;}
 .eq-form-usu .nu-linha{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;}
 .eq-form-usu label.nu-campo{display:grid;gap:4px;font-size:12px;font-weight:600;color:var(--text2,inherit);}
 .eq-form-usu .nu-senha{display:flex;gap:6px;}
 .eq-form-usu .nu-senha input{flex:1;min-width:0;}
 .eq-form-usu .nu-acoes{display:flex;gap:8px;flex-wrap:wrap;}
-.nu-ok{border:1px solid var(--green-deep,#15803d);border-radius:12px;padding:12px 14px;margin:0 0 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;}
+.nu-ok{border:1px solid var(--green-deep);border-radius:12px;padding:12px 14px;margin:0 0 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;}
 .eq-novo input[type=color]{width:38px;height:34px;border:1px solid var(--line);border-radius:8px;padding:2px;cursor:pointer;}
 .eq-sel{border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-family:inherit;font-size:12.5px;min-width:140px;}
+.eq-msel{position:relative;display:inline-block;}
+.eq-msel>summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;max-width:240px;background:var(--card);color:var(--text);}
+.eq-msel>summary::-webkit-details-marker{display:none;}
+.eq-msel>summary::after{content:'▾';font-size:10px;opacity:.7;}
+.eq-msel>summary .eq-msel-txt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.eq-msel-lista{margin-top:6px;min-width:200px;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,.10);padding:8px 10px;display:grid;gap:6px;}
+.eq-msel-lista .cob-check{margin:0;}
+.eq-msel-dica{font-size:11px;color:var(--text-low,#64748b);border-top:1px solid var(--line);padding-top:6px;}
+.eq-sel-trava{display:inline-block;opacity:.65;}
 .eq-sel:disabled{opacity:.5;}
 .eq-tag{font-size:10.5px;font-weight:700;padding:3px 9px;border-radius:6px;display:inline-block;}
 .eq-tag.ok{background:var(--green-soft);color:var(--green-deep);}
@@ -4706,10 +4715,17 @@ function minutosNaFila(c, agora=Date.now()){
 }
 // conversas que são da conta desta pessoa: o setor dela ou sem setor;
 // administrador e quem não tem setor respondem por todas
+// os setores que a pessoa logada atende (vazio = vê tudo)
+function setoresDoUsuario(){
+  if(!USUARIO) return [];
+  if(Array.isArray(USUARIO.setores)) return USUARIO.setores;
+  return USUARIO.setor ? [USUARIO.setor] : [];
+}
 function filaDoMeuAlcance(c){
   if(!USUARIO) return false;
-  if(USUARIO.admin || !USUARIO.setor) return true;
-  return !c.setor || c.setor===USUARIO.setor;
+  const meus = setoresDoUsuario();
+  if(USUARIO.admin || !meus.length) return true;
+  return !c.setor || meus.includes(c.setor);
 }
 function fmtEspera(min){
   min=Math.floor(min);
@@ -5043,11 +5059,11 @@ async function entrar(session){
 
 function renderUsuarioRodape(){
   const el=$('#usr-rodape'); if(!el||!USUARIO) return;
-  const papel = (USUARIO.admin?'Administrador':'Atendente')+(USUARIO.setor?' · '+USUARIO.setor:'');
+  const papel = (USUARIO.admin?'Administrador':'Atendente')+(setoresDoUsuario().length?' · '+setoresDoUsuario().join(', '):'');
   el.innerHTML=`<div class="usr-chip" data-dica="${esc((USUARIO.nome||USUARIO.email)+' · '+papel)}">
     <div class="cc-av" style="background:rgba(0,0,0,.2);width:28px;height:28px;">${ini(USUARIO.nome||'?')}</div>
     <div><div class="un">${esc(USUARIO.nome||USUARIO.email)}</div>
-    <div class="ur">${USUARIO.admin?'Administrador':'Atendente'}${USUARIO.setor?' · '+esc(USUARIO.setor):''}</div></div>
+    <div class="ur">${USUARIO.admin?'Administrador':'Atendente'}${setoresDoUsuario().length?' · '+esc(setoresDoUsuario().join(', ')):''}</div></div>
     <button class="sair" onclick="sair()">Sair</button></div>`;
 }
 
@@ -8103,6 +8119,18 @@ async function renderTempos(el){
    Quem fica SEM setor vê tudo: é a configuração certa para supervisão, e a
    errada para um atendente comum. */
 let EQ = { pessoas:[], setores:[], carga:{}, carregado:false };
+// os setores de uma pessoa da equipe (a lista nova; quem só tem o antigo vale como lista de um)
+function setoresDe(p){
+  if(p && Array.isArray(p.atend_setores) && p.atend_setores.length) return p.atend_setores;
+  return p && p.atend_setor ? [p.atend_setor] : [];
+}
+function textoEnxerga(p){
+  const l = setoresDe(p);
+  if(p.atend_admin) return '<span class="eq-tag admin">Todas as conversas</span>';
+  if(p.atend_so_proprias) return `<span class="eq-tag ok">${l.length ? esc(l.join(', '))+': fila + as próprias' : 'Fila de todos + as próprias'}</span>`;
+  return l.length ? `<span class="eq-tag ok">${esc(l.join(', '))} + fila geral</span>` : '<span class="eq-tag alerta">Todas as conversas</span>';
+}
+function resumoSetores(p){ const l = setoresDe(p); return l.length ? l.join(', ') : '— sem setor —'; }
 
 /* + Novo atendente: cria o login só com o MoviTalk (o servidor escreve e
    confere o perfil). A senha fica só no campo e, depois de criar, num botão de
@@ -8179,11 +8207,12 @@ async function renderEquipe(el){
 }
 
 function eqPintar(el){
-  const semSetor = EQ.pessoas.filter(p=>!p.atend_setor && !p.atend_admin).length;
+  const semSetor = EQ.pessoas.filter(p=>!setoresDe(p).length && !p.atend_admin).length;
   el.innerHTML=`
     <div class="vsub" style="margin-bottom:14px">
-      O setor define o que cada pessoa enxerga. Quem tem setor vê apenas as conversas
-      dele e as que ainda não foram encaminhadas. Quem fica sem setor vê tudo.
+      O setor define o que cada pessoa enxerga — e uma pessoa pode ter mais de um. Quem tem
+      setor vê só as conversas dos setores dela e as que ainda não foram encaminhadas.
+      Quem fica sem setor vê tudo.
     </div>
 
     ${semSetor?`<div class="cp-aviso">
@@ -8195,7 +8224,7 @@ function eqPintar(el){
       <h3>Setores</h3>
       <div class="eq-setores">
         ${EQ.setores.map(st=>{
-          const n=EQ.pessoas.filter(p=>p.atend_setor===st.nome).length;
+          const n=EQ.pessoas.filter(p=>setoresDe(p).includes(st.nome)).length;
           const conv=EQ.carga[st.nome]||0;
           return `<div class="eq-setor" style="--sc:${st.cor||'#3b82f6'}">
             <div class="es-topo"><span class="es-dot"></span><b>${esc(st.nome)}</b>
@@ -8252,19 +8281,17 @@ function eqPintar(el){
         <tbody>${EQ.pessoas.map(p=>`
           <tr>
             <td><b>${esc(p.nome||p.email)}</b><div class="if-cli-sub">${esc(p.email||'')}</div></td>
-            <td>
-              <select class="eq-sel" data-setor="${p.id}" ${p.atend_admin?'disabled':''}>
-                <option value="">— sem setor —</option>
-                ${EQ.setores.map(st=>`<option value="${esc(st.nome)}" ${p.atend_setor===st.nome?'selected':''}>${esc(st.nome)}</option>`).join('')}
-              </select>
-            </td>
             <td>${p.atend_admin
-              ? '<span class="eq-tag admin">Todas as conversas</span>'
-              : p.atend_so_proprias
-                ? `<span class="eq-tag ok">${p.atend_setor ? esc(p.atend_setor)+': fila + as próprias' : 'Fila de todos + as próprias'}</span>`
-                : p.atend_setor
-                  ? `<span class="eq-tag ok">${esc(p.atend_setor)} + fila geral</span>`
-                  : '<span class="eq-tag alerta">Todas as conversas</span>'}</td>
+              ? '<span class="eq-sel eq-sel-trava" title="Administrador vê todos os setores">— todos (admin) —</span>'
+              : `<details class="eq-msel" data-msel="${p.id}">
+                <summary class="eq-sel" title="Escolha um ou mais setores"><span class="eq-msel-txt">${esc(resumoSetores(p))}</span></summary>
+                <div class="eq-msel-lista">
+                  ${EQ.setores.map(st=>`<label class="cob-check"><input type="checkbox" data-mset="${p.id}" value="${esc(st.nome)}" ${setoresDe(p).includes(st.nome)?'checked':''}> ${esc(st.nome)}</label>`).join('')}
+                  <div class="eq-msel-dica">Marque um ou mais. Nenhum marcado = sem setor (vê tudo).</div>
+                </div>
+              </details>`}
+            </td>
+            <td data-enxerga="${p.id}">${textoEnxerga(p)}</td>
             <td><label class="cob-check" style="margin:0">
               <input type="checkbox" data-admin="${p.id}" ${p.atend_admin?'checked':''}> admin
             </label></td>
@@ -8294,14 +8321,34 @@ function eqPintar(el){
       </div>
     </div>`;
 
-  el.querySelectorAll('[data-setor]').forEach(sel=>sel.onchange=async()=>{
-    sel.disabled=true;
-    try{
-      await chamar('equipe.salvar',{id:sel.dataset.setor, setor:sel.value||null});
-      toast(sel.value?('Setor definido: '+sel.value):'Setor removido — passa a ver tudo');
-      renderEquipe(el);
-    }catch(e){ toast('Falha: '+e.message); sel.disabled=false; }
+  el.querySelectorAll('[data-msel]').forEach(det=>{
+    const pid = det.dataset.msel;
+    const caixas = [...det.querySelectorAll('[data-mset]')];
+    let mudou = false;
+    caixas.forEach(ck=>ck.onchange=async()=>{
+      const lista = caixas.filter(x=>x.checked).map(x=>x.value);      // na ordem dos setores
+      caixas.forEach(x=>x.disabled=true);
+      try{
+        await chamar('equipe.salvar',{ id:pid, setores:lista });
+        mudou = true;
+        const p = EQ.pessoas.find(x=>x.id===pid);
+        if(p){ p.atend_setores = lista; p.atend_setor = lista[0]||null; }
+        det.querySelector('.eq-msel-txt').textContent = resumoSetores(p||{atend_setores:lista});
+        const cel = el.querySelector(`[data-enxerga="${pid}"]`); if(cel && p) cel.innerHTML = textoEnxerga(p);
+        toast(lista.length ? `Setores de ${(p&&p.nome)||'…'}: ${lista.join(', ')}` : `${(p&&p.nome)||'…'} fica sem setor — passa a ver tudo`);
+      }catch(e){ toast('Falha: '+e.message); ck.checked = !ck.checked; }
+      caixas.forEach(x=>x.disabled=false);
+    });
+    // fechou a lista: redesenha (contagem por setor, aviso de quem está sem setor)
+    det.addEventListener('toggle', ()=>{ if(!det.open && mudou){ mudou = false; renderEquipe(el); } });
   });
+  // clicar fora fecha a lista aberta
+  if(!el._fechaMsel){
+    el._fechaMsel = true;
+    document.addEventListener('click', ev=>{
+      el.querySelectorAll('details.eq-msel[open]').forEach(d=>{ if(!d.contains(ev.target)) d.open = false; });
+    });
+  }
 
   el.querySelectorAll('[data-admin]').forEach(ck=>ck.onchange=async()=>{
     ck.disabled=true;
@@ -14304,9 +14351,9 @@ $('#btnFiltros').onclick=()=>{ const fb=$('#filterbar'); fb.style.display=fb.sty
 const SEM_SETOR='__sem';
 let meusSetores=[];
 const chaveFiltroSetor=()=>'mt_filtro_setor:'+((USUARIO&&USUARIO.id)||'');
-const restritoAoSetor=()=>!!(USUARIO && !USUARIO.admin && USUARIO.setor);
+const restritoAoSetor=()=>!!(USUARIO && !USUARIO.admin && setoresDoUsuario().length);
 function opcoesSetor(){
-  return [...(restritoAoSetor() ? [USUARIO.setor] : SETORES.map(s=>s.id)), SEM_SETOR];
+  return [...(restritoAoSetor() ? setoresDoUsuario() : SETORES.map(s=>s.id)), SEM_SETOR];
 }
 const nomeOpcaoSetor=v=>v===SEM_SETOR ? 'Sem setor' : v;
 const corOpcaoSetor=v=>v===SEM_SETOR ? '#94a3b8' : corSetor(v);
@@ -14323,7 +14370,7 @@ function iniciarFiltroSetor(){
   try{ salvo=JSON.parse(localStorage.getItem(chaveFiltroSetor())||'null'); }catch(e){}
   // sem escolha guardada, como sempre foi: quem tem setor começa nele
   meusSetores = Array.isArray(salvo) ? salvo.filter(v=>ok.has(v))
-    : (USUARIO && USUARIO.setor && ok.has(USUARIO.setor) ? [USUARIO.setor] : []);
+    : (USUARIO && !USUARIO.admin ? setoresDoUsuario().filter(v=>ok.has(v)) : []);
   pintarFiltroSetor();
 }
 function textoFiltroSetor(){
@@ -14617,7 +14664,7 @@ function novoAtendimentoDialogo(){
           <input id="naFone" inputmode="tel" placeholder="84 99999-0000" autocomplete="off"></div>
         <div class="flow-field"><label for="naSetor">Setor</label>
           <select id="naSetor">${padrao?'':'<option value="" selected>— escolha o setor —</option>'}${
-            SETORES.filter(x=>!x.interno || USUARIO.admin || USUARIO.setor===x.id)
+            SETORES.filter(x=>!x.interno || USUARIO.admin || setoresDoUsuario().includes(x.id))
               .map(x=>`<option value="${esc(x.id)}" ${x.id===padrao?'selected':''}>${esc(x.id)}</option>`).join('')}</select>
           <div class="fz-desc" id="naSetorNota"></div></div>
         <div class="flow-field" style="margin-bottom:4px"><label for="naMsg">Primeira mensagem <span style="font-weight:600;color:var(--text-low)">(opcional)</span></label>
@@ -14636,8 +14683,8 @@ function novoAtendimentoDialogo(){
         nota.textContent = 'Você não tem setor fixo: escolha para qual equipe esta conversa vai.';
         return;
       }
-      nota.textContent = USUARIO.setor
-        ? (sel.value===USUARIO.setor ? 'Seu setor.' : 'Atenção: fora do seu setor, a conversa vai para a equipe do '+sel.value+'.')
+      nota.textContent = setoresDoUsuario().length
+        ? (setoresDoUsuario().includes(sel.value) ? 'Um dos seus setores.' : 'Atenção: fora dos seus setores, a conversa vai para a equipe do '+sel.value+'.')
         : 'A conversa entra no quadro do setor '+sel.value+'.';
     };
     sel.onchange=pintarNota; pintarNota();
