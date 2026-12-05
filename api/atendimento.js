@@ -8868,6 +8868,35 @@ async function avisoDoTecnico(e, tec, body) {
    - o aviso que ela manda ao webhook: um messages.upsert a cada lote enviado
      (o primeiro chega em segundos) e um send.message no fim. Esses chegam
      mesmo quando a entrega leva minutos. */
+/* VÍDEO DE STATUS ENVIADO DIRETO AO ARMAZENAMENTO
+   Ia em base64 dentro da chamada ao servidor, e a função da Vercel recusa corpo
+   acima de ~4,5 MB: por isso o painel limitava o vídeo a 2,6 MB, e vídeo de
+   celular quase nunca cabia. Agora o servidor dá ao painel uma autorização de
+   envio (vale 2h, só para um caminho que ELE escolheu, no bucket privado
+   `atendimento`), o navegador sobe o arquivo direto para o Storage do Supabase
+   com barra de progresso, e o status.publicar confere no Storage o tamanho e o
+   tipo reais antes de passar o link à Evolution. O WhatsApp aceita vídeo de até
+   64 MB e status de até 90 segundos; o teto aqui é o do bucket. */
+const STATUS_VIDEO_MAX_MB = 50;
+const STATUS_VIDEO_EXT = { 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/3gpp': '3gp', 'video/webm': 'webm', 'video/x-matroska': 'mkv', 'video/x-m4v': 'm4v' };
+const STATUS_ENVIO_RE = /^status\/envio\/\d{4}-\d{2}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[a-z0-9]{2,5}$/;
+
+// Tamanho e tipo do arquivo como o Storage gravou (não como o painel disse).
+async function infoArquivoStatus(e, caminho) {
+  const i = caminho.lastIndexOf('/');
+  const pasta = caminho.slice(0, i), nome = caminho.slice(i + 1);
+  const r = await fetch(`${e.SUPA_URL}/storage/v1/object/list/atendimento`, {
+    method: 'POST',
+    headers: { apikey: e.SRV, Authorization: `Bearer ${e.SRV}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prefix: pasta, search: nome, limit: 5, offset: 0 }),
+  });
+  if (!r.ok) throw new Error(`Storage ${r.status}`);
+  const lista = await r.json().catch(() => []);
+  const o = (Array.isArray(lista) ? lista : []).find(x => x && x.name === nome);
+  if (!o) return null;
+  return { tamanho: Number((o.metadata && o.metadata.size) || 0), mimetype: String((o.metadata && o.metadata.mimetype) || '').toLowerCase() };
+}
+
 const STATUS_PRAZO_MS = 55000;           // a função tem 60s na Vercel
 const STATUS_ESPERA_PAINEL_MS = 8000;    // o painel espera isto; o resto segue sozinho
 const STATUS_SEM_CONFIRMACAO_MIN = 15;   // publicando há mais que isto: sem confirmação
@@ -10336,6 +10365,40 @@ export default async function handler(req, res) {
         return res.status(200).json({ ok: true, status: itens || [] });
       }
 
+      /* Autorização para o painel subir o vídeo do status direto ao Storage
+         (ver STATUS_VIDEO_MAX_MB). O caminho é escolhido aqui; o painel só
+         recebe o link de envio daquele caminho, que vale 2h. */
+      case 'status.preparar_envio': {
+        if (!user.admin) return res.status(403).json({ ok: false, error: 'Apenas administradores publicam status.' });
+        const mimetype = String(body.mimetype || '').split(';')[0].trim().toLowerCase();
+        if (!/^video\/[a-z0-9.+-]+$/.test(mimetype)) return res.status(400).json({ ok: false, error: 'O arquivo não é um vídeo.' });
+        const tamanho = Number(body.tamanho) || 0;
+        if (!(tamanho > 0)) return res.status(400).json({ ok: false, error: 'Arquivo vazio.' });
+        if (tamanho > STATUS_VIDEO_MAX_MB * 1048576) {
+          return res.status(400).json({ ok: false, error: `Vídeo acima de ${STATUS_VIDEO_MAX_MB} MB.` });
+        }
+        const ext = STATUS_VIDEO_EXT[mimetype] || 'mp4';
+        const caminho = `status/envio/${new Date().toISOString().slice(0, 7)}/${crypto.randomUUID()}.${ext}`;
+        let token = null;
+        try {
+          const r = await fetch(`${e.SUPA_URL}/storage/v1/object/upload/sign/atendimento/${caminho}`, {
+            method: 'POST',
+            headers: { apikey: e.SRV, Authorization: `Bearer ${e.SRV}`, 'Content-Type': 'application/json' },
+            body: '{}',
+          });
+          if (!r.ok) return res.status(502).json({ ok: false, error: `Não consegui preparar o envio do vídeo (armazenamento ${r.status}).` });
+          const d = await r.json().catch(() => ({}));
+          token = new URL(`${e.SUPA_URL}/storage/v1${String(d.url || '')}`).searchParams.get('token');
+        } catch (err) {
+          return res.status(502).json({ ok: false, error: 'Não consegui falar com o armazenamento. Tente de novo.' });
+        }
+        if (!token) return res.status(502).json({ ok: false, error: 'O armazenamento não autorizou o envio. Tente de novo.' });
+        return res.status(200).json({
+          ok: true, caminho, max_mb: STATUS_VIDEO_MAX_MB,
+          upload_url: `${e.SUPA_URL}/storage/v1/object/upload/sign/atendimento/${caminho}?token=${encodeURIComponent(token)}`,
+        });
+      }
+
       case 'status.publicar': {
         if (!user.admin) return res.status(403).json({ ok: false, error: 'Apenas administradores publicam status.' });
         if (!e.EVO_URL || !e.EVO_KEY || !e.EVO_INST) {
@@ -10359,7 +10422,25 @@ export default async function handler(req, res) {
           }
         } else {
           const bruto = String(body.base64 || '').replace(/^data:[^;]+;base64,/, '');
-          if (bruto) {
+          const enviado = String(body.caminho || '');
+          if (enviado) {
+            // só um caminho que o status.preparar_envio poderia ter dado
+            if (tipo !== 'video' || !STATUS_ENVIO_RE.test(enviado)) {
+              return res.status(400).json({ ok: false, error: 'Envio de vídeo inválido. Escolha o arquivo de novo.' });
+            }
+            let info;
+            try { info = await infoArquivoStatus(e, enviado); }
+            catch (err) { return res.status(502).json({ ok: false, error: 'Não consegui conferir o vídeo no armazenamento. Tente de novo.' }); }
+            if (!info) return res.status(400).json({ ok: false, error: 'O vídeo não chegou ao armazenamento. Envie de novo.' });
+            if (!info.mimetype.startsWith('video/')) return res.status(400).json({ ok: false, error: 'O arquivo enviado não é um vídeo.' });
+            if (!(info.tamanho > 0)) return res.status(400).json({ ok: false, error: 'O vídeo chegou vazio. Envie de novo.' });
+            if (info.tamanho > STATUS_VIDEO_MAX_MB * 1048576) {
+              return res.status(400).json({ ok: false, error: `Vídeo acima de ${STATUS_VIDEO_MAX_MB} MB.` });
+            }
+            conteudo = enviado;
+            envio = await assinarMidia(e, conteudo, 24 * 3600);
+            if (!envio) return res.status(500).json({ ok: false, error: 'Não consegui gerar o link do vídeo no armazenamento.' });
+          } else if (bruto) {
             const mimetype = String(body.mimetype || '').split(';')[0].toLowerCase();
             const familia = tipo === 'image' ? 'image/' : 'video/';
             if (!mimetype.startsWith(familia)) {
