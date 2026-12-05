@@ -9842,7 +9842,7 @@ function abrirStatusWA(){
       if(document.body.contains(ov) && st.some(x=>x.situacao==='publicando')) vigia=setTimeout(carregarHist, 5000);
       // a cada 5s o link assinado muda; o resto, não. Sem mudança de verdade
       // não redesenha: a miniatura de vídeo não é baixada de novo à toa
-      const assinatura=JSON.stringify(st.map(x=>[x.id,x.situacao,x.erro,x.wa_id,x.legenda,x.publicado_em,x.situacao==='publicando'?0:Date.now()>new Date(x.publicado_em).getTime()+864e5]));
+      const assinatura=JSON.stringify(st.map(x=>[x.id,x.situacao,x.erro,x.wa_id,x.legenda,x.publicado_em,x.midia_apagada_em||null,x.situacao==='publicando'?0:Date.now()>new Date(x.publicado_em).getTime()+864e5]));
       if(assinatura===assinaturaHist && hist.querySelector('.st-item')){ if(rolarAoHist){ rolarAoHist=false; hist.scrollIntoView({behavior:'smooth',block:'start'}); } return; }
       assinaturaHist=assinatura;
       hist.innerHTML = st.length ? st.map(x=>{
@@ -9864,6 +9864,7 @@ function abrirStatusWA(){
               <div class="sh-t">${rotuloTipo?`<span class="sh-tipo">${rotuloTipo}</span>`:''}${esc(corpo.slice(0,200))}</div>
               <div class="sh-m">${esc(new Date(x.publicado_em).toLocaleString('pt-BR'))}
                 · ${x.destino==='todos'?'todos os contatos':'lista'}</div>
+              ${x.midia_apagada_em?'<div class="sh-m">🗑 vídeo apagado do armazenamento após 10 dias (fica só o registro)</div>':''}
               <div class="sh-sit ${sit.cls}">${sit.rotulo}${sit.nota?` <span class="sh-nota">· ${esc(sit.nota)}</span>`:''}</div>
             </div>
             <button class="fin-copy" data-delst="${x.id}" title="Excluir status">🗑 excluir</button>

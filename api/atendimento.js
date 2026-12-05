@@ -7835,6 +7835,8 @@ async function talvezVarrer(e, forcar) {
 
 async function tratarCron(e) {
   const inicioCiclo = Date.now();
+  // vídeos de status com mais de 10 dias: a rotina diária sempre confere
+  try { await limparVideosStatus(e); } catch (err) { console.error('[status] limpeza (cron):', err.message); }
   const agora = new Date().toISOString();
   const pend = await sb(e,
     `atend_agendamentos?enviado_em=is.null&quando=lte.${agora}&select=id,texto,conversa_id&limit=50`);
@@ -8897,6 +8899,74 @@ async function infoArquivoStatus(e, caminho) {
   return { tamanho: Number((o.metadata && o.metadata.size) || 0), mimetype: String((o.metadata && o.metadata.mimetype) || '').toLowerCase() };
 }
 
+/* LIMPEZA DOS VÍDEOS DE STATUS — 10 dias
+   No WhatsApp o status some em 24h; o vídeo guardado aqui só serve para a
+   miniatura do histórico. Pedido do cliente (05/12/2026): apagar com 10 dias.
+   Apaga TUDO em status/envio/ com mais de 10 dias — publicado ou não (envio
+   cancelado ou que falhou também ocupa espaço) — e marca no histórico que o
+   arquivo foi apagado (o registro continua). Imagem de status não entra: é
+   pequena e mora no R2. Roda de carona no pulso do agendador do banco (a cada
+   minuto, no máximo 1x por hora por container), na rotina diária e ao abrir o
+   Status. Apagar de novo o que já foi apagado não faz mal. */
+const STATUS_VIDEO_DIAS = 10;
+const LIMPEZA_STATUS_CADA_MS = 60 * 60 * 1000;
+let ultimaLimpezaStatus = 0;
+
+async function limparVideosStatus(e, agoraMs = Date.now()) {
+  const corte = agoraMs - STATUS_VIDEO_DIAS * 864e5;
+  const H = { apikey: e.SRV, Authorization: `Bearer ${e.SRV}`, 'Content-Type': 'application/json' };
+  const listar = async prefix => {
+    const tudo = [];
+    for (let offset = 0; offset < 20000; offset += 1000) {
+      const r = await fetch(`${e.SUPA_URL}/storage/v1/object/list/atendimento`, {
+        method: 'POST', headers: H,
+        body: JSON.stringify({ prefix, limit: 1000, offset, sortBy: { column: 'name', order: 'asc' } }),
+      });
+      if (!r.ok) throw new Error(`Storage ${r.status} ao listar ${prefix}`);
+      const l = await r.json().catch(() => []);
+      const pagina = Array.isArray(l) ? l : [];
+      tudo.push(...pagina);
+      if (pagina.length < 1000) break;
+    }
+    return tudo;
+  };
+  // pastas por mês (status/envio/AAAA-MM): mês que começou depois do corte nem é aberto
+  const mesCorte = new Date(corte).toISOString().slice(0, 7);
+  const meses = (await listar('status/envio'))
+    .filter(x => x && !x.id && /^\d{4}-\d{2}$/.test(x.name) && x.name <= mesCorte).map(x => x.name);
+  const apagar = [];
+  for (const m of meses) {
+    for (const o of await listar(`status/envio/${m}`)) {
+      if (!o || !o.id) continue;                       // subpasta
+      const quando = Date.parse(o.created_at || o.updated_at || '') || 0;
+      if (quando && quando < corte) apagar.push(`status/envio/${m}/${o.name}`);
+    }
+  }
+  let apagados = 0;
+  for (let i = 0; i < apagar.length; i += 100) {
+    const lote = apagar.slice(i, i + 100);
+    const r = await fetch(`${e.SUPA_URL}/storage/v1/object/atendimento`, {
+      method: 'DELETE', headers: H, body: JSON.stringify({ prefixes: lote }),
+    });
+    if (!r.ok) throw new Error(`Storage ${r.status} ao apagar`);
+    apagados += lote.length;
+  }
+  // publicado antes do corte = enviado antes do corte: o arquivo já foi
+  await sb(e, `atend_status?tipo=eq.video&midia_apagada_em=is.null&conteudo=like.status/envio/*&publicado_em=lt.${new Date(corte).toISOString()}`, {
+    method: 'PATCH', prefer: 'return=minimal', body: { midia_apagada_em: new Date(agoraMs).toISOString() },
+  });
+  if (apagados) console.log(`[status] limpeza de ${STATUS_VIDEO_DIAS} dias: ${apagados} vídeo(s) apagado(s)`);
+  return { apagados };
+}
+
+// No máximo uma vez por hora por container; nunca derruba quem chamou.
+async function talvezLimparVideosStatus(e) {
+  if (Date.now() - ultimaLimpezaStatus < LIMPEZA_STATUS_CADA_MS) return null;
+  ultimaLimpezaStatus = Date.now();
+  try { return await limparVideosStatus(e); }
+  catch (err) { console.error('[status] limpeza:', err.message); return { erro: err.message }; }
+}
+
 const STATUS_PRAZO_MS = 55000;           // a função tem 60s na Vercel
 const STATUS_ESPERA_PAINEL_MS = 8000;    // o painel espera isto; o resto segue sozinho
 const STATUS_SEM_CONFIRMACAO_MIN = 15;   // publicando há mais que isto: sem confirmação
@@ -9116,7 +9186,9 @@ export default async function handler(req, res) {
         return res.status(401).json({ ok: false });
       }
       const r = await processarCampanhas(e, { ate: inicioReq + 50000 });
-      return res.status(200).json({ ok: true, campanhas: r.campanhas || 0 });
+      // de carona: vídeos de status com mais de 10 dias (no máximo 1x por hora)
+      const limpeza = await esperarNoMaximo(talvezLimparVideosStatus(e), 8000, null);
+      return res.status(200).json({ ok: true, campanhas: r.campanhas || 0, ...(limpeza ? { status_videos_apagados: limpeza.apagados || 0 } : {}) });
     }
 
     if (acao === 'cron') {
@@ -10351,11 +10423,13 @@ export default async function handler(req, res) {
         await sb(e, `atend_status?situacao=eq.publicando&publicado_em=lt.${corte}`, {
           method: 'PATCH', prefer: 'return=minimal', body: { situacao: 'sem_confirmacao' },
         }).catch(err => console.error('[status] sem confirmação:', err.message));
+        await esperarNoMaximo(talvezLimparVideosStatus(e), 5000, null);
         const itens = await sb(e, 'atend_status?excluido_em=is.null&select=*&order=publicado_em.desc&limit=30');
         // status de imagem/vídeo guarda o CAMINHO no storage (o link assinado
         // expira em horas, o histórico vive para sempre). Assina na hora de
         // listar para a miniatura abrir no painel.
         for (const x of (itens || [])) {
+          if (x.midia_apagada_em) { x.midia_link = null; continue; }   // limpeza de 10 dias
           if (x.tipo && x.tipo !== 'text' && x.conteudo && !/^https?:\/\//.test(x.conteudo)) {
             x.midia_link = await assinarMidia(e, x.conteudo).catch(() => null);
           } else if (x.tipo && x.tipo !== 'text') {
