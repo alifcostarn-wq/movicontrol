@@ -3848,7 +3848,10 @@ async function chamar(acao, dados, ms){
     if(r.status === 401){ sessaoMorreu(); throw new Error('Sua sessão expirou. Entre novamente.'); }
   }
   const j = await r.json().catch(()=>({ok:false,error:'Resposta inválida do servidor.'}));
-  if(!j.ok) throw new Error(j.error||('Erro '+r.status));
+  if(!j.ok){
+    if(r.status === 403 && j.error === CONVERSA_DE_OUTRO) saiuDeVista(dados && (dados.conversa_id || dados.id));
+    throw new Error(j.error||('Erro '+r.status));
+  }
   return j;
 }
 
@@ -4127,6 +4130,20 @@ function mapearConversa(c){
   };
 }
 
+/* "Vê só as próprias conversas": quando um colega assume uma conversa da fila,
+   ela deixa de ser visível para quem está marcado — e o tempo real não avisa
+   (o banco não manda a mudança de uma linha que a pessoa não pode mais ver).
+   Se ela tentar abrir ou mexer, o servidor recusa com esta frase: a conversa sai
+   da tela e a lista é recarregada. A conferência de 15 s cobre o resto. */
+const CONVERSA_DE_OUTRO = 'Esta conversa está com outro atendente.';
+let _saiuTimer = null;
+function saiuDeVista(id){
+  const n = Number(id);
+  if(n && modalId === n){ try{ closeModal(); }catch(e){} }
+  if(n){ state.conversas = state.conversas.filter(c => c.id !== n); try{ renderAll(); }catch(e){} }
+  clearTimeout(_saiuTimer);
+  _saiuTimer = setTimeout(()=>{ recarregarConversas().catch(()=>{}); }, 300);
+}
 async function recarregarConversas(){
   const j = await chamar('conversas.listar', {});
   const anteriores = new Map(state.conversas.map(c => [c.id, c]));
@@ -4455,7 +4472,7 @@ function ligarRealtime(){
       na tela pega qualquer mensagem perdida, inclusive as que não mexem no
       resumo da conversa (recado de transferência, reação, aviso do sistema). */
 const RESSINC_MS = 15000;
-let _ressincando = false, _marcaVista = '';
+let _ressincando = false, _marcaVista = '', _contaVista = null;
 
 async function ressincronizar(){
   if(_ressincando || document.hidden || !TOKEN) return;
@@ -4470,6 +4487,21 @@ async function ressincronizar(){
     if(maisNova && maisNova > naTela && maisNova !== _marcaVista){
       _marcaVista = maisNova;
       await recarregarConversas();
+    }
+
+    // quem vê só as próprias: a conversa da fila que um colega assumiu some da
+    // visão dele sem mensagem nova nem aviso — a contagem das abertas denuncia.
+    // A marca evita recarregar em laço se a tela e o banco divergirem por outro motivo.
+    if(USUARIO && USUARIO.soProprias){
+      const { count, error: erroConta } = await sb.from('atend_conversas')
+        .select('id', { count:'exact', head:true }).neq('coluna', 'resolvidos');
+      const abertasNaTela = state.conversas.filter(c => c.col !== 'resolvidos').length;
+      const chave = count + ':' + abertasNaTela;
+      if(!erroConta && typeof count === 'number' && count !== abertasNaTela && chave !== _contaVista){
+        _contaVista = chave;
+        await recarregarConversas();
+        if(modalId && !state.conversas.some(x => x.id === modalId)){ closeModal(); toast('Esta conversa foi assumida por outro atendente.'); }
+      }
     }
 
     if(!modalId) return;
@@ -8117,7 +8149,8 @@ function eqPintar(el){
       <div class="rel-tab-wrap"><table class="rel-tab eq-tab">
         <thead><tr><th>Pessoa</th><th>Setor</th><th>Enxerga</th><th>Admin do atendimento</th>
           <th title="Corrigir o texto de uma mensagem já enviada (o WhatsApp dá 15 minutos)">Pode editar</th>
-          <th title="Apagar para todos uma mensagem enviada daqui">Pode apagar</th></tr></thead>
+          <th title="Apagar para todos uma mensagem enviada daqui">Pode apagar</th>
+          <th title="Vê a fila do setor e as finalizadas, mas não as conversas em atendimento com outro colega">Só as próprias</th></tr></thead>
         <tbody>${EQ.pessoas.map(p=>`
           <tr>
             <td><b>${esc(p.nome||p.email)}</b><div class="if-cli-sub">${esc(p.email||'')}</div></td>
@@ -8129,9 +8162,11 @@ function eqPintar(el){
             </td>
             <td>${p.atend_admin
               ? '<span class="eq-tag admin">Todas as conversas</span>'
-              : p.atend_setor
-                ? `<span class="eq-tag ok">${esc(p.atend_setor)} + fila geral</span>`
-                : '<span class="eq-tag alerta">Todas as conversas</span>'}</td>
+              : p.atend_so_proprias
+                ? `<span class="eq-tag ok">${p.atend_setor ? esc(p.atend_setor)+': fila + as próprias' : 'Fila de todos + as próprias'}</span>`
+                : p.atend_setor
+                  ? `<span class="eq-tag ok">${esc(p.atend_setor)} + fila geral</span>`
+                  : '<span class="eq-tag alerta">Todas as conversas</span>'}</td>
             <td><label class="cob-check" style="margin:0">
               <input type="checkbox" data-admin="${p.id}" ${p.atend_admin?'checked':''}> admin
             </label></td>
@@ -8144,6 +8179,9 @@ function eqPintar(el){
                   ${(p.atend_admin||p[campo])?'checked':''} ${p.atend_admin?'disabled':''}> ${acao}
               </label></td>`;
             }).join('')}
+            <td><label class="cob-check" style="margin:0" title="${p.atend_admin?'Administrador sempre vê tudo':'Não vê as conversas em atendimento com os colegas'}">
+              <input type="checkbox" data-proprias="${p.id}" ${(!p.atend_admin&&p.atend_so_proprias)?'checked':''} ${p.atend_admin?'disabled':''}> só as próprias
+            </label></td>
           </tr>`).join('')}</tbody>
       </table></div>
       <div class="rel-nota">
@@ -8151,7 +8189,10 @@ function eqPintar(el){
         Quem é operador do financeiro não vira admin daqui automaticamente.<br>
         <b>Editar</b> e <b>apagar</b> valem para mensagens que saíram daqui — a do cliente é dele.
         O administrador sempre pode; os demais, só com a caixa marcada. Toda edição guarda o
-        texto anterior e todo apagado guarda quem apagou.
+        texto anterior e todo apagado guarda quem apagou.<br>
+        <b>Só as próprias</b>: a pessoa continua vendo a fila do setor (para assumir) e as conversas
+        finalizadas, mas não as que estão em atendimento com outro colega — nem pela busca. Para
+        pegar uma dessas, o colega transfere. O administrador sempre vê tudo.
       </div>
     </div>`;
 
@@ -8179,6 +8220,15 @@ function eqPintar(el){
     try{
       await chamar('equipe.salvar',{ id:ck.dataset.pid, ['pode_'+acao]:ck.checked });
       toast(ck.checked ? `Liberado: pode ${acao} mensagens` : `Não pode mais ${acao} mensagens`);
+      renderEquipe(el);
+    }catch(e){ toast('Falha: '+e.message); ck.checked=!ck.checked; ck.disabled=false; }
+  });
+
+  el.querySelectorAll('[data-proprias]').forEach(ck=>ck.onchange=async()=>{
+    ck.disabled = true;
+    try{
+      await chamar('equipe.salvar',{ id:ck.dataset.proprias, so_proprias:ck.checked });
+      toast(ck.checked ? 'Agora vê só as próprias conversas (e a fila do setor)' : 'Volta a ver todas as conversas do setor');
       renderEquipe(el);
     }catch(e){ toast('Falha: '+e.message); ck.checked=!ck.checked; ck.disabled=false; }
   });
