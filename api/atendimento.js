@@ -8349,7 +8349,7 @@ async function autenticar(e, req) {
     const err = new Error('Sessão inválida ou expirada.'); err.status = 401; throw err;
   }
 
-  const p = await sbUm(e, `perfis?id=eq.${userId}&select=id,nome,email,perfil,modulos,modulos_ver,atendimento,atend_setor,atend_admin,atend_pode_editar,atend_pode_apagar`);
+  const p = await sbUm(e, `perfis?id=eq.${userId}&select=id,nome,email,perfil,modulos,modulos_ver,atendimento,atend_setor,atend_admin,atend_pode_editar,atend_pode_apagar,atend_so_proprias`);
   if (!p) { const err = new Error('Perfil não encontrado.'); err.status = 403; throw err; }
   if (!p.atendimento) { const err = new Error('Seu usuário não tem acesso ao Centro de Atendimento.'); err.status = 403; throw err; }
 
@@ -8363,6 +8363,10 @@ async function autenticar(e, req) {
     // isso como admin do atendimento anulava o filtro de setor: quem fosse
     // operador via todas as conversas, mesmo com setor definido.
     admin: !!p.atend_admin || p.perfil === 'admin',
+    // "Vê só as próprias conversas" (Equipe e setores): a fila do setor e as
+    // finalizadas continuam; a conversa em andamento com outro atendente, não.
+    // Administrador sempre vê tudo.
+    soProprias: !!p.atend_so_proprias && !(!!p.atend_admin || p.perfil === 'admin'),
     // Editar e apagar mensagem enviada: o admin sempre pode; os demais só com
     // a permissão liberada na tela Equipe e setores. Nasce desligado — era o
     // comportamento de antes (só admin), e liberar é decisão por pessoa.
@@ -8390,12 +8394,14 @@ async function autenticar(e, req) {
    — inclusive de conversa que ele não pode abrir. Admin e usuário sem setor
    definido continuam vendo tudo. */
 async function podeVerCliente(e, user, ixcId) {
-  if (user.admin || !user.setor) return true;
+  if (user.admin || (!user.setor && !user.soProprias)) return true;
   const id = String(ixcId || '').trim();
   if (!id) return false;
+  // conversa dele que eu posso ver: do meu setor (ou sem setor) e, para quem vê
+  // só as próprias, na fila, finalizada ou comigo
   const achou = await sbUm(e,
     `atend_conversas?cliente_ixc_id=eq.${encodeURIComponent(id)}&deleted_at=is.null` +
-    `&or=(setor.eq.${encodeURIComponent(user.setor)},setor.is.null)&select=id&limit=1`);
+    `${filtroSetor(user)}&select=id&limit=1`);
   if (achou) return true;
 
   // Cliente que ainda não tem conversa NENHUMA não pertence a setor nenhum —
@@ -8407,16 +8413,39 @@ async function podeVerCliente(e, user, ixcId) {
   return !alguma;
 }
 
-/* Mesma ideia para acesso por conversa. */
+/* Quem pode ver e mexer numa conversa — a regra única de todas as ações.
+   Setor, como sempre: o meu ou nenhum. E, para quem está marcado "Vê só as
+   próprias conversas", o dono: a conversa em ANDAMENTO com outro atendente
+   fica de fora. A fila (sem dono) continua visível ao setor, senão ninguém
+   assume, e as finalizadas também — foi o combinado: finalizada, todos veem
+   normalmente. Linha sem as colunas do dono nega (falha fechado). A mesma
+   regra está no banco (atend_ve_conversa), para o tempo real e a leitura direta. */
+const SEM_ACESSO_DONO = 'Esta conversa está com outro atendente.';
+function motivoSemAcesso(user, c) {
+  if (!c) return 'Conversa não encontrada.';
+  if (user.admin) return null;
+  if (user.setor && c.setor && c.setor !== user.setor) return 'Conversa de outro setor.';
+  if (user.soProprias) {
+    if (c.atendente_id === undefined || c.coluna === undefined) return SEM_ACESSO_DONO;
+    if (c.coluna !== 'resolvidos' && c.atendente_id && c.atendente_id !== user.id) return SEM_ACESSO_DONO;
+  }
+  return null;
+}
 async function podeVerConversa(user, c) {
-  if (!c) return false;
-  if (user.admin || !user.setor) return true;
-  return !c.setor || c.setor === user.setor;
+  return !!c && !motivoSemAcesso(user, c);
 }
 
+// a mesma regra nas listas: fila (sem dono), finalizadas e as minhas
+function donoExpr(user) {
+  if (user.admin || !user.soProprias) return '';
+  return `or(coluna.eq.resolvidos,atendente_id.is.null,atendente_id.eq.${pgQ(user.id)})`;
+}
 function filtroSetor(user) {
-  if (user.admin || !user.setor) return '';
-  return `&or=(setor.eq.${encodeURIComponent(user.setor)},setor.is.null)`;
+  if (user.admin) return '';
+  const dono = donoExpr(user);
+  // sem a opção: o filtro de sempre, igual byte a byte
+  if (!dono) return user.setor ? `&or=(setor.eq.${encodeURIComponent(user.setor)},setor.is.null)` : '';
+  return '&and=' + encodeURIComponent(`(${[setorExpr(user), dono].filter(Boolean).join(',')})`);
 }
 
 /* ===== LISTAGENS PAGINADAS (conversas e mensagens) =========================
@@ -8439,8 +8468,7 @@ function setorExpr(user) {
   return `or(setor.eq.${pgQ(user.setor)},setor.is.null)`;
 }
 function filtroLogico(user, expr) {
-  const setor = setorExpr(user);
-  return '&and=' + encodeURIComponent(`(${[setor, expr].filter(Boolean).join(',')})`);
+  return '&and=' + encodeURIComponent(`(${[setorExpr(user), donoExpr(user), expr].filter(Boolean).join(',')})`);
 }
 // ordem do painel: mais recente primeiro, sem data por último, desempate pelo id
 function ordemConversa(a, b) {
@@ -8936,10 +8964,13 @@ function segredoConfere(e, req, body) {
    ações recebiam só o número da conversa e confiavam no painel, que esconde
    as de outro setor — mas quem chama a API direto escolhe o número que quiser. */
 async function conversaDoUsuario(e, user, id, select = 'id,setor,contato_fone') {
-  const cols = select.split(',').includes('setor') ? select : select + ',setor';
-  const c = await sbUm(e, `atend_conversas?id=eq.${Number(id)}&select=${cols}`);
+  // a regra precisa do setor e do dono: entram sempre na consulta
+  const cols = select.split(',');
+  if (!cols.includes('*')) for (const k of ['setor', 'atendente_id', 'coluna']) if (!cols.includes(k)) cols.push(k);
+  const c = await sbUm(e, `atend_conversas?id=eq.${Number(id)}&select=${cols.join(',')}`);
   if (!c) return { erro: 404, msg: 'Conversa não encontrada.' };
-  if (!(await podeVerConversa(user, c))) return { erro: 403, msg: 'Conversa de outro setor.' };
+  const sem = motivoSemAcesso(user, c);
+  if (sem) return { erro: 403, msg: sem };
   return { c };
 }
 
@@ -9396,11 +9427,9 @@ export default async function handler(req, res) {
       case 'conversas.atualizar': {
         const id = Number(body.id);
         if (!id) return res.status(400).json({ ok: false, error: 'id obrigatório' });
-        const atual = await sbUm(e, `atend_conversas?id=eq.${id}&select=setor,coluna`);
+        const atual = await sbUm(e, `atend_conversas?id=eq.${id}&select=setor,coluna,atendente_id`);
         if (!atual) return res.status(404).json({ ok: false, error: 'Conversa não encontrada.' });
-        if (!user.admin && user.setor && atual.setor && atual.setor !== user.setor) {
-          return res.status(403).json({ ok: false, error: 'Conversa de outro setor.' });
-        }
+        { const sem = motivoSemAcesso(user, atual); if (sem) return res.status(403).json({ ok: false, error: sem }); }
         if (body.setor && body.setor !== atual.setor && (await setoresInternos(e)).has(body.setor)) {
           return res.status(400).json({ ok: false, error: `${body.setor} é um setor interno: use "Transferir de setor" com a conversa em atendimento.` });
         }
@@ -9446,6 +9475,14 @@ export default async function handler(req, res) {
 
         // já existe conversa com esse número (mesmo resolvida)? reaproveita — nunca duplica
         const existente = await conversaPorFone(e, fone);
+        // quem vê só as próprias não toma, por aqui, a conversa em andamento
+        // com um colega: pede a transferência (sem ver o conteúdo)
+        if (existente && user.soProprias && existente.coluna !== 'resolvidos'
+            && existente.atendente_id && existente.atendente_id !== user.id) {
+          const dono = await sbUm(e, `perfis?id=eq.${encodeURIComponent(existente.atendente_id)}&select=nome`).catch(() => null);
+          return res.status(409).json({ ok: false, error:
+            `Este número já está em atendimento com ${(dono && dono.nome) || 'outro atendente'}. Peça a transferência para você ou fale com um administrador.` });
+        }
         if (existente) {
           // O SETOR ESCOLHIDO VENCE o que estava lá. Antes o setor antigo tinha
           // prioridade, e como quase todo número já tem conversa do bot — que
@@ -9791,9 +9828,7 @@ export default async function handler(req, res) {
 
         const c = await sbUm(e, `atend_conversas?id=eq.${id}&select=*`);
         if (!c) return res.status(404).json({ ok: false, error: 'Conversa não encontrada.' });
-        if (!user.admin && user.setor && c.setor && c.setor !== user.setor) {
-          return res.status(403).json({ ok: false, error: 'Conversa de outro setor.' });
-        }
+        { const sem = motivoSemAcesso(user, c); if (sem) return res.status(403).json({ ok: false, error: sem }); }
 
         const registrar = async (conteudo, tipoMsg = 'texto') => {
           await sb(e, 'atend_mensagens', {
@@ -10064,11 +10099,9 @@ export default async function handler(req, res) {
       case 'conversa.avatar': {
         const id = Number(body.conversa_id);
         if (!id) return res.status(400).json({ ok: false, error: 'conversa_id obrigatório.' });
-        const c = await sbUm(e, `atend_conversas?id=eq.${id}&select=id,contato_fone,avatar_url,avatar_em,setor`);
+        const c = await sbUm(e, `atend_conversas?id=eq.${id}&select=id,contato_fone,avatar_url,avatar_em,setor,atendente_id,coluna`);
         if (!c) return res.status(404).json({ ok: false, error: 'Conversa não encontrada.' });
-        if (!await podeVerConversa(user, c)) {
-          return res.status(403).json({ ok: false, error: 'Conversa de outro setor.' });
-        }
+        { const sem = motivoSemAcesso(user, c); if (sem) return res.status(403).json({ ok: false, error: sem }); }
 
         // O link do CDN da Meta expira; revalidamos a cada 12h para não ficar
         // batendo na Evolution a cada abertura de conversa.
@@ -10404,9 +10437,7 @@ export default async function handler(req, res) {
 
         const c = await sbUm(e, `atend_conversas?id=eq.${id}&select=*`);
         if (!c) return res.status(404).json({ ok: false, error: 'Conversa não encontrada.' });
-        if (!user.admin && user.setor && c.setor && c.setor !== user.setor) {
-          return res.status(403).json({ ok: false, error: 'Conversa de outro setor.' });
-        }
+        { const sem = motivoSemAcesso(user, c); if (sem) return res.status(403).json({ ok: false, error: sem }); }
 
         const bytes = Buffer.from(bruto, 'base64');
         if (!bytes.length) return res.status(400).json({ ok: false, error: 'Arquivo vazio ou corrompido.' });
@@ -10851,9 +10882,7 @@ export default async function handler(req, res) {
 
         const c = await sbUm(e, `atend_conversas?id=eq.${id}&select=*`);
         if (!c) return res.status(404).json({ ok: false, error: 'Conversa não encontrada.' });
-        if (!user.admin && user.setor && c.setor && c.setor !== user.setor) {
-          return res.status(403).json({ ok: false, error: 'Conversa de outro setor.' });
-        }
+        { const sem = motivoSemAcesso(user, c); if (sem) return res.status(403).json({ ok: false, error: sem }); }
 
         const bytes = Buffer.from(bruto, 'base64');
         if (!bytes.length) return res.status(400).json({ ok: false, error: 'Áudio vazio ou corrompido.' });
@@ -11131,9 +11160,7 @@ export default async function handler(req, res) {
         if (!id) return res.status(400).json({ ok: false, error: 'id obrigatório.' });
         const c = await sbUm(e, `atend_conversas?id=eq.${id}&select=*`);
         if (!c) return res.status(404).json({ ok: false, error: 'Conversa não encontrada.' });
-        if (!await podeVerConversa(user, c)) {
-          return res.status(403).json({ ok: false, error: 'Conversa de outro setor.' });
-        }
+        { const sem = motivoSemAcesso(user, c); if (sem) return res.status(403).json({ ok: false, error: sem }); }
         await sb(e, `atend_conversas?id=eq.${id}`, {
           method: 'PATCH', prefer: 'return=minimal',
           body: {
@@ -11150,7 +11177,7 @@ export default async function handler(req, res) {
         if (!user.admin) return res.status(403).json({ ok: false, error: 'Apenas administradores.' });
         const pessoas = await sb(e,
           'perfis?atendimento=is.true&select=id,nome,email,perfil,atend_setor,atend_admin,'
-          + 'atend_pode_editar,atend_pode_apagar&order=nome.asc');
+          + 'atend_pode_editar,atend_pode_apagar,atend_so_proprias&order=nome.asc');
         const setores = await sb(e, 'atend_setores?select=*&order=nome.asc');
         // quantas conversas abertas cada setor tem: ajuda a decidir a lotação
         const carga = await sb(e,
@@ -11174,6 +11201,7 @@ export default async function handler(req, res) {
         if ('atendimento' in body) patch.atendimento = !!body.atendimento;
         if ('pode_editar' in body) patch.atend_pode_editar = !!body.pode_editar;
         if ('pode_apagar' in body) patch.atend_pode_apagar = !!body.pode_apagar;
+        if ('so_proprias' in body) patch.atend_so_proprias = !!body.so_proprias;
         if (!Object.keys(patch).length) return res.status(400).json({ ok: false, error: 'Nada a alterar.' });
 
         // Não deixa o último admin se rebaixar: sem admin ninguém consegue
@@ -11252,7 +11280,7 @@ export default async function handler(req, res) {
         const de = String(body.de || '').slice(0, 10);
         const ate = String(body.ate || '').slice(0, 10);
         const linhas = await sb(e,
-          `atend_conversas?deleted_at=is.null&created_at=gte.${de}&created_at=lt.${ate}` +
+          `atend_conversas?deleted_at=is.null&created_at=gte.${de}&created_at=lt.${ate}${user.soProprias ? filtroSetor(user) : ''}` +
           `&select=id,contato_nome,contato_fone,setor,coluna,rating,created_at,fila_desde,assumido_em,ultima_msg_em` +
           `&order=created_at.desc&limit=5000`);
         return res.status(200).json({ ok: true, linhas: linhas || [] });
@@ -11766,8 +11794,9 @@ export default async function handler(req, res) {
             'Esta mensagem foi registrada sem o id do WhatsApp (acontece nas mais antigas), então não há como apagá-la lá.' });
         }
 
-        const conv = await sbUm(e, `atend_conversas?id=eq.${m.conversa_id}&select=id,contato_fone,ultima_msg`);
+        const conv = await sbUm(e, `atend_conversas?id=eq.${m.conversa_id}&select=id,contato_fone,ultima_msg,setor,atendente_id,coluna`);
         if (!conv) return res.status(404).json({ ok: false, error: 'Conversa não encontrada.' });
+        { const sem = motivoSemAcesso(user, conv); if (sem) return res.status(403).json({ ok: false, error: sem }); }
         if (!e.EVO_URL || !e.EVO_KEY || !e.EVO_INST) {
           return res.status(400).json({ ok: false, error: 'Evolution API não configurada.' });
         }
@@ -11857,8 +11886,9 @@ export default async function handler(req, res) {
             'Passou dos 15 minutos que o WhatsApp dá para editar. Nesse caso o caminho é apagar a mensagem e enviar a correta.' });
         }
 
-        const conv = await sbUm(e, `atend_conversas?id=eq.${m.conversa_id}&select=id,contato_fone,ultima_msg`);
+        const conv = await sbUm(e, `atend_conversas?id=eq.${m.conversa_id}&select=id,contato_fone,ultima_msg,setor,atendente_id,coluna`);
         if (!conv) return res.status(404).json({ ok: false, error: 'Conversa não encontrada.' });
+        { const sem = motivoSemAcesso(user, conv); if (sem) return res.status(403).json({ ok: false, error: sem }); }
         if (!e.EVO_URL || !e.EVO_KEY || !e.EVO_INST) {
           return res.status(400).json({ ok: false, error: 'Evolution API não configurada.' });
         }
@@ -11917,11 +11947,9 @@ export default async function handler(req, res) {
       case 'mensagens.sincronizar_status': {
         const id = Number(body.conversa_id);
         if (!id) return res.status(400).json({ ok: false, error: 'conversa_id obrigatório' });
-        const c = await sbUm(e, `atend_conversas?id=eq.${id}&select=id,contato_fone,setor`);
+        const c = await sbUm(e, `atend_conversas?id=eq.${id}&select=id,contato_fone,setor,atendente_id,coluna`);
         if (!c) return res.status(404).json({ ok: false, error: 'Conversa não encontrada.' });
-        if (!await podeVerConversa(user, c)) {
-          return res.status(403).json({ ok: false, error: 'Conversa de outro setor.' });
-        }
+        { const sem = motivoSemAcesso(user, c); if (sem) return res.status(403).json({ ok: false, error: sem }); }
 
         const { achados, erro: erroEvo } = await waStatusDoChat(e, c.contato_fone);
         if (!achados.length) {
@@ -11963,9 +11991,7 @@ export default async function handler(req, res) {
         if (!id) return res.status(400).json({ ok: false, error: 'conversa_id obrigatório' });
         const c = await sbUm(e, `atend_conversas?id=eq.${id}&select=*`);
         if (!c) return res.status(404).json({ ok: false, error: 'Conversa não encontrada.' });
-        if (!user.admin && user.setor && c.setor && c.setor !== user.setor) {
-          return res.status(403).json({ ok: false, error: 'Conversa de outro setor.' });
-        }
+        { const sem = motivoSemAcesso(user, c); if (sem) return res.status(403).json({ ok: false, error: sem }); }
         await sb(e, `atend_conversas?id=eq.${id}`, {
           method: 'PATCH', prefer: 'return=minimal',
           body: {
@@ -12020,9 +12046,7 @@ export default async function handler(req, res) {
         if (!id) return res.status(400).json({ ok: false, error: 'conversa_id obrigatório' });
         const c = await sbUm(e, `atend_conversas?id=eq.${id}&select=*`);
         if (!c) return res.status(404).json({ ok: false, error: 'Conversa não encontrada.' });
-        if (!user.admin && user.setor && c.setor && c.setor !== user.setor) {
-          return res.status(403).json({ ok: false, error: 'Conversa de outro setor.' });
-        }
+        { const sem = motivoSemAcesso(user, c); if (sem) return res.status(403).json({ ok: false, error: sem }); }
 
         // TERCEIRO MODO: encerrar EM SILÊNCIO. Nada sai para o cliente — nem
         // pesquisa, nem despedida, nem a mensagem do atendente. Existe porque
@@ -12191,6 +12215,8 @@ export default async function handler(req, res) {
       case 'conversas.devolver_bot': {
         const id = Number(body.conversa_id);
         if (!id) return res.status(400).json({ ok: false, error: 'conversa_id obrigatório' });
+        const acesso = await conversaDoUsuario(e, user, id);
+        if (acesso.erro) return res.status(acesso.erro).json({ ok: false, error: acesso.msg });
         await sb(e, `atend_conversas?id=eq.${id}`, {
           method: 'PATCH', prefer: 'return=minimal', body: { bot_ativo: true, updated_by: user.id },
         });
@@ -12205,9 +12231,7 @@ export default async function handler(req, res) {
 
         const c = await sbUm(e, `atend_conversas?id=eq.${id}&select=*`);
         if (!c) return res.status(404).json({ ok: false, error: 'Conversa não encontrada.' });
-        if (!user.admin && user.setor && c.setor && c.setor !== user.setor) {
-          return res.status(403).json({ ok: false, error: 'Conversa de outro setor.' });
-        }
+        { const sem = motivoSemAcesso(user, c); if (sem) return res.status(403).json({ ok: false, error: sem }); }
         const setores = await sb(e, 'atend_setores?select=*');
         const validos = (setores || []).map(s => s.nome);
         if (validos.length && !validos.includes(destino)) {
@@ -12310,9 +12334,7 @@ export default async function handler(req, res) {
 
         const c = await sbUm(e, `atend_conversas?id=eq.${id}&select=*`);
         if (!c) return res.status(404).json({ ok: false, error: 'Conversa não encontrada.' });
-        if (!user.admin && user.setor && c.setor && c.setor !== user.setor) {
-          return res.status(403).json({ ok: false, error: 'Conversa de outro setor.' });
-        }
+        { const sem = motivoSemAcesso(user, c); if (sem) return res.status(403).json({ ok: false, error: sem }); }
 
         // responder citando: busca a mensagem original para pegar o wa_id
         let citada = null;
