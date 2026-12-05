@@ -9959,6 +9959,8 @@ function abrirStatusWA(){
       rolarAoHist=true;
     }catch(err){
       const msg = etapa==='enviar' ? textoFalhaEnvio(err) : String(err && err.message || 'Falha ao publicar.');
+      // o servidor não achou (ou recusou) o arquivo enviado: a nova tentativa tem de subir de novo
+      if(etapa==='publicar' && /não chegou|inválido|não é um vídeo|chegou vazio|acima de/i.test(msg)) envioFeito=null;
       if(err && err.cancelado){ estado('Envio cancelado. O vídeo continua escolhido: toque em “Publicar status” para enviar de novo.'); }
       else mostrarFalha(msg);
       toast(err && err.cancelado ? 'Envio cancelado' : 'Não foi publicado: '+msg);
