@@ -14,6 +14,7 @@
 // cópia dos logins do IXC que o MoviOne já sincroniza) ou por um vínculo
 // manual pelo número de série (roteador_vinculos).
 // ============================================================================
+import { medirCpu } from './_cpu.js';
 import * as ACS from './_acs.js';
 
 export const config = { maxDuration: 60 };
@@ -102,7 +103,7 @@ function registrar(e, user, ixcId, deviceId, acao, detalhe, resultado, falha) {
 }
 
 // ---------------------------------------------------------------- handler
-export default async function handler(req, res) {
+async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'Método não permitido' });
   const e = env();
@@ -259,3 +260,6 @@ export default async function handler(req, res) {
     return res.status(502).json({ ok: false, error: err.message });
   }
 }
+
+// mede a CPU desta rota (api/_cpu.js) — para o plano da Vercel não estourar
+export default medirCpu('roteadores', handler);

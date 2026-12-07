@@ -30,6 +30,7 @@
 // deixa a mesma fila andar mais rápido.
 // ============================================================================
 
+import { medirCpu } from './_cpu.js';
 export const config = { maxDuration: 60 };
 
 // Teto do encadeamento. O limite real de quanto sai por dia é o `limite_diario`
@@ -64,7 +65,7 @@ function podeDisparar(req) {
   return ua.includes('vercel-cron') || !!req.headers['x-vercel-cron-schedule'];
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (!podeDisparar(req)) {
     return res.status(401).json({ ok: false, error: 'Não autorizado.' });
   }
@@ -130,3 +131,6 @@ export default async function handler(req, res) {
     } : null,
   });
 }
+
+// mede a CPU desta rota (api/_cpu.js) — para o plano da Vercel não estourar
+export default medirCpu('cron', handler);

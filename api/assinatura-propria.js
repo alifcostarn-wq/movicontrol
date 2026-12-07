@@ -12,6 +12,7 @@
 //   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY  (metadados/registros)
 //   R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET=movionfotos
 
+import { medirCpu } from './_cpu.js';
 import { AwsClient } from 'aws4fetch';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import crypto from 'crypto';
@@ -38,7 +39,7 @@ async function avisarDepoisDeAssinar(loteId) {
   } catch (err) { console.error('[assinatura] aviso da assinatura:', err && err.message); }
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-target');
@@ -1034,3 +1035,6 @@ function soNomeDeLugar(v) {
     return res.status(500).json({ ok: false, error: 'Erro interno: ' + (e.message || e) });
   }
 }
+
+// mede a CPU desta rota (api/_cpu.js) — para o plano da Vercel não estourar
+export default medirCpu('assinatura-propria', handler);

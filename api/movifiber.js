@@ -39,6 +39,7 @@
 //     O monitor usa tambem EVOLUTION_URL / EVOLUTION_APIKEY / EVOLUTION_INSTANCE
 //     (as mesmas do MoviTalk) para mandar o alerta no WhatsApp.
 // ============================================================================
+import { medirCpu } from './_cpu.js';
 import crypto from 'crypto';
 
 // o monitor de CTO le todos os logins do IXC e pode tentar o WhatsApp 3 vezes:
@@ -68,7 +69,7 @@ const F_TX_CANDIDATOS = ['potencia_tx','sinal_tx','tx','potencia_transmitida','s
 const F_ONU_CANDIDATOS = ['id_hardware','onu','serial_onu','id_onu'];
 // ============================================================================
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
@@ -1594,3 +1595,6 @@ async function monitorTestar(usuario) {
   if (!envio.para.length) throw new Error(envio.erros.join(' | ') || 'não consegui enviar');
   return { ok: true, enviado_para: envio.para, erros: envio.erros };
 }
+
+// mede a CPU desta rota (api/_cpu.js) — para o plano da Vercel não estourar
+export default medirCpu('movifiber', handler);

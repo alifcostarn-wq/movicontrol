@@ -45,10 +45,10 @@
 // queima o número no WhatsApp). Com o padrão de 10s da Vercel dava tempo de UM
 // envio e a função morria no meio do laço — desperdiçando a consulta de faturas
 // e correndo o risco de mandar de novo o que não chegou a ser registrado.
+import { medirCpu } from './_cpu.js';
 import crypto from 'crypto';
 import jpeg from 'jpeg-js';
 import { PNG } from 'pngjs';
-import { PDFDocument } from 'pdf-lib';
 import { AwsClient } from 'aws4fetch';
 import { groqChat, groqTranscrever, groqModelos, groqModelosAudio } from './_groq.js';
 import { linhaClienteDoIxc, linhaContratoDoIxc, idValido, ehHoraIxc, linhaClienteRapida, desdeDoMarco, marcoDepois,
@@ -956,7 +956,14 @@ function comprimirPng(bytes) {
    ganho grande. A economia de verdade vem da deduplicação por conteúdo, logo
    abaixo — o mesmo boleto sai no lembrete, no dia do vencimento e na 2ª via, e
    agora ocupa espaço uma vez só. */
+/* pdf-lib custa ~120 ms de CPU só para carregar — quase tudo o que o MoviTalk
+   gastava para "acordar" a cada instância nova (e a Vercel cobra essa CPU; o
+   plano gratuito estourou em 12/2026). Ela só serve aqui: carrega na primeira
+   vez que um PDF precisa ser comprimido. */
+let _pdfLib = null;
+const pdfLib = () => (_pdfLib ||= import('pdf-lib'));
 async function comprimirPdf(bytes) {
+  const { PDFDocument } = await pdfLib();
   const doc = await PDFDocument.load(bytes, {
     ignoreEncryption: true, updateMetadata: false, throwOnInvalidObject: false,
   });
@@ -9135,7 +9142,7 @@ async function marcarEvento(e, tipo, detalhe = null) {
 // o robô roda os conectores dentro do fluxo; os testes chamam direto
 export { CONECTORES as conectoresDoRobo };
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   const inicioReq = Date.now();   // o prazo da Vercel conta daqui
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
@@ -13272,3 +13279,6 @@ export default async function handler(req, res) {
     return res.status(err.status || 500).json({ ok: false, error: err.message });
   }
 }
+
+// mede a CPU desta rota (api/_cpu.js) — para o plano da Vercel não estourar
+export default medirCpu('atendimento', handler);

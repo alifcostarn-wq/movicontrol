@@ -25,6 +25,7 @@
 //                    MoviTalk -> administrador ou admin do atendimento.
 // ============================================================================
 
+import { medirCpu } from './_cpu.js';
 export const SISTEMAS = ['movione', 'movitalk', 'movifiber', 'movitec'];
 export const EVENTOS = ['login', 'sessao', 'saida', 'inatividade'];
 // "abriu já conectado" repetido (várias abas, F5): um por pessoa, sistema e IP a cada 30 min
@@ -154,7 +155,7 @@ async function listar(e, req, b) {
   return { ok: true, sistema, acessos: acessos || [], pessoas, dias, limite };
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
@@ -173,3 +174,6 @@ export default async function handler(req, res) {
     return res.status(err.status || 500).json({ ok: false, erro: err.message || 'Falha no registro de acessos.' });
   }
 }
+
+// mede a CPU desta rota (api/_cpu.js) — para o plano da Vercel não estourar
+export default medirCpu('acessos', handler);

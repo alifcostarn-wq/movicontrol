@@ -16,7 +16,8 @@
 //   R2_BUCKET_NAME, R2_ENDPOINT
 // ════════════════════════════════════════════════════════════════
 
-export default async function handler(req, res) {
+import { medirCpu } from './_cpu.js';
+async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-ixc-url, x-ixc-token, x-ixc-user, x-ixc-endpoint, x-ixc-secret, x-ixc-method, x-target');
@@ -225,3 +226,6 @@ export default async function handler(req, res) {
     : results.find(r => !r.isHtml)?.preview || 'Nenhum endpoint respondeu como API.';
   return res.status(401).json({ error: 'Autenticacao falhou.', hint, results });
 }
+
+// mede a CPU desta rota (api/_cpu.js) — para o plano da Vercel não estourar
+export default medirCpu('campo-proxy', handler);

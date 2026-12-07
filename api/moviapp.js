@@ -1,3 +1,4 @@
+import { medirCpu } from './_cpu.js';
 import { groqChat } from './_groq.js';
 
 // ════════════════════════════════════════════════════════════════
@@ -15,7 +16,7 @@ import { groqChat } from './_groq.js';
 //   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, IXC_URL, IXC_TOKEN, IXC_USER
 // ════════════════════════════════════════════════════════════════
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-target');
@@ -654,3 +655,6 @@ ${partesContexto}`;
 
   return res.status(400).json({ error: 'x-target invalido. Use admin ou cliente.' });
 }
+
+// mede a CPU desta rota (api/_cpu.js) — para o plano da Vercel não estourar
+export default medirCpu('moviapp', handler);

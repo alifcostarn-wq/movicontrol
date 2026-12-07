@@ -17,6 +17,7 @@
 // A cópia em si (o que lê, o que compara, o que grava) está em
 // _ixc_espelho.js, com o mesmo mapeamento do navegador.
 // ============================================================================
+import { medirCpu } from './_cpu.js';
 import { ativacoesDoIxc, bairroLimpo, nomesDosMotivos, saidasDoIxc } from './_ixc_metricas.js';
 // onde o IXC pode guardar os nomes dos motivos de cancelamento (varia por versão/permissão)
 const MOTIVOS_CANCELAMENTO_IXC = ['cliente_contrato_motivo_cancelamento', 'motivo_cancelamento', 'fn_motivo_cancelamento', 'cliente_contrato_motivos_cancelamento'];
@@ -673,7 +674,7 @@ function statusDe(cfg, quem) {
   return { ok: true, config: { ...resto, rodando }, proxima, intervalos: INTERVALOS, admin: quem.perfil === 'admin' };
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') return res.status(405).json({ erro: 'use POST' });
   const b = req.body || {};
@@ -824,3 +825,6 @@ export default async function handler(req, res) {
     return res.status(500).json({ erro: String(err.message || err).slice(0, 300) });
   }
 }
+
+// mede a CPU desta rota (api/_cpu.js) — para o plano da Vercel não estourar
+export default medirCpu('ixc-sync', handler);

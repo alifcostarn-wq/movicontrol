@@ -18,8 +18,8 @@
 //   · guarda um diagnóstico (versão da Evolution, último motivo de queda) —
 //     sem token, sem número e sem nome de ninguém.
 // ============================================================================
+import { medirCpu } from './_cpu.js';
 import crypto from 'crypto';
-import { avisarAssinaturas } from './atendimento.js';
 
 export const config = { maxDuration: 30 };
 
@@ -297,9 +297,18 @@ export async function verificar({ agora = new Date() } = {}) {
     : null;
 
   // contrato assinado cujo aviso não saiu na hora (WhatsApp fora, lento): tenta de novo
+  // O aviso mora no atendimento.js, que é o MoviTalk inteiro: carregá-lo a cada
+  // 2 minutos custava ~200 ms de CPU por instância nova (o plano gratuito da
+  // Vercel estourou em 12/2026). Uma consulta barata decide se precisa.
   if (estado === 'open' && !travada) {
-    try { await Promise.race([avisarAssinaturas({ limite: 2, agora }), new Promise(r => setTimeout(r, 12000))]); }
-    catch (err) { console.error('[monitor] aviso de assinatura:', err && err.message); }
+    try {
+      const desde2d = new Date(new Date(agora).getTime() - 2 * 864e5).toISOString();
+      const pendente = await sb(`assinatura_lotes?status=eq.assinado&aviso_enviado_em=is.null&assinado_em=gte.${encodeURIComponent(desde2d)}&select=id&limit=1`);
+      if (Array.isArray(pendente) && pendente.length) {
+        const { avisarAssinaturas } = await import('./atendimento.js');
+        await Promise.race([avisarAssinaturas({ limite: 2, agora }), new Promise(r => setTimeout(r, 12000))]);
+      }
+    } catch (err) { console.error('[monitor] aviso de assinatura:', err && err.message); }
   }
 
   for (const a of acoes) await sb('atend_whatsapp_conexao', { method: 'POST', prefer: 'return=minimal', body: a });
@@ -312,7 +321,7 @@ function tokenConfere(recebido, esperado) {
   return a.length >= 32 && a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ ok: false });
   try {
     const cfg = ((await sb('atend_whatsapp_monitor?id=eq.1&select=token')) || [])[0];
@@ -325,3 +334,6 @@ export default async function handler(req, res) {
     return res.status(200).json({ ok: false });
   }
 }
+
+// mede a CPU desta rota (api/_cpu.js) — para o plano da Vercel não estourar
+export default medirCpu('whatsapp-monitor', handler);
