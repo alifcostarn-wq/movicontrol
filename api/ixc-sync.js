@@ -17,7 +17,7 @@
 // A cópia em si (o que lê, o que compara, o que grava) está em
 // _ixc_espelho.js, com o mesmo mapeamento do navegador.
 // ============================================================================
-import { medirCpu } from './_cpu.js';
+import { medirCpu, medirEtapas } from './_cpu.js';
 import { ativacoesDoIxc, bairroLimpo, nomesDosMotivos, saidasDoIxc } from './_ixc_metricas.js';
 // onde o IXC pode guardar os nomes dos motivos de cancelamento (varia por versão/permissão)
 const MOTIVOS_CANCELAMENTO_IXC = ['cliente_contrato_motivo_cancelamento', 'motivo_cancelamento', 'fn_motivo_cancelamento', 'cliente_contrato_motivos_cancelamento'];
@@ -348,6 +348,7 @@ async function rodarOs(cfg, prazo) {
     ixcEditarFibra: (id, c) => ixcEditarFibra(id, c, prazo), ixcGrade: (t, f) => ixcGrade(t, f, prazo, 12e3), sb, sbTudo,
     sbRpc: (nome, corpo) => sb(`rpc/${nome}`, { method: 'POST', body: corpo }) };
   let resultado, extra = {};
+  const etapa = medirEtapas('os');          // CPU de cada parte, no medidor (rota "parte")
   try {
     if (modo === 'previa') {
       resultado = { ok: true, ...(await previaOsDoIxc(io, { setores: cfg.os_setores || [], agora: new Date(agora) })) };
@@ -358,6 +359,7 @@ async function rodarOs(cfg, prazo) {
       // nomes dos assuntos: a OS de retirada entra marcada para não avisar o cliente
       const listaAss = await sb('ixc_assuntos?select=id,assunto&limit=1000').catch(() => []) || [];
       const assuntos = new Map(listaAss.map(x => [String(x.id), x.assunto]));
+      etapa('tecnicos_assuntos');
       // cadastros mexidos no IXC (com a localização) → cópia e OS em aberto,
       // ANTES de trazer OS nova: ela já chega ao celular com o dado novo
       let cliAlt;
@@ -365,9 +367,11 @@ async function rodarOs(cfg, prazo) {
         const c = await copiarClientesAlterados(io, { marco: cfg.cli_alt_marco, agora: new Date(agora) });
         cliAlt = c.resumo; extra.cli_alt_marco = c.marco;
       } catch (err) { cliAlt = { ok: false, erro: semDadosDoCliente(err.message || err) }; }
+      etapa('clientes_alterados');
       const r = await importarOsDoIxc(io, { cursor: cfg.os_cursor, campoAtual: cfg.os_campo, tecnicos, agora: new Date(agora), assuntos });
       resultado = { ok: true, ...r, clientes_alterados: cliAlt };
       Object.assign(extra, { os_cursor: r.cursor || cfg.os_cursor || null, os_campo: r.campo === undefined ? (cfg.os_campo || null) : r.campo });
+      etapa('importar_os');
       // colaboradores do IXC (só id, nome, ativo): o IXC exige um responsável para fechar a OS
       if (!cfg.os_funcionarios_em || agora - Date.parse(cfg.os_funcionarios_em) > FUNCIONARIOS_CADA_MS) {
         try {
@@ -377,6 +381,7 @@ async function rodarOs(cfg, prazo) {
           resultado.funcionarios = linhas.length;
           extra.os_funcionarios_em = new Date(agora).toISOString();
         } catch (err) { resultado.funcionarios_erro = semDadosDoCliente(err.message || err); }
+        etapa('funcionarios');
       }
       // códigos que a equipe usa nas OS (filial, origem do endereço): das últimas 50, uma vez por dia
       let codigos = cfg.os_codigos || null;
@@ -386,6 +391,7 @@ async function rodarOs(cfg, prazo) {
           codigos = { ...codigosDasOs(registros), em: new Date(agora).toISOString(), lidas: registros.length };
           extra.os_codigos = codigos;
         } catch (err) { resultado.codigos_erro = semDadosDoCliente(err.message || err); }
+        etapa('codigos');
       }
       // fila de gravações no IXC (abrir OS, encaminhar, agendar, executar, fechar)
       // (o técnico executa, reagenda, finaliza: o gatilho campo_os_para_ixc põe na fila)
@@ -394,11 +400,13 @@ async function rodarOs(cfg, prazo) {
           responsavel: cfg.os_fechar_responsavel, fecharModo: cfg.os_fechar || 'desligado' });
       }
       catch (err) { resultado.acoes = { ok: false, erro: semDadosDoCliente(err.message || err) }; }
+      etapa('acoes');
       // localização da casa (GPS do técnico ao finalizar) → cadastro do cliente no IXC
       if (['teste', 'ativo'].includes(cfg.coord_ixc)) {
         try {
           resultado.localizacoes = await processarLocalizacoesIxc(io, { agora: new Date(agora), modo: cfg.coord_ixc, clienteTeste: cfg.coord_ixc_teste, ate: prazo });
         } catch (err) { resultado.localizacoes = { ok: false, erro: semDadosDoCliente(err.message || err) }; }
+        etapa('localizacoes');
       }
       // sondagem do IXC (só estrutura: nomes de campos, totais, contagem de códigos), quando pedida
       if (Array.isArray(cfg.sondagem_pedido) && cfg.sondagem_pedido.length) {
@@ -416,17 +424,20 @@ async function rodarOs(cfg, prazo) {
           try { extra.fibra_sinc_resultado = await reconciliarFibra(io, { modo: cfg.fibra_sinc, agora: new Date(agora) }); }
           catch (err) { extra.fibra_sinc_resultado = { ok: false, em: new Date(agora).toISOString(), erro: semDadosDoCliente(err.message || err) }; }
         }
+        etapa('fibra');
       }
       // estoque do IXC (produtos, saldo por almoxarifado, patrimônio): cópia a cada 30 min, só leitura
       if (!cfg.estoque_em || agora - Date.parse(cfg.estoque_em) > ESTOQUE_CADA_MS) {
         try { extra.estoque_resultado = await copiarEstoqueDoIxc(io, { agora: new Date(agora) }); }
         catch (err) { extra.estoque_resultado = { ok: false, em: new Date(agora).toISOString(), erro: semDadosDoCliente(err.message || err) }; }
         extra.estoque_em = new Date(agora).toISOString();
+        etapa('estoque');
       }
       // vínculos que o MoviFiber mudou → cadastro de fibra no IXC
       if (['teste', 'ativo'].includes(cfg.fibra_gravar)) {
         try { resultado.fibra_vinculos = await processarVinculosFibra(io, { modo: cfg.fibra_gravar, clienteTeste: cfg.fibra_teste, max: 6, agora: new Date(agora), ate: prazo }); }
         catch (err) { resultado.fibra_vinculos = { ok: false, erro: semDadosDoCliente(err.message || err) }; }
+        etapa('fibra_vinculos');
       }
       // faturas a receber (fotografia para o levantamento do reajuste), quando pedida
       if (cfg.faturas_pedido) {

@@ -4437,6 +4437,28 @@ function aplicarAvisoMensagem(row){
   if(modalId===c.id) openModal(c.id);
 }
 
+/* Uma recarga por rajada. Uma mensagem que chega mexe na mesma conversa várias
+   vezes seguidas (prévia, não lidas, coluna, robô) e cada mudança é um aviso do
+   tempo real: antes, cada aviso era uma recarga da lista inteira no servidor, em
+   cada painel aberto. Agora os avisos de uma rajada viram uma recarga só, menos
+   de um segundo depois do primeiro; aviso que chega durante a recarga garante
+   mais uma no fim, para nada ficar para trás. */
+const RECARGA_JUNTA_MS = 700;
+let _recargaTimer = null, _recargaEmVoo = false, _recargaDeNovo = false;
+function recarregarConversasLogo(){
+  if(_recargaEmVoo){ _recargaDeNovo = true; return; }
+  if(_recargaTimer) return;                 // já marcada: este aviso vai junto
+  _recargaTimer = setTimeout(async ()=>{
+    _recargaTimer = null;
+    _recargaEmVoo = true;
+    try{ await recarregarConversas(); }catch(e){}
+    finally{
+      _recargaEmVoo = false;
+      if(_recargaDeNovo){ _recargaDeNovo = false; recarregarConversasLogo(); }
+    }
+  }, RECARGA_JUNTA_MS);
+}
+
 function ligarRealtime(){
   const sb = _sb(); if(!sb) return;
   clearTimeout(_religarTimer);
@@ -4450,9 +4472,7 @@ function ligarRealtime(){
   const canal = sb.channel('atend');
   _canalAtend = canal;
   canal
-    .on('postgres_changes', { event:'*', schema:'public', table:'atend_conversas' }, async ()=>{
-      try{ await recarregarConversas(); }catch(e){}
-    })
+    .on('postgres_changes', { event:'*', schema:'public', table:'atend_conversas' }, ()=>recarregarConversasLogo())
     .on('postgres_changes', { event:'INSERT', schema:'public', table:'atend_mensagens' }, async (p)=>{
       const id = p.new.conversa_id;
       // não alerta pela conversa que já está aberta na tela: o atendente está
@@ -10799,7 +10819,7 @@ function openModal(id){
   modalId=id;
   const c=state.conversas.find(x=>x.id===id);
   if(!c) return;
-  if(trocouConversa) ligarVistos();
+  if(trocouConversa) ligarVistos(); else vistosTalvezAdiantar();
   // primeira abertura: busca a thread no servidor e reabre já preenchida
   if(!c._msgsCarregadas){
     c._msgsCarregadas=true;
@@ -12527,20 +12547,54 @@ document.addEventListener('keydown', e=>{
    O ACK do WhatsApp chega por webhook (`messages.update`) e o realtime pinta na
    hora — mas se esse evento estiver desligado na instância, ou o webhook falhar,
    os risquinhos congelam. Este relógio pergunta direto à Evolution de tempos em
-   tempos, só com a conversa aberta e a aba em primeiro plano. */
-let _vistosTimer = null;
-function pararVistos(){ if(_vistosTimer){ clearInterval(_vistosTimer); _vistosTimer=null; } }
+   tempos, só com a conversa aberta e a aba em primeiro plano.
+   O intervalo começa em 30 s e dobra a cada conferência que não muda nada, até
+   5 min: o normal é o risquinho chegar na hora pelo tempo real, e cliente que
+   não abriu a mensagem (ou desligou a confirmação de leitura) deixava esta
+   conferência rodando a cada 30 s pelo tempo todo em que a conversa ficava
+   aberta — cada uma, uma ida à Evolution pelo servidor. Mensagem nova saindo
+   (ainda sem confirmação) ou risquinho que mudou na conferência: volta para 30 s. */
+const VISTOS_MIN_MS = 30000, VISTOS_MAX_MS = 300000;
+let _vistosTimer = null, _vistosGeracao = 0, _vistosEspera = VISTOS_MIN_MS, _vistosIds = new Set();
+function pararVistos(){ _vistosGeracao++; if(_vistosTimer){ clearTimeout(_vistosTimer); _vistosTimer=null; } }
 function ligarVistos(){
   pararVistos();
-  _vistosTimer = setInterval(async()=>{
-    if(document.hidden || !modalId) return;
+  const g = ++_vistosGeracao;
+  _vistosEspera = VISTOS_MIN_MS; _vistosIds = new Set();
+  _vistosTimer = setTimeout(()=>conferirVistos(g), _vistosEspera);
+}
+const vistosPendentes = c => ((c && c.msgs) || []).filter(m=>m.t!=='in' && m.t!=='sys' && m.status!=='lido' && m.status!=='erro');
+// saiu mensagem nova na conversa aberta: a próxima conferência volta a ser em 30 s
+function vistosTalvezAdiantar(){
+  if(!_vistosTimer || _vistosEspera <= VISTOS_MIN_MS || !modalId) return;
+  const c = state.conversas.find(x=>x.id===modalId);
+  if(!vistosPendentes(c).some(m=>m.id && !_vistosIds.has(m.id))) return;
+  clearTimeout(_vistosTimer);
+  const g = _vistosGeracao;
+  _vistosEspera = VISTOS_MIN_MS;
+  _vistosTimer = setTimeout(()=>conferirVistos(g), VISTOS_MIN_MS);
+}
+async function conferirVistos(g){
+  if(g !== _vistosGeracao) return;
+  _vistosTimer = null;
+  let conferiu = false, mudou = false;
+  if(!document.hidden && modalId){
     const c = state.conversas.find(x=>x.id===modalId);
-    if(!c || !c.msgs || !c.msgs.some(m=>m.t!=='in' && m.t!=='sys' && m.status!=='lido' && m.status!=='erro')) return;
-    try{
-      const n = await api.sincronizarStatus(c);
-      if(n && modalId===c.id) openModal(c.id);
-    }catch{ /* WhatsApp fora: tenta de novo no próximo ciclo */ }
-  }, 30000);
+    const pend = vistosPendentes(c);
+    if(pend.length){
+      if(pend.some(m=>m.id && !_vistosIds.has(m.id))) _vistosEspera = VISTOS_MIN_MS;
+      _vistosIds = new Set(pend.map(m=>m.id).filter(Boolean));
+      try{
+        const n = await api.sincronizarStatus(c);
+        conferiu = true;
+        if(n){ mudou = true; if(modalId===c.id) openModal(c.id); }
+      }catch{ /* WhatsApp fora: tenta de novo no próximo ciclo */ }
+    }
+  }
+  if(g !== _vistosGeracao) return;          // trocou ou fechou a conversa no meio
+  if(mudou) _vistosEspera = VISTOS_MIN_MS;
+  else if(conferiu) _vistosEspera = Math.min(VISTOS_MAX_MS, _vistosEspera * 2);
+  _vistosTimer = setTimeout(()=>conferirVistos(g), _vistosEspera);
 }
 
 function closeModal(){
