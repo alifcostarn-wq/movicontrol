@@ -3609,13 +3609,17 @@ async function aprenderComConversas(e, cfg, inicioCiclo = Date.now()) {
   const lidos = new Map(((await sb(e, `atend_ia_aprendizado?conversa_id=in.(${cands.map(c => c.id).join(',')})&select=conversa_id,ultima_msg_id`)) || [])
     .map(x => [Number(x.conversa_id), Number(x.ultima_msg_id)]));
   let base = null, setores = null, lidas = 0, novos = 0, examinadas = 0, reforcos = 0, voltaram = 0, semProva = 0, usos = 0;
+  const ultimas = await ultimasPorConversa(e, cands.map(c => c.id));
   for (const c of cands) {
     if (lidas >= IA_APRENDER.conversasPorCiclo || examinadas >= IA_APRENDER.examinadas) break;
     if (Date.now() - inicioCiclo > IA_APRENDER.tempoMaxCicloMs) break;
     // nota interna (fim de atendimento, bloqueio) não é conversa nova: sem o
     // filtro, a nota gravada logo depois de uma leitura faria reler a conversa
     // e marcá-la como "pulada", por cima do registro do que se aprendeu nela
-    const ult = await sbUm(e, `atend_mensagens?conversa_id=eq.${c.id}&direcao=neq.sys&select=id&order=id.desc&limit=1`);
+    const ultId = ultimas ? (ultimas.get(Number(c.id)) || {}).ultimo_id : undefined;
+    const ult = ultimas
+      ? (ultId != null ? { id: Number(ultId) } : null)
+      : await sbUm(e, `atend_mensagens?conversa_id=eq.${c.id}&direcao=neq.sys&select=id&order=id.desc&limit=1`);
     if (!ult) continue;
     const antes = lidos.has(c.id) ? lidos.get(c.id) : null;
     if (antes !== null && ult.id <= antes) continue;
@@ -4869,7 +4873,19 @@ function statusDoAck(d) {
 
 // Aplica um status a uma mensagem já gravada, sem deixar retroceder: um ACK de
 // "entregue" que chega atrasado não pode apagar o "lido" que já apareceu.
+// Numa ida só ao banco (rpc atend_aplicar_status, mesma regra de baixo): chegam
+// milhares de confirmações por dia, e ler antes de gravar dobrava o custo de
+// cada uma. Se a função falhar, segue pelo caminho antigo.
 async function aplicarStatus(e, waId, novo) {
+  try {
+    const r = await sb(e, 'rpc/atend_aplicar_status', { method: 'POST', body: { p_wa_id: String(waId), p_novo: novo } });
+    return r === true;
+  } catch (err) {
+    console.error('[ack] rpc:', String(err.message).slice(0, 160));
+    return aplicarStatusDuasIdas(e, waId, novo);
+  }
+}
+async function aplicarStatusDuasIdas(e, waId, novo) {
   const msg = await sbUm(e, `atend_mensagens?wa_id=eq.${encodeURIComponent(waId)}&select=id,status,direcao`);
   if (!msg) return false;                                     // mensagem não é nossa
   // o WhatsApp também confirma a leitura do que o CLIENTE mandou (feita por nós);
@@ -7993,6 +8009,21 @@ async function cidadesSemTraducao(e) {
 const VARRER_CADA_MS = 2 * 60 * 1000;
 let _ultimaVarredura = 0;
 
+/* A última mensagem de várias conversas numa ida só (rpc
+   atend_ultimas_por_conversa): direção da última sem reação e sem nota interna
+   (por data) e o id da última sem nota interna. A varredura perguntava conversa
+   por conversa — até 40 consultas a cada 2 minutos só no ciclo de espera.
+   null = a função falhou: quem chama volta para a consulta uma a uma. */
+async function ultimasPorConversa(e, ids) {
+  const lista = [...new Set((ids || []).map(Number).filter(n => Number.isFinite(n) && n > 0))];
+  if (!lista.length) return new Map();
+  try {
+    const r = await sb(e, 'rpc/atend_ultimas_por_conversa', { method: 'POST', body: { p_ids: lista } });
+    if (!Array.isArray(r)) throw new Error('resposta inesperada');
+    return new Map(r.map(x => [Number(x.conversa_id), x]));
+  } catch (err) { console.error('[ultimas]', String(err.message).slice(0, 160)); return null; }
+}
+
 /* TRAVA COMPARTILHADA ENTRE AS INSTÂNCIAS (tabela api_travas)
    A trava na memória só vale para a instância em que roda — e a Vercel mantém
    várias vivas ao mesmo tempo: cada uma fazia a varredura inteira por conta
@@ -8099,14 +8130,18 @@ async function tratarCron(e) {
       `atend_conversas?coluna=eq.atendimento&bot_ativo=is.false&deleted_at=is.null` +
       `&ultima_msg_em=lt.${corte}&or=(assumido_em.is.null,assumido_em.lt.${corte})` +
       `&select=id,contato_fone&limit=40`);
+    const ultimas = await ultimasPorConversa(e, (alvos || []).filter(c => !esperandoNota(c)).map(c => c.id));
     for (const c of (alvos || [])) {
       if (esperandoNota(c)) continue;
       // nota interna (transferência, fim de atendimento) não é a última
       // palavra de ninguém: só a equipe vê. Contá-la fazia o cliente que
       // falou por último parecer ter ficado sem responder
-      const ult = await sbUm(e,
-        `atend_mensagens?conversa_id=eq.${c.id}&tipo=neq.reacao&direcao=neq.sys&select=direcao&order=created_at.desc&limit=1`);
-      if (!ult || ult.direcao === 'in') continue;   // bola está com a gente
+      // (a consulta é a de ultimasPorConversa; uma a uma só se ela falhar)
+      const ult = ultimas
+        ? { direcao: (ultimas.get(Number(c.id)) || {}).ultima_direcao || null }
+        : await sbUm(e,
+          `atend_mensagens?conversa_id=eq.${c.id}&tipo=neq.reacao&direcao=neq.sys&select=direcao&order=created_at.desc&limit=1`);
+      if (!ult || !ult.direcao || ult.direcao === 'in') continue;   // bola está com a gente
       await sb(e, `atend_conversas?id=eq.${c.id}`, {
         method: 'PATCH', prefer: 'return=minimal',
         body: { coluna: 'aguardando', aguardando_desde: new Date().toISOString(), aviso_inatividade_em: null },
