@@ -25936,6 +25936,8 @@ function ixaRenderSecao(st, erro){
     return;
   }
   const c = st.config || {}, admin = !!st.admin, res = c.ultimo_resultado || null, r = ixaResumo(res);
+  // de noite (21h às 6h) o servidor espera mais: só aparece quando é diferente do dia
+  const noite = c.intervalo_noite_min && c.intervalo_noite_min > c.intervalo_min ? c.intervalo_noite_min : 0;
   const opcoes = (st.intervalos || [15,30,60,120,360,720,1440])
     .map(m => `<option value="${m}" ${m===c.intervalo_min?'selected':''}>${IXA_ROTULOS[m] || m+' min'}</option>`).join('');
   const ultima = c.rodando ? '<span class="ixa-info">⟳ sincronizando agora…</span>'
@@ -25943,10 +25945,11 @@ function ixaRenderSecao(st, erro){
   el.innerHTML = `
     <label class="ixa-liga"><input type="checkbox" id="ixa-ativo" ${c.ativo?'checked':''} ${admin?'':'disabled'} onchange="ixaSalvar()"><span>Manter os clientes atualizados sozinho</span></label>
     <div class="ixa-linha">
-      <label for="ixa-intervalo">Atualizar a cada</label>
+      <label for="ixa-intervalo">Atualizar a cada${noite ? ' (de dia)' : ''}</label>
       <select id="ixa-intervalo" class="cp-form-input" ${admin?'':'disabled'} onchange="ixaSalvar()">${opcoes}</select>
       <span class="ixa-salvo" id="ixa-salvo" aria-live="polite"></span>
     </div>
+    ${noite ? `<div class="ixa-nota">De noite (21h às 6h): a cada ${escHtml(IXA_ROTULOS[noite] || noite+' min')}. Cliente novo e cadastro alterado continuam chegando a cada 10 minutos pelo MoviTalk.</div>` : ''}
     <div class="ixa-estado">
       <div><b>Última:</b> ${ultima}</div>
       ${r.avisos.slice(0,3).map(a => `<div class="ixa-aviso">⚠ ${escHtml(a)}</div>`).join('')}
@@ -26045,7 +26048,7 @@ async function autoSyncIXC(){
   try{ st = await ixaCarregarStatus(); }catch(e){ st = null; }
   const c = st && st.config;
   if(c && c.ativo && c.ultimo_resultado && c.ultimo_resultado.ok && c.ultima_execucao
-     && Date.now() - new Date(c.ultima_execucao).getTime() < (c.intervalo_min + 10) * 60e3){
+     && Date.now() - new Date(c.ultima_execucao).getTime() < ((c.intervalo_agora_min || c.intervalo_min) + 10) * 60e3){
     ixaRecarregarClientes();
     return;
   }

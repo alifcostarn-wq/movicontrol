@@ -42,6 +42,22 @@ const FOLGA_MS = 2 * 60e3;       // o agendador bate a cada 5 min: 30 min não p
 const PRAZO_IXC_MS = 40e3;       // para ler o IXC; o resto dos 60 s é para gravar
 const APOIO_CADA_MS = 6 * 3600e3;
 
+/* Sincronização completa de noite (21h às 6h, horário do provedor): vale o
+   intervalo da noite (intervalo_noite_min; nulo = o mesmo do dia) — em 12/2026,
+   1 h de dia e 2 h de noite, para caber no plano gratuito da Vercel. O
+   agendador do banco usa a mesma regra (função ixc_sync_intervalo_agora) para
+   nem chamar a Vercel antes da hora; esta conta tem de bater com aquela. */
+const FUSO_ISP = 'America/Fortaleza';
+function ehNoite(agora = new Date()) {
+  const h = Number(new Intl.DateTimeFormat('en-US', { timeZone: FUSO_ISP, hour: 'numeric', hourCycle: 'h23' }).format(agora)) % 24;
+  return h >= 21 || h < 6;
+}
+function intervaloAgora(cfg, agora = new Date()) {
+  const dia = Number(cfg.intervalo_min) || 60;
+  const noite = Number(cfg.intervalo_noite_min) || dia;
+  return ehNoite(agora) ? Math.max(dia, noite) : dia;
+}
+
 const IXC_URL = (process.env.IXC_URL || 'https://netmaisconnect.com.br').replace(/\/$/, '').replace(/\/adm\.php$/, '');
 const sbUrl = () => (process.env.SUPABASE_URL || '').replace(/\/$/, '');
 const sbKey = () => process.env.SUPABASE_SERVICE_ROLE_KEY || '';
@@ -327,7 +343,7 @@ async function ixcEditar(tabela, id, corpo, prazo) {
 const OS_PREVIA_CADA_MS = 15 * 60e3;
 const OS_TRAVA_MS = 2 * 60e3;          // rodada das OS mais velha que isso morreu
 const ESTOQUE_CADA_MS = 30 * 60e3;           // cópia do estoque do IXC
-const FIBRA_CADA_MS = 10 * 60e3;             // cópia das caixas/projetos/vínculos de fibra do IXC
+const FIBRA_CADA_MS = 30 * 60e3;             // cópia das caixas/projetos/vínculos de fibra do IXC (era 10 min; 12/2026: CPU da Vercel)
 const FUNCIONARIOS_CADA_MS = 6 * 3600e3;  // lista de colaboradores do IXC (responsável no fechamento)
 // o erro do banco traz a linha recusada inteira ("details": nome, telefone,
 // endereço do cliente) — o resultado aparece na tela: fica só o código e a regra
@@ -638,7 +654,7 @@ async function rodar(cfg, { manual = null } = {}) {
   // reserva a rodada: ninguém rodando (ou a anterior morreu) e, no
   // agendador, o intervalo vencido. Quem não conseguir mudar a linha não roda.
   const conds = [`or(rodando_desde.is.null,rodando_desde.lt.${new Date(agora - TRAVA_MS).toISOString()})`];
-  if (!manual) conds.push(`or(ultima_execucao.is.null,ultima_execucao.lt.${new Date(agora - cfg.intervalo_min * 60e3 + FOLGA_MS).toISOString()})`);
+  if (!manual) conds.push(`or(ultima_execucao.is.null,ultima_execucao.lt.${new Date(agora - intervaloAgora(cfg, new Date(agora)) * 60e3 + FOLGA_MS).toISOString()})`);
   const pego = await sb(`ixc_sync_config?id=eq.1&and=(${conds.join(',')})`, {
     method: 'PATCH', prefer: 'return=representation',
     body: { rodando_desde: new Date(agora).toISOString(), ultima_execucao: new Date(agora).toISOString() },
@@ -679,10 +695,10 @@ function statusDe(cfg, quem) {
   const rodando = !!cfg.rodando_desde && Date.now() - new Date(cfg.rodando_desde).getTime() < TRAVA_MS;
   let proxima = null;
   if (cfg.ativo) {
-    const base = cfg.ultima_execucao ? new Date(cfg.ultima_execucao).getTime() + cfg.intervalo_min * 60e3 : Date.now();
+    const base = cfg.ultima_execucao ? new Date(cfg.ultima_execucao).getTime() + intervaloAgora(cfg) * 60e3 : Date.now();
     proxima = new Date(Math.max(base, Date.now()) + (cfg.ultima_execucao ? 0 : 5 * 60e3)).toISOString();
   }
-  return { ok: true, config: { ...resto, rodando }, proxima, intervalos: INTERVALOS, admin: quem.perfil === 'admin' };
+  return { ok: true, config: { ...resto, rodando, intervalo_agora_min: intervaloAgora(cfg) }, proxima, intervalos: INTERVALOS, admin: quem.perfil === 'admin' };
 }
 
 async function handler(req, res) {
