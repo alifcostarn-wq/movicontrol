@@ -45,7 +45,7 @@
 // queima o número no WhatsApp). Com o padrão de 10s da Vercel dava tempo de UM
 // envio e a função morria no meio do laço — desperdiçando a consulta de faturas
 // e correndo o risco de mandar de novo o que não chegou a ser registrado.
-import { medirCpu } from './_cpu.js';
+import { medirCpu, medirEtapas } from './_cpu.js';
 import crypto from 'crypto';
 import jpeg from 'jpeg-js';
 import { PNG } from 'pngjs';
@@ -68,6 +68,11 @@ const MIDIA_TETO_MB = Number(process.env.ATEND_MIDIA_TETO_MB || 30);
 // conta própria. Sai bem antes do corte da plataforma: parar sozinha deixa o
 // registro consistente, ser morta no meio não.
 const COB_ORCAMENTO_MS = Number(process.env.ATEND_COB_ORCAMENTO_MS || 45000);
+// trava da rodada da régua (todas as instâncias): maior que uma rodada (45 s de
+// orçamento + as leituras), menor que o intervalo da varredura (2 min)
+const COB_TRAVA_S = 90;
+// rodada que não achou nada para enviar: a próxima olhada completa em 10 min
+const COB_OCIOSA_S = Number(process.env.ATEND_COB_OCIOSA_S || 600);
 
 const MAX_PASSOS_FLUXO = 15;   // trava anti-loop
 const MAX_TENTATIVAS   = 3;    // respostas não reconhecidas antes de transbordar
@@ -6276,8 +6281,18 @@ async function avisarPagamentosConfirmados(e) {
 
   let enviados = 0, semTelefone = 0, falhas = 0, jaAvisadas = 0;
   let emAtraso = 0, semAcrescimo = 0;
+  // As já avisadas, numa consulta só. Antes cada uma era descoberta tentando
+  // gravar de novo e levando o 409: dezenas de gravações recusadas a cada 2
+  // minutos, o dia inteiro. A gravação abaixo continua sendo a trava contra
+  // aviso em dobro; isto só poupa a tentativa que já se sabe perdida.
+  let jaNoLivro = new Set();
+  try {
+    const r = await sb(e, `atend_pagamento_avisos?fatura_id=in.(${candidatos.map(f => String(f.id)).join(',')})&select=fatura_id`);
+    jaNoLivro = new Set((r || []).map(x => String(x.fatura_id)));
+  } catch (err) { console.error('[pagamento confirmado] livro:', err.message); }
   for (const f of candidatos) {
     const faturaId = String(f.id);
+    if (jaNoLivro.has(faturaId)) { jaAvisadas++; continue; }
     const ixcId = f.id_cliente ? String(f.id_cliente) : null;
     // o que o cliente pagou — com juros e multa, quando pagou em atraso. O
     // valor de face vai junto só para o livro: é ele que deixa conferir depois
@@ -6469,16 +6484,22 @@ async function enviarParabens(e) {
   const cfg = (cfgRow && cfgRow.dados) || {};
   if (cfg.ativo !== true) return { aniversario: 'desligado' };
 
-  const { hoje, lista } = await aniversariantesDeHoje(e, cfg.fuso);
-  if (!lista.length) return { aniversario: 'ninguém faz aniversário hoje' };
-
   // a hora é do fuso do provedor, não do servidor: em UTC, "09:00" sairia às
-  // 6 da manhã na casa do cliente
+  // 6 da manhã na casa do cliente. Conferida ANTES de ler a base: antes da hora
+  // não há o que fazer, e a lista inteira de clientes era lida a cada 2
+  // minutos só para concluir isso.
   const [hc, mc] = String(cfg.hora || '09:00').split(':').map(Number);
   const alvo = (Number.isFinite(hc) ? hc : 9) * 60 + (Number.isFinite(mc) ? mc : 0);
-  if (hoje.minutos < alvo) {
-    return { aniversario: 'antes da hora', hora: cfg.hora || '09:00', aniversariantes: lista.length };
+  if (partesNoFuso(new Date(), cfg.fuso).minutos < alvo) {
+    return { aniversario: 'antes da hora', hora: cfg.hora || '09:00' };
   }
+  // depois da hora, uma olhada a cada 15 min (todas as instâncias) basta: são
+  // de 1 a 5 aniversariantes por dia, e a trava por cliente e ano continua
+  // impedindo parabéns repetido
+  if (!(await pegarTrava(e, 'aniversario', 900))) return { aniversario: 'aguardando a próxima rodada' };
+
+  const { hoje, lista } = await aniversariantesDeHoje(e, cfg.fuso);
+  if (!lista.length) return { aniversario: 'ninguém faz aniversário hoje' };
 
   let optout = [];
   try { optout = await sb(e, 'atend_campanha_optout?select=fone&limit=2000'); } catch {}
@@ -6487,7 +6508,19 @@ async function enviarParabens(e) {
   const tpl = String(cfg.texto || ANIV_TEXTO_PADRAO);
   let enviados = 0, falhas = 0, semTelefone = 0, jaEnviados = 0, dispensados = 0;
 
+  // quem já tem a linha deste ano (enviado, sem telefone ou erro), numa
+  // consulta só, em vez de uma gravação recusada por aniversariante a cada rodada
+  let jaFeitos = new Set();
+  const idsHoje = lista.map(c => c.ixc_id).filter(x => /^\d+$/.test(x));
+  if (idsHoje.length) {
+    try {
+      const r = await sb(e, `atend_aniversario_envios?ano=eq.${hoje.ano}&cliente_ixc_id=in.(${idsHoje.join(',')})&select=cliente_ixc_id`);
+      jaFeitos = new Set((r || []).map(x => String(x.cliente_ixc_id)));
+    } catch (err) { console.error('[aniversario] já enviados:', err.message); }
+  }
+
   for (const cli of lista) {
+    if (jaFeitos.has(cli.ixc_id)) { jaEnviados++; continue; }
     if (cli.fone && naoPerturbe.has(cli.fone)) { dispensados++; continue; }
 
     // REIVINDICA ANTES DE ENVIAR: unique(cliente_ixc_id, ano) é o mutex
@@ -6984,6 +7017,14 @@ async function avisarContasAPagar(e, { forcar = false } = {}) {
     const [hc, mc] = String(cfg.hora || '08:00').split(':').map(Number);
     const alvo = (Number.isFinite(hc) ? hc : 8) * 60 + (Number.isFinite(mc) ? mc : 0);
     if (agora.minutos < alvo) return { contas: 'antes da hora', hora: cfg.hora || '08:00' };
+
+    // o resumo do dia já saiu para todos: não relê os lançamentos (eram até
+    // 1.000 linhas a cada 2 minutos, o dia todo, só para levar o 409 da trava
+    // de dia + destino)
+    const jaHoje = await sb(e, `atend_financeiro_envios?dia=eq.${agora.iso}&select=destino`).catch(() => null);
+    if (Array.isArray(jaHoje) && destinos.every(d => jaHoje.some(x => String(x.destino) === d))) return { contas: 'já enviado hoje' };
+    // dia sem nada a avisar: olha de novo a cada 15 min (todas as instâncias)
+    if (!(await pegarTrava(e, 'contas_a_pagar', 900))) return { contas: 'aguardando a próxima rodada' };
   }
 
   const dias = Math.max(0, Number(cfg.dias) || FIN_DIAS_PADRAO);
@@ -7122,7 +7163,7 @@ function rotuloContrato(ctr, plano) {
   return `nº ${ctr}${plano ? ` (${String(plano).trim()})` : ''}`;
 }
 
-async function cobrancaAutomatica(e) {
+async function cobrancaAutomatica(e, { forcar = false } = {}) {
   const cfgRow = await sbUm(e, 'atend_cobranca_config?id=eq.1&select=dados');
   const cfg = (cfgRow && cfgRow.dados) || {};
   const trilhas = ['faturamento', 'risco', 'recuperacao'].filter(k => cfg['auto_' + k] === true);
@@ -7148,12 +7189,24 @@ async function cobrancaAutomatica(e) {
   const regua = (await sb(e, 'atend_cobranca_regua?ativo=eq.true&select=*&order=dias.asc')) || [];
   if (!regua.length) return { ok: true, auto: 'sem régua' };
 
+  // Fora do horário de TODAS as etapas nada sairia: a régua só envia dentro da
+  // janela de cada etapa (cobJanelaOkSrv, lá embaixo). Antes, chegava-se a essa
+  // conclusão depois de baixar até 5.000 faturas do IXC e a base inteira — a
+  // cada 2 minutos, a noite toda e o domingo inteiro.
+  if (!regua.some(et => cobJanelaOkSrv(et, cfg, agora))) return { ok: true, auto: 'fora do horário' };
+
   // teto diário conta o que JÁ saiu hoje, por qualquer via (lote ou manual)
   const hojeEnv = await sb(e, `atend_cobranca_envios?status=eq.enviado&enviado_em=gte.${hojeISO}&select=id`);
   let restanteHoje = Number(cfg.limite_diario ?? 150) - ((hojeEnv || []).length);
   if (restanteHoje <= 0) return { ok: true, auto: 'limite diário atingido' };
 
-  const optout = new Set(((await sb(e, 'atend_cobranca_optout?select=contato_fone')) || []).map(o => String(o.contato_fone)));
+  // Uma rodada por vez, contando todas as instâncias. Rodada que não achou nada
+  // para enviar espera COB_OCIOSA_S para olhar de novo (lá no fim); com
+  // trabalho na fila, a próxima vem na varredura seguinte, como sempre. O
+  // botão "executar agora" (forcar) passa direto.
+  if (!forcar && !(await pegarTrava(e, 'cobranca', COB_TRAVA_S))) return { ok: true, auto: 'aguardando a próxima rodada' };
+
+  const optout = new Set(((await sb(e, 'atend_cobranca_optout?select=contato_fone')) || []).map(o => normalizarFone(o.contato_fone)).filter(Boolean));
   const perfis = (await sb(e, 'atend_cobranca_perfis?select=*')) || [];
   const porId = new Map(perfis.map(p => [String(p.ixc_id), p]));
 
@@ -7187,7 +7240,10 @@ async function cobrancaAutomatica(e) {
     console.error('[cobranca auto] faturas:', err.message);
     return { ok: true, auto: 'erro ao ler faturas do IXC', erro: err.message };
   }
-  if (!faturasBase.length) return { ok: true, auto: 'nenhuma fatura na janela', janela: [inicioJanela, fimJanela] };
+  if (!faturasBase.length) {
+    if (!forcar) await definirTrava(e, 'cobranca', COB_OCIOSA_S);
+    return { ok: true, auto: 'nenhuma fatura na janela', janela: [inicioJanela, fimJanela] };
+  }
 
   // agrupa por cliente, da mais antiga para a mais nova (é a que se cobra primeiro)
   const porCliente = new Map();
@@ -7326,7 +7382,11 @@ async function cobrancaAutomatica(e) {
     const cad = cadPorIxc.get(cli) || null;
     const fone = normalizarFone((p && p.fone) || (cad && (cad.whatsapp || cad.tel1)) || '');
     if (!fone) continue;
-    if (cfg.respeitar_optout !== false && optout.has(fone)) continue;
+    // nas DUAS formas do número: o envio troca para o número da conversa (sem o
+    // 9º dígito, como o WhatsApp entrega) e é esse que vai para o bloqueio — o
+    // cadastro tem o 9. Comparando só a forma do cadastro, o número sem
+    // WhatsApp nunca batia com o bloqueio e era tentado de novo a cada rodada.
+    if (cfg.respeitar_optout !== false && variantesFone(fone).some(v => optout.has(v))) continue;
 
     if (Number(cfg.cooldown_dias ?? 3) > 0 && ult[chave] &&
         (Date.now() - ult[chave]) / 864e5 < Number(cfg.cooldown_dias)) continue;
@@ -7418,6 +7478,10 @@ async function cobrancaAutomatica(e) {
       break;                             // no máximo 1 cobrança por contrato por execução
     }
   }
+  // nada para enviar agora: a próxima olhada completa fica para daqui a
+  // COB_OCIOSA_S. O que muda nesse meio-tempo (prazo entre mensagens que vence,
+  // fatura nova) espera no máximo isso.
+  if (!forcar && !enviados.length && !faltouTempo && !duplicados) await definirTrava(e, 'cobranca', COB_OCIOSA_S);
   return { ok: true, auto: 'ok', enviados: enviados.length, detalhe: enviados.slice(0, 20),
            cobradas_pelo_saldo: parciais.slice(0, 20),
            orfas_liberadas: orfasLiberadas,
@@ -7450,6 +7514,9 @@ async function cobrancaAutomatica(e) {
 // gravar um carimbo lá poderia reverter, em silêncio, um ajuste que o admin
 // acabou de salvar. Alguns containers varrendo em paralelo custa algumas
 // consultas leves; reverter configuração do cliente não tem preço de volta.
+// (Desde 12/2026 a vez também é disputada em api_travas — tabela só dela, sem
+// esse risco —, porque "algumas consultas leves" em cada container, a cada 2
+// minutos, somadas, estouraram a CPU do plano gratuito da Vercel.)
 
 // ============================================================================
 // ESPELHO DO IXC — quem foi ativado agora precisa aparecer aqui
@@ -7926,19 +7993,42 @@ async function cidadesSemTraducao(e) {
 const VARRER_CADA_MS = 2 * 60 * 1000;
 let _ultimaVarredura = 0;
 
+/* TRAVA COMPARTILHADA ENTRE AS INSTÂNCIAS (tabela api_travas)
+   A trava na memória só vale para a instância em que roda — e a Vercel mantém
+   várias vivas ao mesmo tempo: cada uma fazia a varredura inteira por conta
+   própria. Em 12/2026 isso ajudou a estourar as 4 h de CPU do plano gratuito.
+   Aqui é uma linha no banco, "a próxima vez é depois de X", e só uma chamada
+   leva a vez. Se o banco falhar, segue como antes (seFalhar): economia nenhuma
+   vale uma rotina parada. */
+async function pegarTrava(e, chave, segundos, seFalhar = true) {
+  try {
+    const r = await sb(e, 'rpc/api_trava_pegar', { method: 'POST', body: { p_chave: chave, p_segundos: segundos } });
+    return r === true;
+  } catch (err) { console.error('[trava]', chave, err.message); return seFalhar; }
+}
+async function definirTrava(e, chave, segundos) {
+  try { await sb(e, 'rpc/api_trava_definir', { method: 'POST', prefer: 'return=minimal', body: { p_chave: chave, p_segundos: segundos } }); }
+  catch (err) { console.error('[trava]', chave, err.message); }
+}
+
 async function talvezVarrer(e, forcar) {
   const agora = Date.now();
   if (!forcar && agora - _ultimaVarredura < VARRER_CADA_MS) return { varrido: false };
   _ultimaVarredura = agora;
+  // a mesma janela de 2 min, agora contando TODAS as instâncias (10 s a menos,
+  // para a varredura seguinte não escorregar para 4 min)
+  if (!forcar && !(await pegarTrava(e, 'varredura', VARRER_CADA_MS / 1000 - 10))) return { varrido: false, outra_instancia: true };
   const r = await tratarCron(e);
   return { varrido: true, ...r };
 }
 
 async function tratarCron(e) {
   const inicioCiclo = Date.now();
+  const etapa = medirEtapas('varredura');   // CPU de cada parte, no medidor (rota "parte")
   // vídeos de status com mais de 10 dias. Esta rotina também roda de carona na
   // varredura de inatividade (a cada ~2 min): por isso a versão com trava de 1 h
   await talvezLimparVideosStatus(e);
+  etapa('videos_status');
   const agora = new Date().toISOString();
   const pend = await sb(e,
     `atend_agendamentos?enviado_em=is.null&quando=lte.${agora}&select=id,texto,conversa_id&limit=50`);
@@ -7971,6 +8061,7 @@ async function tratarCron(e) {
   // avisar que vai encerrar, e encerrar. Antes disso, conversa assumida por
   // humano ficava parada indefinidamente — o relógio só corria para o bot.
   // ==========================================================================
+  etapa('agendamentos');
   const cfgRow = await sbUm(e, 'atend_config?id=eq.1&select=dados').catch(() => null);
   const cfgAt = (cfgRow && cfgRow.dados) || {};
   const agoraMs = Date.now();
@@ -8093,6 +8184,7 @@ async function tratarCron(e) {
     }
   }
 
+  etapa('espera_humano');
   // ---- encerra conversas paradas com o BOT em espera ----
   // Só mexe em conversa onde o bot está no comando: se um humano assumiu,
   // ele decide quando encerrar, não o relógio.
@@ -8180,6 +8272,7 @@ async function tratarCron(e) {
     encerradas++;
   }
 
+  etapa('bot_parado');
   // ---- pesquisa de satisfação sem resposta ----
   // A conversa já está em "resolvidos", então o encerramento por inatividade
   // acima não a alcança. Passada a janela de insistência, avisa o cliente que
@@ -8213,6 +8306,7 @@ async function tratarCron(e) {
     }
   } catch (err) { console.error('[atendimento] pesquisa cron:', err.message); }
 
+  etapa('pesquisa');
   let sessoes = 0;
   try {
     const r = await fetch(`${e.SUPA_URL}/rest/v1/rpc/atend_limpar_sessoes`, {
@@ -8223,57 +8317,72 @@ async function tratarCron(e) {
     sessoes = await r.json();
   } catch { /* não crítico */ }
 
+  etapa('sessoes');
   // cobrança automática: só age nas trilhas ligadas e dentro da janela
   let auto = null;
   try { auto = await cobrancaAutomatica(e); }
   catch (err) { console.error('[cobranca auto]', err.message); auto = { erro: err.message }; }
+  etapa('cobranca');
 
   // campanhas em massa: a fila anda aqui, respeitando prazo e ritmo
   let campanhas = null;
   try { campanhas = await processarCampanhas(e, { ate: inicioCiclo + 45000 }); }
   catch (err) { console.error('[campanhas]', err.message); campanhas = { erro: err.message }; }
+  etapa('campanhas');
 
   // ---- chat interno: mensagens programadas e prazos de tarefa ----
   let interno = null;
   try { interno = await entregarChatAgendado(e); }
   catch (err) { console.error('[chat interno]', err.message); interno = { erro: err.message }; }
+  etapa('chat_agendado');
 
   // ---- chat interno: cliente esperando demais na fila ----
   let filaChat = null;
   try { filaChat = await avisarFilaNoChat(e, cfgAt); }
   catch (err) { console.error('[fila] chat interno:', err.message); filaChat = { erro: err.message }; }
+  etapa('fila_chat');
 
   // pagamento confirmado: substitui o SMS que o IXC manda hoje pelo gateway
   // Gammu/Evotrix — ver o comentário grande na função para o porquê
   let pagamento = null;
   try { pagamento = await avisarPagamentosConfirmados(e); }
   catch (err) { console.error('[pagamento confirmado]', err.message); pagamento = { erro: err.message }; }
+  etapa('pagamento');
 
   // parabéns de aniversário: o mesmo que o IXC manda por SMS hoje, pelo canal
   // em que o cliente pode responder
   let aniversario = null;
   try { aniversario = await enviarParabens(e); }
   catch (err) { console.error('[aniversario]', err.message); aniversario = { erro: err.message }; }
+  etapa('aniversario');
 
   // contas a pagar: o financeiro do dia no WhatsApp de quem paga as contas
   let contas = null;
   try { contas = await avisarContasAPagar(e); }
   catch (err) { console.error('[contas a pagar]', err.message); contas = { erro: err.message }; }
+  etapa('contas');
 
   // e os movimentos: baixa, cancelamento e estorno, assim que acontecem
   let movimentos = null;
   try { movimentos = await avisarMovimentosContas(e); }
   catch (err) { console.error('[movimentos]', err.message); movimentos = { erro: err.message }; }
+  etapa('movimentos');
 
   // a IA aprende com os atendimentos finalizados e cuida sozinha da base:
   // guarda o que vale para todos, descarta o repetido e o que não serve, e
   // tira o que não aparece mais. Por último e com orçamento de tempo: é o que
   // menos pode atrasar o resto.
+  // Aprender e cuidar da base não tem pressa (ninguém espera por isso na tela):
+  // a cada 6 min, contando todas as instâncias, em vez de a cada 2.
   let iaAprendeu = null, iaCuradoria = null;
-  try { iaAprendeu = await aprenderComConversas(e, cfgAt, inicioCiclo); }
-  catch (err) { console.error('[ia aprende]', err.message); iaAprendeu = { erro: err.message }; }
-  try { iaCuradoria = await curarBaseIA(e, cfgAt, inicioCiclo, { jaChamouGroq: !!(iaAprendeu && iaAprendeu.lidas) }); }
-  catch (err) { console.error('[ia curadoria]', err.message); iaCuradoria = { erro: err.message }; }
+  if (cfgAt.ia_aprender_ativo === false) iaAprendeu = iaCuradoria = { desligado: true };
+  else if (await pegarTrava(e, 'ia_aprender', 360, false)) {
+    try { iaAprendeu = await aprenderComConversas(e, cfgAt, inicioCiclo); }
+    catch (err) { console.error('[ia aprende]', err.message); iaAprendeu = { erro: err.message }; }
+    try { iaCuradoria = await curarBaseIA(e, cfgAt, inicioCiclo, { jaChamouGroq: !!(iaAprendeu && iaAprendeu.lidas) }); }
+    catch (err) { console.error('[ia curadoria]', err.message); iaCuradoria = { erro: err.message }; }
+  } else iaAprendeu = { aguardando: true };
+  etapa('ia');
 
   return { ok: true, enviados, falhas, encerradas_por_inatividade: encerradas, ia_aprendeu: iaAprendeu, ia_curadoria: iaCuradoria,
            bot_parado: { despedidas: encerradas, para_fila: enfileiradas, caladas: encerradasMudas },
@@ -9229,6 +9338,20 @@ function raioXWebhook(body) {
     },
   };
 }
+// Raio-x dos eventos que chegam aos milhares — confirmação de entrega e de
+// leitura, o eco do que nós mesmos enviamos, presença, contato, status — no
+// máximo um registro por minuto de cada tipo, por instância. A tabela responde
+// "a Evolution está mandando os avisos para cá?": para isso, o último de cada
+// tipo basta; duas gravações por evento só gastavam CPU. Mensagem de cliente e
+// erro continuam registrados todos.
+const EVENTOS_FREQUENTES = /^(messages[._]update|send[._]message|presence[._]update|chats[._](update|upsert|set)|contacts[._](update|upsert|set)|messages[._]set)$/i;
+const _ultimoRaioX = new Map();
+function raioXDaVez(rx, agora = Date.now()) {
+  if (!EVENTOS_FREQUENTES.test(rx.detalhe.evento) && rx.detalhe.jid !== 'broadcast') return true;
+  if (agora - (_ultimoRaioX.get(rx.tipo) || 0) < 60000) return false;
+  _ultimoRaioX.set(rx.tipo, agora);
+  return true;
+}
 async function marcarEvento(e, tipo, detalhe = null) {
   try { await sb(e, 'rpc/atend_marcar_evento', { method: 'POST', prefer: 'return=minimal', body: { p_tipo: tipo, p_detalhe: detalhe } }); }
   catch (err) { console.error('[raio-x]', err.message); }
@@ -9259,18 +9382,21 @@ async function handler(req, res) {
         await marcarEvento(e, 'secret_invalido', { evento: rx.detalhe.evento });
         return res.status(401).json({ ok: false, error: 'Secret do webhook inválido.' });
       }
-      console.log('[webhook]', rx.tipo, JSON.stringify(rx.detalhe));
+      const registrar = raioXDaVez(rx);
+      if (registrar) console.log('[webhook]', rx.tipo, JSON.stringify(rx.detalhe));
       // status (da empresa ou de contatos) não é conversa: não passa pelo bot
       // nem pega carona na varredura — chegam dezenas por publicação
       const st = statusDoWebhook(body);
-      if (st) { await marcarEvento(e, rx.tipo, rx.detalhe); return res.status(200).json(await confirmarStatusPublicado(e, st)); }
+      if (st) { if (registrar) await marcarEvento(e, rx.tipo, rx.detalhe); return res.status(200).json(await confirmarStatusPublicado(e, st)); }
       let r;
       try { r = await tratarWebhook(e, body); }
       catch (err) { await marcarEvento(e, 'erro:' + rx.tipo, { ...rx.detalhe, erro: String(err.message).slice(0, 200) }); throw err; }
-      await Promise.all([
-        marcarEvento(e, rx.tipo, rx.detalhe),
-        marcarEvento(e, 'resultado:' + String((r && (r.ignorado || r.motivo)) || 'processado').slice(0, 50), { evento: rx.detalhe.evento, jid: rx.detalhe.jid }),
-      ]);
+      if (registrar) {
+        await Promise.all([
+          marcarEvento(e, rx.tipo, rx.detalhe),
+          marcarEvento(e, 'resultado:' + String((r && (r.ignorado || r.motivo)) || 'processado').slice(0, 50), { evento: rx.detalhe.evento, jid: rx.detalhe.jid }),
+        ]);
+      }
       // carona no tráfego real: cada mensagem que chega também faz o ciclo de
       // inatividade andar. Nunca deixa a entrada de mensagem quebrar por isso.
       try { await talvezVarrer(e); } catch (err) { console.error('[inatividade]', err.message); }
@@ -11029,7 +11155,7 @@ async function handler(req, res) {
       // dispara a cobrança automática sob demanda (ou pelo cron)
       case 'cobranca.auto.executar': {
         if (!user.admin) return res.status(403).json({ ok: false, error: 'Apenas administradores.' });
-        const r = await cobrancaAutomatica(e);
+        const r = await cobrancaAutomatica(e, { forcar: true });
         return res.status(200).json(r);
       }
 

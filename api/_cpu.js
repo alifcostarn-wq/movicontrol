@@ -71,6 +71,22 @@ async function enviar() {
   } catch { /* medir nunca derruba nada */ }
 }
 
+// Mede as etapas de dentro de uma chamada (ex.: cada parte da varredura do
+// MoviTalk): cada etapa(nome) grava a CPU gasta desde a etapa anterior. Fica na
+// rota "parte", separada: essa CPU JÁ está somada na chamada que a rodou —
+// somar "parte" com as outras rotas contaria duas vezes.
+export function medirEtapas(prefixo) {
+  if (!ligado()) return () => {};
+  let c0 = process.cpuUsage(), t0 = Date.now();
+  return function etapa(nome) {
+    try {
+      const d = process.cpuUsage(c0);
+      somar('parte', `${prefixo}:${nome}`.slice(0, 60), d.user + d.system, Date.now() - t0);
+      c0 = process.cpuUsage(); t0 = Date.now();
+    } catch { /* medir nunca derruba nada */ }
+  };
+}
+
 // Embrulha o handler da rota: export default medirCpu('nome-da-rota', handler)
 export function medirCpu(rota, handler) {
   return async function medido(req, res) {
