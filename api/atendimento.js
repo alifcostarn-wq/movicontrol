@@ -333,6 +333,79 @@ async function waEnviar(e, fone, texto, opts = {}) {
   return evoPost(e, 'message/sendText', corpo);
 }
 
+/* Hora em que a mensagem chegou ao WhatsApp (messageTimestamp, em segundos;
+   às vezes um Long {low, high}). Hora no futuro ou inválida: null. */
+function horaDaMensagemWa(d) {
+  let t = d && d.messageTimestamp;
+  if (t && typeof t === 'object' && 'low' in t) t = t.low;
+  t = Number(t);
+  if (!Number.isFinite(t) || t <= 0) return null;
+  const ms = t < 1e12 ? t * 1000 : t;
+  if (ms > Date.now() + 60000) return null;
+  return new Date(ms).toISOString();
+}
+
+/* MENSAGENS QUE CHEGARAM COM O SISTEMA FORA DO AR
+   Em 06–07/12/2026 a Vercel pausou a conta (plano gratuito estourado) e o
+   webhook da Evolution recebeu "402" a noite toda: o que os clientes mandaram
+   não entrou no MoviTalk. A Evolution guarda o histórico, então aqui o que faltou
+   entra pelo mesmo caminho do webhook, em modo recuperação: com o horário
+   original, sem robô e sem nada que fale com o cliente, e a conversa vai para a
+   fila humana com um recado. Só mensagens RECEBIDAS de contato (não grupo, não
+   status); já existente (mesmo wa_id) é pulada, então pode rodar de novo. */
+async function recuperarMensagens(e, { desde, ate, importar = false, prazoAte = Date.now() + 45000 }) {
+  if (!e.EVO_URL || !e.EVO_KEY || !e.EVO_INST) throw new Error('Evolution não configurada.');
+  const registros = [];
+  for (let pagina = 1; pagina <= 50; pagina++) {
+    const r = await fetchComPrazo(`${e.EVO_URL}/chat/findMessages/${e.EVO_INST}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', apikey: e.EVO_KEY },
+      body: JSON.stringify({ where: { messageTimestamp: { gte: new Date(desde).toISOString(), lte: new Date(ate).toISOString() } }, page: pagina, offset: 100 }),
+    }, 20000);
+    if (!r.ok) throw new Error(`Evolution ${r.status}: ${(await r.text()).slice(0, 160)}`);
+    const j = await r.json().catch(() => null);
+    const lote = Array.isArray(j?.messages?.records) ? j.messages.records : (Array.isArray(j) ? j : []);
+    registros.push(...lote);
+    const paginas = Number(j?.messages?.pages) || 0;
+    if (lote.length < 100 || (paginas && pagina >= paginas)) break;
+  }
+  const quando = x => Date.parse(horaDaMensagemWa(x) || '') || 0;
+  const recebidas = registros.filter(x => x && x.key && x.key.id && !x.key.fromMe
+    && /@(s\.whatsapp\.net|lid)$/.test(String(x.key.remoteJid || ''))
+    && quando(x) >= desde && quando(x) <= ate);
+  const ids = [...new Set(recebidas.map(x => String(x.key.id)))];
+  const ja = new Set();
+  for (let i = 0; i < ids.length; i += 40) {
+    const lista = ids.slice(i, i + 40).map(id => `"${id.replace(/["\\]/g, '')}"`).join(',');
+    for (const m of (await sb(e, `atend_mensagens?wa_id=in.(${encodeURIComponent(lista)})&select=wa_id`) || [])) ja.add(m.wa_id);
+  }
+  const faltando = recebidas.filter(x => !ja.has(String(x.key.id))).sort((a, b) => quando(a) - quando(b));
+  const tipos = {};
+  for (const x of faltando) { const t = String(x.messageType || 'outro').slice(0, 40); tipos[t] = (tipos[t] || 0) + 1; }
+  const resumo = {
+    no_periodo: registros.length, recebidas: recebidas.length, ja_no_movitalk: recebidas.length - faltando.length,
+    faltando: faltando.length, conversas: new Set(faltando.map(x => x.key.remoteJid)).size, tipos,
+  };
+  if (!importar) return resumo;
+  let importadas = 0, puladas = 0, erros = 0;
+  const porConversa = new Map();
+  for (const x of faltando) {
+    if (Date.now() > prazoAte) { resumo.continua = true; break; }
+    try {
+      const r = await tratarWebhook(e, { event: 'messages.upsert', data: x, recuperacao: true });
+      if (r && r.recuperada) { importadas++; porConversa.set(r.conversa_id, (porConversa.get(r.conversa_id) || 0) + 1); }
+      else puladas++;
+    } catch (err) { erros++; console.error('[recuperar mensagens]', String(err.message).slice(0, 160)); }
+  }
+  for (const [cid, n] of porConversa) {
+    await sb(e, 'atend_mensagens', { method: 'POST', prefer: 'return=minimal', body: {
+      conversa_id: cid, direcao: 'sys', origem: 'recuperacao', tipo: 'texto',
+      conteudo: `📥 ${n === 1 ? 'A mensagem acima chegou' : `As ${n} mensagens acima chegaram`} com o sistema fora do ar e ${n === 1 ? 'foi recuperada' : 'foram recuperadas'} agora. O robô não respondeu: responda por aqui.`,
+    } }).catch(err => console.error('[recuperar mensagens] recado:', err.message));
+  }
+  return { ...resumo, importadas, puladas, erros, conversas_importadas: porConversa.size };
+}
+
 /* O texto de uma mensagem do WhatsApp, onde quer que ele venha. */
 function textoDaMensagem(msg) {
   msg = msg || {};
@@ -5314,6 +5387,10 @@ async function tratarWebhookInterno(e, body) {
 
   const d = body.data || body.message || body;
   const key = d.key || {};
+  // mensagem que chegou com o sistema fora do ar (ver mensagens.recuperar): entra
+  // com o horário original, vai para a fila humana e NADA fala com o cliente
+  const recuperacao = body.recuperacao === true;
+  const quandoOriginal = recuperacao ? horaDaMensagemWa(d) : null;
 
   // edição chega antes do filtro de "mensagem própria": editar pelo celular da
   // empresa também precisa aparecer aqui
@@ -5382,7 +5459,8 @@ async function tratarWebhookInterno(e, body) {
   // ---- resposta do dono a um alerta do MONITOR DE CTO (MoviFiber) ----
   // Vem antes da conversa de propósito: "1" do dono é comando, não atendimento,
   // e não pode abrir card no Kanban nem rodar o menu do bot.
-  if (tipo === 'texto' && texto) {
+  // (recuperada horas depois não vale como comando: o alerta já passou)
+  if (tipo === 'texto' && texto && !recuperacao) {
     try {
       const citado = msg.extendedTextMessage?.contextInfo?.stanzaId || null;
       const mon = await respostaMonitorCto(e, { fone, texto, waId, citado });
@@ -5409,7 +5487,7 @@ async function tratarWebhookInterno(e, body) {
         contato_nome: d.pushName || body.pushName || fone,
         coluna: 'novos',
         ultima_msg: texto.slice(0, 200),
-        ultima_msg_em: new Date().toISOString(),
+        ultima_msg_em: quandoOriginal || new Date().toISOString(),
         nao_lidas: 1,
       },
     });
@@ -5504,6 +5582,7 @@ async function tratarWebhookInterno(e, body) {
   const linhaMsg = {
     conversa_id: conversa.id, direcao: 'in',
     conteudo: texto || rotulo, tipo, wa_id: waId, midia_url: caminhoMidia,
+    ...(quandoOriginal ? { created_at: quandoOriginal } : {}),
     ...(local ? { localizacao: local } : {}),
     ...(transcricao !== null ? { transcricao } : {}),
   };
@@ -5516,15 +5595,30 @@ async function tratarWebhookInterno(e, body) {
     return sb(e, 'atend_mensagens', { method: 'POST', body: semTexto });
   });
   const chegouEm = (Array.isArray(gravada) ? gravada[0] : gravada)?.created_at || null;
+  // recuperada não passa à frente de uma mensagem mais nova no card
+  const ultimaEm = quandoOriginal || new Date().toISOString();
+  const passaAFrente = !recuperacao || !conversa.ultima_msg_em || String(conversa.ultima_msg_em) <= ultimaEm;
   await sb(e, `atend_conversas?id=eq.${conversa.id}`, {
     method: 'PATCH', prefer: 'return=minimal',
     body: {
       // com a transcrição, o card mostra o que o cliente disse, não só "Áudio"
-      ultima_msg: (texto || (transcricao ? '🎤 ' + transcricao : rotulo)).slice(0, 200),
-      ultima_msg_em: new Date().toISOString(),
+      ...(passaAFrente ? { ultima_msg: (texto || (transcricao ? '🎤 ' + transcricao : rotulo)).slice(0, 200), ultima_msg_em: ultimaEm } : {}),
       nao_lidas: (conversa.nao_lidas || 0) + 1,
     },
   });
+
+  // Recuperada: para aqui. Nada de robô, aviso de fila, instabilidade ou
+  // pesquisa horas depois — a conversa vai para a fila humana (se não está com
+  // um atendente) e quem atender responde.
+  if (recuperacao) {
+    if (conversa.bot_ativo !== false) {
+      await sb(e, `atend_conversas?id=eq.${conversa.id}`, {
+        method: 'PATCH', prefer: 'return=minimal',
+        body: { coluna: 'fila', bot_ativo: false, fila_desde: new Date().toISOString() },
+      });
+    }
+    return { ok: true, recuperada: true, conversa_id: conversa.id };
+  }
 
   // daqui para baixo (instabilidade, pesquisa, fluxo) o áudio conta como o que
   // foi dito; "opção dois" falado vira o "2" que o menu espera
@@ -7842,8 +7936,9 @@ async function talvezVarrer(e, forcar) {
 
 async function tratarCron(e) {
   const inicioCiclo = Date.now();
-  // vídeos de status com mais de 10 dias: a rotina diária sempre confere
-  try { await limparVideosStatus(e); } catch (err) { console.error('[status] limpeza (cron):', err.message); }
+  // vídeos de status com mais de 10 dias. Esta rotina também roda de carona na
+  // varredura de inatividade (a cada ~2 min): por isso a versão com trava de 1 h
+  await talvezLimparVideosStatus(e);
   const agora = new Date().toISOString();
   const pend = await sb(e,
     `atend_agendamentos?enviado_em=is.null&quando=lte.${agora}&select=id,texto,conversa_id&limit=50`);
@@ -9196,6 +9291,28 @@ async function handler(req, res) {
       // de carona: vídeos de status com mais de 10 dias (no máximo 1x por hora)
       const limpeza = await esperarNoMaximo(talvezLimparVideosStatus(e), 8000, null);
       return res.status(200).json({ ok: true, campanhas: r.campanhas || 0, ...(limpeza ? { status_videos_apagados: limpeza.apagados || 0 } : {}) });
+    }
+
+    /* Recuperar mensagens que chegaram com o sistema fora do ar (ver
+       recuperarMensagens). Chamada pelo banco com o token do monitor, como o
+       pulso. Sem importar: true, só conta (nada muda). */
+    if (acao === 'mensagens.recuperar') {
+      const cfgM = await sbUm(e, 'atend_whatsapp_monitor?id=eq.1&select=token').catch(() => null);
+      const veio = Buffer.from(String(req.headers['x-monitor-token'] || ''));
+      const certo = Buffer.from(String((cfgM && cfgM.token) || ''));
+      if (certo.length < 32 || veio.length !== certo.length || !crypto.timingSafeEqual(veio, certo)) {
+        return res.status(401).json({ ok: false });
+      }
+      const desde = Date.parse(String(body.desde || '')), ate = Date.parse(String(body.ate || ''));
+      if (!desde || !ate || ate <= desde || ate - desde > 3 * 864e5) {
+        return res.status(400).json({ ok: false, error: 'Janela inválida (desde/ate, até 3 dias).' });
+      }
+      try {
+        const r = await recuperarMensagens(e, { desde, ate, importar: body.importar === true, prazoAte: inicioReq + 45000 });
+        return res.status(200).json({ ok: true, ...r });
+      } catch (err) {
+        return res.status(200).json({ ok: false, error: String(err.message).slice(0, 200) });
+      }
     }
 
     if (acao === 'cron') {
