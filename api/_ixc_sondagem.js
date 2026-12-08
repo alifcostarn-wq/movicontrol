@@ -190,7 +190,7 @@ export async function sondarContasFinanceiro(io, { dias = 30, agora = new Date()
     recebimentos_desde: desde, titulos_lidos: titulos.length, campo_da_conta, erro_recebimentos: erroRec, contas };
 }
 
-/* Pedido: [{ tabela, contar?: [campos], filtro?: { qtype, query, oper } }]
+/* Pedido: [{ tabela, contar?: [campos], filtro?: { qtype, query, oper }, ordem? }]
    ou { contas_financeiro: true, dias? } para os caixas e contas do financeiro. */
 export async function sondarIxc(io, pedido, { agora = new Date() } = {}) {
   const itens = (Array.isArray(pedido) ? pedido : []).slice(0, MAX_TABELAS);
@@ -224,13 +224,16 @@ export async function sondarIxc(io, pedido, { agora = new Date() } = {}) {
     const filtro = f && /^[a-z0-9_.]{3,80}$/.test(String(f.qtype || '')) && ['=', '>', '<', '>=', '<=', '!=', 'L'].includes(f.oper || '=')
       ? { qtype: String(f.qtype), query: String(f.query ?? '').slice(0, 40), oper: f.oper || '=' }
       : { qtype: `${t}.id`, query: '0', oper: '>' };
+    // a ordem vai pela tabela do filtro: há recurso cujo SQL usa outro nome
+    // (cliente_contrato_comodato filtra e ordena por "movimento_produtos.*")
+    const ordem = it.ordem && /^[a-z0-9_.]{3,80}$/.test(String(it.ordem)) ? String(it.ordem) : `${filtro.qtype.split('.')[0]}.id`;
     const contar = (Array.isArray(it.contar) ? it.contar : []).filter(podeContar).slice(0, 10);
     // combinações de campos técnicos (ex.: OLT × perfil × VLAN) e formato dos valores
     const cruzar = (Array.isArray(it.cruzar) ? it.cruzar : []).map(g => (Array.isArray(g) ? g : []).filter(podeContar).slice(0, 5)).filter(g => g.length >= 2).slice(0, 4);
     const formatos = (Array.isArray(it.formatos) ? it.formatos : []).filter(podeContar).slice(0, 10);
     const tudo = contar.length || cruzar.length || formatos.length || it.preenchidos === true;
     try {
-      const v = await io.ixcListar(t, { ...filtro, sortorder: 'asc' }, { paginas: tudo ? MAX_PAGINAS : 1, rp: tudo ? 1000 : 1 });
+      const v = await io.ixcListar(t, { ...filtro, sortname: ordem, sortorder: 'asc' }, { paginas: tudo ? MAX_PAGINAS : 1, rp: tudo ? 1000 : 1 });
       const regs = (v && v.registros) || [];
       const r = { total: v ? v.total : 0, lidos: regs.length, campos: regs[0] ? Object.keys(regs[0]).sort() : [] };
       if (contar.length) {
@@ -266,7 +269,7 @@ export async function sondarIxc(io, pedido, { agora = new Date() } = {}) {
       }
       tabelas[tabelas[t] ? `${t}#${Object.keys(tabelas).length}` : t] = r;
     } catch (err) {
-      tabelas[t] = { erro: String((err && err.message) || err).replace(/\d{6,}/g, '(número)').slice(0, 200) };
+      tabelas[tabelas[t] ? `${t}#${Object.keys(tabelas).length}` : t] = { erro: String((err && err.message) || err).replace(/\d{6,}/g, '(número)').slice(0, 200) };
     }
   }
   return { em: agora.toISOString(), tabelas };
