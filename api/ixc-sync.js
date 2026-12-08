@@ -30,7 +30,7 @@ import { processarLocalizacoesIxc } from './_ixc_localizacao.js';
 import { sondarIxc } from './_ixc_sondagem.js';
 import { lerFaturasAbertas } from './_ixc_faturas.js';
 import { copiarRedeFibra } from './_ixc_fibra.js';
-import { copiarEstoqueDoIxc } from './_ixc_estoque.js';
+import { copiarEstoqueDoIxc, resolverComodatosIxc } from './_ixc_estoque.js';
 import { reconciliarFibra, processarVinculosFibra } from './_ixc_fibra_sinc.js';
 import { inicioOnu, pendentesOnu, portasDaCaixa, autorizarOnu, continuarOnu, desautorizarOnu, ErroOnu, serialLimpo, noMaximo, BOTAO_LIBERAR, BOTAO_GRAVAR, BOTAO_EXCLUIR } from './_ixc_onu.js';
 
@@ -449,6 +449,12 @@ async function rodarOs(cfg, prazo) {
         extra.estoque_em = new Date(agora).toISOString();
         etapa('estoque');
       }
+      // de quem é cada comodato no IXC (para a carga do estoque no MoviOne): poucos por rodada, até acabar
+      try {
+        const rc = await resolverComodatosIxc(io, { agora: new Date(agora), ate: Math.min(prazo - 15e3, Date.now() + 20e3) });
+        if (rc.lidos || rc.pendentes) resultado.comodatos_ixc = rc;
+      } catch (err) { resultado.comodatos_ixc = { ok: false, erro: semDadosDoCliente(err.message || err) }; }
+      etapa('comodatos');
       // vínculos que o MoviFiber mudou → cadastro de fibra no IXC
       if (['teste', 'ativo'].includes(cfg.fibra_gravar)) {
         try { resultado.fibra_vinculos = await processarVinculosFibra(io, { modo: cfg.fibra_gravar, clienteTeste: cfg.fibra_teste, max: 6, agora: new Date(agora), ate: prazo }); }

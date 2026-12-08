@@ -21,7 +21,8 @@ export const linhaSaldo = (s, em) => ({ id: String(s.id), id_produto: idValido(s
   almox_ativo: texto(s.almox_ativo).toUpperCase() !== 'N', saldo: numero(s.saldo) ?? 0, lido_em: em });
 export const linhaPatrimonio = (p, em) => ({ id: String(p.id), id_produto: idValido(p.id_produto), descricao: texto(p.descricao).slice(0, 200) || null, serial: texto(p.serial).slice(0, 60) || null,
   situacao: texto(p.situacao).slice(0, 4) || null, estado: texto(p.estado).slice(0, 4) || null, id_almox: idValido(p.id_almoxarifado),
-  aguardando_instalacao: texto(p.aguardando_instalacao).toUpperCase() === 'S', em_laboratorio: texto(p.em_laboratorio).toUpperCase() === 'S', lido_em: em });
+  aguardando_instalacao: texto(p.aguardando_instalacao).toUpperCase() === 'S', em_laboratorio: texto(p.em_laboratorio).toUpperCase() === 'S',
+  id_movimento_produto: idValido(p.id_movimento_produto), lido_em: em });
 
 async function copiar(io, tabelaIxc, tabela, linha, em, paginas = 6) {
   const v = await io.ixcListar(tabelaIxc, { qtype: `${tabelaIxc}.id`, query: '0', oper: '>', sortorder: 'asc' }, { paginas, rp: 1000 });
@@ -42,5 +43,59 @@ export async function copiarEstoqueDoIxc(io, { agora = new Date() } = {}) {
     catch (err) { r[tab] = { erro: String((err && err.message) || err).replace(/\d{6,}/g, '(número)').slice(0, 200) }; r.ok = false; }
   }
   r.ms = Date.now() - ini;
+  return r;
+}
+
+// ============================================================================
+// DE QUEM É CADA COMODATO NO IXC (para a carga do estoque no MoviOne)
+// ----------------------------------------------------------------------------
+// O IXC não expõe o comodato como recurso da API: para ele, comodato é uma
+// SAÍDA de estoque presa ao contrato. O caminho é o patrimônio em comodato
+// (situação 4) → o movimento que o levou (id_movimento_produto) → a saída
+// desse movimento (vd_saida) → cliente e contrato. Da saída só ficam os ids e
+// a data: o resto do registro (nome, endereço, documento) nunca é guardado.
+// Poucos por rodada, até acabar; patrimônio que mudou de movimento é relido.
+// ============================================================================
+export async function resolverComodatosIxc(io, { agora = new Date(), max = 12, ate = Date.now() + 20e3 } = {}) {
+  const [pats, feitos] = await Promise.all([
+    io.sb('ixc_patrimonio?situacao=eq.4&select=id,id_movimento_produto&limit=5000'),
+    io.sb('ixc_patrimonio_comodato?select=patrimonio_id,id_movimento&limit=5000'),
+  ]);
+  const ja = new Map((feitos || []).map(x => [String(x.patrimonio_id), String(x.id_movimento || '')]));
+  const pend = (pats || []).filter(x => ja.get(String(x.id)) !== String(x.id_movimento_produto || ''));
+  const r = { pendentes: pend.length, lidos: 0, ok: 0, sem_saida: 0, sem_movimento: 0, erros: 0 };
+  for (const x of pend.slice(0, max)) {
+    if (Date.now() > ate) break;
+    const linha = { patrimonio_id: String(x.id), id_movimento: idValido(x.id_movimento_produto), id_saida: null, id_cliente: null,
+      id_contrato: null, data_saida: null, status: 'sem_movimento', erro: null, lido_em: agora.toISOString() };
+    try {
+      if (linha.id_movimento) {
+        const mv = await io.ixcListar('movimento_produtos', { qtype: 'movimento_produtos.id', query: linha.id_movimento, oper: '=' }, { paginas: 1, rp: 1 });
+        const m = ((mv && mv.registros) || [])[0];
+        if (m) {
+          linha.id_saida = idValido(m.id_saida);
+          linha.status = 'sem_saida';
+          if (linha.id_saida) {
+            const sd = await io.ixcListar('vd_saida', { qtype: 'vd_saida.id', query: linha.id_saida, oper: '=' }, { paginas: 1, rp: 1 });
+            const v = ((sd && sd.registros) || [])[0];
+            if (v) {
+              linha.id_cliente = idValido(v.id_cliente);
+              linha.id_contrato = idValido(v.id_contrato);
+              const d = String(v.data_saida || v.data_emissao || '').slice(0, 10);
+              linha.data_saida = /^\d{4}-\d{2}-\d{2}$/.test(d) && d !== '0000-00-00' ? d : null;
+              linha.status = linha.id_cliente ? 'ok' : 'sem_saida';
+            }
+          }
+        }
+      }
+    } catch (err) {
+      linha.status = 'erro';
+      linha.erro = String((err && err.message) || err).replace(/\d{6,}/g, '(número)').slice(0, 160);
+    }
+    await io.sb('ixc_patrimonio_comodato?on_conflict=patrimonio_id', { method: 'POST', prefer: 'resolution=merge-duplicates,return=minimal', body: [linha] });
+    r.lidos++;
+    if (linha.status === 'ok') r.ok++; else if (linha.status === 'sem_saida') r.sem_saida++; else if (linha.status === 'sem_movimento') r.sem_movimento++; else r.erros++;
+  }
+  r.pendentes -= r.lidos;
   return r;
 }
