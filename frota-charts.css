@@ -1,0 +1,269 @@
+/* Componentes de gráficos do dashboard da frota. */
+#page-frota .frota-chart {
+  --fc-abastecimento: #5a56e7;
+  --fc-manutencao: #159c96;
+  --fc-despesa: #e89632;
+  --fc-texto: var(--ff-ink, var(--text));
+  --fc-secundario: var(--ff-muted, var(--text2));
+  --fc-linha: var(--ff-line, var(--border));
+  --fc-card: var(--ff-card, var(--surface));
+  --fc-fundo: var(--ff-bg, var(--surface2));
+  min-width: 0;
+  color: var(--fc-texto);
+}
+body.dark-mode #page-frota .frota-chart {
+  --fc-abastecimento: #827aff;
+  --fc-manutencao: #38c2b6;
+  --fc-despesa: #ffc366;
+}
+#page-frota .frota-chart-serie-abastecimento { background: var(--fc-abastecimento); }
+#page-frota .frota-chart-serie-manutencao { background: var(--fc-manutencao); }
+#page-frota .frota-chart-serie-despesa { background: var(--fc-despesa); }
+
+#page-frota .frota-chart-legenda {
+  display: flex;
+  gap: 5px 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+#page-frota .frota-chart-filtro {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--fc-linha);
+  background: var(--fc-card);
+  color: var(--fc-secundario);
+  padding: 5px 8px;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color .18s, color .18s, border-color .18s;
+}
+#page-frota .frota-chart-filtro[aria-pressed="false"] { background: var(--fc-fundo); text-decoration: line-through; }
+#page-frota .frota-chart-filtro:hover { border-color: var(--ff-primary, var(--accent)); color: var(--fc-texto); }
+#page-frota .frota-chart-filtro[aria-pressed="false"] i { background: var(--fc-linha); }
+#page-frota .frota-chart-filtro i,
+#page-frota .frota-chart-composicao-item i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+
+#page-frota .frota-chart-barras {
+  --fc-altura-plot: clamp(110px, 15vw, 178px);
+  --fc-altura-rotulos: 32px;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 10px;
+  padding-top: 8px;
+}
+#page-frota .frota-chart-escala {
+  position: relative;
+  height: var(--fc-altura-plot);
+  min-width: 49px;
+  width: max-content;
+}
+#page-frota .frota-chart-escala span {
+  display: block;
+  position: absolute;
+  top: var(--fc-y);
+  right: 0;
+  transform: translateY(-50%);
+  white-space: nowrap;
+  color: var(--fc-secundario);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+#page-frota .frota-chart-colunas {
+  position: relative;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--fc-meses), minmax(0, 1fr));
+}
+#page-frota .frota-chart-colunas::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 var(--fc-altura-rotulos);
+  background: repeating-linear-gradient(to bottom, var(--fc-linha) 0 1px, transparent 1px var(--fc-grade));
+  border-bottom: 1px solid var(--fc-linha);
+  pointer-events: none;
+}
+#page-frota .frota-chart-coluna {
+  display: grid;
+  grid-template-rows: var(--fc-altura-plot) var(--fc-altura-rotulos);
+  position: relative;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  color: var(--fc-secundario);
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+  transition: background-color .18s;
+}
+#page-frota .frota-chart-coluna:hover,
+#page-frota .frota-chart-coluna:focus-visible,
+#page-frota .frota-chart-coluna[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--fc-abastecimento) 8%, transparent);
+  z-index: 2;
+}
+#page-frota .frota-chart-barra {
+  position: relative;
+  display: block;
+  height: 100%;
+}
+#page-frota .frota-chart-pilha {
+  position: absolute;
+  display: flex;
+  flex-direction: column-reverse;
+  width: min(42px, 68%);
+  left: 50%;
+  bottom: 0;
+  height: var(--fc-altura);
+  transform: translateX(-50%);
+  transform-origin: bottom center;
+  border-radius: 6px 6px 0 0;
+  overflow: hidden;
+  animation: frota-chart-pop .55s cubic-bezier(.2,.72,.32,1) both;
+}
+#page-frota .frota-chart-pilha span {
+  flex: 0 0 var(--fc-fracao);
+  transition: filter .18s;
+}
+#page-frota .frota-chart-coluna:hover .frota-chart-pilha span,
+#page-frota .frota-chart-coluna:focus-visible .frota-chart-pilha span { filter: saturate(1.3) brightness(1.04); }
+#page-frota .frota-chart-mes {
+  display: grid;
+  place-content: center;
+  padding: 1px 2px 0;
+  text-align: center;
+  font-size: clamp(9px, 1vw, 11px);
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+#page-frota .frota-chart-leitura {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+#page-frota .frota-chart-tooltip {
+  display: none;
+  box-sizing: border-box;
+  position: absolute;
+  z-index: 3;
+  top: 7px;
+  left: 50%;
+  width: 184px;
+  text-align: left;
+  padding: 10px;
+  border-radius: 10px;
+  color: #f7f8ff;
+  background: #19213d;
+  box-shadow: 0 8px 24px #10152a30;
+  font-size: 11px;
+}
+#page-frota .frota-chart-coluna:first-child:not(:only-child) .frota-chart-tooltip { left: 0; --fc-tooltip-x: 0%; }
+#page-frota .frota-chart-coluna:last-child:not(:only-child) .frota-chart-tooltip { left: 100%; --fc-tooltip-x: -100%; }
+#page-frota .frota-chart-coluna:not([data-frota-dica-dispensada]):is(:hover,:focus-visible,[aria-expanded="true"]) .frota-chart-tooltip {
+  display: block;
+  transform: translateX(var(--fc-tooltip-x, -50%));
+  animation: frota-chart-dica .15s ease-out both;
+}
+#page-frota .frota-chart-tooltip-linha,
+#page-frota .frota-chart-tooltip-total { display: flex; justify-content: space-between; gap: 6px; margin-top: 3px; }
+#page-frota .frota-chart-tooltip-total { margin-top: 5px; padding-top: 5px; border-top: 1px solid #ffffff35; }
+#page-frota .frota-chart-tooltip-linha b,
+#page-frota .frota-chart-tooltip-total b { white-space: nowrap; }
+
+#page-frota .frota-chart-composicao {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  gap: 13px;
+  align-items: center;
+}
+#page-frota .frota-chart-anel {
+  position: relative;
+  display: grid;
+  place-items: center;
+  justify-self: center;
+  width: clamp(132px, 16vw, 160px);
+  aspect-ratio: 1;
+}
+#page-frota .frota-chart-rosca {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(var(--fc-fatias));
+  mask-image: radial-gradient(circle, transparent 55%, #000 56%);
+  animation: frota-chart-rosca .55s ease-out both;
+}
+#page-frota .frota-chart-total {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  text-align: center;
+  max-width: 74%;
+  overflow-wrap: anywhere;
+}
+#page-frota .frota-chart-total span { font-size: 11px; color: var(--fc-secundario); }
+#page-frota .frota-chart-total strong { font-size: clamp(12px, 1.5vw, 16px); letter-spacing: -.025em; font-variant-numeric: tabular-nums; }
+#page-frota .frota-chart-composicao-legenda { list-style: none; margin: 0; padding: 0; }
+#page-frota .frota-chart-composicao-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  font-size: 12px;
+}
+#page-frota .frota-chart-composicao-item + .frota-chart-composicao-item { border-top: 1px solid var(--fc-linha); }
+#page-frota .frota-chart-composicao-item span { overflow-wrap: anywhere; }
+#page-frota .frota-chart-composicao-item small {
+  min-width: 38px;
+  color: var(--fc-secundario);
+  text-align: right;
+  font-size: 11px;
+}
+#page-frota .frota-chart-composicao-item strong { min-width: 78px; text-align: right; font-variant-numeric: tabular-nums; }
+#page-frota .frota-chart-vazio {
+  display: grid;
+  place-content: center;
+  min-height: 145px;
+  margin: 0;
+  padding: 16px;
+  color: var(--ff-muted, var(--text2));
+  text-align: center;
+  font-size: 13px;
+}
+#page-frota .frota-chart-privacidade { display: none; }
+body.valores-ocultos #page-frota .frota-chart :is(.frota-chart-valor, .frota-chart-tooltip, .frota-chart-leitura),
+body.valores-ocultos #page-frota .frota-chart-escala span { display: none !important; }
+body.valores-ocultos #page-frota .frota-chart-privacidade { display: block; text-align: center; color: var(--fc-secundario); }
+body.valores-ocultos #page-frota .frota-chart-evolucao .frota-chart-privacidade { padding-top: 3px; font-size: 11px; }
+body.valores-ocultos #page-frota .frota-chart-pilha { visibility: hidden; }
+body.valores-ocultos #page-frota .frota-chart-coluna { cursor: default; }
+body.valores-ocultos #page-frota .frota-chart-rosca { background: var(--fc-linha); }
+
+@keyframes frota-chart-dica { from { opacity: 0; } to { opacity: 1; } }
+@keyframes frota-chart-pop {
+  from { transform: translateX(-50%) scaleY(0); opacity: .35; }
+  to { transform: translateX(-50%) scaleY(1); opacity: 1; }
+}
+@keyframes frota-chart-rosca {
+  from { opacity: 0; transform: rotate(-14deg) scale(.96); }
+  to { opacity: 1; transform: rotate(0) scale(1); }
+}
+@media (max-width: 520px) {
+  #page-frota .frota-chart-barras { --fc-altura-plot: 122px; gap: 6px; }
+  #page-frota .frota-chart-escala { min-width: 42px; }
+  #page-frota .frota-chart-composicao-item { gap: 6px; }
+  #page-frota .frota-chart-coluna:nth-child(2):not(:last-child) .frota-chart-tooltip { left: 0; --fc-tooltip-x: 0%; }
+  #page-frota .frota-chart-coluna:nth-last-child(2):not(:first-child) .frota-chart-tooltip { left: 100%; --fc-tooltip-x: -100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #page-frota .frota-chart :is(.frota-chart-filtro,.frota-chart-coluna,.frota-chart-pilha,.frota-chart-pilha span,.frota-chart-tooltip,.frota-chart-rosca) {
+    animation: none;
+    transition: none;
+  }
+}

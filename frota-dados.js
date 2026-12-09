@@ -110,6 +110,7 @@
       ano: numero(campos.ano, 'ano', 1886, 2100, 0),
       km_inicial: numero(campos.km_inicial, 'quilometragem inicial', 0, 2147483647, 0) ?? 0,
       responsavel: texto(campos.responsavel, 'responsável', 200), ativo: campos.ativo !== false,
+      centro_custo: texto(campos.centro_custo, 'centro de custo', 200),
       observacoes: texto(campos.observacoes, 'observações', 2000)
     };
   }
@@ -135,6 +136,9 @@
       veiculo_id, tipo, data, km, valor, litros, preco_litro, proxima_data, proximo_km,
       descricao: texto(campos.descricao, 'descrição', 2000, !abastecimento),
       fornecedor: texto(campos.fornecedor, 'fornecedor', 200), responsavel: texto(campos.responsavel, 'responsável', 200),
+      forma_pagamento: texto(campos.forma_pagamento, 'forma de pagamento', 200),
+      referencia_documento: texto(campos.referencia_documento, 'referência do comprovante', 200),
+      tanque_cheio: abastecimento && campos.tanque_cheio ? campos.tanque_cheio === 'true' : null,
       combustivel: abastecimento ? texto(campos.combustivel, 'combustível', 200, true) : null,
       categoria: abastecimento ? null : texto(campos.categoria, 'categoria', 200),
       observacoes: texto(campos.observacoes, 'observações', 2000)
