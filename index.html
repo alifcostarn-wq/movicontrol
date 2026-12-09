@@ -4788,7 +4788,8 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
           <div id="ent-serial-box" style="display:none">
             <label class="form-label" style="display:block;margin-bottom:5px">📟 Serial e MAC de cada unidade<span style="color:var(--danger)">*</span></label>
             <div style="font-size:11.5px;color:var(--text3);margin-bottom:8px">Cada equipamento fica vinculado ao próprio serial. Enter pula ao próximo campo — ideal com leitor de código de barras.</div>
-            <div class="est4-ser-rows" id="ent-ser-rows"><div style="font-size:11.5px;color:var(--text3);text-align:center;padding:12px">Informe a quantidade para gerar as linhas.</div></div>
+            <button type="button" class="btn perm-edit" id="ent-btn-camera" onclick="entAbrirCamera()" style="width:100%;margin-bottom:8px;justify-content:center">📷 Ler com a câmera do celular</button>
+            <div class="est4-ser-rows" id="ent-ser-rows"><div style="font-size:11.5px;color:var(--text3);text-align:center;padding:12px">Informe a quantidade ou leia com a câmera: cada número de série lido soma uma unidade.</div></div>
             <div class="est4-ser-prog" id="ent-ser-prog" style="display:none">
               <div class="est4-ser-pbar"><i id="ent-ser-fill" style="width:0%"></i></div>
               <span id="ent-ser-count">0/0</span>
@@ -21988,7 +21989,7 @@ function abrirModalEntrada(pecaId){
   document.getElementById('ent-qtd').value='';
   document.getElementById('ent-custo').value='';
   document.getElementById('ent-motivo').value='';
-  document.getElementById('ent-ser-rows').innerHTML = '<div style="font-size:11.5px;color:var(--text3);text-align:center;padding:12px">Informe a quantidade para gerar as linhas.</div>';
+  document.getElementById('ent-ser-rows').innerHTML = '<div style="font-size:11.5px;color:var(--text3);text-align:center;padding:12px">Informe a quantidade ou leia com a câmera: cada número de série lido soma uma unidade.</div>';
   document.getElementById('ent-ser-prog').style.display='none';
   entPecaChange();
   abrirModal('modal-entrada');
@@ -22010,17 +22011,139 @@ function entQtdChange(){
       wrap.innerHTML = Array.from({length:q},(_,i)=>`
         <div class="est4-ser-row">
           <span class="est4-ser-idx">${i+1}</span>
-          <input type="text" class="i-sn" placeholder="Número de série" value="${prev[i]?.sn||''}" oninput="entSerCheck()" onkeydown="entSerEnter(event,this)">
-          <input type="text" class="i-mac" placeholder="MAC (opcional)" value="${prev[i]?.mac||''}" onkeydown="entSerEnter(event,this)">
+          <input type="text" class="i-sn" placeholder="Número de série" value="${escHtml(prev[i]?.sn||'').replace(/"/g,'&quot;')}" oninput="entSerCheck()" onkeydown="entSerEnter(event,this)">
+          <input type="text" class="i-mac" placeholder="MAC (opcional)" value="${escHtml(prev[i]?.mac||'').replace(/"/g,'&quot;')}" onkeydown="entSerEnter(event,this)">
         </div>`).join('');
       document.getElementById('ent-ser-prog').style.display='flex';
       entSerCheck();
     } else {
-      wrap.innerHTML = `<div style="font-size:11.5px;color:var(--text3);text-align:center;padding:12px">${q>200?'Máximo de 200 unidades por entrada.':'Informe a quantidade para gerar as linhas.'}</div>`;
+      wrap.innerHTML = `<div style="font-size:11.5px;color:var(--text3);text-align:center;padding:12px">${q>200?'Máximo de 200 unidades por entrada.':'Informe a quantidade ou leia com a câmera: cada número de série lido soma uma unidade.'}</div>`;
       document.getElementById('ent-ser-prog').style.display='none';
     }
   }
   entResumoCusto();
+}
+// ---------- ENTRADA: números de série pela câmera ----------
+// O leitor (leitor-codigo.js) só é baixado quando a câmera abre.
+function carregarLeitorCodigo(){
+  if(window.LeitorCodigo) return Promise.resolve();
+  if(!window._leitorCodigoProm){
+    window._leitorCodigoProm = new Promise((ok, falha)=>{
+      const sc = document.createElement('script');
+      sc.src = '/leitor-codigo.js?v=1'; sc.async = true;
+      sc.onload = ()=> window.LeitorCodigo ? ok() : falha(new Error('leitor'));
+      sc.onerror = ()=> falha(new Error('leitor'));
+      document.head.appendChild(sc);
+    }).catch(e=>{ window._leitorCodigoProm = null; throw e; });
+  }
+  return window._leitorCodigoProm;
+}
+let _entCam = null;   // { lidos:[{tipo,linha,valor,criou}], ref }
+const entCodMac = t => /^([0-9a-f]{2}[:\-.]?){5}[0-9a-f]{2}$/i.test(String(t||'').trim());
+const entCodNormMac = t => { const h = String(t||'').replace(/[^0-9a-f]/ig,''); return h.length===12 ? h.match(/.{2}/g).join(':').toUpperCase() : String(t||'').trim().toUpperCase(); };
+function entLinhas(){ return [...document.querySelectorAll('#ent-ser-rows .est4-ser-row')]; }
+// tamanho do número de série desta peça, pelo que já está cadastrado (quando um tamanho domina)
+function entTamanhoSerie(pecaId){
+  const t = _cpSeriais.filter(x=>x.peca_id==pecaId && x.serial).map(x=>String(x.serial).trim().length);
+  if(t.length<3) return null;
+  const c = {}; t.forEach(n=>c[n]=(c[n]||0)+1);
+  const [tam, n] = Object.entries(c).sort((a,b)=>b[1]-a[1])[0];
+  return n/t.length>=0.6 ? Number(tam) : null;
+}
+async function entAbrirCamera(){
+  if(soVerBarra()) return;
+  const p = _cpEstoque.find(x=>x.id==document.getElementById('ent-peca').value);
+  if(!p){ showToast('Escolha a peça antes de ler.', true); return; }
+  if(!p.serializado){ showToast('Esta peça não controla número de série.', true); return; }
+  try{ await carregarLeitorCodigo(); }
+  catch(_){ showToast('Não deu para abrir o leitor (internet?). Digite à mão.', true); return; }
+  _entCam = { lidos: [], ref: entTamanhoSerie(p.id), peca: p.id };
+  LeitorCodigo.abrir({
+    titulo: '📷 Entrada — ' + (p.nome||'peça'),
+    dica: 'Mire no código de barras do número de série. Depois, se quiser, no do MAC.',
+    aoLer: entLerCodigos,
+    resumo: entCamResumo,
+    desfazer: entCamDesfazer,
+    aoFechar: ()=>{ entSerCheck(); entResumoCusto(); },
+  });
+}
+function entCamResumo(){
+  const rows = entLinhas();
+  const sn = rows.filter(r=>r.querySelector('.i-sn').value.trim()).length;
+  const mac = rows.filter(r=>r.querySelector('.i-mac').value.trim()).length;
+  return rows.length ? `${sn} de ${rows.length} unidade${rows.length===1?'':'s'} com número de série · ${mac} com MAC` : 'Nenhuma unidade ainda: cada número de série lido soma uma.';
+}
+function entLerCodigos(valores){
+  const c = _entCam, p = c && _cpEstoque.find(x=>x.id==c.peca);
+  if(!p) return { ok:false, msg:'Escolha a peça antes de ler.', usados:[] };
+  // só texto simples e curto (código de barras de etiqueta)
+  const lista = (valores||[]).map(v=>({ bruto:v, v:String(v).trim().toUpperCase() })).filter(x=>x.v && x.v.length<=40 && /^[A-Z0-9][A-Z0-9._:\/-]*$/.test(x.v));
+  const usados = (valores||[]).filter(v=>!lista.some(x=>x.bruto===v));     // lixo: não conta de novo
+  const msgs = []; let ok;
+  const macs = lista.filter(x=>entCodMac(x.v));
+  const sns  = lista.filter(x=>!entCodMac(x.v));
+  // número de série: um por leitura, com o tamanho dos desta peça
+  const ref = c.ref;
+  if(sns.length){
+    const cand = ref ? sns.filter(x=>x.v.length===ref) : sns;
+    if(ref && !cand.length){
+      usados.push(...sns.map(x=>x.bruto));
+      msgs.push(`Código com ${sns[0].v.length} caracteres ignorado: o número de série desta peça tem ${ref}.`); ok = false;
+    } else if(cand.length>1){
+      msgs.push('Mais de um código na imagem: mire só no número de série.'); ok = false;
+    } else {
+      const v = cand[0].v;
+      usados.push(...sns.map(x=>x.bruto));
+      let rows = entLinhas();
+      if(rows.some(r=>r.querySelector('.i-sn').value.trim().toUpperCase()===v)){ msgs.push(`${v} já foi lido nesta entrada.`); ok = false; }
+      else if(_cpSeriais.some(x=>(x.serial||'').toUpperCase()===v && x.status!=='baixado')){ msgs.push(`${v} já está cadastrado no estoque.`); ok = false; }
+      else {
+        let i = rows.findIndex(r=>!r.querySelector('.i-sn').value.trim()), criou = false;
+        if(i<0){
+          if(rows.length>=200){ msgs.push('Máximo de 200 unidades por entrada.'); ok = false; i = -2; }
+          else { document.getElementById('ent-qtd').value = rows.length+1; entQtdChange(); rows = entLinhas(); i = rows.length-1; criou = true; }
+        }
+        if(i>=0){
+          rows[i].querySelector('.i-sn').value = v;
+          c.lidos.push({ tipo:'sn', linha:i, valor:v, criou });
+          if(!c.ref) c.ref = v.length;     // a primeira leitura vira a referência de tamanho
+          entSerCheck(); entResumoCusto();
+          const faltam = entLinhas().filter(r=>!r.querySelector('.i-sn').value.trim()).length;
+          msgs.push(`Unidade ${i+1}: ${v}${faltam?` · faltam ${faltam}`:''}`); ok = true;
+        }
+      }
+    }
+  }
+  // MAC: vai para a unidade lida por último (ou a primeira com número de série e sem MAC)
+  for(const m of macs){
+    const mac = entCodNormMac(m.v);
+    const rows = entLinhas();
+    if(rows.some(r=>r.querySelector('.i-mac').value.trim().toUpperCase()===mac)){ usados.push(m.bruto); continue; }
+    if(_cpSeriais.some(x=>(x.mac||'').toUpperCase()===mac && x.status!=='baixado')){ usados.push(m.bruto); msgs.push(`MAC ${mac} já está cadastrado no estoque.`); if(ok===undefined) ok = false; continue; }
+    const ult = [...c.lidos].reverse().find(l=>l.tipo==='sn');
+    let i = ult && rows[ult.linha] && !rows[ult.linha].querySelector('.i-mac').value.trim() ? ult.linha : -1;
+    if(i<0) i = rows.findIndex(r=>r.querySelector('.i-sn').value.trim() && !r.querySelector('.i-mac').value.trim());
+    if(i<0){ if(!msgs.length){ msgs.push('Leia primeiro o número de série; depois o MAC.'); ok = false; } continue; }
+    rows[i].querySelector('.i-mac').value = mac;
+    c.lidos.push({ tipo:'mac', linha:i, valor:mac });
+    usados.push(m.bruto);
+    msgs.push(`Unidade ${i+1}: MAC ${mac}`); if(ok!==false) ok = true;
+  }
+  return { ok: ok===undefined ? null : ok, msg: msgs.join(' · '), usados };
+}
+function entCamDesfazer(){
+  const c = _entCam; if(!c || !c.lidos.length) return 'Nada para desfazer.';
+  const l = c.lidos.pop();
+  const rows = entLinhas(), r = rows[l.linha];
+  if(r) r.querySelector(l.tipo==='sn' ? '.i-sn' : '.i-mac').value = '';
+  // a unidade criada pela leitura sai junto, se ficou vazia e é a última
+  if(l.tipo==='sn' && l.criou && r && l.linha===rows.length-1 && !r.querySelector('.i-mac').value.trim()){
+    document.getElementById('ent-qtd').value = rows.length-1 || '';
+    entQtdChange();
+  }
+  if(!c.lidos.some(x=>x.tipo==='sn')) c.ref = entTamanhoSerie(c.peca);
+  entSerCheck(); entResumoCusto();
+  return `Desfeito: ${l.tipo==='sn'?'número de série':'MAC'} ${l.valor} (unidade ${l.linha+1}).`;
 }
 function entSerEnter(ev,el){
   if(ev.key!=='Enter') return;
