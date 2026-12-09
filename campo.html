@@ -1114,7 +1114,7 @@ async function atualizar(manual=false, smart=false){
   render();
   renderMeuEstoque();
   // Se estiver na aba rota, re-renderiza a lista (sem recalcular, só atualiza status)
-  if(_view==='rota' && _rotaState.paradas.length) _renderRota();
+  if(_view==='rota' && (_rotaState.paradas.length || (_rotaState.semCoord || []).length)) _renderRota();
   trjAvaliar();
 }
 
@@ -2175,7 +2175,8 @@ async function calcularRota(){
 
     if(!travadasComCoord.length && !livresComCoord.length){
       _rotaState = { ..._rotaState, paradas: [], semCoord };
-      $('rota-lista').innerHTML=htmlSemRota(semCoord) + `<div class="empty"><div class="empty-ico">📍</div>Nenhuma OS tem coordenada GPS cadastrada ainda.<br><small>A localização é preenchida ao finalizar uma OS no local ou no cadastro do cliente.</small></div>`;
+      if(htmlSemRota(semCoord)) _renderRota();   // os cartões das OS fora da rota, com as etapas
+      else $('rota-lista').innerHTML=`<div class="empty"><div class="empty-ico">📍</div>Nenhuma OS tem coordenada GPS cadastrada ainda.<br><small>A localização é preenchida ao finalizar uma OS no local ou no cadastro do cliente.</small></div>`;
       $('rota-map').style.display='none'; $('rota-acoes').style.display='none';
       return;
     }
@@ -2292,6 +2293,12 @@ function _renderRota(){
     $('rota-dash').style.display = 'none';
     $('rota-acoes').style.display = 'none';
     $('rota-map').style.display = 'none';
+    // nenhuma OS com localização, mas há OS fora da rota (ex.: estrutura): as etapas delas
+    const fora = htmlSemRota(semCoord);
+    if(fora){
+      $('rota-lista').innerHTML = fora + `<div class="empty"><div class="empty-ico">📍</div>Nenhuma OS tem coordenada GPS cadastrada ainda.<br><small>A localização é preenchida ao finalizar uma OS no local ou no cadastro do cliente.</small></div>`;
+      return;
+    }
     $('rota-lista').innerHTML = `
       <div class="rota-empty-banner">
         <div class="rota-empty-icon">🗺️</div>
@@ -3208,7 +3215,7 @@ async function abrirDet(id){
 
   // Dados do cliente
   html += `<div class="row-sec">
-    <div class="row-sec-title">${osSemCliente(os) ? '🏗️ Estrutura' : '👤 Cliente'}</div>
+    <div class="row-sec-title">${osDeEstrutura(os) ? '🏗️ Estrutura' : '👤 Cliente'}</div>
     <div class="drow"><span class="dlab">Nome</span><span class="dval">${os.cliente||'—'}</span></div>
     <div class="drow"><span class="dlab">Telefone</span><span class="dval">${os.telefone||'—'}</span></div>
     <div class="drow"><span class="dlab">Endereço</span><span class="dval">${os.endereco||'—'}</span></div>
@@ -3220,7 +3227,7 @@ async function abrirDet(id){
     html += `<div class="row-sec">
       <div class="row-sec-title">▶ Etapas desta OS</div>
       <div style="padding:2px 12px 12px">
-        <div style="font-size:12px;color:var(--tx3);margin-top:6px">${osSemCliente(os) ? '🏗️ OS de estrutura (sem cliente): fica fora da rota, então as etapas são por aqui.' : '📍 Cliente sem localização: a OS fica fora da rota, então as etapas são por aqui.'}</div>
+        <div style="font-size:12px;color:var(--tx3);margin-top:6px">${osDeEstrutura(os) ? '🏗️ OS de estrutura (sem cliente): fica fora da rota, então as etapas são por aqui.' : '📍 Cliente sem localização: a OS fica fora da rota, então as etapas são por aqui.'}</div>
         ${acoesSemRota(os, 'det')}
       </div>
     </div>`;
@@ -3314,7 +3321,7 @@ async function abrirDet(id){
       <div class="row-sec-title">🔕 Sem aviso ao cliente</div>
       <div style="font-size:12.5px;color:var(--tx2);padding:8px 12px 12px;line-height:1.5">OS de <b>retirada de equipamento</b>: o cliente <b>não é avisado</b> pelo WhatsApp ao assumir, chegar ou finalizar.</div>
     </div>`;
-  } else if(!['cancelada'].includes(os.status) && !osSemCliente(os)){
+  } else if(!['cancelada'].includes(os.status) && !osDeEstrutura(os)){
     // OS de estrutura não tem cliente para avisar
     html += `<div class="row-sec" style="margin-top:14px">
       <div class="row-sec-title">💬 Avisos ao cliente (automáticos)</div>
@@ -3380,7 +3387,13 @@ async function _carregarEquipDet(osId){
    ou chamado de ESTRUTURA do IXC, que não tem cliente), a OS ficava só num
    aviso, sem botão: o técnico não conseguia assumir, executar nem finalizar.
    Agora as etapas dela ficam no aviso da rota e no detalhe da OS. */
-function osSemCliente(os){ const c = String((os && os.cliente_id) || '').trim(); return !c || c === '0'; }
+// OS de estrutura: sem cliente e veio do IXC (o chamado de estrutura), ou sem cliente
+// e sem telefone. OS manual de cliente sem o cadastro ligado continua como OS de cliente.
+function osDeEstrutura(os){
+  const c = String((os && os.cliente_id) || '').trim();
+  if(c && c !== '0') return false;
+  return !!(os && os.ixc_os_id) || !String((os && os.telefone) || '').replace(/\D/g, '');
+}
 function acoesSemRota(os, ctx){
   if(!os || !ST_ATIVAS.includes(os.status)) return '';
   const det = ctx === 'det';
@@ -3402,17 +3415,17 @@ function htmlSemRota(lista){
   // situação de agora (a lista da rota é de quando ela foi calculada)
   const atuais = (lista || []).map(o => (_os || []).find(x => x.id === o.id) || o).filter(o => ST_ATIVAS.includes(o.status));
   if(!atuais.length) return '';
-  const estrutura = atuais.some(osSemCliente);
+  const estrutura = atuais.some(osDeEstrutura);
   return `<div class="alert warn" style="margin-top:6px">📍 ${atuais.length} OS sem localização ${atuais.length===1?'fica':'ficam'} fora da rota${estrutura?' (OS de estrutura não tem cliente)':''}. As etapas dela${atuais.length===1?'':'s'} ficam aqui:</div>`
     + atuais.map(o => {
       const st = ST_LB[o.status] || o.status, cl = ST_CL[o.status] || 's-aberta';
-      const nome = o.cliente || (osSemCliente(o) ? 'Estrutura' : 'Cliente');
+      const nome = o.cliente || (osDeEstrutura(o) ? 'Estrutura' : 'Cliente');
       return `<div class="rota-card semrota">
         <div class="rota-num" style="background:var(--tx3)">📍</div>
         <div class="rota-card-body">
           <div class="rota-cli">OS #${String(o.numero||0).padStart(4,'0')} — ${_escR(nome)}</div>
           <div class="rota-end">${_escR(o.endereco || '—')}${_refOs(o)?`<br><span class="rota-ref">📌 ${_escR(_refOs(o))}</span>`:''}</div>
-          <div class="rota-meta"><span class="st ${cl}" style="font-size:10.5px;padding:2px 8px"><span class="st-dot"></span>${st}</span>${osSemCliente(o)?'<span class="rota-tag">🏗️ Estrutura</span>':''}</div>
+          <div class="rota-meta"><span class="st ${cl}" style="font-size:10.5px;padding:2px 8px"><span class="st-dot"></span>${st}</span>${osDeEstrutura(o)?'<span class="rota-tag">🏗️ Estrutura</span>':''}</div>
           <div class="rota-nav"><a onclick="abrirDetOS(${o.id});return false;" href="#">📋 Detalhe</a></div>
           ${acoesSemRota(o, 'rota')}
         </div>
@@ -4633,7 +4646,7 @@ function abrirFin(evt, id){
   $('eq-dica').hidden=true;
   popularPecaSelect(); popularOrigemEquip(); renderFinPecas(); renderFinEquip();
   // OS de estrutura (sem cliente): não há assinatura de cliente nem equipamento obrigatório
-  _finSemCliente = osSemCliente(os);
+  _finSemCliente = osDeEstrutura(os);
   const eqOb = $('fin-eq-obrig'), eqDica = $('fin-eq-dica'), assBox = $('fin-assina-box');
   if(eqOb) eqOb.style.display = _finSemCliente ? 'none' : '';
   if(eqDica) eqDica.textContent = _finSemCliente
