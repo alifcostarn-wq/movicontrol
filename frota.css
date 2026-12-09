@@ -1,0 +1,146 @@
+/* Controles e diálogos exclusivos da página de veículos. */
+#page-frota .frota-barra,
+#page-frota .frota-acoes,
+#page-frota .frota-filtros,
+#page-frota .frota-rodape {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+#page-frota .frota-barra { justify-content: space-between; margin-bottom: 16px; }
+#page-frota .frota-abas {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+}
+#page-frota .frota-abas button,
+#page-frota .frota-fechar {
+  border: 0;
+  border-radius: 6px;
+  padding: 8px 12px;
+  background: transparent;
+  color: var(--text2);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+#page-frota .frota-abas [aria-pressed="true"] { background: var(--accent2); color: var(--accent-txt); }
+#page-frota .frota-filtros { align-items: flex-end; margin: 0 0 16px; }
+#page-frota label,
+#page-frota .frota-calculo {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text2);
+  min-width: 0;
+}
+#page-frota input,
+#page-frota select,
+#page-frota textarea {
+  padding: 8px 10px;
+  min-height: 36px;
+  min-width: 0;
+  max-width: 100%;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}
+#page-frota textarea { resize: vertical; }
+#page-frota :is(button,input,select,textarea):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#page-frota .frota-filtros select { max-width: 260px; }
+#page-frota .frota-resumo { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px; margin-bottom: 16px; }
+#page-frota .frota-indicador,
+#page-frota .frota-painel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+#page-frota .frota-indicador { padding: 14px 16px; display: grid; gap: 7px; align-content: start; color: var(--text2); }
+#page-frota .frota-indicador:first-child { border-left: 4px solid var(--accent); }
+#page-frota .frota-indicador strong { color: var(--text); font-size: clamp(16px,2vw,23px); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+#page-frota .frota-indicador small { font-size: 11px; }
+#page-frota .frota-painel { padding: 16px; min-width: 0; }
+#page-frota .frota-painel h3, #page-frota .frota-dialogo h3 { font-size: 16px; color: var(--text); margin: 0; }
+#page-frota .frota-painel h3 { margin-bottom: 12px; }
+#page-frota h3 small { font-size: 13px; font-weight: 400; color: var(--text2); }
+#page-frota .frota-tabela { width: 100%; min-width: 650px; }
+#page-frota .frota-tabela td { max-width: 300px; white-space: normal; overflow-wrap: anywhere; }
+#page-frota .frota-num { white-space: nowrap; font-variant-numeric: tabular-nums; }
+#page-frota .frota-link { color: var(--info); padding: 4px 6px; font-size: 12px; }
+#page-frota .frota-vazio { padding: 24px 12px; text-align: center; color: var(--text2); }
+#page-frota .frota-msg:not(:empty), #page-frota .frota-aviso { padding: 12px; margin-bottom: 12px; border-radius: 8px; }
+#page-frota .frota-msg:not(:empty) { color: var(--accent-txt); background: var(--accent2); }
+#page-frota .frota-erro, #page-frota .frota-aviso, #page-frota .frota-perigo { color: var(--danger-txt); }
+#page-frota .frota-aviso { background: var(--danger-bg); }
+#page-frota .frota-dialogo {
+  box-sizing: border-box;
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(560px, calc(100% - 24px));
+  max-height: calc(100dvh - 32px);
+  padding: 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 18px 60px rgb(0 0 0 / 25%);
+}
+#page-frota dialog::backdrop { background: rgb(0 0 0 / 50%); }
+#page-frota .frota-dialogo-cab { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+#page-frota .frota-fechar { font: 22px/1 sans-serif; }
+#page-frota .frota-form,
+#page-frota .frota-detalhes {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 14px;
+}
+#page-frota .frota-largo { grid-column: 1 / -1; }
+#page-frota .frota-especificos { display: contents; }
+#page-frota .frota-calculo output { font-size: 16px; font-weight: 700; color: var(--text); }
+#page-frota .frota-detalhes dt { color: var(--text2); font-size: 12px; }
+#page-frota .frota-detalhes dd { margin: 3px 0 0; color: var(--text); overflow-wrap: anywhere; white-space: pre-line; }
+#page-frota .frota-rodape { margin-top: 18px; justify-content: flex-end; }
+#page-frota .frota-erro:not(:empty) { margin: 12px 0 0; }
+@media (max-width: 760px) {
+  #page-frota .frota-resumo { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #page-frota .frota-filtros { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 480px) {
+  #page-frota .frota-form, #page-frota .frota-detalhes { grid-template-columns: 1fr; }
+  #page-frota .frota-dialogo { padding: 15px; }
+  #page-frota .frota-indicador { padding: 12px; }
+}
+.frota-menu-movel, .frota-fundo-menu { display: none; }
+@media (max-width: 760px) {
+  body:has(#page-frota.active) #sidebar { visibility: hidden; }
+  body.frota-menu-aberto:has(#page-frota.active) #sidebar { visibility: visible; }
+  body:has(#page-frota.active) .main { margin-left: 0; transition: none; }
+  body:has(#page-frota.active) .main > .content { padding: 14px 12px; }
+  body:has(#page-frota.active) .topbar { gap: 8px; height: auto; min-height: 52px; padding: 8px 12px; flex-wrap: wrap; }
+  body:has(#page-frota.active) .topbar-left { flex: 1; min-width: 90px; }
+  body:has(#page-frota.active) .page-sub { display: none; }
+  body:has(#page-frota.active) .frota-menu-movel { display: inline-block; }
+  body.frota-menu-aberto:has(#page-frota.active) .frota-fundo-menu {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    background: rgb(0 0 0 / 50%);
+    border: 0;
+  }
+  #page-frota .frota-indicador { min-width: 0; overflow-wrap: anywhere; }
+  #page-frota .frota-tabela td:first-child { white-space: nowrap; }
+}

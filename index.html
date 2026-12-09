@@ -15,6 +15,9 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script src="/visor-pdf.js" defer></script>
+<link rel="stylesheet" href="/frota.css">
+<script src="/frota-dados.js" defer></script>
+<script src="/frota.js" defer></script>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 :root{
@@ -4071,6 +4074,10 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
       <span class="nav-label">Clientes</span>
     </button>
+    <button class="nav-item" data-page="frota" data-tooltip="Controle de veículos" onclick="navTo('frota',this)">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4 11 2-6h12l2 6M3 12l1-1h16l1 1v6H3zM5 18v2m14-2v2M6 14h2m8 0h2"/></svg>
+      <span class="nav-label">Veículos</span>
+    </button>
     <button class="nav-item" data-page="fornecedores" data-tooltip="Fornecedores" onclick="navTo('fornecedores',this)">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/></svg>
       <span class="nav-label">Fornecedores</span>
@@ -5948,6 +5955,8 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
     <div class="page" id="page-intel">
       <div id="if-conteudo"></div>
     </div>
+
+    <div class="page" id="page-frota"></div>
 
     <!-- ====== FORNECEDORES ====== -->
     <div class="page" id="page-fornecedores">
@@ -8196,6 +8205,7 @@ const PAGE_META={
   analises:{title:'Diagnóstico Financeiro',sub:'Saúde financeira e painel de endividamento'},
   metricas:{title:'Métricas recorrentes',sub:'Análises da base de contratos, lidas direto do IXC'},
   bancos:{title:'Contas Bancárias',sub:'Gestão de contas, extratos e transferências'},
+  frota:{title:'Controle de veículos',sub:'Abastecimentos, manutenções e despesas da frota'},
   plano:{title:'Plano de Contas',sub:'Estrutura hierárquica de contas'},
   usuarios:{title:'Usuários do Sistema',sub:'Gerenciar acessos e permissões'},
   acessos:{title:'Acessos ao MoviOne',sub:'Quem entrou, quando e de onde'},
@@ -8261,6 +8271,7 @@ document.addEventListener('DOMContentLoaded', navInitAccordion);
 function navTo(page,btn){
   // tela não liberada para o usuário (Usuários › Módulos): fica onde está
   if(window._usuario && !podeTela(page)){ showToast('Seu usuário não tem acesso a esta tela.', true); return; }
+  if(page!=='frota' && document.getElementById('page-frota').classList.contains('active')) window.Frota?.fechar();
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(i=>i.classList.remove('active'));
   document.getElementById('page-'+page).classList.add('active');
@@ -8303,7 +8314,10 @@ function navTo(page,btn){
   else tr.innerHTML=btnTema+btnOcultar;
   // Render da página
   const renders={metricas:renderMetricas,intel:renderIntel,painel:renderPainel,diario:renderDiario,fluxo:renderFluxo,contas:renderContas,tesouraria:renderTesouraria,caixa:renderCaixa,governanca:renderGovernanca,simulador:renderSimulador,planejamento:renderPlan,analises:renderAnalises,cobranca:renderCobrancaModulo,clientes:()=>renderCadastro('clientes'),fornecedores:()=>renderCadastro('fornecedores'),plano:renderPlano,bancos:renderBancos,usuarios:renderUsuarios,acessos:()=>acsAbrir('movione'),'cp-acessos':()=>acsAbrir('movitec'),'cp-registros':renderRegistros,'cp-tecnicos':renderTecnicos,'cp-estoque':renderEstoque,'cp-estoque-bi':()=>estBiAbrir(false),'cp-movimentacoes':renderMovimentacoes,'cp-requisicoes':cmpAbrirReqEstoque,compras:cmpAbrir,'modelos-doc':asnRenderModelosPagina,roteadores:()=>rotRenderPagina(false),config:renderConfig};
-  renders[page]?.();
+  if(page==='frota'){
+    if(window.Frota) window.Frota.abrir();
+    else document.getElementById('page-frota').textContent='Não foi possível abrir a frota. Recarregue a página para tentar novamente.';
+  }else renders[page]?.();
   // Auto-sync IXC ao abrir a aba clientes (se configurado)
   if(page==='clientes' && typeof autoSyncIXC==='function') autoSyncIXC();
   atualizarBadges();
@@ -19690,7 +19704,7 @@ function temTelaFinanceira(u){
    gravações de quem só vê). Clientes, Campo e Documentos: trava só na tela.
    Tela por tela quem barra é a página; no banco a regra é por grupo (pode_modulo_editar):
    se TODAS as telas 💲 da pessoa forem "só ver", o banco recusa as alterações financeiras. */
-const TELAS_SO_VER = [...TELAS_FINANCEIRAS, 'cp-estoque', 'clientes', 'cp-registros', 'cp-tecnicos', 'cp-movimentacoes', 'modelos-doc', 'cobranca', 'metricas'];
+const TELAS_SO_VER = [...TELAS_FINANCEIRAS, 'cp-estoque', 'clientes', 'cp-registros', 'cp-tecnicos', 'cp-movimentacoes', 'modelos-doc', 'cobranca', 'metricas', 'frota'];
 function podeEditarTela(page, u){
   u = u || window._usuario; if(!u) return false;
   if(u.perfil==='admin') return true;
@@ -19736,7 +19750,7 @@ const MODULOS_MOVIONE = [
   { g:'Financeiro',      telas:[['fluxo','Fluxo de Caixa / DRE'],['contas','Contas a Pagar/Receber'],['compras','Compras'],['tesouraria','Tesouraria'],
                                 ['caixa','Fechamento de caixa'],['simulador','Simulador de Lucros'],['governanca','Governança'],['planejamento','Planejamento Financeiro']] },
   { g:'Análises',        telas:[['intel','Inteligência Financeira'],['cobranca','Cobrança'],['metricas','Métricas recorrentes'],['analises','Diagnóstico']] },
-  { g:'Cadastros',       telas:[['clientes','Clientes'],['fornecedores','Fornecedores'],['bancos','Contas Bancárias'],['plano','Plano de Contas']] },
+  { g:'Cadastros',       telas:[['clientes','Clientes'],['frota','Veículos'],['fornecedores','Fornecedores'],['bancos','Contas Bancárias'],['plano','Plano de Contas']] },
   { g:'Campo (moviTec)', telas:[['cp-registros','Assinaturas e fotos'],['cp-tecnicos','Técnicos'],['cp-estoque','Estoque (com painel e requisições)'],['cp-movimentacoes','Movimentações']] },
   { g:'Outros',          telas:[['modelos-doc','Documentos']] },
 ];
@@ -19749,6 +19763,7 @@ function podeTela(page, u){
   if(!u) return false;
   if(u.perfil==='admin') return true;
   const p = modTela(page);
+  if(p==='frota' && !['operador','visualizador'].includes(u.perfil)) return false;
   if(p==='roteadores') return !!u.roteadores;           // a chave própria
   if(!Array.isArray(u.modulos)) return true;             // padrão do perfil: como sempre foi
   return u.modulos.includes(p);                          // lista própria: só o que está nela
