@@ -693,7 +693,161 @@ mark.achou.atual{background:var(--orange-fill);color:#fff;}
 }
 .reply-bar .rb-x:hover{color:var(--red);}
 
-/* ============ TRANSFERIR SETOR ============ */
+
+/* ============ TRANSFERIR E ASSUMIR — versão nova (tx-*) ============
+   Janela com cabeçalho do cliente, corpo que rola e rodapé fixo com o resumo
+   do que vai acontecer. Cabe em 1366x768 (altura máxima da tela menos 40px);
+   no celular vira folha que sobe de baixo, como as outras. */
+.tx-ov{animation:txFundo .18s ease both;}
+.tx-ov.saindo{animation:txFundoSai .2s ease both;}
+.tx-modal{
+  background:var(--card);border-radius:18px;box-shadow:0 24px 60px rgba(15,23,42,.28),0 2px 6px rgba(15,23,42,.08);
+  width:min(560px,100%);display:flex;flex-direction:column;overflow:hidden;position:relative;
+  max-height:calc(100vh - 40px);max-height:calc(100dvh - 40px);
+  animation:txEntra .26s cubic-bezier(.2,.9,.3,1.2) both;
+}
+.tx-ov.saindo .tx-modal{animation:txSai .2s ease both;}
+.tx-modal.estreito{width:min(440px,100%);}
+@keyframes txFundo{from{opacity:0}to{opacity:1}}
+@keyframes txFundoSai{to{opacity:0}}
+@keyframes txEntra{from{opacity:0;transform:translateY(14px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes txSai{to{opacity:0;transform:translateY(8px) scale(.98)}}
+.tx-cab{
+  display:flex;align-items:center;gap:12px;padding:16px 18px 14px;flex-shrink:0;
+  background:linear-gradient(135deg,var(--green-soft),transparent 70%);border-bottom:1px solid var(--line);
+}
+.tx-cab .tx-av{width:44px;height:44px;font-size:15px;}
+.tx-av{
+  width:36px;height:36px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;
+  color:#fff;font-weight:800;font-size:13px;position:relative;overflow:hidden;
+}
+.tx-av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;}
+.tx-tit{flex:1;min-width:0;}
+.tx-tit small{display:block;font-size:10.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--green-deep);}
+.tx-tit h3{font-size:16px;font-weight:800;margin:1px 0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.tx-chips{display:flex;flex-wrap:wrap;gap:5px;}
+.tx-chip{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;color:var(--text-mid);
+  background:var(--card);border:1px solid var(--line);border-radius:999px;padding:2px 9px;}
+.tx-chip i{width:7px;height:7px;border-radius:50%;display:inline-block;}
+.tx-chip.alerta{color:var(--red);border-color:currentColor;}
+.tx-x{border:0;background:transparent;font-size:18px;color:var(--text-mid);cursor:pointer;width:34px;height:34px;border-radius:50%;flex-shrink:0;}
+.tx-x:hover{background:var(--card-2);color:var(--text);}
+.tx-corpo{flex:1 1 auto;min-height:0;overflow-y:auto;padding:14px 18px 6px;overscroll-behavior:contain;}
+.tx-passo{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--text-low);margin:2px 0 8px;}
+.tx-passo b{width:18px;height:18px;border-radius:50%;background:var(--card-2);color:var(--text-mid);display:inline-flex;align-items:center;justify-content:center;font-size:10px;transition:background .2s,color .2s;}
+.tx-passo.ok b{background:var(--green-fill);color:#fff;}
+.tx-passo span{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:600;}
+/* setores em grade */
+.tx-setores{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-bottom:14px;}
+.tx-set{
+  --c:#94a3b8;position:relative;display:flex;align-items:center;gap:9px;padding:10px 11px;border-radius:12px;
+  border:1.5px solid var(--line);background:var(--card);cursor:pointer;font-family:inherit;text-align:left;color:var(--text);
+  transition:border-color .15s,background .15s,transform .12s,box-shadow .15s;
+}
+.tx-set:hover:not(:disabled){border-color:var(--c);transform:translateY(-1px);box-shadow:0 4px 12px rgba(15,23,42,.07);}
+.tx-set:active:not(:disabled){transform:scale(.98);}
+.tx-set .tx-ico{width:30px;height:30px;border-radius:9px;flex-shrink:0;display:flex;align-items:center;justify-content:center;
+  background:color-mix(in srgb,var(--c) 16%,transparent);color:var(--c);font-weight:900;font-size:13px;}
+.tx-set .tx-nm{font-size:13px;font-weight:800;line-height:1.2;}
+.tx-set .tx-mt{display:block;font-size:10.5px;font-weight:600;color:var(--text-low);margin-top:1px;}
+.tx-set .tx-tag{position:absolute;top:-7px;right:8px;font-size:9px;font-weight:800;letter-spacing:.04em;padding:1px 6px;border-radius:999px;background:var(--card-2);color:var(--text-mid);border:1px solid var(--line);}
+.tx-set.sel{border-color:var(--c);background:color-mix(in srgb,var(--c) 8%,var(--card));box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 18%,transparent);}
+.tx-set.sel::after{content:'✓';position:absolute;right:9px;bottom:8px;width:16px;height:16px;border-radius:50%;background:var(--c);color:#fff;font-size:10px;font-weight:900;display:flex;align-items:center;justify-content:center;animation:txPop .22s ease both;}
+.tx-set:disabled{opacity:.5;cursor:not-allowed;}
+.tx-int-nota{grid-column:1/-1;font-size:11.5px;color:var(--text-mid);line-height:1.45;background:var(--card-2);border-radius:9px;padding:7px 10px;}
+@keyframes txPop{from{transform:scale(0)}to{transform:scale(1)}}
+/* atendentes */
+.tx-busca{position:relative;margin-bottom:8px;}
+.tx-busca input{width:100%;border:1px solid var(--line);border-radius:10px;padding:9px 12px 9px 34px;font-family:inherit;font-size:13px;background:var(--card);color:var(--text);outline:none;transition:border-color .15s,box-shadow .15s;}
+.tx-busca input:focus{border-color:var(--green);box-shadow:0 0 0 3px var(--green-soft);}
+.tx-busca::before{content:'🔍';position:absolute;left:11px;top:50%;transform:translateY(-50%);font-size:12px;opacity:.6;}
+.tx-pessoas{display:flex;flex-direction:column;gap:6px;margin-bottom:14px;}
+.tx-pes{
+  display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);
+  cursor:pointer;font-family:inherit;text-align:left;color:var(--text);width:100%;
+  transition:border-color .15s,background .15s,transform .12s;animation:txLinha .22s ease both;
+}
+.tx-pes:hover{border-color:var(--green);transform:translateX(2px);}
+.tx-pes.sel{border-color:var(--green);background:var(--green-soft);}
+.tx-pes .tx-pn{flex:1;min-width:0;}
+.tx-pes .tx-pn b{display:block;font-size:13px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.tx-pes .tx-pn span{font-size:11px;color:var(--text-low);font-weight:600;}
+.tx-pes .tx-carga{font-size:10.5px;font-weight:800;color:var(--text-mid);background:var(--card-2);border-radius:999px;padding:2px 8px;white-space:nowrap;}
+.tx-pes .tx-carga.alta{color:var(--amber-txt,#b45309);}
+.tx-pes .tx-radio{width:18px;height:18px;border-radius:50%;border:2px solid var(--line);flex-shrink:0;transition:border .15s;}
+.tx-pes.sel .tx-radio{border:5px solid var(--green-fill);}
+.tx-pes .tx-av .tx-on{position:absolute;right:0;bottom:0;width:10px;height:10px;border-radius:50%;border:2px solid var(--card);background:#94a3b8;}
+.tx-pes .tx-av .tx-on.on{background:#22c55e;}
+.tx-pes.fila .tx-av{background:var(--card-2);color:var(--text-mid);font-size:16px;}
+.tx-vazio{font-size:12px;color:var(--text-low);text-align:center;padding:14px;border:1.5px dashed var(--line);border-radius:12px;}
+@keyframes txLinha{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+/* opções */
+.tx-opc{display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--card-2);border-radius:11px;margin-bottom:10px;cursor:pointer;}
+.tx-opc .tx-ot{flex:1;font-size:12.5px;font-weight:700;color:var(--text);}
+.tx-opc .tx-ot span{display:block;font-size:11px;font-weight:500;color:var(--text-low);margin-top:1px;}
+.tx-sw{position:relative;width:38px;height:22px;flex-shrink:0;}
+.tx-sw input{opacity:0;width:0;height:0;position:absolute;}
+.tx-sw i{position:absolute;inset:0;border-radius:999px;background:var(--edge);transition:background .2s;}
+.tx-sw i::after{content:'';position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .2s cubic-bezier(.3,1.4,.5,1);}
+.tx-sw input:checked + i{background:var(--green-fill);}
+.tx-sw input:checked + i::after{transform:translateX(16px);}
+.tx-sw input:focus-visible + i{box-shadow:0 0 0 3px var(--green-soft);}
+.tx-rec{width:100%;border:1px solid var(--line);border-radius:11px;padding:9px 12px;font-family:inherit;font-size:13px;line-height:1.45;resize:vertical;outline:none;min-height:56px;max-height:160px;background:var(--card);color:var(--text);transition:border-color .15s,box-shadow .15s;}
+.tx-rec:focus{border-color:var(--green);box-shadow:0 0 0 3px var(--green-soft);}
+.tx-rec-lb{display:flex;justify-content:space-between;font-size:11.5px;font-weight:800;color:var(--text);margin-bottom:5px;}
+.tx-rec-lb span{font-weight:600;color:var(--text-low);}
+.tx-nota{font-size:11px;color:var(--text-low);margin:5px 2px 10px;line-height:1.45;}
+.tx-msg{font-size:12px;line-height:1.5;color:var(--text);background:var(--green-soft);border-radius:12px 12px 12px 4px;padding:9px 12px;margin:2px 0 10px;border:1px solid var(--green-line,transparent);}
+.tx-msg small{display:block;font-size:10px;font-weight:800;color:var(--green-deep);text-transform:uppercase;letter-spacing:.05em;margin-bottom:2px;}
+.tx-ult{font-size:12px;color:var(--text-mid);background:var(--card-2);border-radius:12px 12px 12px 4px;padding:9px 12px;margin-bottom:12px;line-height:1.45;}
+.tx-ult small{display:block;font-size:10px;font-weight:800;color:var(--text-low);text-transform:uppercase;letter-spacing:.05em;margin-bottom:2px;}
+/* rodapé */
+.tx-pe{flex-shrink:0;display:flex;align-items:center;gap:10px;padding:12px 18px 14px;border-top:1px solid var(--line);background:var(--card);}
+.tx-resumo{flex:1;min-width:0;font-size:12px;color:var(--text-mid);line-height:1.35;}
+.tx-resumo b{color:var(--text);}
+.tx-resumo .tx-sub{display:block;}
+.tx-resumo .tx-seta{display:inline-block;margin:0 4px;color:var(--green-deep);font-weight:900;animation:txSeta 1.4s ease-in-out infinite;}
+@keyframes txSeta{0%,100%{transform:none}50%{transform:translateX(3px)}}
+.tx-bt{border:1px solid var(--line);background:var(--card);color:var(--text);font-family:inherit;font-size:13px;font-weight:800;padding:9px 16px;border-radius:10px;cursor:pointer;transition:filter .15s,transform .1s,opacity .15s;white-space:nowrap;}
+.tx-bt:hover{filter:brightness(.97);}
+.tx-bt:active{transform:scale(.97);}
+.tx-bt.pri{background:var(--green-fill);border-color:var(--green-fill);color:#fff;min-width:118px;}
+.tx-bt.pri:hover{background:var(--green-fill-deep);}
+.tx-bt:disabled{opacity:.45;cursor:not-allowed;transform:none;}
+.tx-bt .tx-spin{display:inline-block;width:12px;height:12px;border:2px solid rgba(255,255,255,.5);border-top-color:#fff;border-radius:50%;vertical-align:-2px;margin-right:6px;animation:txGira .7s linear infinite;}
+@keyframes txGira{to{transform:rotate(360deg)}}
+/* tela de concluído */
+.tx-feito{position:absolute;inset:0;background:var(--card);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;z-index:2;animation:txFundo .2s ease both;text-align:center;padding:20px;}
+.tx-feito svg{width:68px;height:68px;}
+.tx-feito circle{fill:none;stroke:var(--green-fill);stroke-width:4;stroke-dasharray:190;stroke-dashoffset:190;animation:txTraco .45s ease forwards;}
+.tx-feito path{fill:none;stroke:var(--green-fill);stroke-width:5;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:50;stroke-dashoffset:50;animation:txTraco .3s .35s ease forwards;}
+.tx-feito b{font-size:16px;font-weight:800;}
+.tx-feito span{font-size:12.5px;color:var(--text-mid);}
+@keyframes txTraco{to{stroke-dashoffset:0}}
+/* assumir: as duas formas */
+.tx-modos{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;}
+.tx-modo{display:flex;flex-direction:column;gap:3px;padding:11px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);cursor:pointer;font-family:inherit;text-align:left;color:var(--text);transition:border-color .15s,background .15s,transform .12s;}
+.tx-modo:hover{border-color:var(--green);transform:translateY(-1px);}
+.tx-modo.sel{border-color:var(--green);background:var(--green-soft);box-shadow:0 0 0 3px var(--green-soft);}
+.tx-modo b{font-size:13px;font-weight:800;}
+.tx-modo span{font-size:11px;color:var(--text-low);line-height:1.35;}
+@media (max-width:760px){
+  .tx-ov{align-items:flex-end;padding:0;}
+  .tx-modal,.tx-modal.estreito{width:100%;border-radius:18px 18px 0 0;max-height:90dvh;animation:txSobe .28s cubic-bezier(.2,.9,.3,1) both;}
+  .tx-pe{padding-bottom:calc(14px + env(safe-area-inset-bottom));}
+  .tx-setores{grid-template-columns:1fr 1fr;}
+  .tx-busca input,.tx-rec{font-size:16px;}
+  .tx-pes{padding:10px;}
+  .tx-modos{grid-template-columns:1fr;}
+  .tx-resumo .tx-sub{display:none;}
+  .tx-pe .tx-bt{padding:9px 13px;}
+}
+@keyframes txSobe{from{transform:translateY(100%)}to{transform:none}}
+@media (prefers-reduced-motion:reduce){
+  .tx-ov,.tx-modal,.tx-pes,.tx-set.sel::after,.tx-resumo .tx-seta{animation:none !important;}
+}
+
+/* ============ TRANSFERIR SETOR (classes antigas, ainda usadas por outras janelas) ============ */
 .bb-btn.transf{background:var(--blue-soft);color:var(--blue-txt);border-color:var(--blue-line);}
 .bb-btn.transf:hover{background:#d6e6fd;}
 .tr-overlay{
@@ -5208,6 +5362,7 @@ async function entrar(session){
     renderAll();
     conferirFila();
     ligarRealtime();
+    ligarPresenca();
     ligarRedeDeSeguranca();
     // em segundo plano: se o WhatsApp não estiver mandando os vistos, o aviso
     // com o conserto aparece no cabeçalho. Não bloqueia a entrada no painel.
@@ -5708,13 +5863,10 @@ function renderListaConv(){
       ev.stopPropagation();
       const c=state.conversas.find(x=>x.id===+btn.dataset.assumir);
       if(!c) return;
-      const avisar=confirm(`Assumir o atendimento de ${c.nome}?\n\nOK = avisa o cliente que o setor entrou na conversa\nCancelar = assume em silêncio`);
-      btn.disabled=true; btn.textContent='Assumindo…';
-      try{
+      abrirAssumir(c, async avisar=>{
         await api.assumir(c, avisar);
         await recarregarConversas();
-        toast('Atendimento assumido');
-      }catch(err){ btn.disabled=false; btn.textContent='✋ Assumir atendimento'; toast('Falha: '+err.message); }
+      });
     };
   });
   el.querySelectorAll('.card-c').forEach(x=>{
@@ -7306,118 +7458,254 @@ function atendentesDoSetor(setor){
     return !l.length || l.includes(setor);
   });
 }
-function abrirTransferencia(c){
+/* ===== BASE DAS JANELAS NOVAS (transferir / assumir) =====
+   Abre com animação, fecha com animação, Esc fecha, e no fim mostra o ✓
+   desenhado antes de sumir: a pessoa vê que deu certo sem procurar o toast. */
+function corPessoa(id){ let h=0; for(const ch of String(id||'')) h=(h*31+ch.charCodeAt(0))|0; return AV_COLORS[Math.abs(h)%AV_COLORS.length]; }
+function txAbrir(html, cls){
   const ov=document.createElement('div');
-  ov.className='tr-overlay';
-  const op = (s, extraCls, tag, trava, title) => `
-        <button class="tr-op ${extraCls}" data-setor="${esc(s.id)}" ${trava?'disabled':''} ${title?`title="${esc(title)}"`:''}>
-          <span class="tr-dot" style="background:${s.cor}"></span>${esc(s.id)}
-          ${tag?`<span class="tr-tag">${tag}</span>`:''}
-        </button>`;
-  ov.innerHTML=`<div class="tr-modal tr-transf">
-    <div class="tr-cab">
-    <h3>Transferir atendimento</h3>
-    <div class="tr-sub">A conversa está em <b>${esc(c.setor||'—')}</b>${c.atendenteId?` com <b>${esc(c.atendente||'—')}</b>`:''}. Escolha o setor e, se quiser, o atendente.</div>
-    </div>
-    <div class="tr-corpo">
-    <div class="tr-lista">
-      ${setoresDoCliente().map(s=>op(s, s.id===c.setor?'atual livre':'', s.id===c.setor?'ATUAL':'', false)).join('')}
-      ${(()=>{
-        const internos = SETORES.filter(x=>x.interno);
-        if(!internos.length) return '';
-        const pode = podeMandarParaInterno(c);
-        const nomes = internos.map(x=>x.id).join(' / ');
-        return `<div class="tr-sep">Interno · não aparece para o cliente</div>`
-          + internos.map(s=>{
-              const atual = s.id===c.setor, trava = !pode;
-              return op(s, `${atual?'atual livre':''} ${trava?'trava':''}`,
-                atual?(trava?'ATUAL · 🔒':'ATUAL'):(trava?'🔒 SÓ EM ATENDIMENTO':'🔒 INTERNO'), trava,
-                trava?`${s.id} só recebe conversa que já está em atendimento com quem transfere`:'');
-            }).join('')
-          + (pode ? '' : `<div class="tr-int-nota">Para mandar para ${esc(nomes)}, a conversa precisa estar <b>em atendimento com você</b>: assuma primeiro e depois transfira.</div>`);
-      })()}
-    </div>
-    <div class="tr-at">
-      <label class="tr-rec-lb" for="trAtendente">Atendente <span>opcional</span></label>
-      <select id="trAtendente" disabled><option value="">Escolha o setor primeiro</option></select>
-      <div class="tr-at-nota" id="trAtNota">Sem atendente, a conversa vai para a fila do setor e quem estiver livre assume.</div>
-    </div>
-    <label class="tr-avisar"><input type="checkbox" id="trAvisar" checked>
-      Avisar o cliente no WhatsApp sobre a transferência</label>
-    <!-- o que quem transfere sabe ia por fora: no grupo, no corredor, ou não
-         ia. Aqui fica na conversa, onde o próximo atendente vai estar -->
-    <label class="tr-rec-lb" for="trRecado">Recado para quem vai atender <span>opcional</span></label>
-    <textarea class="tr-rec" id="trRecado" rows="3" maxlength="1000"
-      placeholder="Ex.: já pedi para reiniciar o roteador e não resolveu. Prometi retorno até as 16h."></textarea>
-    <div class="tr-rec-nota">🔒 Fica na conversa, só a equipe vê. Não é enviado ao cliente.</div>
-    </div>
-    <div class="tr-acts">
-      <button class="vinc-btn" id="trCancelar">Cancelar</button>
-      <button class="vinc-btn solid" id="trOk" disabled>Transferir</button>
-    </div>
-  </div>`;
+  ov.className='tr-overlay tx-ov';
+  ov.innerHTML=`<div class="tx-modal ${cls||''}" role="dialog" aria-modal="true">${html}</div>`;
   document.body.appendChild(ov);
-  ov.onclick=ev=>{ if(ev.target===ov) ov.remove(); };
-  ov.querySelector('#trCancelar').onclick=()=>ov.remove();
+  let ocupado=false;
+  const fechar=()=>{ if(!ov.isConnected) return; document.removeEventListener('keydown', tecla); ov.classList.add('saindo'); setTimeout(()=>ov.remove(), 200); };
+  const tecla=ev=>{ if(ev.key==='Escape' && !ocupado) fechar(); };
+  document.addEventListener('keydown', tecla);
+  ov.onclick=ev=>{ if(ev.target===ov && !ocupado) fechar(); };
+  ov.querySelectorAll('[data-tx-fechar]').forEach(b=>b.onclick=()=>{ if(!ocupado) fechar(); });
+  return {
+    ov, m:ov.querySelector('.tx-modal'), fechar,
+    ocupar(v){ ocupado=v; },
+    feito(titulo, sub){
+      const d=document.createElement('div');
+      d.className='tx-feito';
+      d.innerHTML=`<svg viewBox="0 0 68 68"><circle cx="34" cy="34" r="30"/><path d="M21 35l9 9 17-18"/></svg><b>${esc(titulo)}</b>${sub?`<span>${esc(sub)}</span>`:''}`;
+      ov.querySelector('.tx-modal').appendChild(d);
+      ocupado=true;
+      setTimeout(()=>{ ocupado=false; fechar(); }, 1100);
+    },
+  };
+}
+function txCabCliente(c, rotulo){
+  const min=minutosNaFila(c);
+  return `<div class="tx-cab">
+      ${avatarHTML(c).replace('class="cc-av','class="tx-av cc-av')}
+      <div class="tx-tit"><small>${esc(rotulo)}</small><h3>${esc(c.nome)}</h3>
+        <div class="tx-chips">
+          <span class="tx-chip"><i style="background:${corSetor(c.setor)}"></i>${esc(c.setor||'Sem setor')}</span>
+          ${c.atendenteId?`<span class="tx-chip">👤 ${esc(c.atendente||'—')}</span>`:(c.botAtivo!==false?'<span class="tx-chip">🤖 no robô</span>':'')}
+          ${min!=null?`<span class="tx-chip ${min>=10?'alerta':''}">⏱ esperando ${esc(fmtEspera(min))}</span>`:''}
+        </div></div>
+      <button class="tx-x" data-tx-fechar title="Fechar (Esc)">✕</button>
+    </div>`;
+}
+// quantas conversas abertas cada pessoa tem agora (o que esta tela enxerga)
+function cargaDe(id){ return state.conversas.filter(x=>x.atendenteId===id && (x.col==='atendimento'||x.col==='aguardando')).length; }
 
-  const selAt = ov.querySelector('#trAtendente');
-  const nota  = ov.querySelector('#trAtNota');
-  const bOk   = ov.querySelector('#trOk');
-  let destino = null;
-  const atualizar = ()=>{
-    const mesmo = destino===c.setor, at = selAt.value;
-    // no mesmo setor só faz sentido passar para alguém
-    bOk.disabled = !destino || (mesmo && !at);
-    const p = at && EQUIPE.find(x=>x.id===at);
-    nota.textContent = !destino ? 'Sem atendente, a conversa vai para a fila do setor e quem estiver livre assume.'
-      : p ? `A conversa vai direto para ${p.nome}, já em atendimento.`
-      : mesmo ? 'A conversa já está neste setor: escolha um atendente para passar a ele.'
-      : `Sem atendente, a conversa vai para a fila de ${destino} e quem estiver livre assume.`;
+/* ===== TRANSFERIR (SETOR E/OU ATENDENTE) =====
+   1) escolhe o setor; 2) opcionalmente a pessoa (com busca, carga e quem está
+   online agora). Sem pessoa: vai para a fila do setor. Com pessoa: chega em
+   atendimento com ela — e aí pode ser um colega do próprio setor. */
+function abrirTransferencia(c){
+  const pode = podeMandarParaInterno(c);
+  const internos = SETORES.filter(x=>x.interno);
+  const qtdNoSetor = id => atendentesDoSetor(id).length;
+  const cardSetor = s => {
+    const atual = s.id===c.setor, trava = s.interno && !pode;
+    const n = qtdNoSetor(s.id);
+    return `<button class="tx-set" style="--c:${s.cor}" data-setor="${esc(s.id)}" ${trava?'disabled':''}
+        ${trava?`title="${esc(s.id)} só recebe conversa que já está em atendimento com quem transfere"`:''}>
+        <span class="tx-ico">${esc((s.id||'?')[0])}</span>
+        <span><span class="tx-nm">${esc(s.id)}</span><span class="tx-mt">${n} ${n===1?'atendente':'atendentes'}</span></span>
+        ${atual?'<span class="tx-tag">ATUAL</span>':(s.interno?`<span class="tx-tag">🔒 ${trava?'SÓ EM ATEND.':'INTERNO'}</span>`:'')}
+      </button>`;
   };
-  const escolherSetor = setor=>{
-    destino = setor;
-    ov.querySelectorAll('[data-setor]').forEach(b=>b.classList.toggle('sel', b.dataset.setor===setor));
-    const mesmo = setor===c.setor;
-    const lista = atendentesDoSetor(setor).filter(p=>!(mesmo && p.id===c.atendenteId && c.col==='atendimento'));
-    const ant = selAt.value;
-    selAt.innerHTML = `<option value="">${mesmo?'— escolha o atendente —':'Qualquer atendente (fila do setor)'}</option>`
-      + lista.map(p=>`<option value="${esc(p.id)}">${esc(p.nome)}${USUARIO&&p.id===USUARIO.id?' (você)':''}</option>`).join('');
-    if(lista.some(p=>p.id===ant)) selAt.value = ant;
-    selAt.disabled = !lista.length;
-    if(!lista.length) selAt.innerHTML = '<option value="">Ninguém da equipe atende este setor</option>';
-    atualizar();
+  const j = txAbrir(`
+    ${txCabCliente(c,'Transferir atendimento')}
+    <div class="tx-corpo">
+      <div class="tx-passo" id="txP1"><b>1</b>Setor de destino</div>
+      <div class="tx-setores">
+        ${setoresDoCliente().map(cardSetor).join('')}
+        ${internos.map(cardSetor).join('')}
+        ${internos.length && !pode ? `<div class="tx-int-nota">🔒 Para mandar para ${esc(internos.map(x=>x.id).join(' / '))}, a conversa precisa estar <b>em atendimento com você</b>: assuma primeiro e depois transfira.</div>`:''}
+      </div>
+      <div class="tx-passo" id="txP2"><b>2</b>Para quem <span id="txP2n">opcional</span></div>
+      <div class="tx-busca" id="txBuscaBox" hidden><input id="txBusca" type="search" placeholder="Buscar atendente…" autocomplete="off"></div>
+      <div class="tx-pessoas" id="txPessoas"><div class="tx-vazio">Escolha o setor para ver a equipe</div></div>
+      <label class="tx-opc"><span class="tx-ot">Avisar o cliente no WhatsApp<span>"Estou transferindo seu atendimento…" (sem o nome do atendente)</span></span>
+        <span class="tx-sw"><input type="checkbox" id="trAvisar" checked><i></i></span></label>
+      <label class="tx-rec-lb" for="trRecado">📌 Recado para quem vai atender <span id="trRecN">opcional</span></label>
+      <textarea class="tx-rec" id="trRecado" rows="2" maxlength="1000"
+        placeholder="Ex.: já pedi para reiniciar o roteador e não resolveu. Prometi retorno até as 16h."></textarea>
+      <div class="tx-nota">🔒 Fica na conversa, só a equipe vê. Não vai para o cliente.</div>
+    </div>
+    <div class="tx-pe">
+      <div class="tx-resumo" id="txResumo">Escolha o setor de destino</div>
+      <button class="tx-bt" data-tx-fechar>Cancelar</button>
+      <button class="tx-bt pri" id="trOk" disabled>Transferir</button>
+    </div>`);
+  const ov=j.ov, $o=q=>ov.querySelector(q);
+  const box=$o('#txPessoas'), busca=$o('#txBusca'), bOk=$o('#trOk'), resumo=$o('#txResumo');
+  let destino=null, para=null;
+
+  const atualizar=()=>{
+    const mesmo = destino===c.setor;
+    bOk.disabled = !destino || (mesmo && !para);
+    $o('#txP1').classList.toggle('ok', !!destino);
+    $o('#txP2').classList.toggle('ok', !!para);
+    $o('#txP2n').textContent = mesmo ? 'obrigatório no mesmo setor' : 'opcional';
+    const p = para && EQUIPE.find(x=>x.id===para);
+    resumo.innerHTML = !destino ? 'Escolha o setor de destino'
+      : `<b>${esc(c.setor||'Sem setor')}</b><span class="tx-seta">→</span><b>${esc(destino)}</b>`
+        + (p ? ` · <b>${esc(p.nome)}</b><span class="tx-sub">chega já em atendimento com ${esc(p.nome.split(' ')[0])}</span>`
+             : (mesmo ? '<span class="tx-sub">escolha um colega para passar</span>' : '<span class="tx-sub">vai para a fila do setor</span>'));
   };
-  selAt.onchange = atualizar;
+  const pintarPessoas=()=>{
+    if(!destino) return;
+    const mesmo = destino===c.setor;
+    const q = (busca.value||'').trim().toLowerCase();
+    let lista = atendentesDoSetor(destino).filter(p=>!(mesmo && p.id===c.atendenteId && c.col==='atendimento'));
+    const total = lista.length;
+    if(q) lista = lista.filter(p=>p.nome.toLowerCase().includes(q));
+    // online primeiro, depois quem tem menos conversa: a sugestão natural fica em cima
+    lista.sort((a,b)=>(ONLINE.has(b.id)-ONLINE.has(a.id)) || (cargaDe(a.id)-cargaDe(b.id)) || a.nome.localeCompare(b.nome));
+    $o('#txBuscaBox').hidden = total < 5;
+    if(para && !lista.some(p=>p.id===para)) para=null;
+    const linha = (p,i) => {
+      const n=cargaDe(p.id), on=ONLINE.has(p.id);
+      return `<button class="tx-pes ${para===p.id?'sel':''}" data-para="${esc(p.id)}" style="animation-delay:${Math.min(i,8)*25}ms">
+        <span class="tx-av" style="background:${corPessoa(p.id)}">${esc(ini(p.nome))}${ONLINE_ATIVO?`<span class="tx-on ${on?'on':''}"></span>`:''}</span>
+        <span class="tx-pn"><b>${esc(p.nome)}${USUARIO&&p.id===USUARIO.id?' (você)':''}</b>
+          <span>${ONLINE_ATIVO?(on?'🟢 online agora':'offline'):(p.atend_admin?'administrador':'atendente')}</span></span>
+        <span class="tx-carga ${n>=5?'alta':''}" title="Conversas abertas com esta pessoa">${n} em aberto</span>
+        <span class="tx-radio"></span>
+      </button>`;
+    };
+    box.innerHTML =
+      (mesmo ? '' : `<button class="tx-pes fila ${!para?'sel':''}" data-para="">
+          <span class="tx-av">👥</span>
+          <span class="tx-pn"><b>Fila do setor</b><span>quem estiver livre em ${esc(destino)} assume</span></span>
+          <span class="tx-radio"></span></button>`)
+      + (lista.length ? lista.map(linha).join('')
+          : `<div class="tx-vazio">${q?'Ninguém com esse nome':'Ninguém da equipe atende este setor'}</div>`);
+    box.querySelectorAll('[data-para]').forEach(b=>b.onclick=()=>{
+      para = b.dataset.para || null;
+      box.querySelectorAll('[data-para]').forEach(x=>x.classList.toggle('sel', (x.dataset.para||null)===para));
+      atualizar();
+    });
+  };
+  busca.oninput=pintarPessoas;
   ov.querySelectorAll('[data-setor]').forEach(btn=>{
     if(btn.disabled) return;
-    btn.onclick=()=>escolherSetor(btn.dataset.setor);
+    btn.onclick=()=>{
+      if(destino!==btn.dataset.setor){ destino=btn.dataset.setor; busca.value=''; }
+      ov.querySelectorAll('[data-setor]').forEach(b=>b.classList.toggle('sel', b===btn));
+      pintarPessoas(); atualizar();
+    };
   });
+  const rec=$o('#trRecado');
+  rec.oninput=()=>{ $o('#trRecN').textContent = rec.value.length ? `${rec.value.length}/1000` : 'opcional'; };
 
   bOk.onclick=async()=>{
     if(bOk.disabled) return;
-    const avisar=ov.querySelector('#trAvisar').checked;
-    const recado=(ov.querySelector('#trRecado').value||'').trim();
-    const atId = selAt.value || null;
-    const p = atId && EQUIPE.find(x=>x.id===atId);
+    const avisar=$o('#trAvisar').checked;
+    const recado=(rec.value||'').trim();
+    const p = para && EQUIPE.find(x=>x.id===para);
     const alvo = p ? (destino===c.setor ? p.nome : destino+' · '+p.nome) : destino;
-    ov.querySelectorAll('button,select').forEach(b=>b.disabled=true);
-    bOk.textContent='Transferindo…';
+    j.ocupar(true);
+    ov.querySelectorAll('button,input,textarea').forEach(b=>b.disabled=true);
+    bOk.innerHTML='<span class="tx-spin"></span>Transferindo';
     try{
-      const r = await api.transferirSetor(c, destino, avisar, recado, atId);
-      ov.remove();
+      const r = await api.transferirSetor(c, destino, avisar, recado, para);
+      const recadoFalhou = recado && r && r.recado_gravado === false;
+      j.feito('Transferido para '+alvo, recadoFalhou ? 'Atenção: o recado NÃO foi salvo' : (p ? 'já está em atendimento com '+p.nome.split(' ')[0] : 'a conversa está na fila do setor'));
       await recarregarConversas();
       const at=state.conversas.find(x=>x.id===c.id);
       if(at){ at._msgsCarregadas=false; openModal(at.id); }
       // a transferência pode ter dado certo e o recado não: quem escreveu
       // precisa saber, para repassar de outro jeito
-      if(recado && r && r.recado_gravado === false) toast('Transferido, mas o recado NÃO foi salvo. Repasse por outro caminho.');
+      if(recadoFalhou) toast('Transferido, mas o recado NÃO foi salvo. Repasse por outro caminho.');
       else if(recado) toast('Transferido para '+alvo+' · recado anexado');
       else toast('Transferido para '+alvo);
     }catch(err){
-      ov.remove();
+      j.ocupar(false); j.fechar();
       toast('Falha: '+err.message);
     }
   };
+}
+
+/* ===== ASSUMIR =====
+   Era um confirm() do navegador ("OK = avisa, Cancelar = silêncio"), em que o
+   Cancelar não cancelava. Agora: quem é o cliente, há quanto tempo espera, a
+   última mensagem dele, e as duas formas lado a lado — com a mensagem exata
+   que vai para o WhatsApp. `executar(avisar)` faz o trabalho. */
+function abrirAssumir(c, executar){
+  const setorMsg = c.setor || (USUARIO&&USUARIO.setor) || null;
+  const aviso = setorMsg ? `Olá! Aqui é o setor ${setorMsg} da MoviOn. Assumimos seu atendimento e já vamos te ajudar. 👋`
+                         : `Olá! Aqui é a MoviOn. Assumimos seu atendimento e já vamos te ajudar. 👋`;
+  const ult = semFormato(c.preview||'').slice(0,160);
+  const j = txAbrir(`
+    ${txCabCliente(c,'Assumir atendimento')}
+    <div class="tx-corpo">
+      ${ult?`<div class="tx-ult"><small>Última mensagem</small>${esc(ult)}</div>`:''}
+      <div class="tx-passo"><b>✋</b>Como entrar na conversa</div>
+      <div class="tx-modos">
+        <button class="tx-modo sel" data-modo="1"><b>👋 Avisar o cliente</b><span>Manda a saudação do setor no WhatsApp</span></button>
+        <button class="tx-modo" data-modo="0"><b>🤫 Em silêncio</b><span>Assume sem mandar nada; você escreve primeiro</span></button>
+      </div>
+      <div class="tx-msg" id="txMsg"><small>Vai para o cliente</small>${esc(aviso)}</div>
+      <div class="tx-nota">A conversa sai do robô e passa a ser sua${c.setor?'':' (e entra no seu setor)'}.</div>
+    </div>
+    <div class="tx-pe">
+      <div class="tx-resumo">Fica com <b>${esc(USUARIO?USUARIO.nome:'você')}</b></div>
+      <button class="tx-bt" data-tx-fechar>Cancelar</button>
+      <button class="tx-bt pri" id="txAssumir">Assumir</button>
+    </div>`, 'estreito');
+  const ov=j.ov; let avisar=true;
+  ov.querySelectorAll('[data-modo]').forEach(b=>b.onclick=()=>{
+    avisar = b.dataset.modo==='1';
+    ov.querySelectorAll('[data-modo]').forEach(x=>x.classList.toggle('sel', x===b));
+    ov.querySelector('#txMsg').style.display = avisar ? '' : 'none';
+  });
+  const bOk=ov.querySelector('#txAssumir');
+  setTimeout(()=>bOk.focus(), 60);
+  bOk.onclick=async()=>{
+    j.ocupar(true);
+    ov.querySelectorAll('button').forEach(b=>b.disabled=true);
+    bOk.innerHTML='<span class="tx-spin"></span>Assumindo';
+    try{
+      await executar(avisar);
+      j.feito('Atendimento assumido', avisar ? 'o cliente foi avisado' : 'assumido em silêncio');
+    }catch(err){
+      j.ocupar(false); j.fechar();
+      toast('Falha: '+err.message);
+    }
+  };
+}
+
+/* ===== QUEM ESTÁ ONLINE (presença do Supabase) =====
+   Cada painel aberto se anuncia num canal de presença; a janela de transferir
+   mostra a bolinha verde de quem está com o MoviTalk aberto agora. Se o canal
+   não subir, a tela simplesmente não mostra status (nada quebra). */
+const ONLINE = new Set(); let ONLINE_ATIVO = false, _canalPres = null;
+function ligarPresenca(){
+  const sb=_sb(); if(!sb || !USUARIO || _canalPres) return;
+  try{
+    const canal = sb.channel('atend-presenca', { config:{ presence:{ key: String(USUARIO.id) } } });
+    _canalPres = canal;
+    canal.on('presence', { event:'sync' }, ()=>{
+      ONLINE.clear();
+      Object.keys(canal.presenceState()||{}).forEach(k=>ONLINE.add(k));
+      ONLINE_ATIVO = true;
+    }).subscribe(async st=>{
+      if(st==='SUBSCRIBED'){ try{ await canal.track({ nome: USUARIO.nome, em: new Date().toISOString() }); }catch(e){} }
+      if(st==='CHANNEL_ERROR' || st==='TIMED_OUT' || st==='CLOSED'){
+        ONLINE_ATIVO = false; _canalPres = null;
+        try{ sb.removeChannel(canal); }catch(e){}
+        setTimeout(ligarPresenca, 30000);
+      }
+    });
+  }catch(e){ _canalPres = null; }
 }
 
 /* ===== SELETOR DE EMOJI ===== */
@@ -12056,15 +12344,13 @@ O WhatsApp só permite isso por cerca de dois dias depois do envio.`)) return;
     // controle do bot: assumir / devolver / finalizar
     const bAssumir=$('#mAssumir');
     if(bAssumir) bAssumir.onclick=async()=>{
-      const avisar=confirm('Assumir este atendimento?\n\nOK = avisa o cliente que você entrou na conversa\nCancelar = assume em silêncio');
-      bAssumir.disabled=true;
-      try{
+      abrirAssumir(c, async avisar=>{
         await api.assumir(c, avisar);
         c.botAtivo=false; c.atendente=USUARIO.nome; c.atendenteId=USUARIO.id;
         if(c.col==='novos') c.col='atendimento';
         await api.carregarMensagens(c);
-        openModal(c.id); renderAll(); toast('Atendimento assumido');
-      }catch(err){ bAssumir.disabled=false; toast('Falha: '+err.message); }
+        openModal(c.id); renderAll();
+      });
     };
 
     const bAguardar=$('#mAguardar');
