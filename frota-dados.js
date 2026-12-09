@@ -301,10 +301,75 @@
       descricao: [doc.rotulo, original.descricao, 'vencimento ' + original.vencimento.split('-').reverse().join('/')].filter(Boolean).join(' · '),
       categoria: doc.categoria, forma_pagamento: campos.forma_pagamento, fornecedor: campos.fornecedor
     }) : null;
-    const lancamento = despesa ? await gravar(LANCAMENTOS, despesa, null, ids.lancamento) : null;
+    const noFinanceiro = lancar && campos.financeiro === 'true';
+    if (noFinanceiro && !financeiro()?.pode()) throw new Error('Seu usuário não pode lançar no Contas a Pagar. Desmarque essa opção.');
+    let lancamento = despesa ? await gravar(LANCAMENTOS, despesa, null, ids.lancamento) : null;
+    if (noFinanceiro && !lancamento.financeiro_id) {
+      lancamento = await lancarNoFinanceiro(lancamento, { vencimento: concluido_em, plano: campos.fin_plano || planoSugerido(lancamento), placa: ids.placa });
+    }
     const novo = proximo ? await gravar(VENCIMENTOS, proximo, null, ids.proximo) : null;
     const salvo = await gravar(VENCIMENTOS, { concluido_em, lancamento_id: lancamento?.id ?? original.lancamento_id ?? null }, original);
     return { salvo, lancamento, novo };
+  }
+
+  // ---- Contas a Pagar: o lançamento da frota vira um título "A Pagar" no financeiro ----
+  const financeiro = () => window.FinanceiroExterno;
+  const semAcento = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+  // Conta do plano pelo tipo e pela categoria (Despesas com Veículos no plano padrão).
+  function planoSugerido(l) {
+    const planos = financeiro()?.planos() || [];
+    const contas = planos.flatMap(g => g.contas);
+    const texto = semAcento([l.categoria, l.descricao].join(' '));
+    const codigo = l.tipo === 'abastecimento' ? '5.5.1' : l.tipo === 'manutencao' ? '5.5.2'
+      : /ipva|licenciamento|despachante|documenta|vistoria|tacografo|cnh|detran/.test(texto) ? '5.5.3'
+      : /pedagio|estacionamento/.test(texto) ? '5.5.4' : '5.5.99';
+    return contas.find(c => c.startsWith(codigo + ' ')) || contas.find(c => /veicul/.test(semAcento(c))) || '';
+  }
+
+  function historicoFinanceiro(l, placa) {
+    const corpo = l.tipo === 'abastecimento'
+      ? ['Abastecimento', l.litros != null ? String(Number(l.litros)).replace('.', ',') + ' L' : '', l.combustivel].filter(Boolean).join(' ')
+      : (l.tipo === 'manutencao' ? 'Manutenção: ' : '') + (l.descricao || l.categoria || 'Despesa');
+    return ['Frota', placa, corpo].filter(Boolean).join(' · ');
+  }
+
+  async function lancarNoFinanceiro(original, { vencimento, plano, placa }) {
+    await conferirSessao('editar');
+    const fin = financeiro();
+    if (!fin?.pode()) throw new Error('Seu usuário não pode lançar no Contas a Pagar.');
+    if (!original?.id) throw new Error('Salve o lançamento antes de mandar para o Contas a Pagar.');
+    if (original.financeiro_id) throw new Error('Este lançamento já está no Contas a Pagar.');
+    const id = await fin.criarPagar({ data: dataISO(vencimento, 'vencimento do título', true), valor: Number(original.valor),
+      plano: texto(plano, 'plano de contas', 300, true), fornecedor: original.fornecedor, historico: historicoFinanceiro(original, placa) });
+    try {
+      return await gravar(LANCAMENTOS, { financeiro_id: id }, original);
+    } catch (erro) {
+      // sem o vínculo o título ficaria órfão no financeiro: desfaz e avisa
+      await fin.excluirAberto(id).catch(() => {});
+      throw erro;
+    }
+  }
+
+  // Depois de editar um lançamento vinculado: o título em aberto acompanha valor, histórico e fornecedor.
+  async function acompanharFinanceiro(salvo, placa) {
+    const fin = financeiro();
+    if (!salvo?.financeiro_id || !fin) return null;
+    const t = fin.titulo(salvo.financeiro_id);
+    if (!t) return null;
+    const igual = Math.round(t.valor * 100) === Math.round(Number(salvo.valor) * 100);
+    if (!t.aberto) return igual ? null : 'efetivado';
+    if (!fin.pode()) return igual ? null : 'sem permissão';
+    return fin.atualizarAberto(salvo.financeiro_id, { valor: Number(salvo.valor), historico: historicoFinanceiro(salvo, placa), fornecedor: salvo.fornecedor });
+  }
+
+  // Histórico de alterações (auditoria gravada pelo banco a cada criação, alteração ou exclusão).
+  async function historico(registroId = null, limite = 30) {
+    await conferirSessao('ler');
+    const { data, error } = await sbClient.rpc('frota_historico', { p_registro: registroId, p_limite: limite });
+    if (error && ['PGRST202', '42883'].includes(error.code)) return [];
+    conferirResposta(error);
+    return Array.isArray(data) ? data : [];
   }
 
   // Fotos do comprovante guardadas no R2 (prefixo frota/), enviadas pelo MoviOne ou pelo moviTec.
@@ -424,7 +489,10 @@
 
   window.FrotaDados = Object.freeze({
     permissoes, carregar, pendencias, valorAbastecimento, documentos, somarAnos, situacaoVencimento,
-    documentosDisponivel: () => docs === true, completarAbastecimento, resumir, odometro, baixaDisponivel: () => baixa === true,
+    documentosDisponivel: () => docs === true,
+    financeiroDisponivel: () => !!financeiro()?.pode(), planosFinanceiro: () => financeiro()?.planos() || [],
+    tituloFinanceiro: id => financeiro()?.titulo(id) || null, planoSugerido, lancarNoFinanceiro, acompanharFinanceiro, historico,
+    excluirNoFinanceiro: async id => financeiro() ? financeiro().excluirAberto(id) : 'sem título', completarAbastecimento, resumir, odometro, baixaDisponivel: () => baixa === true,
     dispensarPrevisao: (original, motivo) => marcarPrevisao(original, String(motivo ?? '')),
     reabrirPrevisao: original => marcarPrevisao(original, null),
     marcarConferido,

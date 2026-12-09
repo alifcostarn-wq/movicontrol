@@ -38,6 +38,81 @@
     (l.conferir_motivo ? '<span class="frota-selo frota-selo--alerta">Conferir</span>' : '') +
     ((l.anexos || []).length ? `<span class="frota-selo" title="Comprovantes anexados">${(l.anexos || []).length} foto${l.anexos.length > 1 ? 's' : ''}</span>` : '');
   const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+  const juntar = lista => lista.length > 1 ? lista.slice(0, -1).join(', ') + ' e ' + lista.at(-1) : lista.join('');
+  const placaDe = l => deVeiculo(l?.veiculo_id)?.placa || '';
+
+  // ---- Contas a Pagar ----
+  function opcoesPlano(atual) {
+    return dados().planosFinanceiro().map(g => `<optgroup label="${esc(g.grupo)}">${g.contas.map(c => opcao(c, c, atual)).join('')}</optgroup>`).join('');
+  }
+  function situacaoTitulo(l) {
+    if (!l?.financeiro_id) return null;
+    const t = dados().tituloFinanceiro(l.financeiro_id);
+    if (!t) return 'Lançado (título nº ' + l.financeiro_id + ')';
+    return t.aberto ? `A pagar · vence ${dia(t.data)} · ${moeda.format(t.valor)}`
+      : `${t.status}${t.dataEfetivacao ? ' em ' + dia(t.dataEfetivacao) : ''} · ${moeda.format(t.valor)}${t.conta ? ' · ' + t.conta : ''}`;
+  }
+  function blocoFinanceiro(l, dataPadrao, marcado) {
+    if (!dados().financeiroDisponivel()) return '';
+    return `<fieldset class="frota-chips frota-largo"><legend>Financeiro</legend>
+      <label class="frota-chip"><input type="checkbox" name="financeiro" value="true"${marcado ? ' checked' : ''}><span>Lançar no Contas a Pagar</span></label>
+      <small class="frota-dica">Entra como "A Pagar" no plano de contas escolhido. A baixa (conta e data do pagamento) é feita no Contas a Pagar.</small></fieldset>
+      <div class="frota-form frota-largo" data-bloco-financeiro>
+        ${campo('Vencimento do título *', 'fin_vencimento', dataPadrao, 'date')}
+        ${selecao('Plano de contas *', 'fin_plano', opcoesPlano(dados().planoSugerido(l)))}</div>`;
+  }
+  function ajustarFinanceiro(form) {
+    const f = form.elements;
+    if (!f.financeiro) return;
+    const ligado = f.financeiro.checked && !f.financeiro.disabled;
+    form.querySelector('[data-bloco-financeiro]').hidden = !ligado;
+    for (const nomeCampo of ['fin_vencimento', 'fin_plano']) { f[nomeCampo].required = ligado; f[nomeCampo].disabled = !ligado; }
+  }
+  // Tipo ou categoria mudou: o plano acompanha, a não ser que a pessoa tenha escolhido outro.
+  function sugerirPlano(form) {
+    const f = form.elements;
+    if (!f.fin_plano || f.fin_plano.dataset.escolhido) return;
+    const sugestao = dados().planoSugerido({ tipo: f.tipo?.value, categoria: f.categoria?.value, descricao: f.descricao?.value });
+    if (sugestao) f.fin_plano.value = sugestao;
+  }
+  const preferenciaFinanceiro = () => { try { return localStorage.getItem('frota-financeiro') === '1'; } catch { return false; } };
+
+  // ---- Histórico de alterações (auditoria do banco) ----
+  const nomesCampos = { placa: 'placa', modelo: 'modelo', marca: 'marca', ano: 'ano', km_inicial: 'odômetro inicial', responsavel: 'responsável',
+    ativo: 'situação', centro_custo: 'centro de custo', observacoes: 'observações', tipo: 'tipo', data: 'data', km: 'odômetro', valor: 'valor',
+    litros: 'litros', preco_litro: 'preço por litro', combustivel: 'combustível', tanque_cheio: 'tanque cheio', descricao: 'descrição',
+    fornecedor: 'fornecedor', categoria: 'categoria', forma_pagamento: 'forma de pagamento', referencia_documento: 'comprovante',
+    proxima_data: 'próxima data', proximo_km: 'próximo km', anexos: 'fotos', conferir_motivo: 'conferência', financeiro_id: 'Contas a Pagar',
+    condutor: 'condutor', veiculo_id: 'veículo', atende_previsao_id: 'previsão atendida', previsao_dispensada_em: 'dispensa da previsão',
+    previsao_dispensada_motivo: 'motivo da dispensa', vencimento: 'vencimento', concluido_em: 'conclusão', lancamento_id: 'despesa',
+    antecedencia_dias: 'aviso', tecnico_id: 'técnico', renavam: 'RENAVAM', chassi: 'chassi', cor: 'cor', tanque_litros: 'tanque',
+    combustivel_padrao: 'combustível padrão', multa_auto: 'auto de infração', multa_pontos: 'pontos', multa_vencimento: 'vencimento da multa',
+    multa_situacao: 'situação da multa', servico: 'serviço', intervalo_km: 'intervalo em km', intervalo_dias: 'intervalo em dias' };
+  const acoesAud = { criacao: 'criou', alteracao: 'alterou', exclusao: 'excluiu' };
+  const tabelasAud = { frota_veiculos: 'Veículo', frota_lancamentos: 'Lançamento', frota_vencimentos: 'Documento', frota_planos: 'Plano de manutenção' };
+  function linhaAuditoria(a, comResumo) {
+    const [resumo, mudou] = String(a.detalhe || '').split(' · mudou: ');
+    const campos = mudou ? mudou.split(', ').map(c => nomesCampos[c] || c.replace(/_/g, ' ')) : [];
+    const oque = a.acao === 'alteracao' && campos.length ? 'alterou ' + juntar(campos) : acoesAud[a.acao] || a.acao;
+    return `<li><div><b>${esc(a.usuario_nome || 'Sistema')}</b> ${esc(oque)}${comResumo ? `<small>${esc(tabelasAud[a.registro_tabela] || 'Registro')} · ${esc(resumo)}</small>` : ''}</div>
+      <div><small>${esc(dataHora(a.created_at))}</small></div></li>`;
+  }
+  async function carregarHistorico(el, registroId, comResumo = false, limite = 30) {
+    if (!el || el.dataset.carregado) return;
+    el.dataset.carregado = '1';
+    const versao = sessao;
+    try {
+      const linhas = await dados().historico(registroId, limite);
+      if (versao !== sessao || !el.isConnected) return;
+      el.innerHTML = linhas.length ? `<ul class="frota-alertas frota-linha-tempo">${linhas.map(a => linhaAuditoria(a, comResumo)).join('')}</ul>`
+        : vazio('Nenhuma alteração registrada ainda.');
+    } catch (erro) {
+      delete el.dataset.carregado;
+      if (el.isConnected) el.textContent = erro.message || 'Não foi possível carregar o histórico.';
+    }
+  }
+  const blocoHistorico = id => `<details class="frota-mais frota-historico"><summary data-facao="ver-historico" data-fid="${esc(id)}">Histórico de alterações <small>quem criou, alterou ou excluiu</small></summary>
+    <div class="frota-historico-corpo" data-historico>Carregando…</div></details>`;
   const realizadaPor = l => lancamentos.find(x => x.atende_previsao_id === l.id);
 
   // Documentos com prazo (IPVA, licenciamento, seguro, CNH...).
@@ -463,7 +538,9 @@
       ${relatorio === 'veiculo' ? '<p class="frota-nota">Custo por km usa a distância entre a primeira e a última leitura do período. Consumo usa os ciclos de tanque cheio fechados no período; o sinal ≈ indica uma estimativa pela média dos abastecimentos, quando ainda não há ciclo completo.</p>' : ''}
       ${linhas.length ? tabela(colunas.map(c => esc(c.titulo)), linhas.slice(0, limite).map(r => '<tr>' +
         colunas.map(c => '<td>' + c.formato(c.extrair(r), r) + '</td>').join('') + '</tr>').join('')) : vazio('Nenhum dado nesta seleção.')}
-      ${linhas.length > limite ? botao('mais', 'Mostrar mais') : ''}</section>`;
+      ${linhas.length > limite ? botao('mais', 'Mostrar mais') : ''}</section>
+      <section class="frota-painel">${tituloCard('Registro de alterações', 'As últimas 50 criações, alterações e exclusões na frota, com quem fez e quando.', 'historico')}
+      <div data-auditoria>Carregando…</div></section>`;
   }
 
   function exportar(resumo) {
@@ -554,6 +631,7 @@
       </nav></div>
       <div class="frota-msg" role="status">${esc(msg)}</div><div class="frota-conteudo">${conteudo}</div></div>`;
     window.FrotaGraficos.montar(pagina);
+    if (aba === 'relatorios') carregarHistorico(pagina.querySelector('[data-auditoria]'), null, true, 50);
   }
 
   function clicar(e) {
@@ -607,6 +685,8 @@
       case 'excluir-lancamento': return confirmarExclusao('lancamento', deLancamento(id));
       case 'marcar-conferido': return marcarConferido(deLancamento(id));
       case 'novo-vencimento': return formVencimento();
+      case 'lancar-financeiro': return formFinanceiro(deLancamento(id));
+      case 'ver-historico': return carregarHistorico(el.closest('details')?.querySelector('[data-historico]'), id);
       case 'editar-vencimento': return formVencimento(deVencimento(id));
       case 'ver-vencimento': return detalhesVencimento(deVencimento(id));
       case 'concluir-vencimento': return formConcluir(deVencimento(id));
@@ -633,6 +713,10 @@
     } else if (modal && e.target.matches('[data-anexo-arquivo]')) {
       adicionarAnexos(e.target.closest('form'), e.target.files);
       e.target.value = '';
+    } else if (modal && e.target.name === 'financeiro') {
+      if (e.target.form.dataset.fentidade === 'concluir') ajustarConclusao(e.target.form); else ajustarFinanceiro(e.target.form);
+    } else if (modal && e.target.name === 'fin_plano') {
+      e.target.dataset.escolhido = '1';
     } else if (modal && e.target.form?.dataset.fentidade === 'vencimento') {
       if (e.target.name === 'tipo') ajustarVencimento(e.target.form);
     } else if (modal && e.target.form?.dataset.fentidade === 'concluir') {
@@ -642,6 +726,8 @@
       if (campoNome === 'tipo') trocarTipo(form, e.target.value);
       if (['veiculo_id', 'tipo'].includes(campoNome)) preencherPorVeiculo(form);
       if (['veiculo_id', 'data', 'tipo'].includes(campoNome)) { atualizarDicas(form); proximasPrevistas(form); }
+      if (campoNome === 'tipo' || campoNome === 'categoria') sugerirPlano(form);
+      if (campoNome === 'data' && form.elements.fin_vencimento) sugerir(form.elements.fin_vencimento, e.target.value);
     }
   }
 
@@ -653,6 +739,7 @@
     if (trio.includes(campoNome)) calcularTrio(form, campoNome);
     if (campoNome === 'km' || campoNome === 'data') proximasPrevistas(form);
     if (['responsavel', 'forma_pagamento', 'referencia_documento'].includes(campoNome)) resumoMais(form);
+    if (campoNome === 'categoria' || campoNome === 'descricao') sugerirPlano(form);
   }
 
   // Litros, preço e total: os dois últimos digitados definem o terceiro.
@@ -746,7 +833,7 @@
           : 'Em aberto']);
       }
     }
-    if (!veiculo) pares.push(['Condutor', r.condutor], ['Conferência', r.conferir_motivo]);
+    if (!veiculo) pares.push(['Condutor', r.condutor], ['Conferência', r.conferir_motivo], ['Contas a Pagar', situacaoTitulo(r)]);
     pares.push(['Observações', r.observacoes], ['Lançado por', autoria(r.criado_por_nome, r.criado_em, r.origem)],
       ['Última alteração', r.atualizado_por_nome && r.atualizado_em !== r.criado_em ? autoria(r.atualizado_por_nome, r.atualizado_em) : null]);
     const permissoes = dados().permissoes();
@@ -755,10 +842,12 @@
       ? (r.previsao_dispensada_em ? botao('reabrir-previsao', 'Reabrir previsão', '', r.id)
         : (dados().baixaDisponivel() ? botao('dispensar-previsao', 'Dispensar previsão', '', r.id) : '') + botao('realizar-previsao', 'Registrar realização', '', r.id)) : '';
     const anexos = !veiculo ? r.anexos || [] : [];
-    const acaoConferir = !veiculo && r.conferir_motivo && permissoes.editar ? botao('marcar-conferido', 'Marcar como conferido', '', r.id) : '';
+    const acaoConferir = (!veiculo && r.conferir_motivo && permissoes.editar ? botao('marcar-conferido', 'Marcar como conferido', '', r.id) : '') +
+      (!veiculo && !r.financeiro_id && permissoes.editar && dados().financeiroDisponivel() ? botao('lancar-financeiro', 'Lançar no Contas a Pagar', '', r.id) : '');
     dialogo(veiculo ? nome(r) : tipos[r.tipo], `<dl class="frota-detalhes">${pares.filter(([,val]) => val != null && val !== '').map(([rotulo, val]) =>
       `<div><dt>${esc(rotulo)}</dt><dd class="${['Valor', 'Preço por litro'].includes(rotulo) ? 'val-monetario' : ''}${rotulo === 'Conferência' ? ' frota-conferir-texto' : ''}">${esc(val)}</dd></div>`).join('')}</dl>
       ${anexos.length ? `<div class="frota-comprovantes"><span class="frota-rotulo">Comprovantes</span><div class="frota-anexos" data-miniaturas>Carregando ${anexos.length} foto${anexos.length > 1 ? 's' : ''}…</div></div>` : ''}
+      ${blocoHistorico(r.id)}
       <div class="frota-rodape">
       ${podeExcluir ? botao('excluir-' + entidade, 'Excluir', 'frota-perigo', r.id) : ''}${acoesPrevisao}${acaoConferir}
       ${permissoes.editar ? botao('editar-' + entidade, 'Editar', 'btn-primary', r.id) : botao('cancelar', 'Fechar')}</div>`);
@@ -991,6 +1080,9 @@
       selecao('Veículo *', 'veiculo_id', (selecionaveis.length > 1 ? opcao('', 'Selecione o veículo', atual) : '') + opcoesVeiculos(selecionaveis, atual), 'required') +
       campo('Data *', 'data', l.data || opcoes.data || hoje(), 'date', 'required') +
       `<div class="frota-especificos">${camposTipo(tipo, l, !original)}</div>` +
+      (original?.financeiro_id ? `<div class="frota-banner frota-largo">No Contas a Pagar: <strong>${esc(situacaoTitulo(original))}</strong>.
+        ${dados().tituloFinanceiro(original.financeiro_id)?.aberto ? 'Valor, fornecedor e descrição do título acompanham esta edição.' : 'Mudanças de valor depois da baixa são feitas no financeiro.'}</div>`
+        : blocoFinanceiro({ tipo, categoria: l.categoria, descricao: l.descricao }, l.data || opcoes.data || hoje(), !original && preferenciaFinanceiro())) +
       `<details class="frota-mais frota-largo"${original && extras ? ' open' : ''}><summary>Mais informações <small data-resumo-mais></small></summary>
         <div class="frota-form">
         ${campo('Responsável', 'responsavel', l.responsavel, 'text', 'list="frota-pessoas" autocomplete="off"')}${lista('frota-pessoas', pessoas)}
@@ -1016,6 +1108,18 @@
     proximasPrevistas(form);
     resumoMais(form);
     desenharAnexos(form);
+    if (form.elements.fin_vencimento) form.elements.fin_vencimento.dataset.auto = '1';
+    ajustarFinanceiro(form);
+  }
+
+  // Lança no Contas a Pagar um lançamento que já existe (ex.: abastecimento do moviTec).
+  function formFinanceiro(l) {
+    if (!l || l.financeiro_id || !dados().financeiroDisponivel()) return;
+    formulario('Lançar no Contas a Pagar', 'financeiro', l,
+      `<p class="frota-largo">${esc(tipos[l.tipo])} de <strong>${esc(dia(l.data))}</strong> · ${esc(deVeiculo(l.veiculo_id) ? nome(deVeiculo(l.veiculo_id)) : '—')} ·
+        <strong>${esc(moeda.format(l.valor))}</strong>${l.fornecedor ? ' · ' + esc(l.fornecedor) : ''}. O título entra como "A Pagar"; a baixa é feita no Contas a Pagar.</p>` +
+      campo('Vencimento do título *', 'fin_vencimento', l.data, 'date', 'required') +
+      selecao('Plano de contas *', 'fin_plano', opcoesPlano(dados().planoSugerido(l)), 'required'), { rotulo: 'Lançar no Contas a Pagar' });
   }
 
   // Sugestão: só ocupa campo vazio ou outra sugestão; o que a pessoa digitou fica.
@@ -1139,6 +1243,7 @@
     dialogo(rotuloDoc(d), `<dl class="frota-detalhes">${pares.filter(([, v]) => v != null && v !== '').map(([r, v]) =>
       `<div><dt>${esc(r)}</dt><dd${r === 'Valor' ? ' class="val-monetario"' : ''}>${esc(v)}</dd></div>`).join('')}</dl>
       ${anexos.length ? `<div class="frota-comprovantes"><span class="frota-rotulo">Documento</span><div class="frota-anexos" data-miniaturas>Carregando ${anexos.length} foto${anexos.length > 1 ? 's' : ''}…</div></div>` : ''}
+      ${blocoHistorico(d.id)}
       <div class="frota-rodape">${p.excluir ? botao('excluir-vencimento', 'Excluir', 'frota-perigo', d.id) : ''}
       ${p.editar && lanc ? botao('ver-lancamento', 'Ver despesa', '', lanc.id) : ''}
       ${p.editar ? (sit === 'concluido' ? botao('reabrir-vencimento', 'Reabrir', '', d.id) : botao('concluir-vencimento', 'Concluir', '', d.id)) : ''}
@@ -1160,7 +1265,9 @@
       `<div class="frota-form frota-largo" data-bloco-despesa>${campoDecimal('Valor pago (R$) *', 'valor', d.valor)}
         ${campo('Forma de pagamento', 'forma_pagamento', '', 'text', 'list="frota-pagamentos" autocomplete="off"')}
         ${lista('frota-pagamentos', sugestoes('forma_pagamento', ['Pix', 'Boleto', 'Cartão de crédito', 'Cartão de débito', 'Dinheiro']))}
-        ${campo('Fornecedor', 'fornecedor', '', 'text', 'placeholder="Ex.: Detran, seguradora, despachante"')}</div>` +
+        ${campo('Fornecedor', 'fornecedor', '', 'text', 'placeholder="Ex.: Detran, seguradora, despachante"')}
+        ${dados().financeiroDisponivel() ? `<fieldset class="frota-chips frota-largo"><label class="frota-chip"><input type="checkbox" name="financeiro" value="true"${preferenciaFinanceiro() ? ' checked' : ''}><span>Também lançar no Contas a Pagar</span></label></fieldset>
+          <div class="frota-largo" data-bloco-financeiro>${selecao('Plano de contas *', 'fin_plano', opcoesPlano(dados().planoSugerido({ tipo: 'despesa', categoria: doc.categoria })))}</div>` : ''}</div>` +
       `<fieldset class="frota-chips frota-largo"><legend>Próximo vencimento</legend>
         <label class="frota-chip"><input type="checkbox" name="proximo" value="true"${doc.anos ? ' checked' : ''}><span>Cadastrar o próximo</span></label></fieldset>` +
       `<div class="frota-form frota-largo" data-bloco-proximo>${campo('Próximo vencimento *', 'proximo_vencimento', proximaData, 'date', `min="${esc(dados().somarAnos(d.vencimento, 0))}"`,
@@ -1180,6 +1287,11 @@
     f.valor.required = lancar; f.valor.disabled = !lancar;
     form.querySelector('[data-bloco-proximo]').hidden = !proximo;
     f.proximo_vencimento.required = proximo; f.proximo_vencimento.disabled = !proximo;
+    if (f.financeiro) {
+      const fin = lancar && f.financeiro.checked;
+      form.querySelector('[data-bloco-financeiro]').hidden = !fin;
+      f.fin_plano.required = fin; f.fin_plano.disabled = !fin;
+    }
   }
 
   function formReabrirDoc(d) {
@@ -1221,8 +1333,12 @@
     if (!original) return;
     const rotulo = entidade === 'veiculo' ? nome(original) : entidade === 'vencimento' ? rotuloDoc(original) + ' · ' + dia(original.vencimento)
       : tipos[original.tipo] + ' de ' + dia(original.data) + ' · ' + (deVeiculo(original.veiculo_id)?.placa || '');
+    const titulo = entidade === 'lancamento' && original.financeiro_id ? dados().tituloFinanceiro(original.financeiro_id) : null;
+    const notaFin = !original.financeiro_id || entidade !== 'lancamento' ? ''
+      : titulo?.aberto ? '<p class="frota-largo frota-dica">O título em aberto no Contas a Pagar também será excluído (fica no histórico do financeiro).</p>'
+      : '<p class="frota-largo frota-dica">O título no Contas a Pagar já foi baixado ou não está visível para você: ele continua lá.</p>';
     formulario('Excluir ' + entidade.replace('veiculo', 'veículo').replace('lancamento', 'lançamento'), entidade, original,
-      `<p class="frota-largo">Excluir permanentemente <strong>${esc(rotulo)}</strong>?</p>`, { excluir: true });
+      `<p class="frota-largo">Excluir permanentemente <strong>${esc(rotulo)}</strong>?</p>${notaFin}`, { excluir: true });
   }
 
   function mensagemLancamento(salvo) {
@@ -1280,14 +1396,25 @@
           vencimentos = vencimentos.map(d => d.lancamento_id === original.id ? { ...d, lancamento_id: null } : d);
         }
         mensagem = veiculo ? 'Veículo excluído.' : doc ? 'Vencimento excluído.' : 'Lançamento excluído.';
+        if (!veiculo && !doc && original.financeiro_id) {
+          const r = await api.excluirNoFinanceiro(original.financeiro_id).catch(erro => 'erro: ' + erro.message);
+          mensagem += r === 'ok' ? ' O título em aberto no Contas a Pagar também foi excluído.'
+            : r === 'efetivado' ? ' O título no Contas a Pagar já foi baixado e continua lá.'
+            : String(r).startsWith('erro') ? ' O título no Contas a Pagar não foi excluído (' + String(r).slice(6) + '); exclua por lá.' : '';
+        }
+      } else if (entidade === 'financeiro') {
+        const salvoFin = await api.lancarNoFinanceiro(original, { vencimento: campos.fin_vencimento, plano: campos.fin_plano, placa: placaDe(original) });
+        if (versao !== sessao) return;
+        lancamentos = lancamentos.map(l => l.id === salvoFin.id ? salvoFin : l);
+        mensagem = 'Título lançado no Contas a Pagar.';
       } else if (doc) {
         const trocar = item => { if (item) vencimentos = [...vencimentos.filter(d => d.id !== item.id), item]; };
         if (entidade === 'concluir') {
-          const r = await api.concluirVencimento(original, campos, { lancamento: form.dataset.lancamento, proximo: form.dataset.proximo });
+          const r = await api.concluirVencimento(original, campos, { lancamento: form.dataset.lancamento, proximo: form.dataset.proximo, placa: placaDe(original) });
           if (versao !== sessao) return;
           trocar(r.salvo); trocar(r.novo);
           if (r.lancamento) lancamentos = [...lancamentos.filter(l => l.id !== r.lancamento.id), r.lancamento];
-          mensagem = ['Documento concluído.', r.lancamento ? 'Despesa lançada.' : '', r.novo ? `Próximo vencimento em ${dia(r.novo.vencimento)}.` : ''].filter(Boolean).join(' ');
+          mensagem = ['Documento concluído.', r.lancamento ? (r.lancamento.financeiro_id ? 'Despesa lançada (também no Contas a Pagar).' : 'Despesa lançada.') : '', r.novo ? `Próximo vencimento em ${dia(r.novo.vencimento)}.` : ''].filter(Boolean).join(' ');
         } else if (entidade === 'reabrir-doc') {
           trocar(await api.reabrirVencimento(original));
           if (versao !== sessao) return;
@@ -1312,9 +1439,20 @@
         if (versao !== sessao) return;
         salvo = veiculo ? await api.salvarVeiculo(campos, original, form.dataset.criacao) : await api.salvarLancamento(campos, original, form.dataset.criacao);
         if (versao !== sessao) return;
+        let notaFin = '';
+        if (!veiculo && campos.financeiro === 'true' && !salvo.financeiro_id) {
+          try { salvo = await api.lancarNoFinanceiro(salvo, { vencimento: campos.fin_vencimento, plano: campos.fin_plano, placa: placaDe(salvo) }); notaFin = ' Título lançado no Contas a Pagar.'; }
+          catch (erro) { notaFin = ` Não entrou no Contas a Pagar: ${erro.message} Use "Lançar no Contas a Pagar" nos detalhes.`; }
+        } else if (!veiculo && original && salvo.financeiro_id) {
+          const r = await api.acompanharFinanceiro(salvo, placaDe(salvo)).catch(erro => 'erro: ' + erro.message);
+          notaFin = r === 'ok' ? ' Título do Contas a Pagar atualizado.' : r === 'efetivado' ? ' O título no Contas a Pagar já foi baixado: o valor lá não mudou.'
+            : r === 'sem permissão' ? ' Seu usuário não altera o Contas a Pagar: o título lá não mudou.' : String(r || '').startsWith('erro') ? ' O título no Contas a Pagar não foi atualizado (' + String(r).slice(6) + ').' : '';
+        }
+        if (!veiculo && !original && form.elements.financeiro) { try { localStorage.setItem('frota-financeiro', campos.financeiro === 'true' ? '1' : '0'); } catch { /* sem armazenamento */ } }
+        if (versao !== sessao) return;
         if (veiculo) veiculos = [...veiculos.filter(v => v.id !== salvo.id), salvo];
         else lancamentos = [...lancamentos.filter(l => l.id !== salvo.id), salvo];
-        mensagem = veiculo ? 'Veículo salvo.' : mensagemLancamento(salvo);
+        mensagem = veiculo ? 'Veículo salvo.' : mensagemLancamento(salvo) + notaFin;
       }
       fecharModal();
       renderizar(mensagem);

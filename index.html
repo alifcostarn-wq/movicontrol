@@ -9824,6 +9824,78 @@ async function deletarLanc(idx, id=null){
   showToast('Lançamento excluído (mantido no histórico).');
 }
 
+/* ============================================================
+   TÍTULOS QUE NASCEM EM OUTRO MÓDULO (Veículos)
+   O título entra "A Pagar", no mesmo formato do lançamento único do Contas a
+   Pagar; a quitação segue pelo financeiro (conta bancária, caixa, multa/juros).
+   Grava direto (e não pelo sync) para devolver o id: a frota guarda o vínculo
+   em frota_lancamentos.financeiro_id. Só altera ou exclui título ainda em aberto.
+   ============================================================ */
+window.FinanceiroExterno = {
+  pode(){
+    const u = window._usuario;
+    return !!u && ['admin','operador'].includes(u.perfil) && podeAlterarGrupo('financeiro') && Array.isArray(_cache.sf_lancamentos);
+  },
+  planos(){
+    return PLANO_DATA.filter(g=>g.t!=='rec').map(g=>({ grupo:g.g, contas:g.itens.filter(i=>i.l>=1).map(i=>`${i.c} ${i.n}`) }));
+  },
+  titulo(id){
+    const l = id==null ? null : (_cache.sf_lancamentos||[]).find(x=>String(x.id)===String(id));
+    if(!l) return null;
+    const aberto = l.status==='A Pagar' && !l.cancelado && !l.estornado && !l.parcial;
+    return { id:l.id, status:l.cancelado?'Cancelado':l.estornado?'Estornado':l.status, aberto, data:l.data, valor:Number(l.aPagar||l.pago||0), dataEfetivacao:l.dataEfetivacao||null, conta:l.conta||'' };
+  },
+  async criarPagar({ data, valor, plano, fornecedor, historico }){
+    if(!this.pode()) throw new Error('Seu usuário não pode lançar no Contas a Pagar.');
+    const v = Math.round(Number(valor)*100)/100;
+    if(!(v>0)) throw new Error('O título precisa de valor maior que zero.');
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(String(data||''))) throw new Error('Informe o vencimento do título.');
+    if(!plano) throw new Error('Escolha o plano de contas.');
+    const item = { tipo:'pagar', data, dataOriginal:data, status:'A Pagar', plano, cliente:'', fornecedor:fornecedor||'',
+      conta:'', contaId:null, aReceber:0, recebido:0, aPagar:v, pago:0, cheque:'', historico:String(historico||'').slice(0,500),
+      valorLiquido:0, dataEfetivacao:null, lin:(_cache.sf_lancamentos||[]).length+10 };
+    const row = _SYNC_MAP.sf_lancamentos.toRow(item); delete row.id;
+    const { data: salvo, error } = await sbClient.from('lancamentos').insert(row).select().single();
+    if(error) throw new Error(error.code==='42501' ? 'Seu usuário não pode lançar no Contas a Pagar.' : 'Contas a Pagar: '+(error.message||'falha ao gravar o título.'));
+    const novo = _SYNC_MAP.sf_lancamentos.fromRow(salvo);
+    _cache.sf_lancamentos.push(novo);   // já gravado: não passa pelo sync de novo
+    registrarAuditoria('criacao','Contas a Pagar','lancamentos', novo.id, `${item.historico} — ${brl(v,true)} (lançado pela frota)`);
+    atualizarBadges();
+    return novo.id;
+  },
+  async atualizarAberto(id, { valor, historico, fornecedor }){
+    const t = this.titulo(id);
+    if(!t) return 'sem título';
+    if(!t.aberto) return 'efetivado';
+    if(!this.pode()) return 'sem permissão';
+    const mud = { a_pagar: Math.round(Number(valor)*100)/100, historico: String(historico||'').slice(0,500), fornecedor: fornecedor||null };
+    const { data: feito, error } = await sbClient.from('lancamentos').update(mud).eq('id', t.id).eq('status','A Pagar').select('id');
+    if(error) throw new Error('Contas a Pagar: '+(error.message||'falha ao atualizar o título.'));
+    if(!feito || !feito.length) return 'efetivado';   // pago em outra tela neste meio-tempo
+    const l = _cache.sf_lancamentos.find(x=>String(x.id)===String(id));
+    if(l) Object.assign(l, { aPagar: mud.a_pagar, historico: mud.historico, fornecedor: mud.fornecedor||'' });
+    registrarAuditoria('alteracao','Contas a Pagar','lancamentos', t.id, `${mud.historico} — ${brl(mud.a_pagar,true)} (alterado pela frota)`);
+    atualizarBadges();
+    return 'ok';
+  },
+  async excluirAberto(id){
+    const t = this.titulo(id);
+    if(!t) return 'sem título';
+    if(!t.aberto) return 'efetivado';
+    if(!this.pode()) return 'sem permissão';
+    const u = window._usuario || {};
+    const { data: feito, error } = await sbClient.from('lancamentos').update({ deletado:true, deletado_em:new Date().toISOString(), deletado_por:u.email||u.nome||'sistema' })
+      .eq('id', t.id).eq('status','A Pagar').select('id');
+    if(error) throw new Error('Contas a Pagar: '+(error.message||'falha ao excluir o título.'));
+    if(!feito || !feito.length) return 'efetivado';
+    const i = _cache.sf_lancamentos.findIndex(x=>String(x.id)===String(id));
+    if(i>=0) _cache.sf_lancamentos.splice(i,1);   // sem hard-delete pelo sync, como em deletarLanc
+    registrarAuditoria('exclusao','Contas a Pagar','lancamentos', t.id, 'Título excluído junto com o lançamento da frota');
+    atualizarBadges();
+    return 'ok';
+  },
+};
+
 function efetivarLancamento(idx, id=null){
   if(soVerBarra()) return;
   // Unifica a efetivação no modal de quitação (captura a conta bancária)
