@@ -22429,6 +22429,8 @@ function cixSerializado(p){ const x=p.series||{}; return (x.disponivel||0)+(x.co
 // saldo que entra nos locais marcados (negativo e fração abaixo de 1 ficam de fora, como na carga)
 function cixSaldoNos(p, almox){ let t=0; for(const [a,v] of Object.entries(p.saldos||{})){ const q=Math.round(Number(v)||0); if(almox.has(String(a)) && q>=1) t+=q; } return t; }
 function cixUnidades(p, almox){ return cixSerializado(p) ? ((p.series||{}).disponivel||0) : cixSaldoNos(p, almox); }
+// o custo vai para o MoviOne com centavos (numeric 10,2): a conta da tela usa o mesmo valor
+function cixCusto(p){ const c = Number(p.custo)||0; return Math.round((c + Number.EPSILON) * 100) / 100; }
 function cixNomeLocal(id){ const a=(_cix?.previa?.almox||[]).find(x=>String(x.id)===String(id)); return a ? a.nome_movione : 'local '+id; }
 function cixAlertas(p, almox){
   const al = [];
@@ -22538,7 +22540,7 @@ function renderCixProdutos(){
         <td>${estCatIco(p.categoria)} ${escHtml(p.categoria||'')}</td>
         <td>${(p.escopo||'cliente')==='empresa'?'🏢 Infra':'📡 Cliente'}</td>
         <td>${escHtml(p.unidade||'')}</td>
-        <td class="r">${estFmtBRL(Number(p.custo)||0)}</td>
+        <td class="r">${estFmtBRL(cixCusto(p))}</td>
         <td class="r"><b>${cixN(cixUnidades(p, c.almox))}</b></td>
         <td class="r">${cixSerializado(p)||x.baixado ? `${cixN(x.disponivel)} · ${cixN(x.comodato)} · ${cixN(x.manutencao)} · ${cixN(x.baixado)}` : '—'}</td></tr>`; }).join('')
       : `<tr><td colspan="8" class="cp-empty-row">Nenhum produto nesta busca</td></tr>`)
@@ -22571,7 +22573,7 @@ function cixAtualizar(){
   if(c.feito){ btn.disabled = true; return; }
   const prods = (c.previa.produtos||[]).filter(p=>c.produtos.has(String(p.id)));
   let un=0, val=0; const ser={ disponivel:0, comodato:0, manutencao:0, baixado:0 };
-  prods.forEach(p=>{ const u=cixUnidades(p, c.almox); un+=u; val+=u*(Number(p.custo)||0); const x=p.series||{}; Object.keys(ser).forEach(k=>ser[k]+=(x[k]||0)); });
+  prods.forEach(p=>{ const u=cixUnidades(p, c.almox); un+=u; val+=u*cixCusto(p); const x=p.series||{}; Object.keys(ser).forEach(k=>ser[k]+=(x[k]||0)); });
   const dep = Math.max(0, c.almox.size-1);
   res.innerHTML = `Vai entrar: <b>1</b> principal + <b>${dep}</b> depósito${dep===1?'':'s'}, <b>${c.tecnicos.size}</b> técnico${c.tecnicos.size===1?'':'s'}, <b>${cixN(prods.length)}</b> produtos, <b>${cixN(un)}</b> unidades (${estFmtBRL(val)})`
     + `<br>Nº de série: ${cixN(ser.disponivel)} disponíveis · ${cixN(ser.comodato)} em comodato · ${cixN(ser.manutencao)} em manutenção · ${cixN(ser.baixado)} baixados (histórico)`;
