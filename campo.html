@@ -141,6 +141,8 @@ body{font-family:'Inter Tight','DM Sans',system-ui,sans-serif;background:var(--b
 .rota-tag.tempo{background:var(--ac2);color:var(--ac)}
 .rota-tag.prio-urgente{background:var(--red-bg);color:var(--red)}
 .rota-tag.prio-alta{background:var(--amb-bg);color:var(--amb)}
+.rota-tag.prio-baixa{background:var(--ac2);color:var(--ac)}
+.rota-aviso{margin-bottom:10px}
 .rota-motivo{font-size:10.5px;color:var(--tx3);font-style:italic;margin-bottom:8px}
 .rota-nav{display:flex;gap:6px}
 .rota-nav a{flex:1;text-align:center;text-decoration:none;font-size:12px;font-weight:600;padding:8px;border-radius:9px;border:1px solid var(--bd);color:var(--tx)}
@@ -1082,6 +1084,7 @@ async function login(){
 async function logout(){
   await registrarAcesso('saida',true);
   trjParar(false); TRJ.os = null; trjPintar();
+  pararTempoReal();
   await sb.auth.signOut(); _tec=null; _os=[];
   $('ls').classList.remove('hide');
 }
@@ -1100,6 +1103,7 @@ async function entrar(){
   _ixcToken  = cfgMap['ixc_token']     || '';
   _ixcUser   = cfgMap['ixc_user']      || '';
   await atualizar(false, false);
+  iniciarTempoReal();
   // Sempre abre na Rota
   trocarView('rota');
 }
@@ -1117,7 +1121,9 @@ async function entrar(){
 async function atualizar(manual=false, smart=false){
   if(!_tec) return;
   if(manual){ $('ptr').classList.add('show'); }
-  const { data } = await sb.from('campo_os').select('*').eq('tecnico_id', _tec.id).order('id',{ascending:false});
+  const { data, error: eOs } = await sb.from('campo_os').select('*').eq('tecnico_id', _tec.id).order('id',{ascending:false});
+  if(eOs && !data){ if(manual) setTimeout(()=>$('ptr').classList.remove('show'), 500); return; }   // sem rede: fica a lista que já estava
+  const antes = new Map((_os||[]).map(o=>[o.id, o]));
   _os = data||[];
   await carregarMeuEstoque();
   carregarBaixasRecentes();
@@ -1127,8 +1133,79 @@ async function atualizar(manual=false, smart=false){
   renderMeuEstoque();
   // Se estiver na aba rota, re-renderiza a lista (sem recalcular, só atualiza status)
   if(_view==='rota' && (_rotaState.paradas.length || (_rotaState.semCoord || []).length)) _renderRota();
+  const mud = _rotaMudancas(antes);
+  if(mud) _rotaRefazer(mud);
   trjAvaliar();
 }
+
+/* ---- ROTA QUE SE REFAZ SOZINHA ----
+   Com a rota já calculada, ela é refeita quando o escritório muda a prioridade
+   de uma OS, manda uma OS nova ou tira uma OS do técnico. O técnico é avisado
+   (aviso no topo da rota, mensagem e vibração quando sobe para alta). As etapas
+   do próprio técnico (assumir, iniciar, finalizar) não refazem a rota. */
+function _rotaMudancas(antes){
+  const naRota = new Set([...(_rotaState.paradas||[]).map(p=>p.id), ...(_rotaState.semCoord||[]).map(p=>p.id)]);
+  if(!naRota.size) return null;                       // sem rota calculada: nada a refazer
+  const m = [];
+  for(const o of _os){
+    if(!ST_ATIVAS.includes(o.status)) continue;
+    const a = antes.get(o.id);
+    if(!naRota.has(o.id)) m.push({ tipo:'nova', os:o });
+    else if(a && _prioNivel(a.prioridade) !== _prioNivel(o.prioridade)) m.push({ tipo:'prio', os:o, de:_prioNivel(a.prioridade), para:_prioNivel(o.prioridade) });
+  }
+  for(const id of naRota) if(!_os.some(o=>o.id===id)) m.push({ tipo:'saiu', id });
+  return m.length ? m : null;
+}
+function _rotaTextoMudancas(m){
+  const num = o => '#'+String(o.numero||0).padStart(4,'0');
+  const partes = m.map(x => x.tipo==='prio' ? `a OS ${num(x.os)} ${x.para > x.de ? 'subiu' : 'baixou'} para ${_PRIO_TXT[x.para]}`
+    : x.tipo==='nova' ? `chegou a OS ${num(x.os)} (${_PRIO_TXT[_prioNivel(x.os.prioridade)]})`
+    : 'uma OS saiu da sua lista');
+  return partes.slice(0,2).join(' e ') + (partes.length > 2 ? ` e mais ${partes.length-2}` : '');
+}
+let _rotaRefazendo = false, _rotaRefazerDepois = null;
+async function _rotaRefazer(m){
+  if(_rotaRefazendo){ _rotaRefazerDepois = [...(_rotaRefazerDepois||[]), ...m]; return; }
+  _rotaRefazendo = true;
+  const hora = new Date().toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' });
+  const txt = _rotaTextoMudancas(m);
+  try{ await calcularRota({ aviso: `🔄 Rota refeita às ${hora}: ${txt}.` }); }
+  catch(e){ /* a rota antiga continua na tela */ }
+  finally{ _rotaRefazendo = false; }
+  toast(`🔄 Rota refeita: ${txt}.`, 5000);
+  if(m.some(x => (x.tipo==='prio' && x.para > x.de && x.para >= 2) || (x.tipo==='nova' && _prioNivel(x.os.prioridade) >= 2))){
+    try{ navigator.vibrate && navigator.vibrate([150,80,150]); }catch(e){}
+  }
+  if(_rotaRefazerDepois){ const d = _rotaRefazerDepois; _rotaRefazerDepois = null; _rotaRefazer(d); }
+}
+function _rotaAvisoHtml(){
+  const a = _rotaState.aviso;
+  return a ? `<div class="alert warn rota-aviso" role="status">${_escR(a)}</div>` : '';
+}
+
+/* ---- OS QUE MUDAM NO ESCRITÓRIO CHEGAM SOZINHAS ----
+   Tempo real do banco (as OS deste técnico) + ao voltar para o app + a cada
+   3 min com o app aberto (se o tempo real cair). Antes só puxando a lista. */
+let _rtCanal = null, _rtEspera = null, _rtRelogio = null;
+function _osMudouNoServidor(){
+  clearTimeout(_rtEspera);
+  _rtEspera = setTimeout(() => { if(_tec && document.visibilityState === 'visible') atualizar(false, true); }, 1500);
+}
+function iniciarTempoReal(){
+  pararTempoReal();
+  if(!_tec) return;
+  try{
+    _rtCanal = sb.channel('movitec-os-' + _tec.id)
+      .on('postgres_changes', { event:'*', schema:'public', table:'campo_os', filter:`tecnico_id=eq.${_tec.id}` }, _osMudouNoServidor)
+      .subscribe();
+  }catch(e){ _rtCanal = null; }
+  _rtRelogio = setInterval(() => { if(_tec && document.visibilityState === 'visible') atualizar(false, true); }, 3 * 60e3);
+}
+function pararTempoReal(){
+  if(_rtCanal){ try{ sb.removeChannel(_rtCanal); }catch(e){} _rtCanal = null; }
+  clearInterval(_rtRelogio); _rtRelogio = null; clearTimeout(_rtEspera);
+}
+document.addEventListener('visibilitychange', () => { if(_tec && document.visibilityState === 'visible') _osMudouNoServidor(); });
 
 /* ---- MEU ESTOQUE (sub-estoque do técnico) ---- */
 async function carregarMeuEstoque(){
@@ -1891,13 +1968,16 @@ function _haversine(a,b){
   const s=Math.sin(dLat/2)**2 + Math.cos(tr(a.lat))*Math.cos(tr(b.lat))*Math.sin(dLng/2)**2;
   return 2*R*Math.asin(Math.sqrt(s));
 }
-function _prioPeso(p){
-  const s=(p||'').toLowerCase();
-  if(s.includes('urg')) return 6;
-  if(s.includes('alta')) return 3;
-  if(s.includes('baixa')) return -1.5;
-  return 0;
+/* nível da prioridade: a rota vai do nível mais alto para o mais baixo (o IXC
+   manda crítica e urgente como "alta"; "urgente" fica acima se aparecer) */
+function _prioNivel(p){
+  const s=String(p||'').toLowerCase();
+  if(s.includes('urg') || s.includes('crit')) return 3;
+  if(s.includes('alta')) return 2;
+  if(s.includes('baixa')) return 0;
+  return 1;
 }
+const _PRIO_TXT = { 3:'⚡ Urgente', 2:'🔴 Alta', 1:'🟡 Média', 0:'🟢 Baixa' };
 function _getGPS(){
   return new Promise(res=>{
     if(!navigator.geolocation) return res(null);
@@ -2141,7 +2221,7 @@ function iniciarTelaRota(){
   $('rk-km').textContent='—'; $('rk-os').textContent='—'; $('rk-tempo').textContent='—';
 }
 
-async function calcularRota(){
+async function calcularRota(opts = {}){
   const btn=$('btn-calc-rota'); const orig=btn.innerHTML;
   btn.disabled=true; btn.innerHTML='⏳ Calculando...';
   try{
@@ -2186,7 +2266,7 @@ async function calcularRota(){
     const livresComCoord   = enriquecer(livres);
 
     if(!travadasComCoord.length && !livresComCoord.length){
-      _rotaState = { ..._rotaState, paradas: [], semCoord };
+      _rotaState = { ..._rotaState, paradas: [], semCoord, aviso: opts.aviso || null };
       if(htmlSemRota(semCoord)) _renderRota();   // os cartões das OS fora da rota, com as etapas
       else $('rota-lista').innerHTML=`<div class="empty"><div class="empty-ico">📍</div>Nenhuma OS tem coordenada GPS cadastrada ainda.<br><small>A localização é preenchida ao finalizar uma OS no local ou no cadastro do cliente.</small></div>`;
       $('rota-map').style.display='none'; $('rota-acoes').style.display='none';
@@ -2201,79 +2281,58 @@ async function calcularRota(){
       start = { lat:todas.reduce((s,p)=>s+p.lat,0)/n, lng:todas.reduce((s,p)=>s+p.lng,0)/n, _aprox:true };
     }
 
-    // 5) Monta a sequência final:
-    //    (a) Travadas: mantém a ordem que já estavam na _rotaState.paradas (se existir),
-    //        ou por assumido_em/executando_em para preservar cronologia
-    let ordemTravadas = [];
-    if(_rotaState.paradas.length){
-      // Preserva a ordem anterior para as OS travadas
-      const idsRotaAtual = _rotaState.paradas.map(p=>p.id);
-      ordemTravadas = [
-        ...idsRotaAtual
-          .map(id=>travadasComCoord.find(o=>o.id===id))
-          .filter(Boolean),
-        // Travadas novas que não estavam na rota anterior (raro, mas cobre)
-        ...travadasComCoord.filter(o=>!idsRotaAtual.includes(o.id)),
-      ];
-    } else {
-      // Primeira vez: ordena travadas por momento de início (assumido_em)
-      ordemTravadas = [...travadasComCoord].sort((a,b)=>{
-        const ta = a.assumido_em||a.executando_em||'';
-        const tb = b.assumido_em||b.executando_em||'';
-        return ta.localeCompare(tb);
-      });
-    }
-
-    //    (b) Livres: otimiza nearest-neighbor a partir do ÚLTIMO ponto das travadas
-    //        (ou do GPS do técnico se não houver travadas)
-    let curOtim = ordemTravadas.length
-      ? { lat: ordemTravadas[ordemTravadas.length-1].lat, lng: ordemTravadas[ordemTravadas.length-1].lng }
-      : { lat: start.lat, lng: start.lng };
-
-    const restLivres = [...livresComCoord];
-    const ordemLivres = [];
-    while(restLivres.length){
-      let melhor=0, melhorScore=Infinity, melhorDist=0;
-      for(let i=0;i<restLivres.length;i++){
-        const d = _haversine(curOtim, restLivres[i]);
-        const score = d - _prioPeso(restLivres[i].prioridade);
-        if(score<melhorScore){ melhorScore=score; melhor=i; melhorDist=d; }
+    // 5) Monta a sequência: PRIORIDADE PRIMEIRO, a distância só desempata dentro do
+    //    mesmo nível. Antes a distância pesava mais: uma OS média perto passava na
+    //    frente de uma alta mais longe.
+    //    (a) Em execução: fica na frente (o técnico está nela agora).
+    //    (b) Depois, nível por nível (urgente → alta → média → baixa): primeiro as já
+    //        assumidas daquele nível (na ordem em que estavam), depois as abertas,
+    //        sempre a mais próxima do ponto anterior. Uma OS que fica mais urgente
+    //        passa na frente até das assumidas de nível menor.
+    const ST_EXEC = ['executando','andamento'];
+    const idsRotaAtual = _rotaState.paradas.map(p=>p.id);
+    const posAnterior = o => { const k = idsRotaAtual.indexOf(o.id); return k < 0 ? 1e9 : k; };
+    const porInicio = (a,b) => posAnterior(a) - posAnterior(b)
+      || String(a.executando_em||a.assumido_em||'').localeCompare(String(b.executando_em||b.assumido_em||''));
+    const emExecucao = travadasComCoord.filter(o=>ST_EXEC.includes(o.status)).sort(porInicio);
+    const assumidas  = travadasComCoord.filter(o=>!ST_EXEC.includes(o.status));
+    const ordem = [...emExecucao];
+    let cur = emExecucao.length ? { lat: emExecucao[emExecucao.length-1].lat, lng: emExecucao[emExecucao.length-1].lng } : { lat:start.lat, lng:start.lng };
+    for(const nivel of [3,2,1,0]){
+      assumidas.filter(o=>_prioNivel(o.prioridade)===nivel).sort(porInicio)
+        .forEach(o=>{ ordem.push(o); cur = { lat:o.lat, lng:o.lng }; });
+      const resto = livresComCoord.filter(o=>_prioNivel(o.prioridade)===nivel);
+      while(resto.length){
+        let melhor = 0, melhorDist = Infinity;
+        for(let k=0;k<resto.length;k++){ const d = _haversine(cur, resto[k]); if(d < melhorDist){ melhorDist = d; melhor = k; } }
+        const escolhido = resto.splice(melhor,1)[0];
+        ordem.push(escolhido); cur = { lat:escolhido.lat, lng:escolhido.lng };
       }
-      const escolhido = restLivres.splice(melhor,1)[0];
-      escolhido._distAnt = melhorDist;
-      ordemLivres.push(escolhido);
-      curOtim = { lat:escolhido.lat, lng:escolhido.lng };
     }
 
-    // 6) Sequência final = travadas (fixas) + livres (otimizadas)
-    const ordem = [...ordemTravadas, ...ordemLivres];
-
-    // Calcula _distAnt para as travadas (distância entre pontos consecutivos na sequência)
+    // 6) Distância de cada parada até a anterior (a 1ª, até o técnico)
     let prevPt = { lat:start.lat, lng:start.lng };
-    ordem.forEach((p,i)=>{
-      if(p._distAnt == null) p._distAnt = _haversine(prevPt, p); // travadas não tinham
-      prevPt = { lat:p.lat, lng:p.lng };
-    });
+    ordem.forEach(p=>{ p._distAnt = _haversine(prevPt, p); prevPt = { lat:p.lat, lng:p.lng }; });
 
-    // 7) Métricas acumuladas + motivo
-    let distAcc=0, tempoAcc=0;
+    // 7) Métricas acumuladas + motivo da posição
+    let distAcc=0, tempoAcc=0, nivelMax=-1;
     ordem.forEach((p,i)=>{
       distAcc  += p._distAnt;
       tempoAcc += (p._distAnt/_ROTA_VEL_KMH)*60 + _ROTA_MIN_OS;
       p._distAcc=distAcc; p._tempoAcc=tempoAcc;
-      const urg  = (p.prioridade||'').toLowerCase().includes('urg');
-      const alta = (p.prioridade||'').toLowerCase().includes('alta');
-      const travada = ST_TRAVADO.includes(p.status);
-      if(travada)     p._motivo = p.status==='executando'||p.status==='andamento' ? '🔧 Em execução' : '✋ Já assumida — posição mantida';
-      else if(urg)    p._motivo = '⚡ Urgente — priorizada na rota';
-      else if(alta)   p._motivo = 'Prioridade alta — antecipada';
-      else if(i===0 || (i===ordemTravadas.length && !ordemTravadas.length))
-                      p._motivo = 'Mais próxima da sua localização';
-      else            p._motivo = `${p._distAnt.toFixed(1)} km da parada anterior`;
+      const nv = _prioNivel(p.prioridade);
+      if(ST_EXEC.includes(p.status))      p._motivo = '🔧 Em execução';
+      else if(p.status==='assumida')      p._motivo = nv>=2 ? `✋ Já assumida · ${_PRIO_TXT[nv]}` : '✋ Já assumida';
+      else if(nv===3)                     p._motivo = '⚡ Urgente: vai antes de todas';
+      else if(nv===2)                     p._motivo = '🔴 Prioridade alta: vai antes das de prioridade menor';
+      else if(nv < nivelMax)              p._motivo = `${_PRIO_TXT[nv]}: depois das de prioridade maior`;
+      else if(i===0)                      p._motivo = 'Mais próxima da sua localização';
+      else                                p._motivo = `${p._distAnt.toFixed(1)} km da parada anterior`;
+      if(!ST_EXEC.includes(p.status)) nivelMax = Math.max(nivelMax, nv);
     });
 
     _rotaState = { paradas:ordem, semCoord, start, rotaId:null, map:_rotaState.map,
-      distTotal:distAcc, tempoTotal:tempoAcc };
+      distTotal:distAcc, tempoTotal:tempoAcc, aviso: opts.aviso || null };
 
     _renderRota();
     _renderMapaRota();
@@ -2308,7 +2367,7 @@ function _renderRota(){
     // nenhuma OS com localização, mas há OS fora da rota (ex.: estrutura): as etapas delas
     const fora = htmlSemRota(semCoord);
     if(fora){
-      $('rota-lista').innerHTML = fora + `<div class="empty"><div class="empty-ico">📍</div>Nenhuma OS tem coordenada GPS cadastrada ainda.<br><small>A localização é preenchida ao finalizar uma OS no local ou no cadastro do cliente.</small></div>`;
+      $('rota-lista').innerHTML = _rotaAvisoHtml() + fora + `<div class="empty"><div class="empty-ico">📍</div>Nenhuma OS tem coordenada GPS cadastrada ainda.<br><small>A localização é preenchida ao finalizar uma OS no local ou no cadastro do cliente.</small></div>`;
       return;
     }
     $('rota-lista').innerHTML = `
@@ -2343,9 +2402,10 @@ function _renderRota(){
     const ehAtiva = i === idxAtiva;
     const ehBloqueada = !foiConcluida && !ehAtiva;
 
-    const prio=(p.prioridade||'').toLowerCase();
-    const urg=prio.includes('urg');
-    const prioTag = p.prioridade ? `<span class="rota-tag prio-${urg?'urgente':prio.includes('alta')?'alta':'media'}">⚡ ${p.prioridade}</span>` : '';
+    // a prioridade de agora (a da rota é de quando ela foi calculada)
+    const prioAgora = osAtual ? osAtual.prioridade : p.prioridade, nvP = _prioNivel(prioAgora);
+    const urg = nvP >= 2 && !foiConcluida;
+    const prioTag = `<span class="rota-tag prio-${nvP>=3?'urgente':nvP===2?'alta':nvP===0?'baixa':'media'}">${_PRIO_TXT[nvP]}</span>`;
     const tMin=Math.round(p._tempoAcc);
     const tStr=tMin>=60?Math.floor(tMin/60)+'h'+(tMin%60?(tMin%60)+'m':''):tMin+'m';
     const wazeU=`https://waze.com/ul?ll=${p.lat},${p.lng}&navigate=yes`;
@@ -2387,12 +2447,12 @@ function _renderRota(){
       ? `<div class="rota-lock">🔒 Finalize ou reagende a OS #${String(paradas[idxAtiva<0?i:idxAtiva].numero||0).padStart(4,'0')} primeiro</div>`
       : '';
 
-    return `<div class="rota-card${urg&&!foiConcluida?' urg':''}${foiConcluida?' done':''}${ehAtiva?' ativa':''}${ehBloqueada?' bloqueada':''}">
+    return `<div class="rota-card${urg?' urg':''}${foiConcluida?' done':''}${ehAtiva?' ativa':''}${ehBloqueada?' bloqueada':''}">
       <div class="rota-num" style="${numStyle}">${foiConcluida?'✓':i+1}</div>
       <div class="rota-card-body">
         ${ativaBadge}
-        <div class="rota-cli">${p.cliente||'Cliente'}</div>
-        <div class="rota-end">${p.endereco||'—'}${_refOs(p)?`<br><span class="rota-ref">📌 ${_escR(_refOs(p))}</span>`:''}</div>
+        <div class="rota-cli">${_escR(p.cliente||'Cliente')}</div>
+        <div class="rota-end">${_escR(p.endereco||'—')}${_refOs(p)?`<br><span class="rota-ref">📌 ${_escR(_refOs(p))}</span>`:''}</div>
         <div class="rota-meta">
           <span class="st ${stClCard}" style="font-size:10.5px;padding:2px 8px"><span class="st-dot"></span>${stLbCard}</span>
           <span class="rota-tag dist">🚗 ${p._distAnt.toFixed(1)} km</span>
@@ -2408,6 +2468,7 @@ function _renderRota(){
   }).join('');
 
   if(semCoord && semCoord.length) html += htmlSemRota(semCoord);
+  html = _rotaAvisoHtml() + html;
 
   // Se todas concluídas, mensagem de parabéns
   if(idxAtiva === -1 && paradas.length > 0){
