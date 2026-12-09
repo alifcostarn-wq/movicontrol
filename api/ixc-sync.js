@@ -347,7 +347,8 @@ const FIBRA_CADA_MS = 30 * 60e3;             // cópia das caixas/projetos/vínc
 const FUNCIONARIOS_CADA_MS = 6 * 3600e3;  // lista de colaboradores do IXC (responsável no fechamento)
 // o erro do banco traz a linha recusada inteira ("details": nome, telefone,
 // endereço do cliente) — o resultado aparece na tela: fica só o código e a regra
-const semDadosDoCliente = m => String(m || '').replace(/"details":"(?:[^"\\]|\\.)*"/g, '"details":"(omitido)"').slice(0, 300);
+// o "details" do banco traz a linha recusada: sai inteiro, mesmo quando a mensagem veio cortada no meio dele
+const semDadosDoCliente = m => String(m || '').replace(/"details":"(?:[^"\\]|\\.)*(?:"|\\?$)/g, '"details":"(omitido)"').slice(0, 300);
 async function rodarOs(cfg, prazo) {
   const modo = cfg.os_modo || 'desligado';
   if (modo === 'desligado') return { ok: true, modo };

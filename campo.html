@@ -355,6 +355,18 @@ textarea.finput{resize:vertical;min-height:90px;line-height:1.5}
 .onu-passo:last-child{border-bottom:none}
 .onu-passo.feito{color:var(--tx)}
 .onu-passo i{font-style:normal;width:20px;text-align:center;flex-shrink:0}
+/* histórico das operações de ONU do cliente (o que foi autorizado, desautorizado, excluído) */
+.onu-hist{border:1px solid var(--bd);border-radius:11px;background:var(--sf2);padding:10px 12px;margin-bottom:12px;font-size:12.5px;color:var(--tx);line-height:1.45}
+.onu-hist-tit{font-weight:700;font-size:12px;color:var(--tx2);margin-bottom:6px}
+.onu-hist-item{padding:7px 0;border-top:1px solid var(--bd)}
+.onu-hist-item:first-of-type{border-top:none;padding-top:0}
+.onu-hist-item.alerta{border-left:3px solid var(--amb);padding-left:8px;border-top:none}
+.onu-hist-item small{color:var(--tx3);font-size:11.5px;font-weight:400}
+.onu-hist-passos{font-size:12px;color:var(--tx2);margin-top:3px}
+.onu-hist-erro{font-size:12px;color:var(--amb);margin-top:3px}
+.onu-hist details{margin-top:6px}
+.onu-hist summary{cursor:pointer;color:var(--ac);font-size:12px;font-weight:600;padding:4px 0}
+.onu-hist-agora{margin-top:8px;padding-top:7px;border-top:1px dashed var(--bd);font-size:12px;color:var(--tx2)}
 .onu-portas{display:flex;flex-wrap:wrap;gap:6px}
 .onu-porta{min-width:42px;padding:9px 0;border-radius:9px;border:1px solid var(--bd);background:var(--sf2);color:var(--tx);font-family:inherit;font-size:13px;font-weight:600;cursor:pointer}
 .onu-porta.sel{background:var(--ac);border-color:var(--ac);color:#fff}
@@ -2809,8 +2821,11 @@ async function rapido(evt, id, status){
    na OLT, uma etapa por chamada. Sem resposta numa gravação, nada se repete
    sozinho: primeiro confere.
    TROCA (onu.desautorizar): a ONU antiga é desautorizada na OLT e o cadastro
-   dela sai do login; depois a ONU nova vai pelo caminho de sempre, já com a
-   caixa e a porta da antiga. */
+   dela é excluído do login; depois a ONU nova vai pelo caminho de sempre, já com
+   a caixa e a porta da antiga.
+   A tela nunca prende o técnico: a espera por uma etapa "ocupada" tem limite e
+   dá para fechar no meio (pergunta antes). Ao abrir, o histórico mostra o que
+   foi autorizado, desautorizado e excluído neste cliente, e o que faltou. */
 let _onuLigado = false, _onu = null;
 const _oe = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function onuApi(acao, dados){
@@ -2832,7 +2847,12 @@ async function onuApi(acao, dados){
 }
 async function onuVerModo(){ try{ _onuLigado = !!(await onuApi('onu.modo')).ligado; }catch(e){ _onuLigado = false; } }
 function fecharOnu(){
-  if(_onu && _onu.rodando){ toast(_onu.aut && _onu.aut.tipo==='desautorizar' ? 'Aguarde: a troca está em andamento.' : 'Aguarde: a autorização está em andamento.'); return; }
+  if(_onu && _onu.rodando){
+    const troca = _onu.aut && _onu.aut.tipo==='desautorizar';
+    // o técnico nunca fica preso: fecha, mas avisa que a operação para no meio
+    if(!confirm(`${troca ? 'A troca' : 'A autorização'} ainda está em andamento.\n\nSe fechar agora, ela para no meio: o que já foi feito fica feito e aparece no histórico quando você abrir de novo. Fechar mesmo assim?`)) return;
+    _onu.rodando = false;
+  }
   $('ov-onu').classList.remove('open'); _onu = null;
 }
 const _onuErro = (msg, botao) => `<div class="alert red" role="alert">${_oe(msg)}</div>${botao||''}<button class="btn-full btn-ghost" onclick="fecharOnu()">Fechar</button>`;
@@ -2875,6 +2895,37 @@ async function onuBuscar(){
     if(_onu) $('onu-body').innerHTML = _onuErro(e.message, `<button class="btn-full btn-green" onclick="onuBuscar()">Tentar de novo</button>`);
   }
 }
+/* últimas autorizações e trocas do cliente (onu.inicio.historico) + o login agora no IXC */
+const _ONU_ETAPA_CURTA = { desautorizado:'Desautorizada na OLT', excluido:'Excluída do login', conferido:'Conferida', cadastrado:'Cadastro criado', liberado:'Liberada', gravado:'Autorizada na OLT' };
+const _ONU_ST = { concluida:'concluída', falhou:'parou com erro', incerta:'sem resposta do IXC', nao_confirmada:'não confirmada', andamento:'em andamento' };
+function _onuIconePasso(a, k){
+  const p = a.passos[k], prim = a.passos.findIndex(x => !x.feito);
+  if(p.feito) return '✅';
+  if(k !== prim) return '○';
+  return a.status==='andamento' ? '⏳' : a.status==='incerta' ? '⚠️' : (a.status==='falhou' || a.status==='nao_confirmada') ? '❌' : '○';
+}
+function _onuQuando(v){ const d = v ? new Date(v) : null; return d && !isNaN(d) ? d.toLocaleString('pt-BR', { day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' }) : ''; }
+function _onuOp(h, destaque){
+  const troca = h.tipo==='desautorizar';
+  const ic = h.status==='concluida' ? '✅' : h.status==='andamento' ? '⏳' : h.status==='incerta' ? '⚠️' : '❌';
+  const passos = (h.passos||[]).map((p,k) => `${_oe(_ONU_ETAPA_CURTA[p.etapa] || p.texto)} ${_onuIconePasso(h,k)}`).join(' · ');
+  return `<div class="onu-hist-item${destaque && h.status!=='concluida' ? ' alerta' : ''}">
+    <div><b>${ic} ${troca ? '🔁 Troca: saída da ONU' : '📡 Autorização da ONU'} ${_oe(h.serial)}</b> <small>${_oe(_onuQuando(h.quando))} · ${_oe(_ONU_ST[h.status] || h.status)}</small></div>
+    <div class="onu-hist-passos">${passos}</div>
+    ${h.erro && h.status!=='concluida' ? `<div class="onu-hist-erro">${_oe(h.erro)}</div>` : ''}
+  </div>`;
+}
+function _onuHist(){
+  const o = _onu, i = o && o.ini; if(!i) return '';
+  const l = (i.logins||[]).find(x => x.id===o.login) || (i.logins||[])[0];
+  const agora = l ? `<div class="onu-hist-agora">Agora no IXC: login <b>${_oe(l.login)}</b> ${l.onu ? `com a ONU <b>${_oe(l.onu)}</b> cadastrada` : '<b>sem ONU</b> cadastrada'}.</div>` : '';
+  const h = i.historico || [];
+  if(!h.length) return agora ? `<div class="onu-hist">${agora}</div>` : '';
+  return `<div class="onu-hist"><div class="onu-hist-tit">📋 Últimas operações de ONU deste cliente</div>
+    ${_onuOp(h[0], true)}
+    ${h.length > 1 ? `<details><summary>Ver anteriores (${h.length-1})</summary>${h.slice(1).map(x => _onuOp(x, false)).join('')}</details>` : ''}
+    ${agora}</div>`;
+}
 function _onuAviso(){
   const i = _onu.ini;
   return i.simulacao ? `<div class="alert warn">Modo de teste: para este cliente o app só <b>simula</b> — mostra o que seria enviado ao IXC e não grava nada.</div>` : '';
@@ -2887,7 +2938,7 @@ function onuPintarLista(){
     return `<button class="onu-item" onclick="onuEscolher(${i})"><span style="font-size:20px">📶</span><span style="flex:1"><b>${_oe(x.serial)}</b>
       <small>${_oe(x.olt_nome || ('OLT '+x.olt))} · placa ${_oe(x.slot)} · PON ${_oe(x.pon)}${x.modelo?` · ${_oe(x.modelo)}`:''}</small></span><span style="color:var(--tx3)">›</span></button>`;
   }).join('');
-  $('onu-body').innerHTML = `${_onuAviso()}
+  $('onu-body').innerHTML = `${_onuAviso()}${_onuHist()}
     ${o.falhas.length?`<div class="alert warn">${o.falhas.length===1?'Uma OLT não respondeu':o.falhas.length+' OLTs não responderam'} agora: a ONU pode estar nela. Toque em Atualizar.</div>`:''}
     ${o.onus.length>4?`<input class="finput" id="onu-filtro" placeholder="Filtrar pelo serial (ex.: últimos 4 dígitos)" value="${_oe(o.filtro)}" oninput="_onu.filtro=this.value;onuPintarLista();const e=$('onu-filtro');e.focus();e.setSelectionRange(e.value.length,e.value.length)" style="margin-bottom:10px" autocomplete="off" autocapitalize="characters">`:''}
     ${o.onus.length
@@ -2958,14 +3009,12 @@ async function onuCaixa(id, manterPorta){
 }
 function onuPintarAndamento(extra){
   const o = _onu, a = o.aut, troca = a.tipo==='desautorizar';
-  const passos = (a.passos||[]).map((p,k) => {
-    const atual = !p.feito && (a.passos[k-1]?a.passos[k-1].feito:true) && a.status==='andamento';
-    return `<div class="onu-passo${p.feito?' feito':''}"><i>${p.feito?'✅':atual?'⏳':'○'}</i><span>${_oe(p.texto)}</span></div>`;
-  }).join('');
+  // cada etapa: ✅ feita, ⏳ rodando, ❌ a que falhou, ⚠️ a que ficou sem resposta, ○ ainda não
+  const passos = (a.passos||[]).map((p,k) => `<div class="onu-passo${p.feito?' feito':''}"><i>${_onuIconePasso(a,k)}</i><span>${_oe(p.texto)}</span></div>`).join('');
   const fechar = `<button class="btn-full btn-ghost" onclick="_onu.rodando=false;fecharOnu()" style="margin-top:6px">Fechar</button>`;
   let fim = '';
   if(a.status==='concluida') fim = troca
-    ? `<div class="alert" role="status" style="margin-top:12px">✅ ONU <b>${_oe(a.serial)}</b> desautorizada na OLT e tirada do login do cliente.${a.erro?`<br>${_oe(a.erro)}`:''}<br>Agora ligue a ONU nova na fibra e autorize.</div>
+    ? `<div class="alert" role="status" style="margin-top:12px">✅ ONU <b>${_oe(a.serial)}</b> desautorizada na OLT e excluída do login do cliente.${a.erro?`<br>${_oe(a.erro)}`:''}<br>Agora ligue a ONU nova na fibra e autorize.</div>
        <button class="btn-full btn-green" onclick="onuDepoisDaTroca()">📡 Autorizar a ONU nova</button>${fechar}`
     : `<div class="alert" role="status" style="margin-top:12px">✅ ONU <b>${_oe(a.serial)}</b> autorizada no IXC.${a.erro?`<br>${_oe(a.erro)}`:''} Confira o sinal e a navegação do cliente.</div><button class="btn-full btn-green" onclick="_onu.rodando=false;fecharOnu()">Concluir</button>`;
   else if(a.status==='incerta') fim = troca
@@ -2976,8 +3025,9 @@ function onuPintarAndamento(extra){
       ${extra && extra.pode_repetir ? `<button class="btn-full btn-amb" onclick="onuContinuar(true)" style="margin-top:6px">Tentar esta etapa de novo</button>`:''}
       ${fechar}`;
   else if(a.status==='falhou' || a.status==='nao_confirmada') fim = `<div class="alert red" role="alert" style="margin-top:12px">${_oe(a.erro||(troca?'Não foi possível trocar a ONU.':'Não foi possível autorizar.'))}</div>`
-      + (troca && a.status==='falhou' ? `<button class="btn-full btn-amb" onclick="_onu.rodando=false;onuDesautorizar()">🔁 Tentar a troca de novo</button>${fechar}` : `<button class="btn-full btn-ghost" onclick="_onu.rodando=false;fecharOnu()">Fechar</button>`);
-  else fim = `<div style="font-size:12.5px;color:var(--tx3);margin-top:12px;line-height:1.5" role="status">${troca?'Tirando a ONU antiga da OLT e do login':'Gravando na OLT'}. Cada etapa pode levar até 1 minuto — <b>não feche o app</b>.</div>`;
+      // recomeçar a troca só se a 1ª etapa não andou (com a ONU já fora da OLT, o escritório exclui o cadastro)
+      + (troca && a.status==='falhou' && a.etapa==='validado' ? `<button class="btn-full btn-amb" onclick="_onu.rodando=false;onuDesautorizar()">🔁 Tentar a troca de novo</button>${fechar}` : `<button class="btn-full btn-ghost" onclick="_onu.rodando=false;fecharOnu()">Fechar</button>`);
+  else fim = `<div style="font-size:12.5px;color:var(--tx3);margin-top:12px;line-height:1.5" role="status">${troca?'Desautorizando a ONU antiga na OLT e excluindo do login':'Gravando na OLT'}. Cada etapa pode levar até 1 minuto — <b>não feche o app</b>.</div>`;
   $('onu-body').innerHTML = `<div class="row-sec"><div class="drow"><span class="dlab">${troca?'ONU que sai':'ONU'}</span><span class="dval mono">${_oe(a.serial)}</span></div></div>${passos}${fim}`;
 }
 function onuPintarSimulacao(){
@@ -3007,16 +3057,24 @@ async function onuAutorizar(){
   await onuSeguir();
 }
 /* roda as etapas seguintes até terminar, falhar ou ficar sem resposta */
+const ONU_OCUPADO_MAX = 25;   // ~100 s esperando outra chamada da mesma etapa terminar
 async function onuSeguir(){
-  const o = _onu; let extra = null, falhasRede = 0;
+  const o = _onu; let extra = null, falhasRede = 0, ocupado = 0;
   o.rodando = true;
   while(_onu===o && o.aut){
     onuPintarAndamento(extra);
     if(!o.aut.continuar) break;
     try{
       const r = await onuApi('onu.continuar', { id:o.aut.id });
-      falhasRede = 0;
-      if(r.ocupado){ await new Promise(z=>setTimeout(z,4000)); continue; }
+      if(r.ocupado){
+        // outra chamada desta etapa ainda roda no servidor: espera, mas com limite (antes ficava presa para sempre)
+        if(++ocupado > ONU_OCUPADO_MAX){
+          o.aut = { ...o.aut, status:'incerta', continuar:false, erro: o.aut.tipo==='desautorizar' ? 'O servidor continua ocupado com esta troca. Toque em Tentar de novo (é seguro) ou feche e abra de novo.' : 'O servidor continua ocupado com esta autorização. Toque em Conferir ou feche e abra de novo.' };
+          break;
+        }
+        await new Promise(z=>setTimeout(z,4000)); continue;
+      }
+      falhasRede = 0; ocupado = 0;
       o.aut = r; extra = r;
     }catch(e){
       // sem internet ou servidor sem resposta: a etapa pode ter rodado — espera e pergunta de novo, sem repetir
@@ -3044,7 +3102,7 @@ async function onuContinuar(repetir){
 }
 
 /* ---- TROCA DE ONU ----
-   A ONU antiga sai antes da nova entrar: desautorizada na OLT e tirada do
+   A ONU antiga sai antes da nova entrar: desautorizada na OLT e excluída do
    login (onu.desautorizar + onu.continuar). No fim, "Autorizar a ONU nova"
    segue para a lista de pendentes já com a caixa e a porta da antiga. */
 function onuPintarTroca(){
@@ -3053,7 +3111,7 @@ function onuPintarTroca(){
   const sel = i.logins.length>1 ? `<label class="flabel" for="onu-login-t">Login do cliente</label>
     <select class="finput" id="onu-login-t" onchange="_onu.login=this.value;onuPintarTroca()">${i.logins.map(x=>`<option value="${_oe(x.id)}" ${x.id===l.id?'selected':''}>${_oe(x.login)}${x.ativo?'':' (inativo)'}${x.onu?' — ONU '+_oe(x.onu):' — sem ONU'}</option>`).join('')}</select>` : '';
   if(!l.onu){
-    $('onu-body').innerHTML = `${_onuAviso()}${sel}
+    $('onu-body').innerHTML = `${_onuAviso()}${_onuHist()}${sel}
       <div style="padding:16px 4px;text-align:center;color:var(--tx3);font-size:13.5px;line-height:1.5">${i.logins.length>1?'Este login':'O login do cliente'} não tem ONU cadastrada no IXC: não há o que desautorizar.</div>
       <button class="btn-full btn-green" onclick="onuIrAutorizar()">📡 Autorizar ONU nova</button>
       <button class="btn-full btn-ghost" onclick="fecharOnu()" style="margin-top:6px">Fechar</button>`;
@@ -3061,15 +3119,15 @@ function onuPintarTroca(){
   }
   const loc = l.onu_local;
   const linha = (r,v) => v==null||v===''?'':`<div class="drow"><span class="dlab">${r}</span><span class="dval">${_oe(v)}</span></div>`;
-  $('onu-body').innerHTML = `${_onuAviso()}${sel}
+  $('onu-body').innerHTML = `${_onuAviso()}${_onuHist()}${sel}
     <div class="row-sec" style="margin-top:${sel?'10px':'0'}">
       <div class="drow"><span class="dlab">ONU atual</span><span class="dval mono">${_oe(l.onu)}</span></div>
       ${loc ? linha('Na OLT', `placa ${loc.slot||'?'} · PON ${loc.pon||'?'}`) : ''}
       ${loc ? linha('Caixa / porta', loc.caixa ? `${loc.caixa}${loc.porta?' · porta '+loc.porta:''}` : 'sem caixa no cadastro') : ''}
     </div>
     ${l.onus_no_login>1?`<div class="alert warn">Este login tem ${l.onus_no_login} ONUs cadastradas no IXC. Aqui sai só a ${_oe(l.onu)}.</div>`:''}
-    <div style="font-size:12.5px;color:var(--tx2);line-height:1.55;margin:10px 0 2px">A ONU antiga sai em duas etapas:<br>1. <b>desautorizada na OLT</b>;<br>2. <b>tirada do login</b> do cliente no IXC.<br>O cliente fica sem internet até você autorizar a ONU nova.</div>
-    <button class="btn-full btn-red" onclick="onuDesautorizar()">${i.simulacao?'Simular a troca':'🔁 Desautorizar e tirar do login'}</button>
+    <div style="font-size:12.5px;color:var(--tx2);line-height:1.55;margin:10px 0 2px">A ONU antiga sai em duas etapas:<br>1. <b>desautorizada na OLT</b>;<br>2. <b>excluída do login</b> do cliente no IXC (assim o login fica livre para a ONU nova).<br>O cliente fica sem internet até você autorizar a ONU nova.</div>
+    <button class="btn-full btn-red" onclick="onuDesautorizar()">${i.simulacao?'Simular a troca':'🔁 Desautorizar e excluir do login'}</button>
     <button class="btn-full btn-ghost" onclick="fecharOnu()" style="margin-top:6px">Cancelar</button>`;
 }
 function onuIrAutorizar(){ const o = _onu; if(!o) return; o.modo = 'autorizar'; $('onu-titulo').textContent = '📡 Autorizar ONU'; onuBuscar(); }
@@ -3077,7 +3135,7 @@ function onuIrTroca(){ const o = _onu; if(!o) return; o.modo = 'trocar'; $('onu-
 async function onuDesautorizar(){
   const o = _onu; if(!o || o.rodando) return;
   const l = o.ini.logins.find(x=>x.id===o.login); if(!l || !l.onu) return;
-  if(!o.ini.simulacao && !confirm(`Desautorizar a ONU ${l.onu} na OLT e tirar do login ${l.login}?\n\nO cliente fica sem internet até a ONU nova ser autorizada.`)) return;
+  if(!o.ini.simulacao && !confirm(`Desautorizar a ONU ${l.onu} na OLT e excluir do login ${l.login}?\n\nO cliente fica sem internet até a ONU nova ser autorizada.`)) return;
   o.rodando = true; o.aut = null;
   $('onu-body').innerHTML = _onuEspera('Conferindo a ONU no IXC…');
   try{
@@ -3095,7 +3153,7 @@ function onuPintarSimulacaoTroca(){
   const linha = (r,v) => v==null||v===''?'':`<div class="drow"><span class="dlab">${r}</span><span class="dval">${_oe(v)}</span></div>`;
   $('onu-body').innerHTML = `<div class="alert warn">Simulação: <b>nada foi feito</b> no IXC. Isto é o que a troca faria.</div>
     <div class="row-sec">${linha('ONU que sai', e.mac)}${linha('1. Desautorizar na OLT', `OLT ${e.id_transmissor||'?'} · placa ${e.slotno||'?'} · PON ${e.ponno||'?'}`)}
-      ${linha('2. Tirar do login', `cadastro de fibra ${e.fibra_id}`)}${linha('Caixa / porta que liberam', e.caixa_nome ? `${e.caixa_nome}${e.porta_ftth?' · porta '+e.porta_ftth:''}` : '')}</div>
+      ${linha('2. Excluir do login', `cadastro de fibra ${e.fibra_id}`)}${linha('Caixa / porta que liberam', e.caixa_nome ? `${e.caixa_nome}${e.porta_ftth?' · porta '+e.porta_ftth:''}` : '')}</div>
     <button class="btn-full btn-ghost" onclick="fecharOnu()">Fechar</button>`;
 }
 // troca concluída: relê o cliente (o login ficou sem ONU) e vai para a ONU nova, com a caixa e a porta da antiga

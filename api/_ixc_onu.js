@@ -29,6 +29,13 @@
 // Depois o login fica livre e a ONU nova vai pelo caminho de sempre. Repetir uma
 // etapa da troca é seguro: desautorizar a ONU que já saiu da OLT só faz o IXC
 // dizer que ela não existe, e excluir o cadastro já excluído também.
+//
+// App fechado no meio: a autorização/troca fica parada em 'andamento' e o índice
+// único do serial barraria um pedido novo para sempre. Parada há mais de 2 min
+// (ou do mesmo técnico, sem etapa rodando) é encerrada e o pedido novo recomeça.
+// Erro inesperado numa etapa (ex.: o banco recusou gravar) solta a trava na hora.
+// A tela inicial traz as últimas operações do cliente (inicioOnu.historico): o
+// técnico vê o que foi autorizado, desautorizado e excluído, e o que faltou.
 // ============================================================================
 import { idValido } from './_ixc_espelho.js';
 
@@ -207,10 +214,13 @@ export const ehSimulacao = (cfg, cliIxc) => (cfg.onu_modo || 'desligado') !== 'a
 export async function inicioOnu(io, { tec, osId, cfg }) {
   if ((cfg.onu_modo || 'desligado') === 'desligado') throw new ErroOnu('A autorização de ONU pelo app está desligada.', 403);
   const ctx = await contextoDaOs(io, tec, osId);
-  const [caixas, perfis, fibras] = await Promise.all([lerCaixas(io), lerPerfis(io), lerFibras(io)]);
+  const [caixas, perfis, fibras, ops] = await Promise.all([lerCaixas(io), lerPerfis(io), lerFibras(io),
+    // as últimas autorizações e trocas deste cliente: o que foi feito e o que faltou
+    io.sb(`ixc_onu_autorizacoes?ixc_cliente_id=eq.${encodeURIComponent(ctx.cliIxc)}&simulacao=eq.false&select=${SEL}&order=id.desc&limit=5`).catch(() => [])]);
   const olts = oltsDasCaixas(caixas);
   return {
     ok: true, simulacao: ehSimulacao(cfg, ctx.cliIxc), cliente: ctx.nome, os_numero: ctx.os.numero,
+    historico: (ops || []).map(paraOApp).map(({ enviado, antiga, ...h }) => h),
     logins: ctx.logins.map(l => {
       const doLogin = fibras.filter(f => f.id_login === l.id && f.mac);
       const tem = doLogin[0];                                       // o mais novo
@@ -344,15 +354,16 @@ const transitorio = err => /demorou|HTTP 5\d\d|ECONNRESET|fetch failed|socket|se
 // ---------------------------------------------------------------------------
 // A autorização, etapa por etapa
 // ---------------------------------------------------------------------------
-const SEL = 'id,tipo,os_id,tecnico_id,ixc_cliente_id,ixc_login_id,olt_id,serial,chave,etapa,status,fibra_id,enviado,respostas,erro,simulacao,rodando_desde';
+const SEL = 'id,tipo,os_id,tecnico_id,ixc_cliente_id,ixc_login_id,olt_id,serial,chave,etapa,status,fibra_id,enviado,respostas,erro,simulacao,rodando_desde,criado_em,atualizado_em';
 const TRAVA_MS = 70e3;
-const ETAPAS = { cadastrado: 'Cadastro de fibra criado no IXC', liberado: 'ONU liberada na lista de pendentes', gravado: 'Configuração gravada na OLT', conferido: 'Conferido: a ONU saiu da lista de pendentes' };
-const ETAPAS_TROCA = { desautorizado: 'ONU desautorizada na OLT', excluido: 'ONU tirada do login do cliente no IXC', conferido: 'Conferido: o login ficou sem a ONU antiga' };
+const PARADA_MS = 2 * 60e3;            // autorização/troca sem andar há mais que isso: o app foi fechado no meio
+const ETAPAS = { cadastrado: 'Cadastro de fibra criado no IXC', liberado: 'ONU liberada na lista de pendentes', gravado: 'ONU autorizada na OLT (configuração gravada)', conferido: 'Conferido: a ONU saiu da lista de pendentes' };
+const ETAPAS_TROCA = { desautorizado: 'ONU desautorizada na OLT', excluido: 'ONU excluída do login do cliente no IXC', conferido: 'Conferido: o login ficou sem a ONU antiga' };
 export function paraOApp(a) {
   if (a.tipo === 'desautorizar') {
     const feitas = ['desautorizado', 'excluido', 'conferido'];
     const ate = feitas.indexOf(a.etapa), e = a.enviado || {};
-    return { ok: true, tipo: 'desautorizar', id: a.id, status: a.status, etapa: a.etapa, simulacao: !!a.simulacao, serial: a.serial, fibra_id: a.fibra_id || null,
+    return { ok: true, tipo: 'desautorizar', id: a.id, status: a.status, etapa: a.etapa, simulacao: !!a.simulacao, serial: a.serial, fibra_id: a.fibra_id || null, quando: a.atualizado_em || a.criado_em || null,
       passos: feitas.map((et, i) => ({ etapa: et, texto: ETAPAS_TROCA[et], feito: i <= ate })),
       continuar: a.status === 'andamento', erro: a.erro || null, enviado: a.enviado || null, pode_repetir: a.status === 'incerta',
       // onde a ONU antiga estava: a ONU nova pode ir na mesma caixa e porta
@@ -360,9 +371,41 @@ export function paraOApp(a) {
   }
   const feitas = ['cadastrado', 'liberado', 'gravado', 'conferido'];
   const ate = feitas.indexOf(a.etapa);
-  return { ok: true, tipo: 'autorizar', id: a.id, status: a.status, etapa: a.etapa, simulacao: !!a.simulacao, serial: a.serial, fibra_id: a.fibra_id || null,
+  return { ok: true, tipo: 'autorizar', id: a.id, status: a.status, etapa: a.etapa, simulacao: !!a.simulacao, serial: a.serial, fibra_id: a.fibra_id || null, quando: a.atualizado_em || a.criado_em || null,
     passos: feitas.map((e, i) => ({ etapa: e, texto: ETAPAS[e], feito: i <= ate })),
     continuar: a.status === 'andamento', erro: a.erro || null, enviado: a.enviado || null };
+}
+const horaBr = ms => new Date(ms).toLocaleString('pt-BR', { timeZone: 'America/Fortaleza', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+/* Uma ONU com autorização ou troca parada (o app foi fechado no meio) não pode
+   ficar presa no índice único do serial: parada há mais de PARADA_MS, ou do mesmo
+   técnico, e sem etapa rodando agora, é encerrada como 'falhou' (as etapas feitas
+   continuam registradas). Devolve quantas encerrou. */
+export async function encerrarParada(io, serial, tec, agora = new Date()) {
+  const s = serialLimpo(serial), t = agora.getTime();
+  if (!s) return 0;
+  const lista = (await io.sb(`ixc_onu_autorizacoes?serial=ilike.${s}&status=in.(andamento,incerta)&select=${SEL}`)) || [];
+  let n = 0;
+  for (const a of lista) {
+    if (a.rodando_desde && t - Date.parse(a.rodando_desde) < TRAVA_MS) continue;          // uma etapa rodando agora
+    const parada = t - Date.parse(a.atualizado_em || a.criado_em || 0) > PARADA_MS;
+    if (!parada && String(a.tecnico_id) !== String(tec.id)) continue;
+    const r = await io.sb(`ixc_onu_autorizacoes?id=eq.${a.id}&status=in.(andamento,incerta)`, { method: 'PATCH', prefer: 'return=representation',
+      body: { status: 'falhou', rodando_desde: null, atualizado_em: agora.toISOString(), erro: `${a.erro ? a.erro + ' · ' : ''}Interrompida: o app foi fechado antes de terminar. Recomeçada em ${horaBr(t)}.` } });
+    if (Array.isArray(r) && r.length) n++;
+  }
+  return n;
+}
+const ehDuplicado = err => /23505|duplicate|unique/i.test(String((err && err.message) || err));
+// insere a autorização/troca; se o serial estiver preso por uma parada, encerra a parada e tenta uma vez de novo
+async function inserirAutorizacao(io, body, tec, agora, msgOcupada) {
+  const inserir = async () => ((await io.sb('ixc_onu_autorizacoes', { method: 'POST', prefer: 'return=representation', body })) || [])[0];
+  try { return await inserir(); }
+  catch (err) {
+    if (!ehDuplicado(err)) throw err;
+    if (!(await encerrarParada(io, body.serial, tec, agora))) throw new ErroOnu(msgOcupada, 409);
+    try { return await inserir(); }
+    catch (err2) { if (ehDuplicado(err2)) throw new ErroOnu(msgOcupada, 409); throw err2; }
+  }
 }
 // grava a etapa e solta a trava (quem passar rodando_desde no corpo mantém a trava)
 async function gravarEtapa(io, a, body) {
@@ -415,16 +458,10 @@ export async function autorizarOnu(io, { tec, osId, cfg, loginId, olt, serial, c
   const enviado = { ...cadastroSemPessoal(m.corpo), notas: m.notas, caixa_nome: caixa ? caixa.nome : null, perfil_nome: perfil ? perfil.nome : null, olt_nome: pendente.olt_nome || null };
 
   // uma autorização por ONU de cada vez (índice único em serial enquanto 'andamento')
-  let a;
-  try {
-    a = ((await io.sb('ixc_onu_autorizacoes', { method: 'POST', prefer: 'return=representation', body: {
-      os_id: ctx.os.id, tecnico_id: tec.id, tecnico_nome: tec.nome || null, ixc_cliente_id: ctx.cliIxc, ixc_login_id: login.id, ixc_contrato_id: login.contrato,
-      olt_id: String(pendente.olt), serial: pendente.serial, chave: pendente.chave || null, etapa: 'validado', status: simulacao ? 'simulada' : 'andamento',
-      simulacao, enviado, respostas: {}, rodando_desde: simulacao ? null : agora.toISOString() } })) || [])[0];
-  } catch (err) {
-    if (/23505|duplicate|unique/i.test(String(err.message))) throw new ErroOnu('Essa ONU já está sendo autorizada agora. Aguarde um instante.', 409);
-    throw err;
-  }
+  const a = await inserirAutorizacao(io, {
+    os_id: ctx.os.id, tecnico_id: tec.id, tecnico_nome: tec.nome || null, ixc_cliente_id: ctx.cliIxc, ixc_login_id: login.id, ixc_contrato_id: login.contrato,
+    olt_id: String(pendente.olt), serial: pendente.serial, chave: pendente.chave || null, etapa: 'validado', status: simulacao ? 'simulada' : 'andamento',
+    simulacao, enviado, respostas: {}, rodando_desde: simulacao ? null : agora.toISOString() }, tec, agora, 'Essa ONU já está sendo autorizada agora. Aguarde um instante.');
   if (!a) throw new Error('não consegui registrar a autorização');
   if (simulacao) return paraOApp(a);
 
@@ -465,7 +502,7 @@ export async function autorizarOnu(io, { tec, osId, cfg, loginId, olt, serial, c
 
 /* TROCA DE ONU, começo: confere que a ONU escolhida está mesmo no login do
    cliente desta OS e registra a troca. As etapas no IXC vão pelo continuarOnu. */
-export async function desautorizarOnu(io, { tec, osId, cfg, loginId, serial }) {
+export async function desautorizarOnu(io, { tec, osId, cfg, loginId, serial, agora = new Date() }) {
   if ((cfg.onu_modo || 'desligado') === 'desligado') throw new ErroOnu('A troca de ONU pelo app está desligada.', 403);
   const ctx = await contextoDaOs(io, tec, osId);
   const login = ctx.logins.find(l => l.id === String(loginId));
@@ -483,16 +520,10 @@ export async function desautorizarOnu(io, { tec, osId, cfg, loginId, serial }) {
   const enviado = { acao: 'desautorizar', fibra_id: f.id, mac: f.mac, id_transmissor: f.id_transmissor || null, slotno: f.slotno, ponno: f.ponno, onu_numero: f.onu_numero,
     id_caixa_ftth: f.id_caixa_ftth || null, caixa_nome: cx ? cx.nome : null, porta_ftth: f.porta_ftth || null, id_perfil: f.id_perfil || null, vlan: f.vlan || null,
     outros_cadastros_no_login: doLogin.filter(x => x.id !== f.id && x.mac).length };
-  let a;
-  try {
-    a = ((await io.sb('ixc_onu_autorizacoes', { method: 'POST', prefer: 'return=representation', body: {
-      tipo: 'desautorizar', os_id: ctx.os.id, tecnico_id: tec.id, tecnico_nome: tec.nome || null, ixc_cliente_id: ctx.cliIxc, ixc_login_id: login.id, ixc_contrato_id: login.contrato,
-      olt_id: f.id_transmissor || null, serial: serialLimpo(f.mac), fibra_id: f.id, etapa: 'validado', status: simulacao ? 'simulada' : 'andamento',
-      simulacao, enviado, respostas: {}, rodando_desde: null } })) || [])[0];
-  } catch (err) {
-    if (/23505|duplicate|unique/i.test(String(err.message))) throw new ErroOnu('Essa ONU já está com uma autorização ou troca em andamento. Aguarde um instante.', 409);
-    throw err;
-  }
+  const a = await inserirAutorizacao(io, {
+    tipo: 'desautorizar', os_id: ctx.os.id, tecnico_id: tec.id, tecnico_nome: tec.nome || null, ixc_cliente_id: ctx.cliIxc, ixc_login_id: login.id, ixc_contrato_id: login.contrato,
+    olt_id: f.id_transmissor || null, serial: serialLimpo(f.mac), fibra_id: f.id, etapa: 'validado', status: simulacao ? 'simulada' : 'andamento',
+    simulacao, enviado, respostas: {}, rodando_desde: null }, tec, agora, 'Essa ONU já está com uma autorização ou troca em andamento. Aguarde um instante.');
   if (!a) throw new Error('não consegui registrar a troca');
   return paraOApp(a);
 }
@@ -513,12 +544,12 @@ async function passoDaTroca(io, a, respostas) {
     catch (err) {
       if (transitorio(err)) return incerta('O IXC demorou para responder ao desautorizar na OLT. Toque em Tentar de novo: repetir é seguro.');
       respostas.desautorizar = { erro: textoDaResposta(err.message) };
-      return falhou(`O IXC não desautorizou a ONU: ${textoDaResposta(err.message)}. Nada foi tirado do login.`);
+      return falhou(`O IXC não desautorizou a ONU: ${textoDaResposta(err.message)}. Nada foi excluído do login.`);
     }
     respostas.desautorizar = resumo(d);
     if (respostaIndisponivel(d)) return falhou('O IXC não libera o "Excluir do dispositivo" pela API para este usuário. Nada foi feito: avise o escritório.');
-    if (respostaSemDispositivo(d)) respostas.desautorizar.ja_fora_da_olt = true;        // já não estava na OLT: segue para tirar do login
-    else if (respostaComErro(d)) return falhou(`A OLT recusou desautorizar: ${textoDaResposta(d) || 'sem mensagem'}. Nada foi tirado do login.`);
+    if (respostaSemDispositivo(d)) respostas.desautorizar.ja_fora_da_olt = true;        // já não estava na OLT: segue para excluir do login
+    else if (respostaComErro(d)) return falhou(`A OLT recusou desautorizar: ${textoDaResposta(d) || 'sem mensagem'}. Nada foi excluído do login.`);
     return segue('desautorizado');
   }
   if (a.etapa === 'desautorizado') {
@@ -528,14 +559,14 @@ async function passoDaTroca(io, a, respostas) {
       // sem resposta: pode ter excluído — confere antes
       const ainda = await existeFibra(io, a.fibra_id);
       if (ainda === false) { respostas.excluir = { sem_resposta_mas_saiu: true }; return segue('excluido'); }
-      if (transitorio(err) || ainda === null) return incerta('O IXC demorou para responder ao tirar a ONU do login. Toque em Tentar de novo: repetir é seguro.');
+      if (transitorio(err) || ainda === null) return incerta('O IXC demorou para responder ao excluir a ONU do login. Toque em Tentar de novo: repetir é seguro.');
       respostas.excluir = { erro: textoDaResposta(err.message) };
-      return falhou(`A ONU já saiu da OLT, mas o IXC não tirou o cadastro dela do login: ${textoDaResposta(err.message)}. Faça a troca de novo ou peça ao escritório para excluir o cadastro de fibra ${a.fibra_id}.`);
+      return falhou(`A ONU já saiu da OLT, mas o IXC não excluiu o cadastro dela do login: ${textoDaResposta(err.message)}. Peça ao escritório para excluir o cadastro de fibra ${a.fibra_id} no IXC.`);
     }
     respostas.excluir = resumo(d);
     if (respostaSemDispositivo(d)) respostas.excluir.ja_excluido = true;
     else if (respostaIndisponivel(d) || respostaComErro(d)) {
-      return falhou(`A ONU já saiu da OLT, mas o IXC não tirou o cadastro dela do login: ${textoDaResposta(d) || 'sem mensagem'}. Faça a troca de novo ou peça ao escritório para excluir o cadastro de fibra ${a.fibra_id}.`);
+      return falhou(`A ONU já saiu da OLT, mas o IXC não excluiu o cadastro dela do login: ${textoDaResposta(d) || 'sem mensagem'}. Peça ao escritório para excluir o cadastro de fibra ${a.fibra_id} no IXC.`);
     }
     return segue('excluido');
   }
@@ -543,7 +574,7 @@ async function passoDaTroca(io, a, respostas) {
     const ainda = await existeFibra(io, a.fibra_id);
     respostas.conferencia = { cadastro_existe: ainda };
     if (ainda === true) {
-      return gravarEtapa(io, a, { status: 'nao_confirmada', respostas, erro: `O IXC respondeu que tirou a ONU do login, mas o cadastro de fibra ${a.fibra_id} continua lá. Peça ao escritório para conferir.` }).then(paraOApp);
+      return gravarEtapa(io, a, { status: 'nao_confirmada', respostas, erro: `O IXC respondeu que excluiu a ONU do login, mas o cadastro de fibra ${a.fibra_id} continua lá. Peça ao escritório para conferir.` }).then(paraOApp);
     }
     return gravarEtapa(io, a, { status: 'concluida', etapa: 'conferido', respostas, erro: ainda === null ? 'Feito. Não consegui reler o IXC para a conferência final.' : null }).then(paraOApp);
   }
@@ -566,6 +597,16 @@ export async function continuarOnu(io, { tec, id, repetir = false, agora = new D
     method: 'PATCH', prefer: 'return=representation', body: { rodando_desde: agora.toISOString() } });
   if (!Array.isArray(pego) || !pego.length) return { ...paraOApp(a), ocupado: true };
   a = { ...a, ...pego[0] };
+  try { return await etapaSeguinte(io, a, { repetir, agora }); }
+  catch (err) {
+    // erro inesperado (ex.: o banco recusou gravar a etapa): solta a trava na hora, senão
+    // as próximas chamadas ficam "ocupadas" até a trava vencer. Só a trava: nada mais muda.
+    await io.sb(`ixc_onu_autorizacoes?id=eq.${n}`, { method: 'PATCH', prefer: 'return=minimal', body: { rodando_desde: null } }).catch(() => null);
+    throw err;
+  }
+}
+// a etapa seguinte, com a trava já pega
+async function etapaSeguinte(io, a, { repetir, agora }) {
   const respostas = { ...(a.respostas || {}) };
   if (a.tipo === 'desautorizar') return passoDaTroca(io, a, respostas);
 
