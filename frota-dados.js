@@ -35,7 +35,8 @@
     if (erro.code === '42501') throw new Error('Seu usuário não tem permissão para esta operação na frota.');
     if (erro.code === '23505') throw new Error('Esta placa já está cadastrada na frota.');
     if (erro.code === '23503') throw new Error('Confira o veículo vinculado. Veículos com histórico devem ser inativados.');
-    if (erro.code === '23514') throw new Error(erro.message?.includes('quilometragem') ? erro.message
+    // As regras próprias (gatilhos) já explicam o problema em português; as do PostgreSQL não.
+    if (erro.code === '23514') throw new Error(erro.message && !/check constraint/i.test(erro.message) ? erro.message
       : 'Os dados não atendem às regras da frota. Confira os valores e as quilometragens informadas.');
     throw new Error(erro.message || 'Não foi possível acessar os dados da frota.');
   }
@@ -57,9 +58,22 @@
     }
   }
 
+  // A baixa de previsões depende de colunas novas (infra/frota-previsoes.sql). Enquanto o banco não
+  // as tiver, a frota funciona como antes: sem dispensar e sem gravar o vínculo com a previsão.
+  let baixa = null;
+  async function conferirBaixa(lancamentos) {
+    if (lancamentos.length) return 'atende_previsao_id' in lancamentos[0] && 'previsao_dispensada_em' in lancamentos[0];
+    const { error } = await sbClient.from(LANCAMENTOS).select('atende_previsao_id,previsao_dispensada_em').limit(1);
+    if (!error) return true;
+    if (['42703', 'PGRST204'].includes(error.code)) return false;
+    conferirResposta(error);
+    return false;
+  }
+
   async function carregar() {
     const usuarioId = await conferirSessao('ler');
     const [veiculos, lancamentos] = await Promise.all([listar(VEICULOS, usuarioId), listar(LANCAMENTOS, usuarioId)]);
+    baixa = await conferirBaixa(lancamentos);
     return { veiculos, lancamentos };
   }
 
@@ -70,8 +84,14 @@
     return limpo || null;
   }
 
+  // Aceita "1.234,56", "1234,56" e "1234.56": com vírgula, o ponto é separador de milhar.
+  function decimal(valor) {
+    const s = String(valor ?? '').trim().replace(/\s/g, '');
+    return s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : s;
+  }
+
   function numero(valor, rotulo, minimo, maximo, casas, obrigatorio = false) {
-    const literal = String(valor ?? '').trim().replace(',', '.');
+    const literal = decimal(valor);
     if (!literal && !obrigatorio) return null;
     const n = Number(literal);
     const fracao = (literal.split('.')[1] || '').replace(/0+$/, '');
@@ -102,6 +122,46 @@
     return Number(centavos) / 100;
   }
 
+  // Litros × preço por litro arredondado em centavos, como o banco confere. Com dois dos três
+  // valores (litros, preço, total pago) acha o terceiro; o total digitado é respeitado sempre que
+  // existir um valor com as casas do banco que reproduza esse total.
+  const escala = (n, casas) => BigInt(n.toFixed(casas).replace('.', ''));
+  const centavosDe = (milesimos, decimilesimos) => (milesimos * decimilesimos + 50000n) / 100000n;
+  const dividir = (numerador, denominador) => (numerador * 2n + denominador) / (denominador * 2n);
+  function procurar(base, confere) {
+    for (let passo = 0n; passo <= 500n; passo++) {
+      if (base + passo > 0n && confere(base + passo)) return base + passo;
+      if (passo && base - passo > 0n && confere(base - passo)) return base - passo;
+    }
+    return null;
+  }
+
+  function completarAbastecimento(campos, calcular) {
+    const ler = (chave, rotulo, maximo, casas) => calcular === chave ? null : numero(campos[chave], rotulo, 0, maximo, casas);
+    const litros = ler('litros', 'litros', 999999999.999, 3);
+    const preco = ler('preco_litro', 'preço por litro', 99999999.9999, 4);
+    const total = ler('total', 'total pago', 999999999999.99, 2);
+    if (calcular === 'total') return litros && preco ? { litros, preco_litro: preco, total: valorAbastecimento(litros, preco), ajustado: false } : null;
+    if (!total) return null;
+    const centavos = escala(total, 2);
+    if (calcular === 'litros') {
+      if (!preco) return null;
+      const dec = escala(preco, 4);
+      const base = dividir(centavos * 100000n, dec);
+      const achado = procurar(base, mil => centavosDe(mil, dec) === centavos);
+      const mil = achado ?? base;
+      if (mil <= 0n || mil > 999999999999n) return null;
+      return { litros: Number(mil) / 1000, preco_litro: preco, total: Number(centavosDe(mil, dec)) / 100, ajustado: achado === null };
+    }
+    if (calcular !== 'preco_litro' || !litros) return null;
+    const mil = escala(litros, 3);
+    const base = dividir(centavos * 100000n, mil);
+    const achado = procurar(base, dec => centavosDe(mil, dec) === centavos);
+    const dec = achado ?? base;
+    if (dec <= 0n || dec > 999999999999n) return null;
+    return { litros, preco_litro: Number(dec) / 10000, total: Number(centavosDe(mil, dec)) / 100, ajustado: achado === null };
+  }
+
   function camposVeiculo(campos) {
     const placa = String(campos.placa ?? '').replace(/[\s-]/g, '').toUpperCase();
     if (!/^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$/.test(placa)) throw new Error('Informe uma placa brasileira válida.');
@@ -113,6 +173,8 @@
       centro_custo: texto(campos.centro_custo, 'centro de custo', 200),
       observacoes: texto(campos.observacoes, 'observações', 2000)
     };
+    if (baixa !== true) delete registro.atende_previsao_id;
+    return registro;
   }
 
   function camposLancamento(campos) {
@@ -132,7 +194,7 @@
     const proximo_km = manutencao ? numero(campos.proximo_km, 'próxima quilometragem', 0, 2147483647, 0) : null;
     if (proxima_data && proxima_data < data) throw new Error('A próxima manutenção deve ocorrer na data do serviço ou depois.');
     if (proximo_km !== null && km !== null && proximo_km < km) throw new Error('A próxima quilometragem deve ser igual ou superior à do serviço.');
-    return {
+    const registro = {
       veiculo_id, tipo, data, km, valor, litros, preco_litro, proxima_data, proximo_km,
       descricao: texto(campos.descricao, 'descrição', 2000, !abastecimento),
       fornecedor: texto(campos.fornecedor, 'fornecedor', 200), responsavel: texto(campos.responsavel, 'responsável', 200),
@@ -141,8 +203,11 @@
       tanque_cheio: abastecimento && campos.tanque_cheio ? campos.tanque_cheio === 'true' : null,
       combustivel: abastecimento ? texto(campos.combustivel, 'combustível', 200, true) : null,
       categoria: abastecimento ? null : texto(campos.categoria, 'categoria', 200),
+      atende_previsao_id: manutencao && campos.atende_previsao_id ? String(campos.atende_previsao_id) : null,
       observacoes: texto(campos.observacoes, 'observações', 2000)
     };
+    if (baixa !== true) delete registro.atende_previsao_id;
+    return registro;
   }
 
   function limitarAoOriginal(consulta, original) {
@@ -175,6 +240,19 @@
     return data;
   }
 
+  // Dispensa (motivo em texto) ou reabre (motivo null) a previsão de uma manutenção.
+  async function marcarPrevisao(original, motivo) {
+    await conferirSessao('editar');
+    if (baixa !== true) throw new Error('A baixa de previsões ainda não foi liberada no banco. Atualize a frota mais tarde.');
+    if (original?.tipo !== 'manutencao') throw new Error('Só manutenções têm previsão.');
+    const campos = motivo === null ? { previsao_dispensada_em: null, previsao_dispensada_motivo: null }
+      : { previsao_dispensada_em: new Date().toISOString(), previsao_dispensada_motivo: texto(motivo, 'motivo', 500) };
+    const { data, error } = await limitarAoOriginal(sbClient.from(LANCAMENTOS).update(campos), original).select('*').maybeSingle();
+    conferirResposta(error);
+    if (!data) throw new Error('O registro mudou, foi removido ou você perdeu acesso. Atualize a frota.');
+    return data;
+  }
+
   async function excluir(tabela, original) {
     await conferirSessao('excluir');
     const { data, error } = await limitarAoOriginal(sbClient.from(tabela).delete(), original).select('id').maybeSingle();
@@ -196,13 +274,21 @@
     };
   }
 
+  // Odômetro atual = a leitura mais recente (no mesmo dia, a maior). Uma leitura antiga digitada
+  // errado não fica valendo para sempre, como acontecia com o maior número já lançado.
   function odometro(veiculo, lancamentos) {
-    return lancamentos.reduce((maior, linha) => linha.veiculo_id === veiculo.id && linha.km !== null
-      ? Math.max(maior, Number(linha.km)) : maior, Number(veiculo.km_inicial));
+    let ultima = null;
+    for (const linha of lancamentos) {
+      if (linha.veiculo_id !== veiculo.id || linha.km == null) continue;
+      if (!ultima || linha.data > ultima.data || (linha.data === ultima.data && Number(linha.km) > Number(ultima.km))) ultima = linha;
+    }
+    return ultima ? Number(ultima.km) : Number(veiculo.km_inicial);
   }
 
   window.FrotaDados = Object.freeze({
-    permissoes, carregar, valorAbastecimento, resumir, odometro,
+    permissoes, carregar, valorAbastecimento, completarAbastecimento, resumir, odometro, baixaDisponivel: () => baixa === true,
+    dispensarPrevisao: (original, motivo) => marcarPrevisao(original, String(motivo ?? '')),
+    reabrirPrevisao: original => marcarPrevisao(original, null),
     salvarVeiculo: async (campos, original = null, idCriacao = null) => gravar(VEICULOS, camposVeiculo(campos), original, idCriacao),
     salvarLancamento: async (campos, original = null, idCriacao = null) => gravar(LANCAMENTOS, camposLancamento(campos), original, idCriacao),
     excluirVeiculo: original => excluir(VEICULOS, original),

@@ -16,6 +16,16 @@
     return a.data.localeCompare(b.data) || String(a.criado_em || '').localeCompare(String(b.criado_em || ''));
   }
 
+  // Leituras do mesmo dia seguem a ordem do odômetro, não a da digitação.
+  function porLeitura(a, b) {
+    return a.data.localeCompare(b.data) || (Number(a.km ?? 0) - Number(b.km ?? 0)) ||
+      String(a.criado_em || '').localeCompare(String(b.criado_em || ''));
+  }
+
+  const km = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 });
+  const dia = iso => iso ? iso.split('-').reverse().join('/') : '';
+  const normalizar = texto => String(texto || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR');
+
   function deslocarData(data, dias) {
     const d = new Date(data + 'T12:00:00Z');
     d.setUTCDate(d.getUTCDate() + dias);
@@ -28,15 +38,22 @@
     return { inicio: deslocarData(inicio, -dias), fim: deslocarData(inicio, -1) };
   }
 
+  // Previsão com baixa: realizada por outra manutenção (atende_previsao_id) ou dispensada.
+  function previsoesBaixadas(lancamentos) {
+    const realizadas = new Map();
+    for (const l of lancamentos) if (l.atende_previsao_id) realizadas.set(l.atende_previsao_id, l);
+    return realizadas;
+  }
+
   function agenda(veiculos, lancamentos, hoje) {
     const grupos = agrupar(lancamentos, l => l.veiculo_id);
+    const realizadas = previsoesBaixadas(lancamentos);
     const limite = deslocarData(hoje, 30);
     const agenda = [];
     for (const veiculo of veiculos.filter(v => v.ativo)) {
       const historico = (grupos.get(veiculo.id) || []).filter(l => l.data <= hoje);
       const km = window.FrotaDados.odometro(veiculo, historico);
       const servicos = new Map();
-      const normalizar = texto => String(texto || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR');
       for (const l of historico.filter(l => l.tipo === 'manutencao').sort(porData)) {
         const categoria = normalizar(l.categoria);
         const servico = normalizar(l.descricao);
@@ -44,8 +61,11 @@
         const chave = !categoria || ['preventiva', 'corretiva'].includes(categoria) ? servico : categoria;
         servicos.set(chave, l);
       }
+      // A baixa é conferida depois de escolher o serviço mais recente: dispensar a última troca de
+      // óleo não pode fazer a troca anterior voltar para a agenda.
       for (const l of servicos.values()) {
         if (!l.proxima_data && l.proximo_km == null) continue;
+        if (l.previsao_dispensada_em || realizadas.has(l.id)) continue;
         const distancia = l.proximo_km == null ? Infinity : l.proximo_km - km;
         const venceu = (l.proxima_data && l.proxima_data <= hoje) || distancia <= 0;
         const perto = (l.proxima_data && l.proxima_data <= limite) || distancia <= 500;
@@ -57,34 +77,107 @@
       a.veiculo.placa.localeCompare(b.veiculo.placa));
   }
 
-  function consumo(lancamentos, inicio, fim) {
-    const abastecimentos = lancamentos.filter(l => l.tipo === 'abastecimento' && l.km != null && Number(l.litros) > 0);
-    const resultados = new Map();
-    for (const [id, linhas] of agrupar(abastecimentos, l => l.veiculo_id)) {
-      let anterior = null, volume = 0, combustivel = '', valido = false;
-      let km = 0, litros = 0, ciclos = 0;
-      for (const linha of linhas.sort(porData)) {
-        const atual = String(linha.combustivel || '').trim().toLocaleLowerCase('pt-BR');
-        if (anterior) {
-          valido = valido && linha.tanque_cheio != null && combustivel === atual;
-          volume += Number(linha.litros);
-          if (linha.tanque_cheio === true && valido && linha.km > anterior.km &&
-              (!inicio || linha.data >= inicio) && (!fim || linha.data <= fim)) {
-            km += linha.km - anterior.km;
-            litros += volume;
-            ciclos++;
-          }
-        }
-        if (linha.tanque_cheio === true) {
-          anterior = linha;
-          combustivel = atual;
-          volume = 0;
-          valido = !!atual;
+  function abastecimentosComLeitura(lancamentos) {
+    return lancamentos.filter(l => l.tipo === 'abastecimento' && l.km != null && Number(l.litros) > 0);
+  }
+
+  // Ciclo de tanque: de um tanque cheio ao seguinte, somando os parciais no meio, com o mesmo
+  // combustível e sem abastecimento "não informado" no caminho.
+  function ciclosTanque(linhas) {
+    const ciclos = [];
+    let anterior = null, volume = 0, combustivel = '', valido = false;
+    for (const linha of linhas.slice().sort(porLeitura)) {
+      const atual = normalizar(linha.combustivel);
+      if (anterior) {
+        valido = valido && linha.tanque_cheio != null && combustivel === atual;
+        volume += Number(linha.litros);
+        if (linha.tanque_cheio === true && valido && linha.km > anterior.km) {
+          ciclos.push({ linha, km: linha.km - anterior.km, litros: volume });
         }
       }
-      if (ciclos) resultados.set(id, { km, litros, ciclos, media: km / litros });
+      if (linha.tanque_cheio === true) {
+        anterior = linha;
+        combustivel = atual;
+        volume = 0;
+        valido = !!atual;
+      }
+    }
+    return ciclos;
+  }
+
+  // Média do período por veículo. Sem ciclo completo, estima pela distância entre o primeiro e o
+  // último abastecimento dividida pelos litros colocados depois do primeiro (marcada como aproximada).
+  function consumo(lancamentos, inicio, fim) {
+    const resultados = new Map();
+    const noPeriodo = l => (!inicio || l.data >= inicio) && (!fim || l.data <= fim);
+    for (const [id, linhas] of agrupar(abastecimentosComLeitura(lancamentos), l => l.veiculo_id)) {
+      const ciclos = ciclosTanque(linhas).filter(c => noPeriodo(c.linha));
+      if (ciclos.length) {
+        const distancia = ciclos.reduce((s, c) => s + c.km, 0);
+        const litros = ciclos.reduce((s, c) => s + c.litros, 0);
+        resultados.set(id, { km: distancia, litros, ciclos: ciclos.length, media: distancia / litros, aproximado: false });
+        continue;
+      }
+      const periodo = linhas.filter(noPeriodo).sort(porLeitura);
+      if (periodo.length < 3) continue;
+      const distancia = periodo.at(-1).km - periodo[0].km;
+      const litros = periodo.slice(1).reduce((s, l) => s + Number(l.litros), 0);
+      if (distancia > 0 && litros > 0) resultados.set(id, { km: distancia, litros, ciclos: 0, media: distancia / litros, aproximado: true });
     }
     return resultados;
+  }
+
+  // Consumo de cada tanque cheio que fecha um ciclo (para mostrar no lançamento).
+  function consumoPorAbastecimento(lancamentos) {
+    const resultado = new Map();
+    for (const linhas of agrupar(abastecimentosComLeitura(lancamentos), l => l.veiculo_id).values()) {
+      for (const c of ciclosTanque(linhas)) resultado.set(c.linha.id, { km: c.km, litros: c.litros, media: c.km / c.litros });
+    }
+    return resultado;
+  }
+
+  // Média da frota: soma das distâncias ÷ soma dos litros dos veículos com consumo.
+  function consumoGeral(consumos) {
+    const lista = [...consumos.values()];
+    const distancia = lista.reduce((s, c) => s + c.km, 0), litros = lista.reduce((s, c) => s + c.litros, 0);
+    return litros > 0 ? { media: distancia / litros, aproximado: lista.some(c => c.aproximado) } : null;
+  }
+
+  function ultimaLeitura(veiculo, lancamentos, data, ignorarId) {
+    const leituras = lancamentos.filter(l => l.veiculo_id === veiculo.id && l.km != null && l.id !== ignorarId &&
+      (!data || l.data <= data)).sort(porLeitura);
+    const ultima = leituras.at(-1);
+    return ultima ? { km: Number(ultima.km), data: ultima.data } : { km: Number(veiculo.km_inicial), inicial: true };
+  }
+
+  // Avisos sobre uma leitura de odômetro antes de gravar. Nada aqui bloqueia: quem lança confirma.
+  function conferirOdometro(veiculo, lancamentos, novo, hoje) {
+    const avisos = [];
+    if (hoje && novo.data && novo.data > hoje) avisos.push(`A data ${dia(novo.data)} ainda não chegou.`);
+    const valor = novo.km === '' || novo.km == null ? NaN : Number(novo.km);
+    if (!veiculo || !Number.isFinite(valor) || !novo.data) return avisos;
+    const leituras = lancamentos.filter(l => l.veiculo_id === veiculo.id && l.km != null && l.id !== novo.id);
+    const antes = leituras.filter(l => l.data < novo.data).sort((a, b) => Number(a.km) - Number(b.km)).at(-1);
+    const depois = leituras.filter(l => l.data > novo.data).sort((a, b) => Number(a.km) - Number(b.km))[0];
+    if (antes && valor < Number(antes.km)) {
+      avisos.push(`${km.format(valor)} km é menos que a leitura de ${dia(antes.data)} (${km.format(antes.km)} km). O odômetro não volta.`);
+    }
+    if (depois && valor > Number(depois.km)) {
+      avisos.push(`${km.format(valor)} km é mais que a leitura de ${dia(depois.data)} (${km.format(depois.km)} km), que é posterior.`);
+    }
+    if (!antes && !leituras.some(l => l.data === novo.data) && valor < Number(veiculo.km_inicial)) {
+      avisos.push(`${km.format(valor)} km é menos que o odômetro inicial do cadastro (${km.format(veiculo.km_inicial)} km).`);
+    }
+    const anterior = leituras.filter(l => l.data <= novo.data).sort(porLeitura).at(-1);
+    const base = anterior ? { km: Number(anterior.km), data: anterior.data }
+      : { km: Number(veiculo.km_inicial), data: String(veiculo.criado_em || novo.data).slice(0, 10) };
+    const dias = Math.max(1, Math.round((Date.parse(novo.data) - Date.parse(base.data)) / 86400000));
+    const salto = valor - base.km;
+    if (salto > Math.max(1500, 600 * dias)) {
+      avisos.push(`São ${km.format(salto)} km a mais que a ${anterior ? 'última leitura' : 'quilometragem do cadastro'} ` +
+        `(${km.format(base.km)} km em ${dia(base.data)}), em ${dias} ${dias === 1 ? 'dia' : 'dias'}. Confira se não sobrou um dígito.`);
+    }
+    return avisos;
   }
 
   function porVeiculo(veiculos, lancamentos, consumos) {
@@ -108,5 +201,8 @@
     return '\uFEFF' + [cabecalho, ...linhas].map(l => l.map(celula).join(';')).join('\r\n');
   }
 
-  window.FrotaAnalise = { agrupar, agenda, consumo, csv, deslocarData, periodoAnterior, porVeiculo };
+  window.FrotaAnalise = {
+    agrupar, agenda, consumo, consumoGeral, consumoPorAbastecimento, conferirOdometro, csv, deslocarData,
+    periodoAnterior, porVeiculo, previsoesBaixadas, ultimaLeitura
+  };
 })();

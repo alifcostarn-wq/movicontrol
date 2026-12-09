@@ -25,6 +25,13 @@
   const opcoesVeiculos = (lista, atual) => lista.map(v => opcao(v.id, nome(v), atual)).join('');
   const vazio = texto => `<p class="frota-vazio">${esc(texto)}</p>`;
   const valorKm = km => km == null ? '—' : numero.format(km) + ' km';
+  const formatarMedia = (media, aproximado = false) => `${aproximado ? '≈ ' : ''}${numero.format(Math.round(media * 10) / 10)} km/L`;
+  const consumoTexto = c => c ? formatarMedia(c.media, c.aproximado) : '—';
+  const decimalBR = valor => valor == null || valor === '' ? '' : String(Number(valor)).replace('.', ',');
+  const dataCurta = iso => iso ? new Date(iso).toLocaleDateString('pt-BR') : '';
+  const diasEntre = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
+  const temPrevisao = l => l.tipo === 'manutencao' && (!!l.proxima_data || l.proximo_km != null);
+  const realizadaPor = l => lancamentos.find(x => x.atende_previsao_id === l.id);
 
   let botaoMenu, fundoMenu;
   function mostrarMenu(aberto) {
@@ -127,10 +134,12 @@
   function historico() {
     const lista = listaFiltrada();
     const opcoes = Object.entries(tipos).map(([k, v]) => opcao(k, v, filtros.tipo)).join('');
+    const tanques = analise().consumoPorAbastecimento(lancamentos);
     const linhas = lista.slice(0, limite).map(l => {
       const v = deVeiculo(l.veiculo_id);
       const registro = l.tipo === 'abastecimento' ? l.combustivel + ' · ' + litros(l.litros) : l.descricao;
-      const meta = [l.fornecedor, l.km == null ? '' : valorKm(l.km)].filter(Boolean).join(' · ');
+      const tanque = tanques.get(l.id);
+      const meta = [l.fornecedor, l.km == null ? '' : valorKm(l.km), tanque ? formatarMedia(tanque.media) : ''].filter(Boolean).join(' · ');
       return `<tr><td>${esc(dia(l.data))}</td><td class="frota-placa-tabela"><strong>${esc(v?.placa || '—')}</strong>
         ${v ? `<small>${esc(v.modelo)}</small>` : ''}</td>
         <td><span class="frota-tipo frota-tipo--${l.tipo}">${esc(tipos[l.tipo])}</span></td>
@@ -248,6 +257,8 @@
     const escopo = emEscopo();
     const planeadas = analise().agenda(escopo, lancamentos, hoje());
     const r = dados().resumir(lista);
+    const geral = analise().consumoGeral(analise().consumo(lancamentos.filter(l => !filtros.veiculo || l.veiculo_id === filtros.veiculo),
+      filtros.inicio, filtros.fim));
     const anterior = analise().periodoAnterior(filtros.inicio, filtros.fim);
     const valorAnterior = anterior && dados().resumir(lancamentos.filter(l =>
       (!filtros.veiculo || l.veiculo_id === filtros.veiculo) && l.data >= anterior.inicio && l.data <= anterior.fim)).total;
@@ -258,7 +269,7 @@
       ${cartao('custo', 'custo', 'Custo no período', dinheiro(r.total), variacaoRotulo)}
       ${cartao('veiculos', 'veiculos', 'Veículos ativos', esc(escopo.filter(v => v.ativo).length), `${escopo.length} cadastrados na seleção`)}
       ${cartao('combustivel', 'combustivel', 'Abastecimento', esc(litros(r.litros)),
-        r.litros ? `${dinheiro(r.abastecimento / r.litros)} / L em média` : 'Sem volume registrado')}
+        r.litros ? `${dinheiro(r.abastecimento / r.litros)} / L${geral ? ' · ' + esc(formatarMedia(geral.media, geral.aproximado)) : ' em média'}` : 'Sem volume registrado')}
       ${cartao('alertas', 'alerta', 'Manutenções vencidas', esc(planeadas.filter(l => l.ordem === 0).length),
         `${planeadas.filter(l => l.ordem === 1).length} próximas`)}
       </div>
@@ -300,12 +311,15 @@
     return '';
   }
 
-  function cartasAgenda(linhas) {
+  // Na agenda completa cada previsão pode ser baixada: realizada (lança o serviço) ou dispensada.
+  function cartasAgenda(linhas, completo = false) {
     if (!linhas.length) return vazio('Nenhuma manutenção nesta seleção.');
+    const editar = completo && dados().permissoes().editar;
     return `<ul class="frota-alertas">${linhas.map(l => `<li><div><b>${esc(l.descricao)}</b>
       <small>${esc(nome(l.veiculo))}</small>${motivoAgenda(l) ? `<small>${esc(motivoAgenda(l))}</small>` : ''}</div><div><span class="frota-status frota-status-${l.ordem}">${situacoes[l.ordem]}</span>
       <small>${esc([dia(l.proxima_data), l.proximo_km == null ? '' : valorKm(l.proximo_km)].filter(Boolean).join(' · '))}</small></div>
-      ${linhaAcao('ver-lancamento', 'Detalhes', l.id)}</li>`).join('')}</ul>`;
+      <div class="frota-alerta-acoes">${editar ? botao('realizar-previsao', 'Registrar realização', 'frota-link', l.id, 'mais') +
+        (dados().baixaDisponivel() ? botao('dispensar-previsao', 'Dispensar', '', l.id) : '') + botao('ver-lancamento', 'Detalhes', '', l.id) : linhaAcao('ver-lancamento', 'Detalhes', l.id)}</div></li>`).join('')}</ul>`;
   }
 
   function agendaManutencoes() {
@@ -318,9 +332,9 @@
           rotulo, lista.filter(l => l.ordem === i).length)).join('')}
       </div>
       <section class="frota-painel">
-      ${tituloCard('Agenda preventiva', 'Próximas em até 30 dias ou 500 km.', 'agenda',
+      ${tituloCard('Agenda preventiva', 'Próximas em até 30 dias ou 500 km. Ao registrar a realização ou dispensar, a previsão sai da agenda.', 'agenda',
         dados().permissoes().editar && veiculos.some(v => v.ativo) ? botao('registrar-manutencao', 'Registrar manutenção', '', '', 'mais') : '')}
-            ${cartasAgenda(filtrada.slice(0, limite))}
+            ${cartasAgenda(filtrada.slice(0, limite), true)}
       ${filtrada.length > limite ? botao('mais', 'Mostrar mais') : ''}</section>`;
   }
 
@@ -349,7 +363,7 @@
     if (relatorio === 'mes') return comum;
     return [...comum, col('Km registrados', r => r.km || null, valorKm),
       col('Custo / km', r => r.km ? Math.round(r.total / r.km * 100) / 100 : null, moedaOuVazio),
-      col('Consumo', r => r.consumo ? Math.round(r.consumo.media * 10) / 10 : null, v => v == null ? '—' : numero.format(v) + ' km/L')];
+      col('Consumo (km/L)', r => r.consumo ? Math.round(r.consumo.media * 10) / 10 : null, (v, r) => v == null ? '—' : esc(consumoTexto(r.consumo)))];
   }
 
   function moedaOuVazio(valor) {
@@ -371,9 +385,9 @@
       ${tituloCard(`Custos ${esc(tiposRelatorio[relatorio].toLowerCase())}`, '', 'relatorios')}
       <div class="frota-titulo-secao"><label>Agrupar relatório<select data-filtro="relatorio">${sel}</select></label>
       <div class="frota-acoes">${botao('csv-resumo', 'Exportar resumo CSV')}${botao('csv-detalhes', 'Exportar lançamentos CSV', 'btn-primary')}</div></div>
-      ${relatorio === 'veiculo' ? '<p class="frota-nota">Custo por km usa a distância entre a primeira e a última leitura do período. Consumo usa ciclos completos de tanque, fechados no período.</p>' : ''}
+      ${relatorio === 'veiculo' ? '<p class="frota-nota">Custo por km usa a distância entre a primeira e a última leitura do período. Consumo usa os ciclos de tanque cheio fechados no período; o sinal ≈ indica uma estimativa pela média dos abastecimentos, quando ainda não há ciclo completo.</p>' : ''}
       ${linhas.length ? tabela(colunas.map(c => esc(c.titulo)), linhas.slice(0, limite).map(r => '<tr>' +
-        colunas.map(c => '<td>' + c.formato(c.extrair(r)) + '</td>').join('') + '</tr>').join('')) : vazio('Nenhum dado nesta seleção.')}
+        colunas.map(c => '<td>' + c.formato(c.extrair(r), r) + '</td>').join('') + '</tr>').join('')) : vazio('Nenhum dado nesta seleção.')}
       ${linhas.length > limite ? botao('mais', 'Mostrar mais') : ''}</section>`;
   }
 
@@ -407,7 +421,7 @@
   }
 
   function cartoesVeiculos(fichas) {
-    return `<div class="frota-veiculos-grid">${fichas.map(({v, km, custo}) => `
+    return `<div class="frota-veiculos-grid">${fichas.map(({v, km, custo, consumo}) => `
       <article class="frota-veiculo-card">
         <div class="frota-veiculo-topo"><span class="frota-veiculo-placa">${esc(v.placa)}</span>${situacaoVeiculo(v)}</div>
         <h3>${esc([v.marca, v.modelo].filter(Boolean).join(' '))}</h3>
@@ -415,6 +429,7 @@
         <dl class="frota-veiculo-metricas">
           <div><dt>Odômetro</dt><dd>${esc(km)}</dd></div>
           <div><dt>Custo no período</dt><dd>${dinheiro(custo)}</dd></div>
+          <div><dt>Consumo médio</dt><dd>${esc(consumo)}</dd></div>
           <div><dt>Responsável</dt><dd>${esc(v.responsavel || '—')}</dd></div>
         </dl>
         <div class="frota-veiculo-acoes">${botao('ver-veiculo', 'Ver ficha', '', v.id)}
@@ -430,15 +445,17 @@
     const grupos = analise().agrupar(lancamentos, l => l.veiculo_id);
     const custos = analise().agrupar(lancamentos.filter(l => (!filtros.inicio || l.data >= filtros.inicio) &&
       (!filtros.fim || l.data <= filtros.fim)), l => l.veiculo_id);
+    const consumos = analise().consumo(lancamentos, filtros.inicio, filtros.fim);
     const fichas = todos.slice(0, limite).map(v => ({
       v,
       km: valorKm(dados().odometro(v, grupos.get(v.id) || [])),
-      custo: dados().resumir(custos.get(v.id) || []).total
+      custo: dados().resumir(custos.get(v.id) || []).total,
+      consumo: consumoTexto(consumos.get(v.id))
     }));
-    const linhas = modoVeiculos === 'lista' ? fichas.map(({v, km, custo}) => `<tr>
+    const linhas = modoVeiculos === 'lista' ? fichas.map(({v, km, custo, consumo}) => `<tr>
       <td><strong>${esc(v.placa)}</strong></td><td>${esc([v.marca, v.modelo].filter(Boolean).join(' '))}</td>
       <td>${esc(v.responsavel || '—')}</td><td>${esc(v.centro_custo || '—')}</td>
-      <td>${esc(km)}</td><td>${dinheiro(custo)}</td><td>${situacaoVeiculo(v)}</td>
+      <td>${esc(km)}</td><td>${esc(consumo)}</td><td>${dinheiro(custo)}</td><td>${situacaoVeiculo(v)}</td>
       <td>${linhaAcao('ver-veiculo', 'Ficha', v.id)} ${linhaAcao('historico-veiculo', 'Histórico', v.id)}</td></tr>`).join('') : '';
     const modos = `<div class="frota-modos" role="group" aria-label="Visualização dos veículos">
       <button type="button" class="btn" data-facao="modo-veiculos" data-fid="cartoes" aria-pressed="${modoVeiculos === 'cartoes'}">${icone('grade')} Cartões</button>
@@ -448,7 +465,7 @@
       ${opcao('', 'Todos', statusVeiculos)}${opcao('true', 'Ativos', statusVeiculos)}${opcao('false', 'Inativos', statusVeiculos)}</select></label>${filtroData()}</div>
       <section class="frota-painel">${tituloCard('Veículos cadastrados', `${todos.length} veículos na seleção`, 'veiculos', modos)}
       ${!fichas.length ? vazio('Nenhum veículo localizado.') : modoVeiculos === 'cartoes' ? cartoesVeiculos(fichas) :
-        tabela(['Placa','Marca e modelo','Responsável','Centro de custo','Odômetro','Custo no período','Situação','Ações'], linhas)}
+        tabela(['Placa','Marca e modelo','Responsável','Centro de custo','Odômetro','Consumo','Custo no período','Situação','Ações'], linhas)}
       ${todos.length > limite ? botao('mais', 'Mostrar mais') : ''}</section>`;
   }
 
@@ -494,8 +511,21 @@
       case 'novo-veiculo': return formVeiculo();
       case 'editar-veiculo': return formVeiculo(deVeiculo(id));
       case 'novo-lancamento': return formLancamento();
-      case 'registrar-manutencao': return formLancamento(null, 'manutencao');
+      case 'registrar-manutencao': return formLancamento(null, { tipo: 'manutencao' });
       case 'editar-lancamento': return formLancamento(deLancamento(id));
+      case 'realizar-previsao': return formLancamento(null, { previsao: deLancamento(id) });
+      case 'dispensar-previsao': return formDispensa(deLancamento(id));
+      case 'reabrir-previsao': return formReabrir(deLancamento(id));
+      case 'confirmar-envio': {
+        const form = el.closest('form');
+        form.dataset.confirmado = form.dataset.chave;
+        return form.requestSubmit(form.querySelector(`button[type="submit"][value="${form.dataset.acao}"]`));
+      }
+      case 'corrigir-km': {
+        const form = el.closest('form');
+        form.querySelector('.frota-confirmar').textContent = '';
+        return (form.elements.km || form.elements.data)?.focus();
+      }
       case 'excluir-veiculo': return confirmarExclusao('veiculo', deVeiculo(id));
       case 'excluir-lancamento': return confirmarExclusao('lancamento', deLancamento(id));
       case 'cancelar': return fecharModal();
@@ -514,21 +544,57 @@
       limite = tamanhoPagina;
       renderizar();
       pagina.querySelector(`[data-filtro="${filtro}"]`).focus();
-    } else if (e.target.name === 'tipo' && modal) {
-      modal.querySelector('.frota-especificos').innerHTML = camposTipo(e.target.value, {});
+    } else if (modal && e.target.form) {
+      const form = e.target.form, campoNome = e.target.name;
+      if (campoNome === 'tipo') trocarTipo(form, e.target.value);
+      if (['veiculo_id', 'tipo'].includes(campoNome)) preencherPorVeiculo(form);
+      if (['veiculo_id', 'data', 'tipo'].includes(campoNome)) { atualizarDicas(form); proximasPrevistas(form); }
     }
   }
 
   function digitar(e) {
-    if (!modal || !['litros','preco_litro'].includes(e.target.name)) return;
-    const f = e.target.form.elements;
-    f.total.textContent = '—';
-    if (!f.litros.validity.valid || !f.preco_litro.validity.valid) return;
-    try {
-      f.total.textContent = moeda.format(dados().valorAbastecimento(f.litros.value, f.preco_litro.value));
-    } catch {
-      // O valor parcial ainda não cabe nos limites de um lançamento.
+    const form = e.target.form;
+    if (!modal || !form) return;
+    const campoNome = e.target.name;
+    delete e.target.dataset.auto;   // digitou: deixa de ser sugestão
+    if (trio.includes(campoNome)) calcularTrio(form, campoNome);
+    if (campoNome === 'km' || campoNome === 'data') proximasPrevistas(form);
+    if (['responsavel', 'forma_pagamento', 'referencia_documento'].includes(campoNome)) resumoMais(form);
+  }
+
+  // Litros, preço e total: os dois últimos digitados definem o terceiro.
+  const trio = ['litros', 'preco_litro', 'total'];
+  function calcularTrio(form, editado) {
+    const f = form.elements, dica = form.querySelector('[data-dica-trio]');
+    if (!f.litros || !dica) return;
+    let ordem = (form.dataset.ordemTrio || '').split(',').filter(Boolean);
+    if (editado) {
+      f[editado].classList.remove('frota-calculado');
+      ordem = ordem.filter(n => n !== editado);
+      if (f[editado].value.trim()) ordem.push(editado);
+      form.dataset.ordemTrio = ordem.join(',');
     }
+    dica.classList.remove('frota-dica--ajuste');
+    const base = ordem.slice(-2);
+    if (base.length < 2) { dica.textContent = 'Preencha dois valores e o terceiro é calculado.'; return; }
+    const alvo = trio.find(n => !base.includes(n));
+    let r = null;
+    try {
+      r = dados().completarAbastecimento({ litros: f.litros.value, preco_litro: f.preco_litro.value, total: f.total.value }, alvo);
+    } catch {
+      r = null;   // valor ainda incompleto
+    }
+    if (!r) {
+      if (f[alvo].classList.contains('frota-calculado') || !f[alvo].value) f[alvo].value = '';
+      dica.textContent = 'Confira os valores digitados.';
+      return;
+    }
+    const texto = { litros: String(r.litros), preco_litro: r.preco_litro.toFixed(4).replace(/0{1,2}$/, ''), total: r.total.toFixed(2) };
+    f[alvo].value = texto[alvo].replace('.', ',');
+    f[alvo].classList.add('frota-calculado');
+    const explica = { litros: 'Litros calculados: total ÷ preço.', preco_litro: 'Preço por litro calculado: total ÷ litros.', total: 'Total calculado: litros × preço.' };
+    dica.textContent = r.ajustado ? `Não há valor exato para esse total; o lançamento fica com ${moeda.format(r.total)} (litros × preço).` : explica[alvo];
+    dica.classList.toggle('frota-dica--ajuste', r.ajustado);
   }
 
   function fecharModal() {
@@ -572,37 +638,77 @@
       ['Descrição', r.descricao], ['Fornecedor', r.fornecedor], ['Responsável', r.responsavel],
       ['Próxima manutenção', dia(r.proxima_data)], ['Odômetro da próxima manutenção', r.proximo_km == null ? null : valorKm(r.proximo_km)]
     ];
+    const realizada = !veiculo && temPrevisao(r) ? realizadaPor(r) : null;
+    if (!veiculo && r.tipo === 'abastecimento') {
+      const c = analise().consumoPorAbastecimento(lancamentos).get(r.id);
+      pares.push(['Consumo deste tanque', c ? `${formatarMedia(c.media)} · ${valorKm(c.km)} com ${litros(c.litros)}`
+        : r.tanque_cheio ? 'Falta um tanque cheio anterior para comparar' : 'Calculado quando o tanque é completado']);
+    }
+    if (!veiculo && r.tipo === 'manutencao') {
+      const origem = r.atende_previsao_id && deLancamento(r.atende_previsao_id);
+      if (origem) pares.push(['Realiza a previsão de', `${origem.descricao} (lançada em ${dia(origem.data)})`]);
+      if (temPrevisao(r)) {
+        pares.push(['Situação da previsão', realizada ? `Realizada em ${dia(realizada.data)}: ${realizada.descricao}`
+          : r.previsao_dispensada_em ? `Dispensada em ${dataCurta(r.previsao_dispensada_em)}${r.previsao_dispensada_motivo ? ': ' + r.previsao_dispensada_motivo : ''}`
+          : 'Em aberto']);
+      }
+    }
     pares.push(['Observações', r.observacoes]);
     const permissoes = dados().permissoes();
     const podeExcluir = permissoes.excluir && (!veiculo || !lancamentos.some(l => l.veiculo_id === r.id));
+    const acoesPrevisao = !veiculo && permissoes.editar && temPrevisao(r) && !realizada
+      ? (r.previsao_dispensada_em ? botao('reabrir-previsao', 'Reabrir previsão', '', r.id)
+        : (dados().baixaDisponivel() ? botao('dispensar-previsao', 'Dispensar previsão', '', r.id) : '') + botao('realizar-previsao', 'Registrar realização', '', r.id)) : '';
     dialogo(veiculo ? nome(r) : tipos[r.tipo], `<dl class="frota-detalhes">${pares.filter(([,val]) => val != null && val !== '').map(([rotulo, val]) =>
       `<div><dt>${esc(rotulo)}</dt><dd class="${['Valor', 'Preço por litro'].includes(rotulo) ? 'val-monetario' : ''}">${esc(val)}</dd></div>`).join('')}</dl><div class="frota-rodape">
-      ${podeExcluir ? botao('excluir-' + entidade, 'Excluir', 'frota-perigo', r.id) : ''}
+      ${podeExcluir ? botao('excluir-' + entidade, 'Excluir', 'frota-perigo', r.id) : ''}${acoesPrevisao}
       ${permissoes.editar ? botao('editar-' + entidade, 'Editar', 'btn-primary', r.id) : botao('cancelar', 'Fechar')}</div>`);
   }
 
-  function campo(rotulo, nomeCampo, valor, tipo = 'text', atributos = '') {
+  function campo(rotulo, nomeCampo, valor, tipo = 'text', atributos = '', apoio = '') {
     const max = tipo === 'text' && !atributos.includes('maxlength') ? 'maxlength="200"' : '';
-    return `<label>${rotulo}<input name="${nomeCampo}" type="${tipo}" value="${esc(valor)}" ${max} ${atributos}></label>`;
+    return `<label>${rotulo}<input name="${nomeCampo}" type="${tipo}" value="${esc(valor)}" ${max} ${atributos}>${apoio}</label>`;
   }
 
   function selecao(rotulo, nomeCampo, opcoes, atributos = '') {
     return `<label>${rotulo}<select name="${nomeCampo}" ${atributos}>${opcoes}</select></label>`;
   }
 
-  function area(rotulo, nomeCampo, valor, obrigatorio = false) {
-    return `<label class="frota-largo">${rotulo}<textarea name="${nomeCampo}" rows="2" maxlength="2000" ${obrigatorio ? 'required' : ''}>${esc(valor)}</textarea></label>`;
+  function area(rotulo, nomeCampo, valor, obrigatorio = false, maximo = 2000) {
+    return `<label class="frota-largo">${rotulo}<textarea name="${nomeCampo}" rows="2" maxlength="${maximo}" ${obrigatorio ? 'required' : ''}>${esc(valor)}</textarea></label>`;
   }
 
-  function formulario(titulo, entidade, original, campos, excluir = false) {
+  // Campo de valor com vírgula: no celular abre o teclado numérico com separador decimal.
+  function campoDecimal(rotulo, nomeCampo, valor, obrigatorio = true) {
+    return campo(rotulo, nomeCampo, decimalBR(valor), 'text',
+      `inputmode="decimal" autocomplete="off" maxlength="20" pattern="[0-9.,]+" title="Use apenas números e vírgula" ${obrigatorio ? 'required' : ''}`);
+  }
+
+  const lista = (id, valores) => `<datalist id="${id}">${valores.map(v => `<option value="${esc(v)}"></option>`).join('')}</datalist>`;
+
+  // Valores já usados na frota (os mais frequentes primeiro) seguidos das sugestões padrão.
+  function sugestoes(campoNome, padrao, filtro = () => true) {
+    const contagem = new Map();
+    for (const l of lancamentos) {
+      const valor = String(l[campoNome] || '').trim();
+      if (valor && filtro(l)) contagem.set(valor, (contagem.get(valor) || 0) + 1);
+    }
+    const usados = [...contagem].sort((a, b) => b[1] - a[1]).map(([valor]) => valor);
+    const vistos = new Set(usados.map(v => v.toLocaleLowerCase('pt-BR')));
+    return [...usados, ...padrao.filter(v => !vistos.has(v.toLocaleLowerCase('pt-BR')))].slice(0, 40);
+  }
+
+  function formulario(titulo, entidade, original, campos, opcoes = {}) {
+    const { excluir = false, rotulo = '', outro = false } = opcoes;
     if (!dados().permissoes()[excluir ? 'excluir' : 'editar']) return;
     dialogo(titulo, `<form data-fentidade="${entidade}" data-fid="${esc(original?.id)}" data-excluir="${excluir}" data-criacao="${original ? '' : crypto.randomUUID()}">
-      <div class="frota-form">${campos}</div><p class="frota-erro" role="alert"></p>
+      <div class="frota-form">${campos}</div><div class="frota-confirmar" role="alert"></div><p class="frota-erro" role="alert"></p>
       <div class="frota-rodape">${botao('cancelar','Cancelar')}
-      <button type="submit" class="btn ${excluir ? 'frota-perigo' : 'btn-primary'}">${excluir ? 'Confirmar exclusão' : 'Salvar'}</button></div></form>`);
+      ${outro ? '<button type="submit" class="btn" value="outro">Salvar e lançar outro</button>' : ''}
+      <button type="submit" class="btn ${excluir ? 'frota-perigo' : 'btn-primary'}" value="salvar">${esc(rotulo || (excluir ? 'Confirmar exclusão' : 'Salvar'))}</button></div></form>`);
   }
 
-  const kmAttrs = 'min="0" max="2147483647" step="1"';
+  const kmAttrs = 'min="0" max="2147483647" step="1" inputmode="numeric"';
   function formVeiculo(original) {
     const v = original || {};
     formulario(original ? 'Editar veículo' : 'Cadastrar veículo', 'veiculo', original,
@@ -614,91 +720,248 @@
       area('Observações', 'observacoes', v.observacoes));
   }
 
-  function camposTipo(tipo, l) {
-    if (tipo === 'abastecimento') {
-      return campo('Odômetro (km) *','km',l.km,'number','required ' + kmAttrs) +
-        campo('Combustível *','combustivel',l.combustivel,'text','required list="frota-combustiveis"') +
-        '<datalist id="frota-combustiveis"><option>Gasolina comum</option><option>Gasolina aditivada</option><option>Etanol</option><option>Diesel S10</option><option>Diesel S500</option></datalist>' +
-        campo('Litros *','litros',l.litros,'number','required min="0.001" step="0.001"') +
-        campo('Preço por litro (R$) *','preco_litro',l.preco_litro,'number','required min="0.0001" step="0.0001"') +
-        selecao('Tanque cheio', 'tanque_cheio', opcao('', 'Não informado', l.tanque_cheio ?? '') +
-          opcao('true', 'Sim', l.tanque_cheio) + opcao('false', 'Não', l.tanque_cheio)) +
-        `<div class="frota-calculo">Total do abastecimento<output name="total" class="val-monetario">${l.valor == null ? '—' : esc(moeda.format(l.valor))}</output></div>`;
-    }
-    const manutencao = tipo === 'manutencao';
-    const sugestoes = manutencao ? ['Preventiva','Corretiva','Revisão','Troca de óleo','Pneus'] : ['Pedágio','Estacionamento','Seguro','Licenciamento','Multa','Lavagem'];
-    return campo('Odômetro (km)','km',l.km,'number',kmAttrs) + campo('Valor (R$) *','valor',l.valor,'number','required min="0" step="0.01"') +
-      campo('Categoria','categoria',l.categoria,'text','list="frota-categorias"') +
-      `<datalist id="frota-categorias">${sugestoes.map(s => `<option>${s}</option>`).join('')}</datalist>` +
-      (manutencao ? campo('Próxima manutenção (data)','proxima_data',l.proxima_data,'date') +
-        campo('Próxima manutenção (km)','proximo_km',l.proximo_km,'number',kmAttrs) : '') +
-      area(manutencao ? 'Serviço realizado *' : 'Descrição da despesa *','descricao',l.descricao,true);
+  function campoKm(l, obrigatorio) {
+    return campo(`Odômetro (km)${obrigatorio ? ' *' : ''}`, 'km', l.km, 'number', (obrigatorio ? 'required ' : '') + kmAttrs,
+      '<small class="frota-dica" data-dica-km></small>');
   }
 
-  function formLancamento(original, tipoInicial) {
-    const l = original || {};
-    const selecionaveis = veiculos.filter(v => v.ativo || v.id === l.veiculo_id);
+  const iconeTipo = { abastecimento: 'combustivel', manutencao: 'manutencao', despesa: 'custo' };
+  function chipsTipo(atual, bloqueado) {
+    return `<fieldset class="frota-chips frota-largo"${bloqueado ? ' disabled' : ''}><legend>Tipo de lançamento</legend>
+      ${Object.entries(tipos).map(([k, rotulo]) => `<label class="frota-chip"><input type="radio" name="tipo" value="${k}"${k === atual ? ' checked' : ''}>
+        ${icone(iconeTipo[k])}<span>${rotulo}</span></label>`).join('')}</fieldset>`;
+  }
+
+  function camposTipo(tipo, l, novo) {
+    if (tipo === 'abastecimento') {
+      const tanque = l.tanque_cheio == null ? (novo ? 'true' : '') : String(l.tanque_cheio);
+      return campoKm(l, true) +
+        campo('Combustível *', 'combustivel', l.combustivel, 'text', 'required list="frota-combustiveis" autocomplete="off"') +
+        lista('frota-combustiveis', sugestoes('combustivel', ['Gasolina comum', 'Gasolina aditivada', 'Etanol', 'Diesel S10', 'Diesel S500', 'GNV'])) +
+        `<div class="frota-trio frota-largo">${campoDecimal('Litros *', 'litros', l.litros)}${campoDecimal('R$ por litro *', 'preco_litro', l.preco_litro)}
+          ${campoDecimal('Total pago (R$) *', 'total', l.valor)}
+          <p class="frota-dica frota-largo" data-dica-trio aria-live="polite">Preencha dois valores e o terceiro é calculado.</p></div>` +
+        `<fieldset class="frota-chips frota-chips--tanque"><legend>Completou o tanque?</legend>
+          <label class="frota-chip"><input type="radio" name="tanque_cheio" value="true"${tanque === 'true' ? ' checked' : ''}><span>Sim, tanque cheio</span></label>
+          <label class="frota-chip"><input type="radio" name="tanque_cheio" value="false"${tanque === 'false' ? ' checked' : ''}><span>Não, parcial</span></label>
+          <small class="frota-dica">Com o tanque cheio o sistema calcula o km/L.</small></fieldset>` +
+        campo('Posto', 'fornecedor', l.fornecedor, 'text', 'list="frota-postos" autocomplete="off"') +
+        lista('frota-postos', sugestoes('fornecedor', [], x => x.tipo === 'abastecimento'));
+    }
+    const manutencao = tipo === 'manutencao';
+    const padrao = manutencao ? ['Preventiva', 'Corretiva', 'Revisão', 'Troca de óleo', 'Pneus', 'Freios', 'Bateria', 'Alinhamento e balanceamento']
+      : ['Pedágio', 'Estacionamento', 'Seguro', 'IPVA', 'Licenciamento', 'Multa', 'Lavagem', 'Documentação'];
+    return area(manutencao ? 'Serviço realizado *' : 'Descrição da despesa *', 'descricao', l.descricao, true) +
+      campoDecimal('Valor (R$) *', 'valor', l.valor) +
+      campo('Categoria', 'categoria', l.categoria, 'text', 'list="frota-categorias" autocomplete="off"') +
+      lista('frota-categorias', sugestoes('categoria', padrao, x => x.tipo === tipo)) +
+      campo(manutencao ? 'Oficina / fornecedor' : 'Fornecedor', 'fornecedor', l.fornecedor, 'text', 'list="frota-fornecedores" autocomplete="off"') +
+      lista('frota-fornecedores', sugestoes('fornecedor', [], x => x.tipo !== 'abastecimento')) +
+      campoKm(l, false) +
+      (manutencao ? campo('Próxima manutenção (data)', 'proxima_data', l.proxima_data, 'date') +
+        campo('Próxima manutenção (km)', 'proximo_km', l.proximo_km, 'number', kmAttrs) : '');
+  }
+
+  function formLancamento(original, opcoes = {}) {
+    const previsao = opcoes.previsao || null;
+    const l = original || (previsao ? { veiculo_id: previsao.veiculo_id, descricao: previsao.descricao,
+      categoria: previsao.categoria, fornecedor: previsao.fornecedor } : {});
+    const selecionaveis = previsao ? veiculos.filter(v => v.id === previsao.veiculo_id) : veiculos.filter(v => v.ativo || v.id === l.veiculo_id);
     if (!selecionaveis.length) return;
-    const tipo = l.tipo || tipoInicial || filtros.tipo || 'abastecimento';
+    const tipo = l.tipo || (previsao ? 'manutencao' : opcoes.tipo) || filtros.tipo || 'abastecimento';
     const atual = l.veiculo_id || (selecionaveis.some(v => v.id === filtros.veiculo) && filtros.veiculo) ||
       (selecionaveis.length === 1 ? selecionaveis[0].id : '');
-    formulario(original ? 'Editar lançamento' : 'Registrar lançamento', 'lancamento', original,
-      selecao('Veículo *','veiculo_id',opcao('', 'Selecione o veículo', atual) + opcoesVeiculos(selecionaveis, atual),'required') +
-      selecao('Tipo *','tipo',Object.entries(tipos).map(([k,v]) => opcao(k,v,tipo)).join(''), original ? 'disabled' : '') +
-      campo('Data *','data',l.data || hoje(),'date','required') + campo('Responsável','responsavel',l.responsavel) +
-      `<div class="frota-especificos">${camposTipo(tipo,l)}</div>` + campo('Fornecedor / estabelecimento','fornecedor',l.fornecedor) +
-      campo('Forma de pagamento','forma_pagamento',l.forma_pagamento,'text','list="frota-pagamentos"') +
-      '<datalist id="frota-pagamentos"><option>Pix</option><option>Cartão de crédito</option><option>Cartão de débito</option><option>Boleto</option><option>Dinheiro</option></datalist>' +
-      campo('Referência do comprovante','referencia_documento',l.referencia_documento) +
-      area('Observações','observacoes',l.observacoes));
+    let topo = '';
+    if (previsao) {
+      const prazo = [dia(previsao.proxima_data), previsao.proximo_km == null ? '' : valorKm(previsao.proximo_km)].filter(Boolean).join(' ou ');
+      topo = `<div class="frota-banner frota-largo">Realização de <strong>${esc(previsao.descricao)}</strong>, prevista para ${esc(prazo)}.
+        ${dados().baixaDisponivel() ? 'Ao salvar, a previsão sai da agenda e a próxima já fica programada.'
+          : 'Mantenha a mesma descrição: ao salvar, esta manutenção toma o lugar da previsão na agenda e a próxima já fica programada.'}</div>
+        <input type="hidden" name="tipo" value="manutencao"><input type="hidden" name="atende_previsao_id" value="${esc(previsao.id)}">`;
+    } else if (original?.atende_previsao_id) {
+      topo = `<input type="hidden" name="atende_previsao_id" value="${esc(original.atende_previsao_id)}">`;
+    }
+    const extras = [l.responsavel, l.forma_pagamento, l.referencia_documento, l.observacoes].some(Boolean);
+    const pessoas = sugestoes('responsavel', [...new Set(veiculos.map(v => v.responsavel).filter(Boolean))]);
+    formulario(original ? 'Editar lançamento' : previsao ? 'Registrar realização' : 'Registrar lançamento', 'lancamento', original,
+      topo + (previsao ? '' : chipsTipo(tipo, !!original)) +
+      selecao('Veículo *', 'veiculo_id', (selecionaveis.length > 1 ? opcao('', 'Selecione o veículo', atual) : '') + opcoesVeiculos(selecionaveis, atual), 'required') +
+      campo('Data *', 'data', l.data || opcoes.data || hoje(), 'date', 'required') +
+      `<div class="frota-especificos">${camposTipo(tipo, l, !original)}</div>` +
+      `<details class="frota-mais frota-largo"${original && extras ? ' open' : ''}><summary>Mais informações <small data-resumo-mais></small></summary>
+        <div class="frota-form">
+        ${campo('Responsável', 'responsavel', l.responsavel, 'text', 'list="frota-pessoas" autocomplete="off"')}${lista('frota-pessoas', pessoas)}
+        ${campo('Forma de pagamento', 'forma_pagamento', l.forma_pagamento, 'text', 'list="frota-pagamentos" autocomplete="off"')}
+        ${lista('frota-pagamentos', sugestoes('forma_pagamento', ['Pix', 'Cartão de crédito', 'Cartão de débito', 'Cartão combustível', 'Boleto', 'Dinheiro']))}
+        ${campo('Referência do comprovante', 'referencia_documento', l.referencia_documento, 'text', 'placeholder="Nº do cupom ou da nota"')}
+        ${area('Observações', 'observacoes', l.observacoes)}</div></details>`,
+      { outro: !original && !previsao });
+    const form = modal?.querySelector('form');
+    if (!form) return;
+    if (previsao) {
+      const dias = previsao.proxima_data ? diasEntre(previsao.data, previsao.proxima_data) : 0;
+      const intervaloKm = previsao.proximo_km != null && previsao.km != null ? previsao.proximo_km - previsao.km : 0;
+      if (dias > 0) form.dataset.intervaloDias = dias;
+      if (intervaloKm > 0) form.dataset.intervaloKm = intervaloKm;
+    }
+    if (original?.tipo === 'abastecimento') {
+      form.dataset.ordemTrio = 'litros,preco_litro';
+      form.elements.total.classList.add('frota-calculado');
+    }
+    preencherPorVeiculo(form);
+    atualizarDicas(form);
+    proximasPrevistas(form);
+    resumoMais(form);
+  }
+
+  // Sugestão: só ocupa campo vazio ou outra sugestão; o que a pessoa digitou fica.
+  function sugerir(el, valor) {
+    if (!el || (el.value && el.dataset.auto !== '1')) return;
+    el.value = valor ?? '';
+    if (valor) el.dataset.auto = '1'; else delete el.dataset.auto;
+  }
+
+  // Em lançamento novo, repete do mesmo veículo o combustível, o posto, a forma de pagamento e o responsável.
+  function preencherPorVeiculo(form) {
+    const f = form.elements, v = deVeiculo(f.veiculo_id?.value);
+    if (!v || form.dataset.fid) return;
+    const tipo = f.tipo?.value;
+    const recentes = lancamentos.filter(l => l.veiculo_id === v.id)
+      .sort((a, b) => b.data.localeCompare(a.data) || String(b.criado_em || '').localeCompare(String(a.criado_em || '')));
+    const doTipo = recentes.find(l => l.tipo === tipo);
+    const abastecimento = recentes.find(l => l.tipo === 'abastecimento');
+    sugerir(f.combustivel, abastecimento?.combustivel);
+    if (tipo === 'abastecimento') sugerir(f.fornecedor, abastecimento?.fornecedor);
+    sugerir(f.forma_pagamento, doTipo?.forma_pagamento);
+    sugerir(f.responsavel, v.responsavel || doTipo?.responsavel);
+    if (f.preco_litro) f.preco_litro.placeholder = abastecimento?.preco_litro ? 'Último: ' + decimalBR(abastecimento.preco_litro) : '';
+    resumoMais(form);
+  }
+
+  function atualizarDicas(form) {
+    const f = form.elements, alvo = form.querySelector('[data-dica-km]');
+    if (!alvo) return;
+    const v = deVeiculo(f.veiculo_id?.value);
+    if (!v) { alvo.textContent = ''; return; }
+    const u = analise().ultimaLeitura(v, lancamentos, f.data?.value, form.dataset.fid || undefined);
+    alvo.textContent = u.inicial ? `Sem leitura anterior. Cadastro: ${valorKm(u.km)}.` : `Última leitura: ${valorKm(u.km)} em ${dia(u.data)}.`;
+  }
+
+  // Na realização de uma previsão, a próxima repete o mesmo intervalo (dias e km) a partir de agora.
+  function proximasPrevistas(form) {
+    const f = form.elements;
+    if (!f.proxima_data || !f.proximo_km) return;
+    const dias = Number(form.dataset.intervaloDias), intervalo = Number(form.dataset.intervaloKm);
+    if (dias && f.data.value) sugerir(f.proxima_data, analise().deslocarData(f.data.value, dias));
+    if (intervalo && f.km.value !== '' && Number.isFinite(Number(f.km.value))) sugerir(f.proximo_km, String(Number(f.km.value) + intervalo));
+  }
+
+  function resumoMais(form) {
+    const f = form.elements, alvo = form.querySelector('[data-resumo-mais]');
+    if (alvo) alvo.textContent = [f.responsavel?.value, f.forma_pagamento?.value, f.referencia_documento?.value].filter(Boolean).join(' · ');
+  }
+
+  function trocarTipo(form, tipo) {
+    const f = form.elements;
+    const manter = { km: f.km?.value, fornecedor: f.fornecedor?.dataset.auto ? '' : f.fornecedor?.value };
+    form.querySelector('.frota-especificos').innerHTML = camposTipo(tipo, manter, true);
+    delete form.dataset.ordemTrio;
+    form.querySelector('.frota-confirmar').textContent = '';
+  }
+
+  function formDispensa(l) {
+    if (!l) return;
+    const v = deVeiculo(l.veiculo_id);
+    formulario('Dispensar previsão', 'dispensa', l, `<p class="frota-largo">A previsão de <strong>${esc(l.descricao)}</strong>${v ? ' do ' + esc(nome(v)) : ''}
+      sai da agenda sem registrar um serviço novo. Use quando o serviço não vai mais ser feito ou já foi lançado de outro jeito.</p>` +
+      area('Motivo (opcional)', 'motivo', '', false, 500), { rotulo: 'Dispensar previsão' });
+  }
+
+  function formReabrir(l) {
+    if (!l) return;
+    formulario('Reabrir previsão', 'reabrir', l,
+      `<p class="frota-largo">A previsão de <strong>${esc(l.descricao)}</strong> volta para a agenda de manutenções.</p>`, { rotulo: 'Reabrir previsão' });
   }
 
   function confirmarExclusao(entidade, original) {
     const rotulo = entidade === 'veiculo' ? nome(original) : tipos[original.tipo] + ' de ' + dia(original.data) + ' · ' + (deVeiculo(original.veiculo_id)?.placa || '');
     formulario('Excluir ' + entidade.replace('veiculo', 'veículo').replace('lancamento', 'lançamento'), entidade, original,
-      `<p class="frota-largo">Excluir permanentemente <strong>${esc(rotulo)}</strong>?</p>`, true);
+      `<p class="frota-largo">Excluir permanentemente <strong>${esc(rotulo)}</strong>?</p>`, { excluir: true });
+  }
+
+  function mensagemLancamento(salvo) {
+    if (salvo.tipo === 'manutencao') return salvo.atende_previsao_id ? 'Manutenção salva. A previsão anterior saiu da agenda.' : 'Lançamento salvo.';
+    if (salvo.tipo !== 'abastecimento') return 'Lançamento salvo.';
+    const c = analise().consumoPorAbastecimento(lancamentos).get(salvo.id);
+    return c ? `Abastecimento salvo. Consumo deste tanque: ${formatarMedia(c.media)} (${valorKm(c.km)}).` : 'Abastecimento salvo.';
   }
 
   async function submeter(e) {
     if (!e.target.matches('form[data-fentidade]')) return;
     e.preventDefault();
     if (gravando) return;
-    const form = e.target, veiculo = form.dataset.fentidade === 'veiculo', excluir = form.dataset.excluir === 'true';
+    const form = e.target, entidade = form.dataset.fentidade, excluir = form.dataset.excluir === 'true';
+    const veiculo = entidade === 'veiculo';
     const original = veiculo ? deVeiculo(form.dataset.fid) : deLancamento(form.dataset.fid);
+    const outro = e.submitter?.value === 'outro';
     const versao = sessao;
-    const aviso = form.querySelector('.frota-erro');
-    const submit = form.querySelector('button[type="submit"]');
-    gravando = true;
-    submit.disabled = true;
+    const aviso = form.querySelector('.frota-erro'), caixa = form.querySelector('.frota-confirmar');
+    const botoes = [...form.querySelectorAll('button[type="submit"]')];
     aviso.textContent = '';
+    const campos = Object.fromEntries(new FormData(form));
+    if (entidade === 'lancamento' && !excluir) {
+      if (original) campos.tipo = original.tipo;
+      // Leitura estranha do odômetro (ou data futura) pede uma confirmação antes de gravar.
+      const chave = [campos.veiculo_id, campos.data, campos.km ?? ''].join('|');
+      const avisos = analise().conferirOdometro(deVeiculo(campos.veiculo_id), lancamentos,
+        { id: original?.id, data: campos.data, km: campos.km }, hoje());
+      if (avisos.length && form.dataset.confirmado !== chave) {
+        form.dataset.chave = chave;
+        form.dataset.acao = outro ? 'outro' : 'salvar';
+        caixa.innerHTML = `<strong>Confira antes de salvar</strong><ul>${avisos.map(a => `<li>${esc(a)}</li>`).join('')}</ul>
+          <div class="frota-acoes">${botao('corrigir-km', 'Corrigir')}${botao('confirmar-envio', 'Está correto, salvar', 'btn-primary')}</div>`;
+        caixa.querySelector('[data-facao="confirmar-envio"]').focus();
+        return;
+      }
+    }
+    caixa.textContent = '';
+    gravando = true;
+    botoes.forEach(b => { b.disabled = true; });
     try {
       const api = dados();
       if (!api.permissoes()[excluir ? 'excluir' : 'editar']) throw new Error('Seu perfil não permite essa alteração.');
+      let mensagem, salvo = null;
       if (excluir) {
         if (veiculo) await api.excluirVeiculo(original);
         else await api.excluirLancamento(original);
         if (versao !== sessao) return;
         if (veiculo) veiculos = veiculos.filter(v => v.id !== original.id);
         else lancamentos = lancamentos.filter(l => l.id !== original.id);
+        mensagem = veiculo ? 'Veículo excluído.' : 'Lançamento excluído.';
+      } else if (entidade === 'dispensa' || entidade === 'reabrir') {
+        salvo = entidade === 'dispensa' ? await api.dispensarPrevisao(original, campos.motivo) : await api.reabrirPrevisao(original);
+        if (versao !== sessao) return;
+        lancamentos = lancamentos.map(l => l.id === salvo.id ? salvo : l);
+        salvo = null;
+        mensagem = entidade === 'dispensa' ? 'Previsão dispensada: ela saiu da agenda.' : 'Previsão reaberta: ela voltou para a agenda.';
       } else {
-        const campos = Object.fromEntries(new FormData(form));
         if (veiculo) campos.ativo = campos.ativo === 'true';
-        if (!veiculo && original) campos.tipo = original.tipo;
-        const salvo = veiculo ? await api.salvarVeiculo(campos, original, form.dataset.criacao) : await api.salvarLancamento(campos, original, form.dataset.criacao);
+        salvo = veiculo ? await api.salvarVeiculo(campos, original, form.dataset.criacao) : await api.salvarLancamento(campos, original, form.dataset.criacao);
         if (versao !== sessao) return;
         if (veiculo) veiculos = [...veiculos.filter(v => v.id !== salvo.id), salvo];
         else lancamentos = [...lancamentos.filter(l => l.id !== salvo.id), salvo];
+        mensagem = veiculo ? 'Veículo salvo.' : mensagemLancamento(salvo);
       }
-      const mensagem = veiculo ? (excluir ? 'Veículo excluído.' : 'Veículo salvo.') : (excluir ? 'Lançamento excluído.' : 'Lançamento salvo.');
       fecharModal();
       renderizar(mensagem);
+      if (outro && salvo && !veiculo) formLancamento(null, { tipo: salvo.tipo, data: salvo.data });
     } catch (erro) {
       if (versao !== sessao) return;
       aviso.textContent = erro.message || 'Falha ao salvar. Confira os dados e tente novamente.';
     } finally {
-      if (versao === sessao) {
+      if (versao === sessao && modal?.contains(form)) {
         gravando = false;
-        submit.disabled = false;
+        botoes.forEach(b => { b.disabled = false; });
       }
     }
   }
