@@ -2,8 +2,9 @@
 // MONITOR DA CONEXÃO DO WHATSAPP (Evolution API)  — POST /api/whatsapp-monitor
 // ----------------------------------------------------------------------------
 // O MoviTalk só descobria que o WhatsApp tinha caído quando alguém tentava
-// enviar. Este monitor, chamado pelo agendador do banco a cada 2 minutos
-// (cron "whatsapp-monitor", com o token de atend_whatsapp_monitor):
+// enviar. Este monitor, chamado pelo agendador do banco a cada 2 minutos das
+// 6h às 21h e a cada 10 minutos à noite (crons "whatsapp-monitor" e
+// "whatsapp-monitor-noite", com o token de atend_whatsapp_monitor):
 //   · pergunta à Evolution o estado da conexão e mede quanto ela demora;
 //   · a cada mudança de estado grava em atend_whatsapp_conexao quando foi,
 //     quanto durou o estado anterior e o MOTIVO da queda que a Evolution guarda
