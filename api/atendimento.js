@@ -8484,7 +8484,9 @@ async function entregarChatAgendado(e) {
     try {
       await sb(e, 'atend_chat_interno', {
         method: 'POST', prefer: 'return=minimal',
-        body: { canal: ag.canal, dm_para: ag.dm_para, autor_id: ag.autor_id, texto: ag.texto },
+        // grupo_id só existe depois de infra/chat-equipe.sql; sem ele fica
+        // undefined e some do JSON, e o envio segue como antes
+        body: { canal: ag.canal, dm_para: ag.dm_para, grupo_id: ag.grupo_id || undefined, autor_id: ag.autor_id, texto: ag.texto },
       });
       postadas++;
     } catch (err) {
@@ -8516,6 +8518,65 @@ async function entregarChatAgendado(e) {
   }
 
   return { postadas, lembretes };
+}
+
+// ============================================================================
+// CHAT INTERNO — destino de uma mensagem
+// ----------------------------------------------------------------------------
+// O painel fala em "chave": 'canal:<nome>', 'dm:<id do colega>' ou
+// 'grupo:<id>'. Abas abertas antes desta versão ainda mandam canal/dm_para
+// soltos, e continuam valendo.
+// ============================================================================
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function destinoDoChat(body) {
+  const ch = String(body.chave || '');
+  if (ch.startsWith('canal:')) return { canal: ch.slice(6) };
+  if (ch.startsWith('dm:')) return { dm_para: ch.slice(3) };
+  if (ch.startsWith('grupo:')) return { grupo_id: Number(ch.slice(6)) };
+  if (body.grupo_id) return { grupo_id: Number(body.grupo_id) };
+  if (body.canal) return { canal: String(body.canal) };
+  if (body.dm_para) return { dm_para: String(body.dm_para) };
+  return null;
+}
+
+// devolve o motivo da recusa, ou null quando a pessoa pode mandar ali
+async function destinoRecusado(e, user, d) {
+  if (!d) return 'Escolha para quem vai a mensagem.';
+  if (d.canal != null) {
+    const c = String(d.canal).trim();
+    return c && c.length <= 60 ? null : 'Canal inválido.';
+  }
+  if (d.dm_para != null) {
+    if (!UUID_RE.test(d.dm_para)) return 'Colega inválido.';
+    if (d.dm_para === user.id) return 'Escolha um colega.';
+    const p = await sbUm(e, `perfis?id=eq.${d.dm_para}&atendimento=is.true&select=id`);
+    return p ? null : 'Esse colega não está mais na equipe do atendimento.';
+  }
+  if (d.grupo_id != null) {
+    if (!Number.isInteger(d.grupo_id) || d.grupo_id <= 0) return 'Grupo inválido.';
+    const m = await sbUm(e, `atend_chat_grupo_membros?grupo_id=eq.${d.grupo_id}&user_id=eq.${user.id}&select=grupo_id`)
+      .catch(() => null);
+    return m ? null : 'Você não participa deste grupo.';
+  }
+  return 'Escolha para quem vai a mensagem.';
+}
+
+// aviso de grupo (criou, entrou, saiu): mensagem do tipo "sistema", que o
+// painel mostra no meio da conversa e não conta como não lida
+async function avisoNoGrupo(e, grupoId, autorId, texto) {
+  await sb(e, 'atend_chat_interno', {
+    method: 'POST', prefer: 'return=minimal',
+    body: { grupo_id: grupoId, autor_id: autorId, tipo: 'sistema', texto },
+  }).catch(err => console.error('[chat] aviso do grupo:', err.message));
+}
+
+// membros válidos: só quem está na equipe do atendimento
+async function membrosValidos(e, ids) {
+  const lista = [...new Set((Array.isArray(ids) ? ids : []).map(String).filter(x => UUID_RE.test(x)))];
+  if (!lista.length) return [];
+  const ok = await sb(e, `perfis?id=in.(${lista.join(',')})&atendimento=is.true&select=id,nome`);
+  return ok || [];
 }
 
 // ============================================================================
@@ -9655,6 +9716,9 @@ async function handler(req, res) {
         const nomeDe = Object.fromEntries((perfis || []).map(p => [p.id, p.nome]));
         const canais = {}, dm = {};
         for (const l of (linhas || []).reverse()) {
+          // mensagem de grupo: esta lista antiga não sabe quem participa, e a
+          // chave de serviço enxerga tudo. O painel novo lê os grupos pela RLS.
+          if (l.grupo_id) continue;
           const item = {
             // sem autor = mensagem do sistema (aviso de fila)
             de: l.autor_id ? (nomeDe[l.autor_id] || 'Usuário') : 'MoviTalk',
@@ -9678,10 +9742,14 @@ async function handler(req, res) {
       // realtime que já existem. O cooldown NÃO é detalhe — sem ele o recurso
       // deixa de ser um chamado e vira ferramenta de importunar colega.
       case 'chat.zumbido': {
-        if (!body.canal && !body.dm_para) return res.status(400).json({ ok: false, error: 'informe canal ou dm_para' });
-        const destino = body.canal
-          ? `canal=eq.${encodeURIComponent(body.canal)}`
-          : `dm_para=eq.${encodeURIComponent(String(body.dm_para))}`;
+        const dz = destinoDoChat(body);
+        const recusaZ = await destinoRecusado(e, user, dz);
+        if (recusaZ) return res.status(400).json({ ok: false, error: recusaZ });
+        const destino = dz.canal != null
+          ? `canal=eq.${encodeURIComponent(dz.canal)}`
+          : dz.grupo_id != null
+            ? `grupo_id=eq.${dz.grupo_id}`
+            : `dm_para=eq.${encodeURIComponent(String(dz.dm_para))}`;
         const ultimo = await sbUm(e,
           `atend_chat_interno?autor_id=eq.${user.id}&tipo=eq.zumbido&${destino}` +
           `&select=created_at&order=created_at.desc&limit=1`);
@@ -9698,7 +9766,8 @@ async function handler(req, res) {
         await sb(e, 'atend_chat_interno', {
           method: 'POST', prefer: 'return=minimal',
           body: {
-            canal: body.canal || null, dm_para: body.dm_para || null,
+            canal: dz.canal ?? null, dm_para: dz.dm_para ?? null,
+            ...(dz.grupo_id != null ? { grupo_id: dz.grupo_id } : {}),
             autor_id: user.id, tipo: 'zumbido', texto: 'chamou sua atenção',
           },
         });
@@ -9710,7 +9779,9 @@ async function handler(req, res) {
         const texto = String(body.texto || '').trim();
         const quando = String(body.quando || '').trim();
         if (!texto) return res.status(400).json({ ok: false, error: 'texto obrigatório' });
-        if (!body.canal && !body.dm_para) return res.status(400).json({ ok: false, error: 'informe canal ou dm_para' });
+        const da = destinoDoChat(body);
+        const recusaA = await destinoRecusado(e, user, da);
+        if (recusaA) return res.status(400).json({ ok: false, error: recusaA });
         const dt = new Date(quando);
         if (isNaN(dt.getTime())) return res.status(400).json({ ok: false, error: 'Data e hora inválidas.' });
         if (dt.getTime() < Date.now() - 60000) {
@@ -9719,7 +9790,8 @@ async function handler(req, res) {
         await sb(e, 'atend_chat_agendado', {
           method: 'POST', prefer: 'return=minimal',
           body: {
-            canal: body.canal || null, dm_para: body.dm_para || null,
+            canal: da.canal ?? null, dm_para: da.dm_para ?? null,
+            ...(da.grupo_id != null ? { grupo_id: da.grupo_id } : {}),
             autor_id: user.id, texto, quando: dt.toISOString(),
           },
         });
@@ -9818,11 +9890,117 @@ async function handler(req, res) {
       case 'chat.enviar': {
         const texto = String(body.texto || '').trim();
         if (!texto) return res.status(400).json({ ok: false, error: 'texto obrigatório' });
-        if (!body.canal && !body.dm_para) return res.status(400).json({ ok: false, error: 'informe canal ou dm_para' });
-        await sb(e, 'atend_chat_interno', {
-          method: 'POST', prefer: 'return=minimal',
-          body: { canal: body.canal || null, dm_para: body.dm_para || null, autor_id: user.id, texto },
+        if (texto.length > 4000) return res.status(400).json({ ok: false, error: 'Mensagem longa demais (máximo 4.000 caracteres).' });
+        const d = destinoDoChat(body);
+        const recusa = await destinoRecusado(e, user, d);
+        if (recusa) return res.status(400).json({ ok: false, error: recusa });
+        // volta a linha gravada: o painel troca a bolha "enviando" pela de
+        // verdade (com o id), sem esperar o tempo real
+        const msg = await sbUm(e, 'atend_chat_interno', {
+          method: 'POST',
+          body: {
+            canal: d.canal ?? null, dm_para: d.dm_para ?? null,
+            ...(d.grupo_id != null ? { grupo_id: d.grupo_id } : {}),
+            autor_id: user.id, texto,
+          },
         });
+        return res.status(200).json({ ok: true, msg });
+      }
+
+      // ---- grupos do chat interno ----
+      // Qualquer pessoa da equipe cria um grupo e entra nele. Quem criou e os
+      // administradores renomeiam, mudam os participantes e excluem; qualquer
+      // participante sai quando quiser.
+      case 'chat.grupo.criar': {
+        const nome = String(body.nome || '').trim().replace(/\s+/g, ' ');
+        if (!nome) return res.status(400).json({ ok: false, error: 'Dê um nome ao grupo.' });
+        if (nome.length > 60) return res.status(400).json({ ok: false, error: 'Nome longo demais (máximo 60 letras).' });
+        const outros = (await membrosValidos(e, body.membros)).filter(p => p.id !== user.id);
+        if (!outros.length) return res.status(400).json({ ok: false, error: 'Escolha pelo menos um colega para o grupo.' });
+        let grupo;
+        try {
+          grupo = await sbUm(e, 'atend_chat_grupos', { method: 'POST', body: { nome, criado_por: user.id } });
+        } catch (err) {
+          if (/atend_chat_grupos/.test(err.message) && /(404|42P01|PGRST205)/.test(err.message)) {
+            return res.status(400).json({ ok: false, error: 'Os grupos ainda não estão ativos: falta rodar infra/chat-equipe.sql no Supabase.' });
+          }
+          throw err;
+        }
+        await sb(e, 'atend_chat_grupo_membros', {
+          method: 'POST', prefer: 'return=minimal',
+          body: [user.id, ...outros.map(p => p.id)].map(id => ({ grupo_id: grupo.id, user_id: id })),
+        });
+        const nomes = outros.map(p => p.nome || 'colega');
+        await avisoNoGrupo(e, grupo.id, user.id,
+          `${user.nome || 'Alguém'} criou o grupo “${nome}” com ${nomes.length > 1 ? nomes.slice(0, -1).join(', ') + ' e ' + nomes[nomes.length - 1] : nomes[0]}`);
+        return res.status(200).json({ ok: true, grupo });
+      }
+
+      case 'chat.grupo.salvar': {
+        const id = Number(body.id);
+        if (!id) return res.status(400).json({ ok: false, error: 'id obrigatório' });
+        const g = await sbUm(e, `atend_chat_grupos?id=eq.${id}&select=id,nome,criado_por`);
+        if (!g) return res.status(404).json({ ok: false, error: 'Grupo não encontrado.' });
+        if (g.criado_por !== user.id && !user.admin) {
+          return res.status(403).json({ ok: false, error: 'Só quem criou o grupo (ou um administrador) muda o grupo.' });
+        }
+        const quem = user.nome || 'Alguém';
+        if (body.nome != null) {
+          const nome = String(body.nome || '').trim().replace(/\s+/g, ' ');
+          if (!nome || nome.length > 60) return res.status(400).json({ ok: false, error: 'Nome do grupo inválido (1 a 60 letras).' });
+          if (nome !== g.nome) {
+            await sb(e, `atend_chat_grupos?id=eq.${id}`, { method: 'PATCH', prefer: 'return=minimal', body: { nome } });
+            await avisoNoGrupo(e, id, user.id, `${quem} renomeou o grupo para “${nome}”`);
+          }
+        }
+        if (Array.isArray(body.membros)) {
+          const atuais = ((await sb(e, `atend_chat_grupo_membros?grupo_id=eq.${id}&select=user_id`)) || []).map(m => m.user_id);
+          const validos = await membrosValidos(e, body.membros);
+          const quer = new Set(validos.map(p => p.id));
+          // quem edita fica: para sair existe o "Sair do grupo"
+          if (atuais.includes(user.id)) quer.add(user.id);
+          if (quer.size < 2) return res.status(400).json({ ok: false, error: 'O grupo precisa de pelo menos duas pessoas.' });
+          const entram = [...quer].filter(x => !atuais.includes(x));
+          const saem = atuais.filter(x => !quer.has(x));
+          const perfis = entram.length || saem.length
+            ? ((await sb(e, `perfis?id=in.(${[...entram, ...saem].join(',')})&select=id,nome`)) || []) : [];
+          const nomeDe = x => (perfis.find(p => p.id === x) || {}).nome || 'colega';
+          if (entram.length) {
+            await sb(e, 'atend_chat_grupo_membros', {
+              method: 'POST', prefer: 'return=minimal,resolution=ignore-duplicates',
+              body: entram.map(u => ({ grupo_id: id, user_id: u })),
+            });
+            await avisoNoGrupo(e, id, user.id, `${quem} adicionou ${entram.map(nomeDe).join(', ')}`);
+          }
+          if (saem.length) {
+            await sb(e, `atend_chat_grupo_membros?grupo_id=eq.${id}&user_id=in.(${saem.join(',')})`, { method: 'DELETE', prefer: 'return=minimal' });
+            await avisoNoGrupo(e, id, user.id, `${quem} removeu ${saem.map(nomeDe).join(', ')}`);
+          }
+        }
+        return res.status(200).json({ ok: true });
+      }
+
+      case 'chat.grupo.sair': {
+        const id = Number(body.id);
+        if (!id) return res.status(400).json({ ok: false, error: 'id obrigatório' });
+        const eraMembro = await sb(e, `atend_chat_grupo_membros?grupo_id=eq.${id}&user_id=eq.${user.id}`, { method: 'DELETE' });
+        if (!eraMembro || !eraMembro.length) return res.status(404).json({ ok: false, error: 'Você não participa deste grupo.' });
+        const sobram = (await sb(e, `atend_chat_grupo_membros?grupo_id=eq.${id}&select=user_id`)) || [];
+        // grupo sem ninguém não serve para nada: sai junto com as mensagens
+        if (!sobram.length) await sb(e, `atend_chat_grupos?id=eq.${id}`, { method: 'DELETE', prefer: 'return=minimal' });
+        else await avisoNoGrupo(e, id, user.id, `${user.nome || 'Alguém'} saiu do grupo`);
+        return res.status(200).json({ ok: true });
+      }
+
+      case 'chat.grupo.excluir': {
+        const id = Number(body.id);
+        if (!id) return res.status(400).json({ ok: false, error: 'id obrigatório' });
+        const g = await sbUm(e, `atend_chat_grupos?id=eq.${id}&select=criado_por`);
+        if (!g) return res.status(404).json({ ok: false, error: 'Grupo não encontrado.' });
+        if (g.criado_por !== user.id && !user.admin) {
+          return res.status(403).json({ ok: false, error: 'Só quem criou o grupo (ou um administrador) exclui.' });
+        }
+        await sb(e, `atend_chat_grupos?id=eq.${id}`, { method: 'DELETE', prefer: 'return=minimal' });
         return res.status(200).json({ ok: true });
       }
 

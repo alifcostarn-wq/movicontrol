@@ -2277,6 +2277,152 @@ body.dark-mode .sec-badge{color:color-mix(in srgb,var(--sc) 55%,#fff);}
 .ci-composer input{flex:1;border:1px solid var(--line);border-radius:11px;padding:11px 14px;font-family:inherit;font-size:13px;outline:none;}
 .ci-composer input:focus{border-color:var(--green);}
 
+/* ============ CHAT INTERNO — bate-papo da equipe ============
+   Lista à esquerda (grupos, conversas diretas, canais) com a última mensagem,
+   o contador de não lidas e a bolinha de online; à direita, a conversa. */
+.nav-item[hidden]{display:none !important;}
+/* o item do menu em destaque: moldura clara, contador amarelo (o mesmo
+   amarelo do ponto do logo) e, recolhido, um ponto sobre o ícone */
+.nav-destaque{position:relative;margin:2px 0 8px;}
+/* seletores com .sidebar na frente: as regras do tema (body:not(.dark-mode)
+   .nav-item...) vêm depois no arquivo e ganhariam na mesma força */
+body .sidebar .nav-item.nav-destaque{background:rgba(255,255,255,.16);box-shadow:inset 0 0 0 1px rgba(255,255,255,.32);color:#fff;}
+body .sidebar .nav-item.nav-destaque:hover{background:rgba(255,255,255,.26);}
+body .sidebar .nav-item.nav-destaque.active{background:#fff;color:#00703e;box-shadow:0 2px 10px rgba(0,0,0,.18);}
+.nav-destaque .nd-ico{position:relative;display:flex;flex-shrink:0;}
+.nav-destaque .nd-txt{flex:1;min-width:0;font-weight:700;}
+.nd-badge{min-width:21px;height:21px;padding:0 6px;border-radius:999px;background:#ffb020;color:#3a2600;
+  font-size:11px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;line-height:1;flex-shrink:0;}
+.nd-badge[hidden],.nd-ponto[hidden]{display:none !important;}
+.nav-destaque.tem-novas .nd-badge{animation:ndPulsa 2.4s ease-in-out infinite;}
+@keyframes ndPulsa{0%,100%{box-shadow:0 0 0 0 rgba(255,176,32,.55)}50%{box-shadow:0 0 0 5px rgba(255,176,32,0)}}
+.nd-ponto{display:none;position:absolute;top:-3px;right:-4px;width:9px;height:9px;border-radius:50%;background:#ffb020;box-shadow:0 0 0 2px #00703e;}
+@media (min-width:861px){
+  .app.slim .nav-destaque .nd-badge{display:none !important;}
+  .app.slim .nav-destaque .nd-ponto:not([hidden]){display:block;}
+}
+/* no celular o menu é gaveta: o ponto vai no botão de abrir */
+#btnMenu{position:relative;}
+#btnMenu.tem-chat::after{content:'';position:absolute;top:6px;right:6px;width:9px;height:9px;border-radius:50%;background:#ffb020;box-shadow:0 0 0 2px var(--card);}
+@media(prefers-reduced-motion:reduce){.nav-destaque.tem-novas .nd-badge{animation:none;}}
+
+.ci-wrap.cq{grid-template-columns:300px minmax(0,1fr);}
+.ci-list.cq-col{display:flex;flex-direction:column;padding:0;overflow:hidden;min-height:0;}
+.cq-topo{display:flex;align-items:center;gap:8px;padding:14px 14px 8px;}
+.cq-tit{flex:1;min-width:0;}
+.cq-tit h3{font-size:15px;font-weight:800;line-height:1.2;}
+.cq-online{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;color:var(--green-deep);margin-top:3px;min-height:14px;}
+.cq-online .cq-st{position:static;border:none;width:8px;height:8px;}
+.cq-novo{border:1px solid var(--green-line);background:var(--green-soft);color:var(--green-deep);border-radius:9px;padding:7px 11px;
+  font:inherit;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap;}
+.cq-novo:hover{background:var(--green-bubble);}
+.cq-buscaw{padding:0 12px 8px;}
+.cq-buscaw input{width:100%;border:1px solid var(--line);border-radius:10px;padding:9px 12px;font:inherit;font-size:12.5px;outline:none;background:var(--card-2);color:var(--text);}
+.cq-buscaw input:focus{border-color:var(--green);background:var(--card);}
+.cq-lista{flex:1;min-height:0;overflow-y:auto;padding:0 8px 14px;}
+.cq-sec{display:flex;align-items:center;justify-content:space-between;font-size:10px;font-weight:800;text-transform:uppercase;
+  letter-spacing:.06em;color:var(--text-low);padding:14px 10px 5px;}
+.cq-sec button{border:none;background:none;color:var(--green-deep);font:inherit;font-size:11px;font-weight:800;cursor:pointer;
+  text-transform:none;letter-spacing:0;padding:2px 4px;border-radius:6px;}
+.cq-sec button:hover{background:var(--green-soft);}
+.cq-aviso{font-size:11.5px;color:var(--text-low);padding:4px 10px 6px;line-height:1.45;}
+.cq-aviso code{font-size:10.5px;background:var(--chip);padding:1px 4px;border-radius:4px;}
+.cq-item{display:flex;align-items:center;gap:10px;padding:8px 9px;border-radius:11px;cursor:pointer;outline:none;}
+.cq-item:hover{background:var(--hover);}
+.cq-item:focus-visible{box-shadow:0 0 0 2px var(--green);}
+.cq-item.on{background:var(--green-soft);}
+.cq-av{position:relative;width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  color:#fff;font-weight:800;font-size:13px;flex-shrink:0;user-select:none;}
+.cq-av.canal{border-radius:11px;font-size:17px;}
+.cq-av.grupo{border-radius:11px;font-size:13px;}
+.cq-av.g{width:40px;height:40px;}
+.cq-av.p{width:32px;height:32px;font-size:11.5px;}
+.cq-st{position:absolute;right:-1px;bottom:-1px;width:12px;height:12px;border-radius:50%;border:2px solid var(--card);background:#94a3b8;display:block;}
+.cq-st.online{background:#22c55e;}
+.cq-st.ausente{background:#f59e0b;}
+.cq-item.on .cq-st{border-color:var(--green-soft);}
+.cq-meio{flex:1;min-width:0;}
+.cq-l1{display:flex;align-items:baseline;gap:6px;}
+.cq-nome{flex:1;min-width:0;font-size:13px;font-weight:700;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.cq-hora{font-size:10.5px;color:var(--text-low);flex-shrink:0;}
+.cq-l2{display:flex;align-items:center;gap:6px;margin-top:2px;min-height:17px;}
+.cq-prev{flex:1;min-width:0;font-size:12px;color:var(--text-low);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.cq-item.tem .cq-nome{font-weight:800;}
+.cq-item.tem .cq-prev{color:var(--text);font-weight:600;}
+.cq-item.tem .cq-hora{color:var(--green-deep);font-weight:800;}
+.cq-num{min-width:19px;height:19px;padding:0 5px;border-radius:999px;background:var(--green-fill);color:#fff;font-size:10.5px;font-weight:800;
+  display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;}
+.cq-num.amb{background:var(--orange-fill);}
+.cq-pt{width:8px;height:8px;border-radius:50%;background:var(--text-low);opacity:.55;flex-shrink:0;}
+.cq-digitando{color:var(--green-deep);font-style:italic;font-weight:600;}
+
+.cq-head{display:flex;align-items:center;gap:11px;padding:10px 16px;border-bottom:1px solid var(--line);min-height:62px;}
+.cq-hinfo{flex:1;min-width:0;}
+.cq-hn{font-size:14.5px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.cq-hs{font-size:11.5px;color:var(--text-low);margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.cq-hs.online{color:var(--green-deep);font-weight:700;}
+.cq-hs.ausente{color:var(--amber-txt);font-weight:700;}
+.cq-hacoes{display:flex;gap:6px;flex-shrink:0;}
+.cq-ib{width:34px;height:34px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--text-mid);cursor:pointer;
+  display:flex;align-items:center;justify-content:center;font-size:15px;font-family:inherit;}
+.cq-ib:hover{border-color:var(--green);}
+.ci-thread.cq-thread{gap:0;padding:14px 18px 10px;}
+.cq-carregando,.cq-vazio{margin:auto;color:var(--text-low);font-size:12.5px;text-align:center;line-height:1.6;padding:20px;}
+.cq-vz-ico{font-size:30px;margin-bottom:4px;opacity:.7;}
+.cq-dia{align-self:center;font-size:11px;font-weight:700;color:var(--text-mid);background:var(--chip);padding:4px 12px;border-radius:999px;margin:12px 0 6px;text-transform:capitalize;}
+.cq-novas{align-self:stretch;display:flex;align-items:center;gap:10px;margin:10px 0 4px;color:var(--green-deep);font-size:11px;font-weight:800;}
+.cq-novas::before,.cq-novas::after{content:'';flex:1;height:1px;background:var(--green-line);}
+.cq-sis{align-self:center;max-width:85%;text-align:center;font-size:11.5px;color:var(--text-mid);background:var(--card);border:1px dashed var(--line-2);
+  padding:5px 12px;border-radius:999px;margin:8px 0;}
+.cq-m{display:flex;align-items:flex-end;gap:8px;max-width:74%;margin-top:9px;}
+.cq-m.cont{margin-top:3px;}
+.cq-m.me{align-self:flex-end;flex-direction:row-reverse;}
+.cq-mav{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-size:10px;font-weight:800;flex-shrink:0;}
+.cq-m.cont .cq-mav{visibility:hidden;}
+.cq-b{position:relative;padding:7px 11px 5px;border-radius:14px;background:var(--card);box-shadow:var(--shadow);font-size:13px;line-height:1.45;
+  min-width:64px;word-break:break-word;color:var(--text);}
+.cq-m:not(.me) .cq-b{border-bottom-left-radius:4px;}
+.cq-m:not(.me).cont .cq-b{border-top-left-radius:6px;}
+.cq-m.me .cq-b{background:var(--green-bubble);border-bottom-right-radius:4px;}
+.cq-m.me.cont .cq-b{border-top-right-radius:6px;}
+.cq-txt{white-space:pre-wrap;}
+.cq-txt a{color:var(--blue-txt);}
+.cq-autor{display:block;font-size:11px;font-weight:800;margin-bottom:1px;filter:saturate(.9);}
+body.dark-mode .cq-autor{filter:brightness(1.45) saturate(.8);}
+.cq-meta{float:right;display:inline-flex;align-items:center;gap:3px;margin:6px 0 -2px 10px;font-size:10px;color:var(--text-low);line-height:1;}
+.cq-tick{font-size:11px;font-weight:800;letter-spacing:-2px;}
+.cq-tick.visto{color:#2563eb;}
+body.dark-mode .cq-tick.visto{color:#60a5fa;}
+.cq-tick.erro{color:var(--red);letter-spacing:0;}
+.cq-m.enviando .cq-b{opacity:.7;}
+.cq-m.erro .cq-b{box-shadow:0 0 0 1px var(--red-line);}
+.cq-reenviar{align-self:flex-end;border:none;background:none;color:var(--red-txt);font:inherit;font-size:11px;font-weight:700;cursor:pointer;margin-top:3px;text-decoration:underline;}
+.cq-mais{align-self:center;border:1px solid var(--line);background:var(--card);color:var(--text-mid);border-radius:999px;padding:6px 14px;font:inherit;
+  font-size:11.5px;font-weight:700;cursor:pointer;margin:4px 0 6px;}
+.cq-mais:hover{border-color:var(--green);color:var(--green-deep);}
+.cq-thread .ci-prog{margin:10px 0 0;}
+.cq-digit{height:18px;padding:0 20px;font-size:11.5px;font-style:italic;color:var(--green-deep);background:var(--card-2);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
+.ci-composer.cq-composer{align-items:flex-end;padding:10px 16px 14px;border-top:1px solid var(--line);}
+.ci-composer textarea{flex:1;min-width:0;border:1px solid var(--line);border-radius:12px;padding:11px 13px;font:inherit;font-size:13px;line-height:1.4;
+  outline:none;resize:none;min-height:42px;max-height:140px;background:var(--card);color:var(--text);}
+.ci-composer textarea:focus{border-color:var(--green);}
+.ci-composer.cq-composer .fbtn{height:42px;}
+/* janela do grupo */
+.cq-picks{max-height:300px;overflow-y:auto;border:1px solid var(--line);border-radius:11px;padding:4px;}
+.cq-pick{display:flex;align-items:center;gap:10px;padding:7px 8px;border-radius:9px;cursor:pointer;}
+.cq-pick:hover{background:var(--hover);}
+.cq-pick.fixo{cursor:default;opacity:.8;}
+.cq-pick input{width:17px;height:17px;accent-color:var(--green-fill);flex-shrink:0;}
+.cq-pn{display:flex;flex-direction:column;font-size:13px;font-weight:700;min-width:0;}
+.cq-pn small{font-size:11px;font-weight:500;color:var(--text-low);}
+.cq-cnt{font-weight:600;color:var(--text-low);}
+.cq-gacoes{display:flex;gap:8px;margin-top:12px;}
+.cq-gacoes .btn{flex:1;justify-content:center;}
+.btn.cq-perigo{color:var(--red-txt);border-color:var(--red-line);}
+.btn.cq-perigo:hover{background:var(--red-tint);}
+.aviso-msg.aviso-chat{border-left-color:var(--green-fill);}
+.aviso-msg.aviso-chat b{color:var(--text);}
+
 /* ============ FLUXO DO BOT (canvas) ============ */
 /* O editor do bot é a tela mais apertada do painel: o desenho precisa de
    espaço, e cada barra a mais come altura de canvas. Duas medidas contra isso —
@@ -3598,6 +3744,22 @@ body.dark-mode .wa-qr-box{color-scheme:light;}
 #tela-login{color-scheme:light;}
 /* o contrato que vira PDF é papel branco nos dois temas */
 #asn-pdf-render{color-scheme:light;}
+/* chat da equipe no celular: lista OU conversa (a regra base fica no bloco do
+   celular; aqui só o que é do chat novo, que tem seletor mais forte) */
+@media (max-width:860px){
+  .ci-wrap.cq{grid-template-columns:1fr;}
+  .cq-item{padding:10px 9px;}
+  .cq-nome{font-size:14px;}
+  .cq-prev{font-size:13px;}
+  .cq-m{max-width:86%;}
+  .ci-thread.cq-thread{padding:12px 10px 8px;}
+  .cq-head{padding:8px 10px;min-height:56px;gap:8px;}
+  .cq-head .cq-av.g{width:36px;height:36px;}
+  .ci-composer.cq-composer{padding:8px 8px;padding-bottom:calc(10px + env(safe-area-inset-bottom));gap:6px;}
+  .ci-composer textarea{font-size:16px;min-height:44px;padding:10px 11px;}
+  .ci-composer.cq-composer .fbtn{height:44px;}
+  .cq-buscaw input{font-size:16px;}
+}
 </style>
 </head>
 <body>
@@ -3745,13 +3907,18 @@ try{var _t=localStorage.getItem('movitalk_tema');if(_t==='dark'||(!_t&&window.ma
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h11"/></svg>
 <span>Atendimento</span>
       </div>
-      <div class="nav-item" data-view="agendamentos">
+      <!-- Chat Interno: logo abaixo de Atendimento e em destaque. O contador
+           mostra as mensagens de colegas ainda não lidas. -->
+      <div class="nav-item nav-destaque" data-view="chatinterno" data-dica="Chat Interno">
+        <div class="nd-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 10h8M8 14h5M21 11.5a8.4 8.4 0 01-9 8.4 8.6 8.6 0 01-3.8-.9L3 20l1-4.9A8.4 8.4 0 1121 11.5z"/></svg><i class="nd-ponto" id="navChatPonto" hidden></i></div>
+<span class="nd-txt">Chat Interno</span>
+        <b class="nd-badge" id="navChatBadge" hidden></b>
+      </div>
+      <!-- "Agendamentos" saiu do menu a pedido (09/12). A tela e os agendamentos
+           continuam no sistema: o agendamento segue pelo ⏰ dentro da conversa. -->
+      <div class="nav-item" data-view="agendamentos" hidden>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>
 <span>Agendamentos</span>
-      </div>
-      <div class="nav-item" data-view="chatinterno">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 10h8M8 14h5M21 11.5a8.4 8.4 0 01-9 8.4 8.6 8.6 0 01-3.8-.9L3 20l1-4.9A8.4 8.4 0 1121 11.5z"/></svg>
-<span>Chat Interno</span>
       </div>
       <div class="nav-item" data-view="conversas">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.4 8.4 0 01-9 8.4 8.6 8.6 0 01-3.8-.9L3 20l1-4.9A8.4 8.4 0 1121 11.5z"/></svg>
@@ -4280,16 +4447,12 @@ const api = {
     await chamar('agendamentos.cancelar', { id });
     state.agendamentos = state.agendamentos.filter(a=>a.id!=id);
   },
-  async agendarChat(alvo, texto, quando){
-    const [tipo,nome] = alvo.split(':');
-    const dm = tipo==='dm' ? (EQUIPE.find(p=>p.nome===nome)||{}).id : null;
-    await chamar('chat.agendar', { canal: tipo==='canal'?nome:null, dm_para: dm, texto, quando });
+  // chave do chat interno: 'canal:<nome>', 'dm:<id do colega>' ou 'grupo:<id>'
+  async agendarChat(chave, texto, quando){
+    await chamar('chat.agendar', { chave, texto, quando });
   },
-  async enviarChat(alvo, texto){
-    const [tipo,nome] = alvo.split(':');
-    const dm = tipo==='dm' ? (EQUIPE.find(p=>p.nome===nome)||{}).id : null;
-    await chamar('chat.enviar', { canal: tipo==='canal'?nome:null, dm_para: dm, texto });
-    await recarregarChat();
+  async enviarChat(chave, texto){
+    return chamar('chat.enviar', { chave, texto });
   },
 };
 
@@ -4537,10 +4700,15 @@ function pedirBuscaServidor(termo){
   }, 350);
 }
 
+/* Chat interno: o resumo (não lidas, última mensagem, grupos) e, se houver
+   uma conversa aberta, as mensagens dela. Quem chamava isto antes recarregava
+   as 500 últimas mensagens de todo mundo pela API a cada mensagem nova. */
 async function recarregarChat(){
-  const j = await chamar('chat.listar', {});
-  state.chatInterno = { canais:j.canais||{}, dm:j.dm||{} };
-  if(view==='chatinterno') renderAux();
+  await chatAtualizarResumo();
+  if(view==='chatinterno' && ciAtivo!=='tarefas'){
+    await chatCarregarMsgs(ciAtivo).catch(()=>{});
+    if(view==='chatinterno') cqRenderMensagens();
+  }
 }
 
 async function carregarTudo(){
@@ -4570,7 +4738,6 @@ async function carregarTudo(){
     quando: fmtQuando(a.quando), quandoISO: a.quando, erro: a.erro||null,
   }));
   iniciarFiltroSetor();
-  await recarregarChat();
 }
 
 /* ═══════════ TEMPO REAL — E A REDE DEBAIXO DELE ═════════════════════════════
@@ -4692,19 +4859,16 @@ function ligarRealtime(){
     // mensagem também chega por aqui — e precisa chegar, senão o painel de
     // quem não apagou continuaria mostrando o texto que já saiu do WhatsApp.
     .on('postgres_changes', { event:'UPDATE', schema:'public', table:'atend_mensagens' }, (p)=>aplicarAvisoMensagem(p.new))
-    .on('postgres_changes', { event:'INSERT', schema:'public', table:'atend_chat_interno' }, (p)=>{
-      if(zumbidoParaMim(p.new)){
-        const de = (EQUIPE.find(x=>x.id===p.new.autor_id)||{}).nome;
-        receberZumbido(de, p.new.canal ? '#'+p.new.canal : null);
-      }
-      recarregarChat().catch(()=>{});
-    })
+    // chat interno: a linha nova entra direto na conversa (o zumbido é
+    // tratado lá dentro); a RLS só entrega o que a pessoa pode ver
+    .on('postgres_changes', { event:'INSERT', schema:'public', table:'atend_chat_interno' }, (p)=>chatChegou(p.new))
     .subscribe((estado)=>{
       // callback de canal velho (o removeChannel acima dispara CLOSED nele):
       // deixar passar religaria em laço
       if(_canalAtend !== canal) return;
       if(estado === 'SUBSCRIBED'){
         _religarTentativas = 0;
+        if(typeof chatAtualizarResumoLogo==='function') chatAtualizarResumoLogo();
         // voltou: o buraco da queda é preenchido aqui, não pelo próprio socket
         ressincronizar();
         return;
@@ -5231,12 +5395,15 @@ let _tituloBase=document.title, _piscaTimer=null, _naoLidasTotal=0;
 function atualizarTituloAlerta(){
   // conta o mesmo que bipa: só os setores marcados no filtro do menu
   const n=state.conversas ? state.conversas.filter(passaSetor).reduce((s,c)=>s+(c.unread||0),0) : 0;
+  // o chat da equipe entra na conta: recado de colega também precisa ser visto
+  const nc=typeof chatTotalNaoLidas==='function' ? chatTotalNaoLidas() : 0;
   _naoLidasTotal=n;
   if(_piscaTimer){ clearInterval(_piscaTimer); _piscaTimer=null; }
-  if(!n || !document.hidden){ document.title=_tituloBase; return; }
+  if((!n && !nc) || !document.hidden){ document.title=_tituloBase; return; }
+  const txt = n ? `(${n+nc}) 💬 nova mensagem` : `(${nc}) 👥 chat da equipe`;
   let alterna=false;
   _piscaTimer=setInterval(()=>{
-    document.title = alterna ? _tituloBase : `(${n}) 💬 nova mensagem`;
+    document.title = alterna ? _tituloBase : txt;
     alterna=!alterna;
   }, 1200);
 }
@@ -5364,6 +5531,7 @@ async function entrar(session){
     ligarRealtime();
     ligarPresenca();
     ligarRedeDeSeguranca();
+    ligarChatEquipe();             // chat da equipe: não lidas, grupos e "visto por último"
     // em segundo plano: se o WhatsApp não estiver mandando os vistos, o aviso
     // com o conserto aparece no cabeçalho. Não bloqueia a entrada no painel.
     checarConfigVistos().catch(()=>{});
@@ -5573,6 +5741,7 @@ function renderAcessosTalk(el){
 async function sair(){
   if(!confirm('Sair do MoviTalk?')) return;
   await registrarAcesso('saida',true);
+  await chatPulso('offline').catch(()=>{});   // some da lista de online na hora
   try{ const sb=_sb(); if(sb) await sb.auth.signOut(); }catch(e){}
   location.reload();
 }
@@ -7697,6 +7866,7 @@ function ligarPresenca(){
       ONLINE.clear();
       Object.keys(canal.presenceState()||{}).forEach(k=>ONLINE.add(k));
       ONLINE_ATIVO = true;
+      if(typeof cqPintarPresenca==='function') cqPintarPresenca();   // bolinhas do Chat Interno
     }).subscribe(async st=>{
       if(st==='SUBSCRIBED'){ try{ await canal.track({ nome: USUARIO.nome, em: new Date().toISOString() }); }catch(e){} }
       if(st==='CHANNEL_ERROR' || st==='TIMED_OUT' || st==='CLOSED'){
@@ -13613,11 +13783,20 @@ function renderAux(){
   else if(view==='relatorios'){ renderRelatorios(a); }
   else if(view==='agendamentos'){ renderAgendamentos(a); }
   else if(view==='chatinterno'){
+    // o painel redesenha tudo a cada novidade das conversas; o chat só
+    // atualiza os pedaços dele, e só busca tarefas e programadas ao ENTRAR
+    const entrando=!a.querySelector(':scope > .ci-wrap.cq');
     renderChatInterno(a);
-    // atualiza em segundo plano: a tela já apareceu com o que estava em memória
-    Promise.all([carregarTarefas(), carregarAgendadosChat()])
-      .then(()=>{ if(view==='chatinterno') renderChatInterno(a); })
-      .catch(()=>{});
+    if(entrando){
+      chatAtualizarResumo();
+      Promise.all([carregarTarefas(), carregarAgendadosChat()])
+        .then(()=>{
+          if(view!=='chatinterno') return;
+          cqRenderLista();
+          if(ciAtivo==='tarefas') renderTarefas(a); else cqRenderMensagens();
+        })
+        .catch(()=>{});
+    }
   }
   else if(view==='fluxo'){
     renderFluxo(a);
@@ -13866,91 +14045,873 @@ async function verificarVistos(){
   };
 }
 
-function renderChatInterno(a){
-  // "tarefas" é um destino próprio na mesma barra lateral: colaboração da
-  // equipe (recado + tarefa) fica num lugar só, não espalhada por telas
-  if(ciAtivo==='tarefas'){ renderTarefas(a); return; }
+/* ═══════════ CHAT INTERNO — o bate-papo da equipe ════════════════════════════
+   Três tipos de conversa: canal do setor (toda a equipe vê), conversa direta
+   entre duas pessoas e grupo (só quem participa vê). As mensagens são lidas
+   direto do banco, pela mesma RLS que filtra o tempo real, e gravadas pelo
+   servidor (/api/atendimento).
 
-  const [tipo,nome]=ciAtivo.split(':');
-  const thread = tipo==='canal' ? (state.chatInterno.canais[nome]||[]) : (state.chatInterno.dm[nome]||[]);
-  const outros = ATENDENTES.filter(x=>x!==(USUARIO&&USUARIO.nome) && x!=='— Bot —');
-  const pendentes = (CI_AGENDADOS||[]).filter(g=>{
-    const meuDm = tipo==='dm' ? (EQUIPE.find(p=>p.nome===nome)||{}).id : null;
-    return tipo==='canal' ? g.canal===nome : g.dm_para===meuDm;
+   Grupos, contador de não lidas e status online dependem de
+   infra/chat-equipe.sql. Sem ele o chat continua com canais e conversa
+   direta, como antes, e avisa o que falta.
+
+   A tela tem três pedaços que se atualizam separados — a lista, o cabeçalho e
+   as mensagens — e a barra de escrever NÃO é redesenhada quando chega coisa
+   nova: antes cada mensagem que chegava apagava o que a pessoa estava digitando. */
+const CHAT = {
+  novo: null,            // null: ainda não sabe · true: banco atualizado · false: falta o infra/chat-equipe.sql
+  resumo: new Map(),     // chave → linha de atend_chat_resumo()
+  grupos: [],            // [{ id, nome, criado_por, membros:[uuid] }]
+  msgs: new Map(),       // chave → { linhas:[...], todas:bool }
+  presenca: new Map(),   // user_id → { estado, segundos, em }
+  digitando: new Map(),  // chave → Map(user_id → expira em ms)
+  rascunhos: new Map(),  // chave → texto que ficou na barra ao trocar de conversa
+  aberta: null,          // { chave, lidoAte } — onde estava lido ao abrir (faixa "Novas mensagens")
+  busca: '',
+  som: localStorage.getItem('mt_som_chat')!=='0',
+};
+const CQ_PAGINA = 80;
+const CQ_ONLINE_SEG = 75;          // sem pulso há mais que isto = offline
+const CQ_AUSENTE_MS = 10*60000;    // 10 min sem mexer no painel = ausente
+
+const euId = ()=> USUARIO && USUARIO.id;
+function cqPessoa(id){ return EQUIPE.find(p=>p.id===id) || null; }
+function cqNome(id){
+  if(!id) return 'MoviTalk';
+  if(id===euId()) return 'Você';
+  const p=cqPessoa(id); return (p && p.nome) || 'Ex-colega';
+}
+function cqPrimeiroNome(id){ return id===euId() ? 'Você' : cqNome(id).split(' ')[0]; }
+function cqCor(id){ let h=0; for(const c of String(id||'')) h=(h*31+c.charCodeAt(0))>>>0; return avColor(h); }
+function cqIni(nome){ return ini(String(nome||'?').trim()||'?'); }
+function cqHora(d){ return d.toTimeString().slice(0,5); }
+function cqRotuloDia(d){
+  const hoje=new Date(), ontem=new Date(); ontem.setDate(hoje.getDate()-1);
+  if(d.toDateString()===hoje.toDateString()) return 'Hoje';
+  if(d.toDateString()===ontem.toDateString()) return 'Ontem';
+  return d.toLocaleDateString('pt-BR',{ weekday:'short', day:'2-digit', month:'2-digit' });
+}
+function cqHoraCurta(iso){
+  if(!iso) return '';
+  const d=new Date(iso), hoje=new Date(), ontem=new Date(); ontem.setDate(hoje.getDate()-1);
+  if(d.toDateString()===hoje.toDateString()) return cqHora(d);
+  if(d.toDateString()===ontem.toDateString()) return 'Ontem';
+  return d.toLocaleDateString('pt-BR',{ day:'2-digit', month:'2-digit' });
+}
+
+// a chave de uma linha de atend_chat_interno, do meu ponto de vista
+function cqChaveDaLinha(l){
+  if(!l) return null;
+  if(l.grupo_id) return 'grupo:'+l.grupo_id;
+  if(l.canal) return 'canal:'+l.canal;
+  if(!l.autor_id || !l.dm_para) return null;
+  return 'dm:'+(l.autor_id===euId() ? l.dm_para : l.autor_id);
+}
+function cqInfo(ch){
+  const i=ch.indexOf(':'), tipo=ch.slice(0,i), id=ch.slice(i+1);
+  if(tipo==='canal'){
+    const s=SETORES.find(x=>x.id===id);
+    return { tipo, id, nome:id, cor: id==='Geral' ? '#64748b' : ((s&&s.cor)||'#64748b'),
+      sub: id==='Geral' ? 'Canal geral · toda a equipe' : 'Canal do setor · toda a equipe vê' };
+  }
+  if(tipo==='grupo'){
+    const g=CHAT.grupos.find(x=>String(x.id)===id);
+    return { tipo, id:Number(id), nome: g ? g.nome : 'Grupo', grupo:g, cor: cqCor('g'+id) };
+  }
+  return { tipo:'dm', id, nome: cqNome(id), cor: cqCor(id) };
+}
+const cqHumana = l => !!(l && l.autor_id && !['fila','fila_super','sistema'].includes(l.tipo||'texto'));
+
+/* ── status online ───────────────────────────────────────────────────────── */
+let _cqAtividade = Date.now();
+function cqMeuEstado(){ return Date.now()-_cqAtividade > CQ_AUSENTE_MS ? 'ausente' : 'online'; }
+['mousemove','keydown','click','touchstart'].forEach(ev=>document.addEventListener(ev, ()=>{
+  const voltou = cqMeuEstado()==='ausente';
+  _cqAtividade = Date.now();
+  if(voltou) chatPulso();                  // voltou do "ausente": avisa já, não daqui a 30s
+}, { passive:true }));
+
+/* Duas fontes, cada uma no que faz melhor: a presença do tempo real (a mesma
+   bolinha da janela de transferir, ONLINE) acende e apaga na hora; o pulso no
+   banco diz se a pessoa está ausente e desde quando está fora ("visto por
+   último"). Se uma das duas cair, a outra segura. */
+const cqTemPresenca = ()=> CHAT.novo===true || ONLINE_ATIVO;
+function cqEstado(id){
+  const p=CHAT.presenca.get(id);
+  const seg = p ? p.segundos + Math.round((Date.now()-p.em)/1000) : null;
+  const pulsoVivo = !!p && p.estado!=='offline' && seg < CQ_ONLINE_SEG;
+  if(ONLINE_ATIVO && ONLINE.has(String(id))) return { estado: pulsoVivo && p.estado==='ausente' ? 'ausente' : 'online', seg };
+  if(pulsoVivo) return { estado:p.estado, seg };
+  return { estado:'offline', seg };
+}
+function cqHaQuanto(seg){
+  if(seg < 90) return 'há pouco';
+  const min=Math.round(seg/60);
+  if(min < 60) return `há ${min} min`;
+  const d=new Date(Date.now()-seg*1000), hoje=new Date(), ontem=new Date(); ontem.setDate(hoje.getDate()-1);
+  if(d.toDateString()===hoje.toDateString()) return 'hoje às '+cqHora(d);
+  if(d.toDateString()===ontem.toDateString()) return 'ontem às '+cqHora(d);
+  return 'em '+d.toLocaleDateString('pt-BR',{ day:'2-digit', month:'2-digit' });
+}
+function cqTextoPresenca(id){
+  if(!cqTemPresenca()) return '';
+  const s=cqEstado(id);
+  if(s.estado==='online') return 'online';
+  if(s.estado==='ausente') return 'ausente';
+  return s.seg==null ? 'offline' : 'visto por último '+cqHaQuanto(s.seg);
+}
+function cqQuantosOnline(){
+  let n=0; EQUIPE.forEach(p=>{ if(p.id===euId() || cqEstado(p.id).estado==='online') n++; }); return n;
+}
+
+async function chatPulso(estado){
+  const sb=_sb(); if(!sb || !TOKEN || CHAT.novo!==true) return;
+  try{
+    const { data, error } = await sb.rpc('atend_chat_pulso', { p_estado: estado || cqMeuEstado() });
+    if(error) throw error;
+    const agora=Date.now();
+    CHAT.presenca.clear();
+    (data||[]).forEach(r=>CHAT.presenca.set(r.user_id, { estado:r.estado, segundos:r.segundos||0, em:agora }));
+    cqPintarPresenca();
+  }catch(e){ if(cqSemAtualizacao(e)) cqMarcarSemAtualizacao(); }
+}
+function cqPintarPresenca(){
+  if(view!=='chatinterno' || !$('#cqLista')) return;
+  cqRenderLista(); cqRenderCabecalho();
+}
+// fechou a aba: some da lista de online na hora, sem esperar o pulso vencer.
+// keepalive deixa a chamada terminar mesmo com a página indo embora.
+window.addEventListener('pagehide', ()=>{
+  if(CHAT.novo!==true || !TOKEN) return;
+  try{
+    fetch(SB_URL+'/rest/v1/rpc/atend_chat_pulso', {
+      method:'POST', keepalive:true,
+      headers:{ apikey:SB_KEY, Authorization:'Bearer '+TOKEN, 'Content-Type':'application/json' },
+      body: JSON.stringify({ p_estado:'offline' }),
+    }).catch(()=>{});
+  }catch(e){}
+});
+
+/* ── resumo: última mensagem e não lidas de cada conversa ────────────────── */
+function cqSemAtualizacao(e){
+  const t=String((e&&(e.code||''))+' '+(e&&(e.message||''))+' '+(e&&(e.details||'')));
+  return /PGRST202|PGRST205|42P01|42883|42703|Could not find the (function|table)|does not exist/i.test(t);
+}
+function cqMarcarSemAtualizacao(){
+  CHAT.semEm=Date.now();
+  if(CHAT.novo===false) return;
+  CHAT.novo=false; CHAT.resumo=new Map(); CHAT.grupos=[];
+  cqPintarContadores();
+  if(view==='chatinterno') cqRenderLista();
+}
+
+let _cqResumoTimer=null, _cqResumoEmVoo=false, _cqResumoDeNovo=false;
+function chatAtualizarResumoLogo(){
+  if(_cqResumoTimer) return;
+  _cqResumoTimer=setTimeout(()=>{ _cqResumoTimer=null; chatAtualizarResumo(); }, 350);
+}
+async function chatAtualizarResumo(){
+  if(_cqResumoEmVoo){ _cqResumoDeNovo=true; return; }
+  const sb=_sb(); if(!sb || !TOKEN) return;
+  // sem a atualização do banco: tenta de novo a cada 5 min (quando ela for
+  // aplicada, o chat completo liga sozinho, sem recarregar a página)
+  if(CHAT.novo===false && Date.now()-(CHAT.semEm||0) < 5*60000) return;
+  _cqResumoEmVoo=true;
+  try{
+    const [res, gr] = await Promise.all([
+      sb.rpc('atend_chat_resumo'),
+      sb.from('atend_chat_grupos').select('id,nome,criado_por,created_at,atend_chat_grupo_membros(user_id)').order('nome'),
+    ]);
+    if(res.error) throw res.error;
+    if(gr.error) throw gr.error;
+    const novo=new Map();
+    (res.data||[]).forEach(r=>novo.set(r.chave, r));
+    // a conversa aberta e na tela já está lida, mesmo que o "lido" ainda
+    // esteja a caminho do banco: o contador não pisca de volta
+    const vis = cqConversaVisivel();
+    if(vis){
+      const r=novo.get(vis);
+      if(r && (_cqLidoEnviado.get(vis)||0) >= (r.ultimo_id||0)){ r.nao_lidas=0; r.nao_lidas_sistema=0; }
+    }
+    CHAT.resumo=novo;
+    CHAT.grupos=(gr.data||[]).map(g=>({ id:g.id, nome:g.nome, criado_por:g.criado_por,
+      membros:(g.atend_chat_grupo_membros||[]).map(m=>m.user_id) }));
+    const primeira = CHAT.novo!==true;
+    CHAT.novo=true;
+    if(primeira){ ligarRealtimeChat(); chatPulso(); }
+    // saiu (ou foi tirado) do grupo que estava aberto
+    if(ciAtivo.startsWith('grupo:') && !CHAT.grupos.some(g=>'grupo:'+g.id===ciAtivo)){
+      CHAT.msgs.delete(ciAtivo);
+      if(view==='chatinterno'){ toast('Você não participa mais desse grupo.'); chatAbrirConversa('canal:Geral', false); }
+      else ciAtivo='canal:Geral';
+    }
+    cqPintarContadores();
+    // o "visto ✓✓" da conversa direta vem do resumo: redesenha a conversa aberta
+    if(view==='chatinterno'){ cqRenderCabecalho(); cqRenderMensagens(); if(vis) chatMarcarLido(vis); }
+  }catch(e){ if(cqSemAtualizacao(e)) cqMarcarSemAtualizacao(); }
+  finally{
+    _cqResumoEmVoo=false;
+    if(_cqResumoDeNovo){ _cqResumoDeNovo=false; chatAtualizarResumoLogo(); }
+  }
+}
+
+function chatTotalNaoLidas(){ let n=0; CHAT.resumo.forEach(r=>{ n+=r.nao_lidas||0; }); return n; }
+function cqPintarContadores(){
+  const n=chatTotalNaoLidas();
+  const b=$('#navChatBadge'), p=$('#navChatPonto'), nav=document.querySelector('.nav-destaque');
+  if(b){ b.hidden=!n; b.textContent = n>99 ? '99+' : String(n); }
+  if(p) p.hidden=!n;
+  if(nav) nav.classList.toggle('tem-novas', !!n);
+  const m=$('#btnMenu'); if(m) m.classList.toggle('tem-chat', !!n);
+  atualizarTituloAlerta();
+  if(view==='chatinterno') cqRenderLista();
+}
+
+/* ── mensagens de uma conversa ───────────────────────────────────────────── */
+async function chatCarregarMsgs(ch, antesDe){
+  const sb=_sb(); if(!sb || !euId()) return;
+  const inf=cqInfo(ch);
+  // select('*'): grupo_id só existe depois do infra/chat-equipe.sql
+  let q=sb.from('atend_chat_interno').select('*').order('id',{ ascending:false }).limit(CQ_PAGINA);
+  if(inf.tipo==='canal') q=q.eq('canal', inf.id);
+  else if(inf.tipo==='grupo') q=q.eq('grupo_id', inf.id);
+  else q=q.or(`and(autor_id.eq.${euId()},dm_para.eq.${inf.id}),and(autor_id.eq.${inf.id},dm_para.eq.${euId()})`);
+  if(antesDe) q=q.lt('id', antesDe);
+  const { data, error } = await q;
+  if(error) throw error;
+  const chegaram=(data||[]).slice().reverse();
+  const atual=CHAT.msgs.get(ch);
+  if(!atual){ CHAT.msgs.set(ch, { linhas:chegaram, todas: chegaram.length<CQ_PAGINA }); return; }
+  // junta sem duplicar: o tempo real pode ter trazido algumas antes
+  const porId=new Map(atual.linhas.filter(x=>x.id>0).map(x=>[x.id,x]));
+  chegaram.forEach(x=>porId.set(x.id,x));
+  const pend=atual.linhas.filter(x=>x.id<0);
+  atual.linhas=[...porId.values()].sort((a,b)=>a.id-b.id).concat(pend);
+  if(antesDe) atual.todas = chegaram.length<CQ_PAGINA;
+}
+
+// a conversa que a pessoa está vendo agora (aba visível, tela do chat, thread aberta)
+function cqConversaVisivel(){
+  if(view!=='chatinterno' || document.hidden || ciAtivo==='tarefas') return null;
+  // no celular, a lista e a conversa não aparecem juntas
+  if(window.innerWidth<=860 && !ciEmThread) return null;
+  return ciAtivo;
+}
+
+const _cqLidoEnviado=new Map();
+async function chatMarcarLido(ch){
+  if(CHAT.novo!==true || !ch) return;
+  const c=CHAT.msgs.get(ch), r=CHAT.resumo.get(ch);
+  const ids=c ? c.linhas.filter(x=>x.id>0).map(x=>x.id) : [];
+  const ult=Math.max(ids.length ? Math.max(...ids) : 0, (r&&r.ultimo_id)||0);
+  if(!ult) return;
+  if(r && (r.lido_ate||0)>=ult && !r.nao_lidas && !r.nao_lidas_sistema) return;
+  if((_cqLidoEnviado.get(ch)||0)>=ult) return;
+  _cqLidoEnviado.set(ch, ult);
+  if(r){ r.nao_lidas=0; r.nao_lidas_sistema=0; r.lido_ate=ult; }   // o número some na hora
+  cqPintarContadores();
+  try{
+    const { error } = await _sb().rpc('atend_chat_marcar_lido', { p_chave:ch, p_ate:ult });
+    if(error) throw error;
+  }catch(e){ _cqLidoEnviado.delete(ch); }
+}
+
+/* Chegou uma linha nova (tempo real). Entra na conversa se ela estiver em
+   memória, avisa se não estiver na tela e atualiza os contadores. */
+const TOQUE_CHAT = { nome:'Chat', nivel:.8, notas:[[988,0,.08],[1319,.09,.16]] };
+let _cqSomEm=0;
+function chatChegou(l){
+  if(!l) return;
+  if(zumbidoParaMim(l)){
+    const de=(EQUIPE.find(x=>x.id===l.autor_id)||{}).nome;
+    receberZumbido(de, l.canal ? '#'+l.canal : (l.grupo_id ? cqInfo('grupo:'+l.grupo_id).nome : null));
+  }
+  const ch=cqChaveDaLinha(l);
+  if(ch){
+    const c=CHAT.msgs.get(ch);
+    if(c && !c.linhas.some(x=>x.id===l.id)){
+      // a minha, que ainda estava "enviando": troca em vez de duplicar
+      const pend=c.linhas.find(x=>x.id<0 && x.autor_id===l.autor_id && x.texto===l.texto);
+      if(pend) c.linhas.splice(c.linhas.indexOf(pend),1);
+      c.linhas.push(l);
+      c.linhas.sort((a,b)=>(a.id<0)-(b.id<0) || a.id-b.id);
+    }
+    const dg=CHAT.digitando.get(ch); if(dg && l.autor_id) dg.delete(l.autor_id);
+    const naTela = cqConversaVisivel()===ch;
+    if(l.autor_id && l.autor_id!==euId() && cqHumana(l) && !naTela) chatAvisar(l, ch);
+    if(view==='chatinterno' && ciAtivo===ch){ cqRenderMensagens(); cqPintarDigitando(); }
+    if(naTela) chatMarcarLido(ch);
+  }
+  chatAtualizarResumoLogo();
+}
+
+function chatAvisar(l, ch){
+  if(l.tipo==='zumbido') return;                 // o zumbido já sacode e toca sozinho
+  const inf=cqInfo(ch), de=cqNome(l.autor_id);
+  const onde = inf.tipo==='dm' ? '' : (inf.tipo==='canal' ? ' em #'+inf.nome : ' em '+inf.nome);
+  if(CHAT.som && SOM.ligado && Date.now()-_cqSomEm>1500){ _cqSomEm=Date.now(); tocarAlerta(true, TOQUE_CHAT); }
+  // fora da tela do chat: um aviso no canto, que leva direto à conversa
+  if(view!=='chatinterno' && !document.hidden){
+    const wrap = document.getElementById('avisos') || (()=>{
+      const d=document.createElement('div'); d.id='avisos'; d.className='avisos';
+      document.body.appendChild(d); return d;
+    })();
+    wrap.querySelectorAll(`.aviso-chat[data-ch="${CSS.escape(ch)}"]`).forEach(x=>x.remove());
+    const el=document.createElement('div');
+    el.className='aviso-msg aviso-chat'; el.dataset.ch=ch;
+    el.innerHTML=`<div class="am-av" style="background:${cqCor(l.autor_id)}">${esc(cqIni(de))}</div>
+      <div class="am-txt"><b>💬 ${esc(de)}${esc(onde)}</b><span>${esc(String(l.texto||'').slice(0,70))}</span></div>
+      <button class="am-x" title="Dispensar">✕</button>`;
+    el.onclick=ev=>{ el.remove(); if(!ev.target.closest('.am-x')) chatIrPara(ch); };
+    wrap.appendChild(el);
+    setTimeout(()=>{ el.classList.add('saindo'); setTimeout(()=>el.remove(), 300); }, 8000);
+    while(wrap.children.length>4) wrap.firstChild.remove();
+  }
+  // aba escondida (no IXC, no e-mail): a notificação do sistema é o que alcança
+  if(document.hidden && 'Notification' in window && Notification.permission==='granted'){
+    try{
+      const n=new Notification(`💬 ${de}${onde}`, {
+        body:String(l.texto||'').slice(0,120), icon:'/movitalk-icon-192.png',
+        tag:'movitalk-chat-'+ch, silent:true,
+      });
+      n.onclick=()=>{ window.focus(); chatIrPara(ch); n.close(); };
+      setTimeout(()=>n.close(), 12000);
+    }catch(e){}
+  }
+}
+
+// vai para a tela do chat já na conversa (aviso do canto, notificação)
+function chatIrPara(ch){
+  if(view!=='chatinterno'){
+    view='chatinterno';
+    document.querySelectorAll('.nav-item[data-view]').forEach(x=>x.classList.toggle('active', x.dataset.view==='chatinterno'));
+  }
+  ciAtivo=ch; ciEmThread=true;
+  renderAll();
+  chatAbrirConversa(ch, true);
+}
+
+/* ── tempo real só do chat: grupos, leitura e "digitando" ──────────────────
+   Canal separado do "atend" de propósito: se as tabelas novas ainda não
+   existirem, o erro fica aqui e não derruba o tempo real das conversas. */
+let _canalChat=null;
+function ligarRealtimeChat(){
+  const sb=_sb(); if(!sb || _canalChat || CHAT.novo!==true) return;
+  const canal=sb.channel('chat-equipe', { config:{ broadcast:{ self:false } } });
+  _canalChat=canal;
+  canal
+    .on('postgres_changes', { event:'*', schema:'public', table:'atend_chat_grupos' }, ()=>chatAtualizarResumoLogo())
+    .on('postgres_changes', { event:'*', schema:'public', table:'atend_chat_grupo_membros' }, ()=>chatAtualizarResumoLogo())
+    .on('postgres_changes', { event:'*', schema:'public', table:'atend_chat_leitura' }, ()=>chatAtualizarResumoLogo())
+    .on('broadcast', { event:'digitando' }, (m)=>cqDigitandoChegou(m && m.payload))
+    .subscribe((estado)=>{
+      if(_canalChat!==canal) return;
+      if(estado==='CHANNEL_ERROR' || estado==='TIMED_OUT' || estado==='CLOSED'){
+        _canalChat=null;
+        try{ sb.removeChannel(canal); }catch(e){}
+        setTimeout(ligarRealtimeChat, 30000);
+      }
+    });
+}
+
+let _cqDigEm=0;
+function cqEuDigitando(ch){
+  if(!_canalChat || !ch || ch==='tarefas' || Date.now()-_cqDigEm<2500) return;
+  _cqDigEm=Date.now();
+  try{ Promise.resolve(_canalChat.send({ type:'broadcast', event:'digitando', payload:{ de:euId(), ch } })).catch(()=>{}); }catch(e){}
+}
+function cqDigitandoChegou(p){
+  if(!p || !p.de || p.de===euId() || !p.ch) return;
+  let ch=String(p.ch);
+  if(ch.startsWith('dm:')){ if(ch!=='dm:'+euId()) return; ch='dm:'+p.de; }   // só a conversa direta comigo
+  if(ch.startsWith('grupo:') && !CHAT.grupos.some(g=>'grupo:'+g.id===ch)) return;
+  if(!CHAT.digitando.has(ch)) CHAT.digitando.set(ch, new Map());
+  CHAT.digitando.get(ch).set(p.de, Date.now()+4500);
+  cqPintarDigitando();
+  setTimeout(cqPintarDigitando, 4700);
+}
+function cqQuemDigita(ch){
+  const m=CHAT.digitando.get(ch); if(!m) return [];
+  const agora=Date.now(), quem=[];
+  m.forEach((ate,id)=>{ if(ate>agora) quem.push(cqPrimeiroNome(id)); else m.delete(id); });
+  return quem;
+}
+function cqPintarDigitando(){
+  if(view!=='chatinterno') return;
+  const el=$('#cqDigit');
+  if(el){
+    const q=cqQuemDigita(ciAtivo);
+    el.textContent = !q.length ? '' : q.length===1 ? `${q[0]} está digitando…` : `${q.slice(0,-1).join(', ')} e ${q[q.length-1]} estão digitando…`;
+  }
+  cqRenderLista();
+}
+
+/* Liga tudo depois do login: resumo, pulso a cada 30s e a rede de segurança
+   (o socket dorme com a aba em segundo plano; ao voltar, confere de novo). */
+let _cqLigado=false;
+function ligarChatEquipe(){
+  if(_cqLigado) return; _cqLigado=true;
+  chatAtualizarResumo();
+  setInterval(()=>{ if(!document.hidden || cqMeuEstado()==='online') chatPulso(); }, 30000);
+  setInterval(()=>{ if(!document.hidden) chatAtualizarResumo(); }, 60000);
+  // a cada 20s a tela refaz o "visto há X min" e quem caiu do online
+  setInterval(()=>{ if(view==='chatinterno' && !document.hidden) cqPintarPresenca(); }, 20000);
+  document.addEventListener('visibilitychange', ()=>{
+    if(document.hidden) return;
+    chatPulso(); chatAtualizarResumo();
+    const vis=cqConversaVisivel();
+    if(vis){ chatCarregarMsgs(vis).then(()=>{ if(cqConversaVisivel()===vis){ cqRenderMensagens(); chatMarcarLido(vis); } }).catch(()=>{}); }
   });
+}
 
-  a.innerHTML=`<div class="ci-wrap${ciEmThread?' emThread':''}">
-    ${ciBarraLateral(outros)}
-    <div class="ci-main">
-      <div class="ci-head"><button class="ci-voltar only-mobile" id="ciVoltar">‹ Voltar</button>${tipo==='canal'?'# ':'💬 '}${esc(nome)}</div>
-      <div class="ci-thread" id="ciThread">
-        ${pendentes.map(g=>`<div class="ci-prog">🕒 <span>Programada para <b>${esc(fmtQuandoISO(g.quando))}</b>: ${esc(String(g.texto).slice(0,70))}${String(g.texto).length>70?'…':''}</span>
-          <span class="cp-x" data-cancelag="${g.id}" title="Cancelar">✕</span></div>`).join('')}
-        ${thread.length?thread.map(m=> m.tipo==='zumbido'
-          ? `<div class="ci-zum">🔔 ${esc(m.de===(USUARIO&&USUARIO.nome)?'Você chamou a atenção':m.de+' chamou sua atenção')}<span class="zt">${esc(m.h)}</span></div>`
-          : (m.tipo==='fila'||m.tipo==='fila_super')
-          ? `<div class="ci-fila${m.tipo==='fila_super'?' super':''}"><div class="cf-txt"><span class="cf-de">${esc(m.de||'MoviTalk')} · ${esc(m.h)}</span>${esc(m.x)}</div>
-              <button type="button" class="cf-abrir" data-cifila="${Number(m.conv)||''}">${m.conv?'Abrir conversa':'Ver a fila'}</button></div>`
-          : `<div class="ci-msg ${m.de===(USUARIO&&USUARIO.nome)?'me':''}"><div class="ci-who">${esc(m.de)}</div><div class="ci-bubble">${comLinks(esc(m.x))}</div><span class="ci-time">${esc(m.h)}</span></div>`).join('')
-          :'<div class="sched-empty" style="align-self:center;">Nenhuma mensagem ainda. Comece a conversa!</div>'}
+/* ── tela ────────────────────────────────────────────────────────────────── */
+function renderChatInterno(a){
+  if(!a) a=$('#auxview');
+  if(!a) return;
+  let wrap=a.querySelector(':scope > .ci-wrap.cq');
+  if(!wrap){
+    a.innerHTML=`<div class="ci-wrap cq">
+      <div class="ci-list cq-col">
+        <div class="cq-topo">
+          <div class="cq-tit"><h3>Chat da equipe</h3><span class="cq-online" id="cqOnline"></span></div>
+          <button class="cq-novo" id="cqNovoGrupo" type="button" title="Criar um grupo">＋ Grupo</button>
+        </div>
+        <div class="cq-buscaw"><input id="cqBusca" type="search" placeholder="Buscar colega, grupo ou canal" autocomplete="off"></div>
+        <div class="cq-lista" id="cqLista"></div>
       </div>
-      <div class="ci-composer">
-        <input id="ciInput" placeholder="Mensagem para ${tipo==='canal'?'#'+esc(nome):esc(nome)}...">
-        <button class="fbtn ci-zumbtn" id="ciZumbido" title="Chamar atenção — sacode a tela de quem está do outro lado">🔔</button>
-        <button class="fbtn" id="ciAgendar" title="Programar esta mensagem para depois">🕒</button>
-        <button class="m-send" id="ciSend"><svg viewBox="0 0 24 24"><path d="M2 21l21-9L2 3v7l15 2-15 2v7z"/></svg></button>
-      </div>
-    </div>
-  </div>`;
-  ciLigarBarra(a);
+      <div class="ci-main" id="cqMain"></div>
+    </div>`;
+    wrap=a.querySelector('.ci-wrap.cq');
+    CHAT.aberta=null;              // entrou agora: a faixa "Novas mensagens" é refeita
+    $('#cqBusca').value=CHAT.busca;
+    $('#cqBusca').oninput=e=>{ CHAT.busca=e.target.value; cqRenderLista(); };
+    $('#cqNovoGrupo').onclick=()=>abrirGrupoChat(null);
+    wrap.dataset.aberta='';
+  }
+  wrap.classList.toggle('emThread', !!ciEmThread);
+  cqRenderLista();
+  if(wrap.dataset.aberta!==ciAtivo){
+    wrap.dataset.aberta=ciAtivo;
+    cqMontarMain();
+  }else if(ciAtivo==='tarefas') renderTarefas(a);
+  else { cqRenderCabecalho(); cqRenderMensagens(); }
   ciAjustarAltura();
-  const volt=$('#ciVoltar'); if(volt) volt.onclick=()=>{ ciEmThread=false; renderChatInterno(a); };
-  const th=$('#ciThread'); if(th) th.scrollTop=99999;
+}
 
-  // aviso de fila: abre a conversa (ou a fila, quando o aviso junta várias)
-  a.querySelectorAll('[data-cifila]').forEach(el=>el.onclick=()=>{
+// abrir uma conversa: carrega da memória na hora e confere com o banco atrás
+function chatAbrirConversa(ch, entrar){
+  const ta=$('#ciInput');
+  if(ta && ciAtivo!=='tarefas') CHAT.rascunhos.set(ciAtivo, ta.value);
+  ciAtivo=ch;
+  if(entrar) ciEmThread=true;
+  if(ch!=='tarefas'){
+    const r=CHAT.resumo.get(ch);
+    CHAT.aberta={ chave:ch, lidoAte: r && (r.nao_lidas||0)>0 ? (r.lido_ate||0) : null };
+  }
+  renderChatInterno($('#auxview'));
+}
+
+function cqMontarMain(){
+  const main=$('#cqMain'); if(!main) return;
+  if(ciAtivo==='tarefas'){ renderTarefas($('#auxview')); return; }
+  const ch=ciAtivo;
+  if(!CHAT.aberta || CHAT.aberta.chave!==ch){
+    const r=CHAT.resumo.get(ch);
+    CHAT.aberta={ chave:ch, lidoAte: r && (r.nao_lidas||0)>0 ? (r.lido_ate||0) : null };
+  }
+  const inf=cqInfo(ch);
+  const para = inf.tipo==='canal' ? '#'+inf.nome : inf.nome;
+  main.innerHTML=`
+    <div class="cq-head" id="cqHead"></div>
+    <div class="ci-thread cq-thread" id="ciThread"></div>
+    <div class="cq-digit" id="cqDigit" aria-live="polite"></div>
+    <div class="ci-composer cq-composer">
+      <textarea id="ciInput" rows="1" maxlength="4000" placeholder="${window.innerWidth<=860 ? 'Mensagem' : 'Mensagem para '+esc(para)}"></textarea>
+      <button class="fbtn ci-zumbtn" id="ciZumbido" type="button" title="Chamar atenção: sacode a tela de quem está do outro lado">🔔</button>
+      <button class="fbtn" id="ciAgendar" type="button" title="Programar esta mensagem para depois">🕒</button>
+      <button class="m-send" id="ciSend" type="button" title="Enviar (Enter)"><svg viewBox="0 0 24 24"><path d="M2 21l21-9L2 3v7l15 2-15 2v7z"/></svg></button>
+    </div>`;
+  cqRenderCabecalho();
+  cqRenderMensagens(true);
+  cqPintarDigitando();
+
+  const ta=$('#ciInput');
+  ta.value=CHAT.rascunhos.get(ch)||'';
+  const crescer=()=>{ ta.style.height='auto'; if(ta.value) ta.style.height=Math.min(140, ta.scrollHeight)+'px'; };
+  crescer();
+  ta.oninput=()=>{ crescer(); if(ta.value.trim()) cqEuDigitando(ch); };
+  ta.onkeydown=e=>{
+    // Enter envia; Shift+Enter quebra a linha (no celular o Enter do teclado quebra)
+    if(e.key==='Enter' && !e.shiftKey && !e.isComposing && window.innerWidth>860){ e.preventDefault(); enviar(); }
+  };
+  const enviar=()=>{
+    const v=ta.value.trim(); if(!v) return;
+    ta.value=''; CHAT.rascunhos.delete(ch); crescer();
+    chatEnviar(ch, v);
+    ta.focus();
+  };
+  $('#ciSend').onclick=enviar;
+  $('#ciAgendar').onclick=()=>abrirAgendarChat($('#auxview'), ch, ta.value.trim());
+  $('#ciZumbido').onclick=async()=>{
+    const b=$('#ciZumbido'); if(b.disabled) return;
+    b.disabled=true;
+    try{
+      const j=await chamar('chat.zumbido', { chave:ch });
+      if(j && j.espere) throw new Error(j.error);
+      // toca do meu lado também, como o MSN: é a confirmação de que saiu. Só
+      // DEPOIS da resposta do servidor — se o intervalo recusar, o som mentiria.
+      tocarZumbido();
+      toast('Atenção chamada 🔔');
+    }catch(err){ toast(err.message); }
+    setTimeout(()=>{ const x=$('#ciZumbido'); if(x) x.disabled=false; }, 15000);
+  };
+  if(window.innerWidth>860) setTimeout(()=>{ if(document.activeElement!==$('#cqBusca')) ta.focus(); }, 30);
+
+  // mostra o que já tem e confere com o banco
+  const tinha=CHAT.msgs.has(ch);
+  chatCarregarMsgs(ch).then(()=>{
+    if(ciAtivo!==ch || view!=='chatinterno') return;
+    cqRenderMensagens(!tinha);
+    if(cqConversaVisivel()===ch) chatMarcarLido(ch);
+  }).catch(err=>{
+    if(ciAtivo!==ch) return;
+    const th=$('#ciThread');
+    if(th && !CHAT.msgs.has(ch)) th._html='', th.innerHTML=`<div class="cq-vazio">Não consegui carregar a conversa (${esc(err.message||err)}). <button class="cq-mais" id="cqTentar">Tentar de novo</button></div>`;
+    const t=$('#cqTentar'); if(t) t.onclick=()=>cqMontarMain();
+  });
+  if(tinha && cqConversaVisivel()===ch) chatMarcarLido(ch);
+}
+
+function cqAvatar(ch, tam){
+  const inf=cqInfo(ch);
+  const st = inf.tipo==='dm' && cqTemPresenca() ? `<i class="cq-st ${cqEstado(inf.id).estado}"></i>` : '';
+  if(inf.tipo==='canal') return `<div class="cq-av canal ${tam||''}" style="background:${inf.cor}">#</div>`;
+  if(inf.tipo==='grupo') return `<div class="cq-av grupo ${tam||''}" style="background:${inf.cor}">${esc(cqIni(inf.nome))}</div>`;
+  return `<div class="cq-av ${tam||''}" style="background:${inf.cor}">${esc(cqIni(inf.nome))}${st}</div>`;
+}
+
+function cqRenderCabecalho(){
+  const h=$('#cqHead'); if(!h || ciAtivo==='tarefas') return;
+  const ch=ciAtivo, inf=cqInfo(ch);
+  let sub='', subCls='';
+  if(inf.tipo==='dm'){
+    sub=cqTextoPresenca(inf.id) || 'Conversa direta';
+    subCls=cqEstado(inf.id).estado;
+  }else if(inf.tipo==='grupo'){
+    const ms=(inf.grupo && inf.grupo.membros) || [];
+    const nomes=ms.filter(id=>id!==euId()).map(cqPrimeiroNome);
+    const on=ms.filter(id=>id!==euId() && cqEstado(id).estado==='online').length;
+    sub=(nomes.length ? nomes.join(', ')+' e você' : 'Só você')+(on ? ` · ${on} online` : '');
+  }else sub=inf.sub;
+  const html=`<button class="ci-voltar only-mobile" id="ciVoltar" type="button">‹ Voltar</button>
+    ${cqAvatar(ch,'g')}
+    <div class="cq-hinfo"><div class="cq-hn">${esc(inf.tipo==='canal'?'# '+inf.nome:inf.nome)}</div>
+      <div class="cq-hs ${subCls}" id="cqSub">${esc(sub)}</div></div>
+    <div class="cq-hacoes">
+      <button class="cq-ib" id="cqSom" type="button" title="${CHAT.som?'Som do chat ligado (clique para silenciar)':'Som do chat desligado'}">${CHAT.som?'🔔':'🔕'}</button>
+      ${inf.tipo==='grupo' && inf.grupo ? '<button class="cq-ib" id="cqGrupoCfg" type="button" title="Participantes e ajustes do grupo">⚙</button>' : ''}
+    </div>`;
+  if(h._html===html) return;
+  h._html=html;
+  h.innerHTML=html;
+  $('#ciVoltar').onclick=()=>{ ciEmThread=false; renderChatInterno($('#auxview')); };
+  $('#cqSom').onclick=()=>{
+    CHAT.som=!CHAT.som; localStorage.setItem('mt_som_chat', CHAT.som?'1':'0');
+    toast(CHAT.som?'Som do chat ligado':'Som do chat silenciado'); cqRenderCabecalho();
+  };
+  const cfg=$('#cqGrupoCfg'); if(cfg) cfg.onclick=()=>abrirGrupoChat(inf.grupo);
+}
+
+function cqRenderMensagens(irAoFim){
+  const th=$('#ciThread'); if(!th || ciAtivo==='tarefas') return;
+  const ch=ciAtivo, inf=cqInfo(ch), c=CHAT.msgs.get(ch);
+  if(!c){ th._html=''; th.innerHTML='<div class="cq-carregando">Carregando conversa…</div>'; return; }
+  const pertoDoFim = th.scrollHeight-th.scrollTop-th.clientHeight < 140;
+  const topoAntes=th.scrollTop;
+  const comAutor = inf.tipo!=='dm';
+  const lidoOutro = inf.tipo==='dm' ? Number((CHAT.resumo.get(ch)||{}).lido_pelo_outro||0) : 0;
+  const novasDesde = CHAT.aberta && CHAT.aberta.chave===ch ? CHAT.aberta.lidoAte : null;
+  let html = c.todas ? '' : '<button class="cq-mais" id="cqMais" type="button">Carregar mensagens anteriores</button>';
+  let diaAnt='', autorAnt=undefined, tAnt=0, novasPosta=false;
+  for(const m of c.linhas){
+    const d=new Date(m.created_at);
+    if(d.toDateString()!==diaAnt){ html+=`<div class="cq-dia">${esc(cqRotuloDia(d))}</div>`; diaAnt=d.toDateString(); autorAnt=undefined; }
+    if(!novasPosta && novasDesde!=null && m.id>novasDesde && m.autor_id!==euId()){
+      html+='<div class="cq-novas"><span>Novas mensagens</span></div>'; novasPosta=true; autorAnt=undefined;
+    }
+    const tipo=m.tipo||'texto';
+    if(tipo==='sistema'){ html+=`<div class="cq-sis">${esc(m.texto)} · ${cqHora(d)}</div>`; autorAnt=undefined; continue; }
+    if(tipo==='zumbido'){
+      html+=`<div class="ci-zum">🔔 ${esc(m.autor_id===euId()?'Você chamou a atenção':cqNome(m.autor_id)+' chamou a atenção')}<span class="zt">${cqHora(d)}</span></div>`;
+      autorAnt=undefined; continue;
+    }
+    if(tipo==='fila' || tipo==='fila_super' || !m.autor_id){
+      html+=`<div class="ci-fila${tipo==='fila_super'?' super':''}"><div class="cf-txt"><span class="cf-de">MoviTalk · ${cqHora(d)}</span>${esc(m.texto)}</div>
+        ${m.conversa_id || tipo.startsWith('fila') ? `<button type="button" class="cf-abrir" data-cifila="${Number(m.conversa_id)||''}">${m.conversa_id?'Abrir conversa':'Ver a fila'}</button>` : ''}</div>`;
+      autorAnt=undefined; continue;
+    }
+    const meu=m.autor_id===euId();
+    const cont = autorAnt===m.autor_id && (d-tAnt) < 5*60000;
+    let marca='';
+    if(meu){
+      if(m._enviando) marca='<span class="cq-tick" title="Enviando">🕓</span>';
+      else if(m._erro) marca='<span class="cq-tick erro" title="Não enviada">!</span>';
+      else if(inf.tipo==='dm' && CHAT.novo===true) marca = m.id<=lidoOutro
+        ? '<span class="cq-tick visto" title="Visto">✓✓</span>' : '<span class="cq-tick" title="Enviada">✓</span>';
+    }
+    html+=`<div class="cq-m${meu?' me':''}${cont?' cont':''}${m._enviando?' enviando':''}${m._erro?' erro':''}">
+      ${!meu&&comAutor?`<div class="cq-mav" style="background:${cqCor(m.autor_id)}">${esc(cqIni(cqNome(m.autor_id)))}</div>`:''}
+      <div class="cq-b">${!meu&&comAutor&&!cont?`<span class="cq-autor" style="color:${cqCor(m.autor_id)}">${esc(cqNome(m.autor_id))}</span>`:''}<span class="cq-txt">${comLinks(esc(m.texto))}</span><span class="cq-meta">${cqHora(d)}${marca}</span></div>
+    </div>`;
+    if(m._erro) html+=`<button class="cq-reenviar" type="button" data-reenviar="${m.id}">Não foi enviada. Tentar de novo</button>`;
+    autorAnt=m.autor_id; tAnt=d;
+  }
+  if(!c.linhas.length){
+    html+=`<div class="cq-vazio"><div class="cq-vz-ico">💬</div>${inf.tipo==='dm'
+      ? `Comece a conversa com ${esc(inf.nome.split(' ')[0])}.`
+      : inf.tipo==='grupo' ? 'Nenhuma mensagem no grupo ainda.' : 'Nenhuma mensagem neste canal ainda.'}</div>`;
+  }
+  // mensagens programadas para esta conversa: no pé, onde vão aparecer
+  const minhas=(CI_AGENDADOS||[]).filter(g=>cqChaveAgendada(g)===ch);
+  html+=minhas.map(g=>`<div class="ci-prog">🕒 <span>Programada para <b>${esc(fmtQuandoISO(g.quando))}</b>: ${esc(String(g.texto).slice(0,70))}${String(g.texto).length>70?'…':''}</span>
+    <span class="cp-x" data-cancelag="${g.id}" title="Cancelar">✕</span></div>`).join('');
+  // o painel chama isto a cada novidade das conversas: se nada mudou aqui,
+  // não mexe (redesenhar apagaria o texto que a pessoa estava selecionando)
+  if(th._html===html && !irAoFim) return;
+  th._html=html;
+  th.innerHTML=html;
+
+  if(irAoFim || pertoDoFim) th.scrollTop=th.scrollHeight;
+  else th.scrollTop=topoAntes;     // lendo o histórico: fica onde está
+
+  const mais=$('#cqMais');
+  if(mais) mais.onclick=async()=>{
+    mais.disabled=true; mais.textContent='Carregando…';
+    const primeiro=c.linhas.find(x=>x.id>0);
+    const alt=th.scrollHeight;
+    try{ await chatCarregarMsgs(ch, primeiro && primeiro.id); }catch(err){ toast('Falha: '+err.message); }
+    if(ciAtivo!==ch) return;
+    cqRenderMensagens();
+    th.scrollTop=th.scrollHeight-alt;            // o histórico entra por cima sem pular a leitura
+  };
+  th.querySelectorAll('[data-cifila]').forEach(el=>el.onclick=()=>{
     const id=Number(el.dataset.cifila);
     if(!id){ verFila(); return; }
     if(state.conversas.some(x=>x.id===id)) abrirDaFila(id);
     else toast('Essa conversa não está mais na lista do painel.');
   });
-  a.querySelectorAll('[data-cancelag]').forEach(el=>el.onclick=async()=>{
+  th.querySelectorAll('[data-cancelag]').forEach(el=>el.onclick=async()=>{
     if(!confirm('Cancelar esta mensagem programada?')) return;
     try{
       await chamar('chat.agendado.cancelar',{ id:Number(el.dataset.cancelag) });
-      await carregarAgendadosChat(); renderChatInterno(a); toast('Programação cancelada');
+      await carregarAgendadosChat(); cqRenderMensagens(); toast('Programação cancelada');
     }catch(err){ toast('Falha: '+err.message); }
   });
+  th.querySelectorAll('[data-reenviar]').forEach(el=>el.onclick=()=>{
+    const m=c.linhas.find(x=>String(x.id)===el.dataset.reenviar); if(!m) return;
+    c.linhas.splice(c.linhas.indexOf(m),1);
+    chatEnviar(ch, m.texto);
+  });
+}
 
-  const sendCi=()=>{
-    const v=$('#ciInput').value.trim(); if(!v)return;
-    const alvo = tipo==='canal' ? (state.chatInterno.canais[nome] ||= []) : (state.chatInterno.dm[nome] ||= []);
-    alvo.push({de:(USUARIO&&USUARIO.nome),x:v,h:new Date().toTimeString().slice(0,5)});
-    $('#ciInput').value='';
-    renderChatInterno(a);
-    api.enviarChat(ciAtivo,v).catch(err=>toast('Falha no chat: '+err.message));
-  };
-  $('#ciSend').onclick=sendCi;
-  $('#ciInput').onkeydown=e=>{ if(e.key==='Enter') sendCi(); };
-  $('#ciAgendar').onclick=()=>abrirAgendarChat(a, ciAtivo, $('#ciInput').value.trim());
+async function chatEnviar(ch, texto){
+  const c = CHAT.msgs.get(ch) || (CHAT.msgs.set(ch, { linhas:[], todas:true }), CHAT.msgs.get(ch));
+  const tmp={ id:-(Date.now()+Math.random()), autor_id:euId(), texto, tipo:'texto', created_at:new Date().toISOString(), _enviando:true };
+  c.linhas.push(tmp);
+  if(ciAtivo===ch) cqRenderMensagens(true);
+  try{
+    const j=await chamar('chat.enviar', { chave:ch, texto });
+    const i=c.linhas.indexOf(tmp);
+    if(j.msg && j.msg.id){
+      // o tempo real pode ter trazido a mesma linha antes da resposta
+      if(c.linhas.some(x=>x.id===j.msg.id)){ if(i>=0) c.linhas.splice(i,1); }
+      else if(i>=0) c.linhas[i]=j.msg;
+      c.linhas.sort((a,b)=>(a.id<0)-(b.id<0) || a.id-b.id);
+      if(cqConversaVisivel()===ch) chatMarcarLido(ch);
+    }else{
+      if(i>=0) c.linhas.splice(i,1);
+      await chatCarregarMsgs(ch).catch(()=>{});
+    }
+  }catch(err){
+    tmp._enviando=false; tmp._erro=err.message;
+    toast('Falha no chat: '+err.message);
+  }
+  if(ciAtivo===ch && view==='chatinterno') cqRenderMensagens(true);
+  chatAtualizarResumoLogo();
+}
 
-  $('#ciZumbido').onclick=async()=>{
-    const b=$('#ciZumbido'); if(b.disabled) return;
-    b.disabled=true;
-    const dm = tipo==='dm' ? (EQUIPE.find(p=>p.nome===nome)||{}).id : null;
+/* ── lista de conversas ──────────────────────────────────────────────────── */
+function cqPrevia(ch){
+  const q=cqQuemDigita(ch);
+  if(q.length) return { html:`<span class="cq-digitando">${esc(q.length===1?'digitando…':q.length+' digitando…')}</span>` };
+  const r=CHAT.resumo.get(ch);
+  if(!r || !r.ultimo_id) return { html:'' };
+  const inf=cqInfo(ch);
+  let t=String(r.ultimo_texto||'').replace(/\s+/g,' ');
+  if(r.ultimo_tipo==='zumbido') t='🔔 chamou a atenção';
+  let quem='';
+  if(r.ultimo_autor && r.ultimo_tipo!=='sistema'){
+    if(r.ultimo_autor===euId()) quem='Você: ';
+    else if(inf.tipo!=='dm') quem=cqPrimeiroNome(r.ultimo_autor)+': ';
+  }
+  return { html: esc(quem+t), em:r.ultimo_em };
+}
+function cqItem(ch, nome, extra){
+  const r=CHAT.resumo.get(ch)||{};
+  const n=r.nao_lidas||0, sis=!n && (r.nao_lidas_sistema||0)>0;
+  const pv=cqPrevia(ch);
+  const sub = pv.html || (extra||'');
+  const marcado = ciAtivo===ch && !(window.innerWidth<=860 && !ciEmThread);
+  return `<div class="cq-item${marcado?' on':''}${n?' tem':''}" data-ch="${esc(ch)}" role="button" tabindex="0">
+    ${cqAvatar(ch)}
+    <div class="cq-meio">
+      <div class="cq-l1"><span class="cq-nome">${esc(nome)}</span><span class="cq-hora">${esc(cqHoraCurta(r.ultimo_em))}</span></div>
+      <div class="cq-l2"><span class="cq-prev">${sub}</span>${n?`<b class="cq-num">${n>99?'99+':n}</b>`:sis?'<i class="cq-pt" title="Avisos automáticos novos"></i>':''}</div>
+    </div></div>`;
+}
+function cqRenderLista(){
+  const el=$('#cqLista'); if(!el) return;
+  const busca=CHAT.busca.trim().toLowerCase();
+  const passa=nome=>!busca || String(nome).toLowerCase().includes(busca);
+  const ultimoEm=ch=>{ const r=CHAT.resumo.get(ch); return r && r.ultimo_em ? new Date(r.ultimo_em).getTime() : 0; };
+  const porRecente=(a,b)=>ultimoEm(b)-ultimoEm(a);
+  let h='';
+
+  const pend=(TAREFAS||[]).filter(t=>t.status==='pendente').length;
+  if(passa('Tarefas')) h+=`<div class="cq-item cq-tarefas${ciAtivo==='tarefas'?' on':''}" data-ch="tarefas" role="button" tabindex="0">
+      <div class="cq-av grupo" style="background:#b45309">📋</div>
+      <div class="cq-meio"><div class="cq-l1"><span class="cq-nome">Tarefas</span></div>
+      <div class="cq-l2"><span class="cq-prev">${pend?`${pend} pendente${pend>1?'s':''}`:'Recados com prazo para alguém da equipe'}</span>${pend?`<b class="cq-num amb">${pend}</b>`:''}</div></div></div>`;
+
+  // grupos
+  h+=`<div class="cq-sec"><span>Grupos</span>${CHAT.novo===true?'<button type="button" data-cqacao="novo-grupo">＋ Novo</button>':''}</div>`;
+  if(CHAT.novo===false){
+    h+=`<div class="cq-aviso">Grupos, contador de não lidas e status online entram depois da atualização do banco (<code>infra/chat-equipe.sql</code> no Supabase).</div>`;
+  }else{
+    const gs=CHAT.grupos.slice().sort((a,b)=>porRecente('grupo:'+a.id,'grupo:'+b.id)||a.nome.localeCompare(b.nome)).filter(g=>passa(g.nome));
+    h+= gs.length ? gs.map(g=>cqItem('grupo:'+g.id, g.nome, `${g.membros.length} participantes`)).join('')
+      : (busca ? '' : '<div class="cq-aviso">Nenhum grupo ainda. Crie um para conversar só com parte da equipe.</div>');
+  }
+
+  // conversas diretas: quem está online e quem tem conversa recente primeiro
+  const colegas=EQUIPE.filter(p=>p.id && p.id!==euId() && passa(p.nome||''));
+  const peso=p=>{ const s=cqEstado(p.id).estado; return s==='online'?2:s==='ausente'?1:0; };
+  colegas.sort((a,b)=>{
+    const na=(CHAT.resumo.get('dm:'+a.id)||{}).nao_lidas||0, nb=(CHAT.resumo.get('dm:'+b.id)||{}).nao_lidas||0;
+    return (nb>0)-(na>0) || porRecente('dm:'+a.id,'dm:'+b.id) || peso(b)-peso(a) || String(a.nome).localeCompare(String(b.nome));
+  });
+  h+='<div class="cq-sec"><span>Conversas diretas</span></div>';
+  h+= colegas.length ? colegas.map(p=>cqItem('dm:'+p.id, p.nome||'Colega', esc(cqTextoPresenca(p.id)||(p.atend_setor||'')))).join('')
+    : (busca ? '' : '<div class="cq-aviso">Ninguém mais na equipe do atendimento.</div>');
+
+  // canais dos setores
+  const canais=['Geral', ...SETORES.map(s=>s.id).filter(x=>x!=='Geral')].filter(passa);
+  h+='<div class="cq-sec"><span>Canais dos setores</span></div>';
+  h+=canais.map(nm=>cqItem('canal:'+nm, '# '+nm, nm==='Geral'?'Toda a equipe':'Setor '+esc(nm))).join('');
+  if(busca && !h.includes('cq-item')) h+='<div class="cq-aviso">Nada encontrado.</div>';
+
+  const on=$('#cqOnline');
+  if(on){
+    const t=cqTemPresenca() ? `<i class="cq-st online"></i>${cqQuantosOnline()} online` : '';
+    if(on.innerHTML!==t) on.innerHTML=t;
+  }
+  if(el._html===h) return;
+  el._html=h;
+  el.innerHTML=h;
+  el.querySelectorAll('.cq-item[data-ch]').forEach(it=>{
+    const ir=()=>chatAbrirConversa(it.dataset.ch, true);
+    it.onclick=ir;
+    it.onkeydown=e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); ir(); } };
+  });
+  el.querySelectorAll('[data-cqacao="novo-grupo"]').forEach(b=>b.onclick=()=>abrirGrupoChat(null));
+}
+
+/* ── grupos: criar, mudar participantes, sair ────────────────────────────── */
+function abrirGrupoChat(g){
+  if(CHAT.novo!==true){ toast('Os grupos entram depois da atualização do banco (infra/chat-equipe.sql).'); return; }
+  const novo=!g;
+  const pode = novo || g.criado_por===euId() || !!(USUARIO&&USUARIO.admin);
+  const outros=EQUIPE.filter(p=>p.id && p.id!==euId());
+  const marcados=new Set(novo ? [] : g.membros.filter(x=>x!==euId()));
+  const criador = g && g.criado_por ? cqNome(g.criado_por) : '';
+  const ov=document.createElement('div');
+  ov.className='tr-overlay';
+  ov.innerHTML=`<div class="pn-modal" style="width:min(460px,100%)">
+    <div class="pn-head"><h3>${novo?'👥 Novo grupo':'⚙ '+esc(g.nome)}</h3><button class="pn-x" id="cgX" type="button">✕</button></div>
+    <div class="pn-body">
+      <div class="cp-lab">Nome do grupo</div>
+      <input class="transf" id="cgNome" maxlength="60" placeholder="Ex.: Plantão do fim de semana" value="${novo?'':esc(g.nome)}" ${pode?'':'disabled'}>
+      <div class="cp-lab" style="margin-top:12px">Participantes${novo?'':` <span class="cq-cnt">(${g.membros.length})</span>`}</div>
+      <div class="cq-picks">
+        <label class="cq-pick fixo"><input type="checkbox" checked disabled><span class="cq-av p" style="background:${cqCor(euId())}">${esc(cqIni(USUARIO&&USUARIO.nome))}</span><span class="cq-pn">Você</span></label>
+        ${outros.map(p=>`<label class="cq-pick"><input type="checkbox" value="${esc(p.id)}" ${marcados.has(p.id)?'checked':''} ${pode?'':'disabled'}>
+          <span class="cq-av p" style="background:${cqCor(p.id)}">${esc(cqIni(p.nome))}${cqTemPresenca()?`<i class="cq-st ${cqEstado(p.id).estado}"></i>`:''}</span>
+          <span class="cq-pn">${esc(p.nome||'Colega')}<small>${esc(cqTextoPresenca(p.id))}</small></span></label>`).join('')}
+      </div>
+      ${!novo && criador ? `<div class="tp-nota" style="margin-top:8px">Criado por ${esc(criador)}.${pode?'':' Só quem criou (ou um administrador) muda o nome e os participantes.'}</div>`:''}
+      ${pode?`<button class="btn primary" id="cgOk" type="button" style="width:100%;margin-top:14px">${novo?'Criar grupo':'Salvar'}</button>`:''}
+      ${novo?'':`<div class="cq-gacoes">
+        <button class="btn" id="cgSair" type="button">Sair do grupo</button>
+        ${pode?'<button class="btn cq-perigo" id="cgExcluir" type="button">Excluir grupo</button>':''}
+      </div>`}
+    </div></div>`;
+  document.body.appendChild(ov);
+  const fechar=()=>ov.remove();
+  ov.onclick=e=>{ if(e.target===ov) fechar(); };
+  $('#cgX').onclick=fechar;
+  if(pode) setTimeout(()=>$('#cgNome').focus(), 30);
+  const ok=$('#cgOk');
+  if(ok) ok.onclick=async()=>{
+    const nome=$('#cgNome').value.trim();
+    const membros=[...ov.querySelectorAll('.cq-pick input[value]:checked')].map(x=>x.value);
+    if(!nome){ toast('Dê um nome ao grupo'); return; }
+    if(!membros.length){ toast('Escolha pelo menos um colega'); return; }
+    ok.disabled=true; ok.textContent=novo?'Criando…':'Salvando…';
     try{
-      await chamar('chat.zumbido', { canal: tipo==='canal'?nome:null, dm_para: dm });
-      // toca do meu lado também, como o MSN fazia: é a confirmação de que o
-      // zumbido saiu. Só DEPOIS da resposta do servidor — se o cooldown
-      // recusar, o som seria uma confirmação mentirosa.
-      // O realtime não duplica: zumbidoParaMim ignora o que eu mesmo mandei.
-      tocarZumbido();
-      await recarregarChat();
-      toast('Atenção chamada 🔔');
-    }catch(err){ toast(err.message); }
-    // o servidor tem o cooldown de verdade; aqui é só para o dedo não insistir
-    setTimeout(()=>{ const x=$('#ciZumbido'); if(x) x.disabled=false; }, 15000);
+      if(novo){
+        const j=await chamar('chat.grupo.criar', { nome, membros });
+        await chatAtualizarResumo();
+        fechar(); toast('Grupo criado');
+        chatAbrirConversa('grupo:'+j.grupo.id, true);
+      }else{
+        await chamar('chat.grupo.salvar', { id:g.id, nome, membros:[euId(), ...membros] });
+        await chatAtualizarResumo();
+        fechar(); toast('Grupo atualizado');
+        if(view==='chatinterno'){ cqRenderCabecalho(); cqRenderLista(); }
+      }
+    }catch(err){ toast('Falha: '+err.message); ok.disabled=false; ok.textContent=novo?'Criar grupo':'Salvar'; }
   };
+  const sair=$('#cgSair');
+  if(sair) sair.onclick=async()=>{
+    if(!confirm(`Sair do grupo “${g.nome}”? Você deixa de ver as mensagens dele.`)) return;
+    try{
+      await chamar('chat.grupo.sair', { id:g.id });
+      CHAT.msgs.delete('grupo:'+g.id);
+      fechar(); toast('Você saiu do grupo');
+      ciAtivo='canal:Geral';
+      await chatAtualizarResumo();
+      if(view==='chatinterno') chatAbrirConversa('canal:Geral', false);
+    }catch(err){ toast('Falha: '+err.message); }
+  };
+  const exc=$('#cgExcluir');
+  if(exc) exc.onclick=async()=>{
+    if(!confirm(`Excluir o grupo “${g.nome}” e todas as mensagens dele, para todos?`)) return;
+    try{
+      await chamar('chat.grupo.excluir', { id:g.id });
+      CHAT.msgs.delete('grupo:'+g.id);
+      fechar(); toast('Grupo excluído');
+      ciAtivo='canal:Geral';
+      await chatAtualizarResumo();
+      if(view==='chatinterno') chatAbrirConversa('canal:Geral', false);
+    }catch(err){ toast('Falha: '+err.message); }
+  };
+}
+
+// de qual conversa é uma mensagem programada
+function cqChaveAgendada(g){
+  if(g.grupo_id) return 'grupo:'+g.grupo_id;
+  if(g.canal) return 'canal:'+g.canal;
+  return g.dm_para ? 'dm:'+g.dm_para : null;
 }
 
 /* Altura do chat no computador: o que sobra da janela abaixo do topo dele. Era
@@ -13962,24 +14923,6 @@ function ciAjustarAltura(){
   w.style.height=Math.max(320, Math.floor(window.innerHeight-w.getBoundingClientRect().top-20))+'px';
 }
 window.addEventListener('resize', ()=>{ if(document.querySelector('.ci-wrap')) ciAjustarAltura(); });
-
-/* barra lateral compartilhada entre as threads e a aba de tarefas */
-function ciBarraLateral(outros){
-  const pend = (TAREFAS||[]).filter(t=>t.status==='pendente').length;
-  return `<div class="ci-list">
-      <div class="ci-sec-lbl">Equipe</div>
-      <div class="ci-item ${ciAtivo==='tarefas'?'on':''}" data-ci="tarefas">
-        <span class="ci-dot" style="background:#f59e0b"></span>📋 Tarefas${pend?` <b style="margin-left:auto">${pend}</b>`:''}</div>
-      <div class="ci-sec-lbl">Canais por setor</div>
-      <div class="ci-item ${ciAtivo==='canal:Geral'?'on':''}" data-ci="canal:Geral"><span class="ci-dot" style="background:#94a3b8"></span>Geral</div>
-      ${SETORES.map(s=>`<div class="ci-item ${ciAtivo==='canal:'+s.id?'on':''}" data-ci="canal:${esc(s.id)}"><span class="ci-dot" style="background:${s.cor}"></span>${esc(s.id)}</div>`).join('')}
-      <div class="ci-sec-lbl">Direto</div>
-      ${outros.map(nm=>`<div class="ci-item ${ciAtivo==='dm:'+nm?'on':''}" data-ci="dm:${esc(nm)}"><span class="ci-av" style="background:${avColor(nm.length)}">${ini(nm)}</span>${esc(nm)}</div>`).join('')}
-    </div>`;
-}
-function ciLigarBarra(a){
-  a.querySelectorAll('[data-ci]').forEach(el=>el.onclick=()=>{ ciAtivo=el.dataset.ci; ciEmThread=true; renderChatInterno(a); });
-}
 
 /* ── chamar atenção (o zumbido do MSN) ───────────────────────────────────────
    Som grave e trêmulo, deliberadamente diferente do bipe de mensagem: quem
@@ -14050,7 +14993,7 @@ function paraInputLocal(d){
 }
 
 function abrirAgendarChat(a, alvo, textoInicial){
-  const [tipo,nome]=alvo.split(':');
+  const inf=cqInfo(alvo), tipo=inf.tipo, nome=inf.nome;
   const daqui=new Date(Date.now()+3600000);
   const ov=document.createElement('div');
   ov.className='tr-overlay';
@@ -14058,7 +15001,7 @@ function abrirAgendarChat(a, alvo, textoInicial){
     <div class="pn-head"><h3>🕒 Programar mensagem</h3><button class="pn-x" id="agX">✕</button></div>
     <div class="pn-body">
       <div class="vsub" style="margin-bottom:12px">
-        Vai para ${tipo==='canal'?'o canal <b>#'+esc(nome)+'</b>':'<b>'+esc(nome)+'</b>'} no horário escolhido,
+        Vai para ${tipo==='canal'?'o canal <b>#'+esc(nome)+'</b>':tipo==='grupo'?'o grupo <b>'+esc(nome)+'</b>':'<b>'+esc(nome)+'</b>'} no horário escolhido,
         mesmo com o painel fechado.
       </div>
       <div class="cp-lab">Mensagem</div>
@@ -14080,8 +15023,8 @@ function abrirAgendarChat(a, alvo, textoInicial){
     try{
       await api.agendarChat(alvo, txt, new Date(q).toISOString());
       await carregarAgendadosChat();
-      const inp=$('#ciInput'); if(inp) inp.value='';
-      fechar(); renderChatInterno(a); toast('Mensagem programada');
+      const inp=$('#ciInput'); if(inp){ inp.value=''; CHAT.rascunhos.delete(alvo); }
+      fechar(); cqRenderMensagens(true); toast('Mensagem programada');
     }catch(err){ toast('Falha: '+err.message); b.disabled=false; b.textContent='Programar'; }
   };
 }
@@ -14099,12 +15042,14 @@ function renderTarefas(a){
   const admin = !!(USUARIO&&USUARIO.admin);
   const nomeDe = id => (TAREFAS_EQUIPE.find(p=>p.id===id)||{}).nome || 'Usuário';
   const agora = Date.now();
-  const outros = ATENDENTES.filter(x=>x!==(USUARIO&&USUARIO.nome) && x!=='— Bot —');
+  // as tarefas ocupam o lado direito do chat; a lista de conversas continua
+  if(!a.querySelector(':scope > .ci-wrap.cq') || !$('#cqMain')){ ciAtivo='tarefas'; renderChatInterno(a); return; }
+  const main=$('#cqMain');
 
-  a.innerHTML=`<div class="ci-wrap${ciEmThread?' emThread':''}">
-    ${ciBarraLateral(outros)}
-    <div class="ci-main">
-      <div class="ci-head"><button class="ci-voltar only-mobile" id="ciVoltar">‹ Voltar</button>📋 Tarefas</div>
+  main.innerHTML=`
+      <div class="cq-head"><button class="ci-voltar only-mobile" id="ciVoltar" type="button">‹ Voltar</button>
+        <div class="cq-av grupo g" style="background:#b45309">📋</div><div class="cq-hinfo"><div class="cq-hn">Tarefas</div>
+        <div class="cq-hs">${admin?'Tarefas da equipe':'Suas tarefas'}</div></div></div>
       <div class="ci-thread" style="display:block;padding:16px;">
         <div class="tf-topo">
           <h3>${admin?'Tarefas da equipe':'Minhas tarefas'}</h3>
@@ -14128,10 +15073,8 @@ function renderTarefas(a){
             ${admin?`<button class="tf-del" data-tfdel="${t.id}" title="Excluir">🗑</button>`:''}
           </div>`;
         }).join('') : `<div class="tf-vazio">${admin?'Nenhuma tarefa criada. Use “Nova tarefa” para atribuir a alguém.':'Você não tem tarefas pendentes. 🎉'}</div>`}
-      </div>
-    </div>
-  </div>`;
-  ciLigarBarra(a);
+      </div>`;
+  cqRenderLista();                 // o contador de pendentes na lista acompanha
   ciAjustarAltura();
   const volt=$('#ciVoltar'); if(volt) volt.onclick=()=>{ ciEmThread=false; renderChatInterno(a); };
 
