@@ -5,6 +5,9 @@
   const VEICULOS = 'frota_veiculos';
   const LANCAMENTOS = 'frota_lancamentos';
   const VENCIMENTOS = 'frota_vencimentos';
+  const PLANOS = 'frota_planos';
+  const tiposVeiculo = { carro: 'Carro', utilitario: 'Utilitário', moto: 'Moto', caminhao: 'Caminhão', outro: 'Outro' };
+  const situacoesMulta = { a_pagar: 'A pagar', paga: 'Paga', recurso: 'Em recurso', indicado: 'Condutor indicado' };
   const tipos = ['abastecimento', 'manutencao', 'despesa'];
   // Documentos com prazo: rótulo, categoria da despesa e de quantos em quantos anos renova.
   const documentos = {
@@ -95,12 +98,32 @@
     }
   }
 
+  // Plano de manutenção por veículo (frota_planos). Sem a tabela, a ficha abre sem o plano.
+  let planosOk = null;
+  async function listarPlanos(usuarioId) {
+    try {
+      const linhas = await listar(PLANOS, usuarioId);
+      planosOk = true;
+      return linhas;
+    } catch (erro) {
+      if (!/infra\/frota\.sql/.test(erro.message)) throw erro;
+      planosOk = false;
+      return [];
+    }
+  }
+
+  // Técnicos do moviTec (para o "técnico que usa o veículo"). Quem não pode ver a lista fica sem ela.
+  async function listarTecnicos() {
+    const { data, error } = await sbClient.from('campo_tecnicos').select('id,nome,status').order('nome').limit(500);
+    return error || !Array.isArray(data) ? [] : data;
+  }
+
   async function carregar() {
     const usuarioId = await conferirSessao('ler');
-    const [veiculos, lancamentos, vencimentos] = await Promise.all([listar(VEICULOS, usuarioId), listar(LANCAMENTOS, usuarioId),
-      listarVencimentos(usuarioId)]);
+    const [veiculos, lancamentos, vencimentos, planos, tecnicos] = await Promise.all([listar(VEICULOS, usuarioId), listar(LANCAMENTOS, usuarioId),
+      listarVencimentos(usuarioId), listarPlanos(usuarioId), listarTecnicos().catch(() => [])]);
     baixa = await conferirBaixa(lancamentos);
-    return { veiculos, lancamentos, vencimentos };
+    return { veiculos, lancamentos, vencimentos, planos, tecnicos };
   }
 
   // Pendências do menu e do aviso: a mesma regra no banco (frota_pendencias) para todos.
@@ -206,7 +229,57 @@
       km_inicial: numero(campos.km_inicial, 'quilometragem inicial', 0, 2147483647, 0) ?? 0,
       responsavel: texto(campos.responsavel, 'responsável', 200), ativo: campos.ativo !== false,
       centro_custo: texto(campos.centro_custo, 'centro de custo', 200),
-      observacoes: texto(campos.observacoes, 'observações', 2000)
+      observacoes: texto(campos.observacoes, 'observações', 2000),
+      ...fichaVeiculo(campos)
+    };
+  }
+
+  // Ficha completa: tipo, combustível padrão, tanque, documentação e técnico que usa o veículo.
+  function fichaVeiculo(campos) {
+    const tipo = campos.tipo ? String(campos.tipo) : null;
+    if (tipo && !tiposVeiculo[tipo]) throw new Error('Confira o tipo do veículo.');
+    const renavam = String(campos.renavam ?? '').replace(/\D/g, '');
+    if (renavam && (renavam.length < 9 || renavam.length > 11)) throw new Error('O RENAVAM tem de 9 a 11 números.');
+    const chassi = String(campos.chassi ?? '').replace(/[\s.-]/g, '').toUpperCase();
+    if (chassi && !/^[A-HJ-NPR-Z0-9]{17}$/.test(chassi)) throw new Error('O chassi tem 17 letras e números (sem I, O e Q).');
+    const tecnico = campos.tecnico_id ? Number(campos.tecnico_id) : null;
+    if (tecnico !== null && (!Number.isInteger(tecnico) || tecnico <= 0)) throw new Error('Confira o técnico do veículo.');
+    return {
+      tipo, combustivel_padrao: texto(campos.combustivel_padrao, 'combustível padrão', 200),
+      tanque_litros: numero(campos.tanque_litros, 'capacidade do tanque', 0.01, 2000, 2),
+      renavam: renavam || null, chassi: chassi || null, cor: texto(campos.cor, 'cor', 60), tecnico_id: tecnico
+    };
+  }
+
+  function camposPlano(campos) {
+    if (!campos.veiculo_id) throw new Error('Selecione o veículo do plano.');
+    const intervalo_km = numero(campos.intervalo_km, 'intervalo em km', 1, 1000000, 0);
+    const intervalo_dias = numero(campos.intervalo_dias, 'intervalo em dias', 1, 3650, 0);
+    if (intervalo_km === null && intervalo_dias === null) throw new Error('Informe o intervalo em km, em dias ou os dois.');
+    return {
+      veiculo_id: campos.veiculo_id, servico: texto(campos.servico, 'serviço', 200, true), categoria: texto(campos.categoria, 'categoria', 200),
+      intervalo_km, intervalo_dias, ativo: campos.ativo !== false && campos.ativo !== 'false', observacoes: texto(campos.observacoes, 'observações', 2000)
+    };
+  }
+
+  async function salvarPlano(campos, original = null, idCriacao = null) {
+    try {
+      return await gravar(PLANOS, camposPlano(campos), original, idCriacao);
+    } catch (erro) {
+      if (/placa já está cadastrada/.test(erro.message)) throw new Error('Este serviço já está no plano deste veículo.');
+      throw erro;
+    }
+  }
+
+  // Multa: dados do auto e situação, só em despesa de categoria multa.
+  const ehMulta = campos => campos.tipo === 'despesa' && /multa|infra[cç][aã]o/i.test(String(campos.categoria || ''));
+  function camposMulta(campos) {
+    if (!ehMulta(campos)) return { multa_auto: null, multa_pontos: null, multa_vencimento: null, multa_situacao: null };
+    const situacao = campos.multa_situacao ? String(campos.multa_situacao) : null;
+    if (situacao && !situacoesMulta[situacao]) throw new Error('Confira a situação da multa.');
+    return {
+      multa_auto: texto(campos.multa_auto, 'auto de infração', 60), multa_pontos: numero(campos.multa_pontos, 'pontos', 0, 99, 0),
+      multa_vencimento: dataISO(campos.multa_vencimento, 'vencimento da multa'), multa_situacao: situacao
     };
   }
 
@@ -237,7 +310,9 @@
       combustivel: abastecimento ? texto(campos.combustivel, 'combustível', 200, true) : null,
       categoria: abastecimento ? null : texto(campos.categoria, 'categoria', 200),
       atende_previsao_id: manutencao && campos.atende_previsao_id ? String(campos.atende_previsao_id) : null,
-      observacoes: texto(campos.observacoes, 'observações', 2000)
+      observacoes: texto(campos.observacoes, 'observações', 2000),
+      condutor: texto(campos.condutor, 'condutor', 200),
+      ...camposMulta(campos)
     };
     if (baixa !== true) delete registro.atende_previsao_id;
     if ('anexos' in campos) registro.anexos = anexosValidos(campos.anexos);
@@ -489,7 +564,8 @@
 
   window.FrotaDados = Object.freeze({
     permissoes, carregar, pendencias, valorAbastecimento, documentos, somarAnos, situacaoVencimento,
-    documentosDisponivel: () => docs === true,
+    documentosDisponivel: () => docs === true, planosDisponivel: () => planosOk === true, tiposVeiculo, situacoesMulta, ehMulta,
+    salvarPlano, excluirPlano: original => excluir(PLANOS, original),
     financeiroDisponivel: () => !!financeiro()?.pode(), planosFinanceiro: () => financeiro()?.planos() || [],
     tituloFinanceiro: id => financeiro()?.titulo(id) || null, planoSugerido, lancarNoFinanceiro, acompanharFinanceiro, historico,
     excluirNoFinanceiro: async id => financeiro() ? financeiro().excluirAberto(id) : 'sem título', completarAbastecimento, resumir, odometro, baixaDisponivel: () => baixa === true,

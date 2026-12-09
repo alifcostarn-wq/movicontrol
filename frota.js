@@ -7,7 +7,7 @@
   const moeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
   const numero = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 4 });
   const tamanhoPagina = 30;
-  let pagina, sessao = 0, veiculos, lancamentos, vencimentos = [], filtroDocs, aba, filtros, limite, relatorio, filtroAgenda, buscaVeiculos, modoVeiculos, statusVeiculos, modal, anterior, gravando;
+  let pagina, sessao = 0, veiculos, lancamentos, vencimentos = [], planos = [], tecnicos = [], filtroDocs, aba, filtros, limite, relatorio, filtroAgenda, buscaVeiculos, modoVeiculos, statusVeiculos, modal, anterior, gravando;
   const dados = () => window.FrotaDados;
   const esc = valor => String(valor ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const hoje = () => {
@@ -40,6 +40,62 @@
   const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
   const juntar = lista => lista.length > 1 ? lista.slice(0, -1).join(', ') + ' e ' + lista.at(-1) : lista.join('');
   const placaDe = l => deVeiculo(l?.veiculo_id)?.placa || '';
+
+  // ---- Ficha do veículo, plano de manutenção e multas ----
+  const nomeTecnico = id => id == null ? null : (tecnicos.find(t => Number(t.id) === Number(id))?.nome || 'Técnico nº ' + id);
+  const situacoesPlano = ['Vencido', 'Próximo', 'Em dia', 'Sem registro', 'Inativo'];
+  const corPlano = [0, 1, 2, 3, 3];
+  const ehMultaL = l => !!(l.multa_auto || l.multa_situacao || l.multa_pontos != null || dados().ehMulta(l));
+  const recentes = (a, b) => b.data.localeCompare(a.data) || String(b.criado_em || '').localeCompare(String(a.criado_em || ''));
+  function textoPlano(s) {
+    const p = s.plano;
+    const intervalo = [p.intervalo_km ? 'a cada ' + valorKm(p.intervalo_km) : '', p.intervalo_dias ? (p.intervalo_km ? 'ou ' : 'a cada ') + plural(p.intervalo_dias, 'dia', 'dias') : '']
+      .filter(Boolean).join(' ');
+    const proximo = [s.proximaData ? dia(s.proximaData) : '', s.proximoKm != null ? valorKm(s.proximoKm) : ''].filter(Boolean).join(' ou ');
+    const ultimo = s.ultimo ? `Último: ${dia(s.ultimo.data)}${s.ultimo.km != null ? ' · ' + valorKm(s.ultimo.km) : ''}` : 'Ainda sem registro deste serviço';
+    return { intervalo, proximo, ultimo };
+  }
+  function cartasPlano(lista, editar = false) {
+    if (!lista.length) return vazio('Nenhum serviço no plano deste veículo.');
+    const p = dados().permissoes();
+    return `<ul class="frota-alertas">${lista.map(s => {
+      const t = textoPlano(s);
+      return `<li><div><b>${esc(s.plano.servico)}</b><small>${esc(t.intervalo)}</small><small>${esc(t.ultimo)}</small></div>
+        <div><span class="frota-status frota-status-${corPlano[s.ordem]}">${situacoesPlano[s.ordem]}</span>${t.proximo ? `<small>Próximo: ${esc(t.proximo)}</small>` : ''}</div>
+        <div class="frota-alerta-acoes">${editar && p.editar ? botao('editar-plano', 'Editar', '', s.plano.id) : ''}${editar && p.excluir ? botao('excluir-plano', 'Excluir', 'frota-perigo', s.plano.id) : ''}</div></li>`;
+    }).join('')}</ul>`;
+  }
+  // Intervalo do plano para o serviço que está sendo lançado (preenche a próxima manutenção).
+  function planoDoForm(form) {
+    const f = form.elements;
+    const tipo = f.tipo?.value || (form.querySelector('input[name="atende_previsao_id"]') ? 'manutencao' : '');
+    if (tipo !== 'manutencao' || !f.veiculo_id?.value) return null;
+    const alvo = { tipo: 'manutencao', categoria: f.categoria?.value, descricao: f.descricao?.value };
+    return planos.find(p => p.ativo && p.veiculo_id === f.veiculo_id.value && analise().atendePlano(p, alvo)) || null;
+  }
+  // Multa: o bloco aparece na despesa de categoria multa e traz o condutor para perto do auto.
+  function ajustarMulta(form) {
+    const f = form.elements, geral = form.querySelector('[data-condutor-geral]');
+    if (!geral) return;
+    const bloco = form.querySelector('[data-bloco-multa]');
+    const multa = !!bloco && dados().ehMulta({ tipo: f.tipo?.value, categoria: f.categoria?.value });
+    const doBloco = bloco?.querySelector('[data-condutor-multa]');
+    if (doBloco) {
+      if (multa && !geral.disabled) doBloco.value = doBloco.value || geral.value;
+      if (!multa && !doBloco.disabled) geral.value = geral.value || doBloco.value;
+      bloco.hidden = !multa;
+      for (const el of bloco.querySelectorAll('input, select')) el.disabled = !multa;
+    }
+    geral.disabled = multa; geral.closest('label').hidden = multa;
+  }
+
+  // Abastecimento com mais litros do que cabe no tanque cadastrado (5% de folga): provável erro de digitação.
+  function avisoTanque(campos) {
+    const v = deVeiculo(campos.veiculo_id), texto = String(campos.litros ?? '').replace(/\s/g, '');
+    const qtd = Number(texto.includes(',') ? texto.replace(/\./g, '').replace(',', '.') : texto);
+    if (campos.tipo !== 'abastecimento' || !v?.tanque_litros || !Number.isFinite(qtd) || qtd <= Number(v.tanque_litros) * 1.05) return [];
+    return [`${litros(qtd)} é mais do que cabe no tanque do ${v.placa} (${litros(Number(v.tanque_litros))}).`];
+  }
 
   // ---- Contas a Pagar ----
   function opcoesPlano(atual) {
@@ -184,6 +240,7 @@
       veiculos = lista.veiculos;
       lancamentos = lista.lancamentos;
       vencimentos = lista.vencimentos || [];
+      planos = lista.planos || []; tecnicos = lista.tecnicos || [];
       renderizar();
       contador();
     } catch (erro) {
@@ -206,7 +263,7 @@
     pagina.removeEventListener('submit', submeter);
     pagina.replaceChildren();
     pagina = null;
-    veiculos = []; lancamentos = []; vencimentos = [];
+    veiculos = []; lancamentos = []; vencimentos = []; planos = []; tecnicos = [];
   }
 
   function linhaAcao(acao, titulo, id) {
@@ -264,7 +321,7 @@
   const situacoes = ['Vencida', 'Próxima', 'Programada'];
   const todasAbas = { painel: 'Visão geral', veiculos: 'Veículos', historico: 'Lançamentos', agenda: 'Manutenções', documentos: 'Documentos', relatorios: 'Relatórios' };
   const abasVisiveis = () => Object.fromEntries(Object.entries(todasAbas).filter(([id]) => id !== 'documentos' || dados().documentosDisponivel()));
-  const tiposRelatorio = { veiculo: 'Por veículo', mes: 'Por mês', combustivel: 'Por combustível', categoria: 'Por categoria' };
+  const tiposRelatorio = { veiculo: 'Por veículo', mes: 'Por mês', combustivel: 'Por combustível', categoria: 'Por categoria', condutor: 'Multas por condutor' };
 
   const icones = {
     painel: '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/>',
@@ -497,6 +554,10 @@
     }
     if (relatorio === 'mes') return [...analise().agrupar(lista, l => l.data.slice(0, 7))]
       .sort(([a], [b]) => b.localeCompare(a)).map(([m, grupo]) => custo(formatarMes(m), grupo));
+    if (relatorio === 'condutor') return [...analise().agrupar(lista.filter(ehMultaL), l => l.condutor || 'Sem condutor informado')]
+      .map(([c, grupo]) => ({ ...custo(c, grupo), pontos: grupo.reduce((soma, l) => soma + Number(l.multa_pontos || 0), 0),
+        abertas: grupo.filter(l => !['paga', 'indicado'].includes(l.multa_situacao)).length }))
+      .sort((a, b) => b.pontos - a.pontos || b.total - a.total);
     if (relatorio === 'combustivel') return [...analise().agrupar(lista.filter(l => l.tipo === 'abastecimento'), l => l.combustivel)]
       .map(([c, grupo]) => custo(c, grupo)).sort((a, b) => b.total - a.total);
     return [...analise().agrupar(lista.filter(l => l.tipo !== 'abastecimento'), l => tipos[l.tipo] + ' · ' + (l.categoria || 'Sem categoria'))]
@@ -505,6 +566,8 @@
 
   function colunasRelatorio() {
     const col = (titulo, extrair, formato = esc) => ({ titulo, extrair, formato });
+    if (relatorio === 'condutor') return [col('Condutor', r => r.titulo), col('Multas', r => r.quantidade), col('Pontos', r => r.pontos),
+      col('Em aberto', r => r.abertas), col('Total', r => r.total, dinheiro)];
     const inicio = [col(tiposRelatorio[relatorio].replace(/^Por /, '').replace(/^./, c => c.toUpperCase()), r => r.titulo), col('Lançamentos', r => r.quantidade)];
     if (relatorio === 'combustivel') return [...inicio, col('Litros', r => r.litros, litros),
       col('Preço médio / L', r => r.litros ? Math.round(r.total / r.litros * 100) / 100 : null, moedaOuVazio), col('Total', r => r.total, dinheiro)];
@@ -532,9 +595,10 @@
         ${cartao('combustivel', 'relatorios', 'Grupos no relatório', linhas.length)}
       </div>
       <section class="frota-painel">
-      ${tituloCard(`Custos ${esc(tiposRelatorio[relatorio].toLowerCase())}`, '', 'relatorios')}
+      ${tituloCard(relatorio === 'condutor' ? 'Multas por condutor' : `Custos ${esc(tiposRelatorio[relatorio].toLowerCase())}`,
+        relatorio === 'condutor' ? 'Despesas de categoria multa no período, com pontos e quantas ainda estão em aberto.' : '', 'relatorios')}
       <div class="frota-titulo-secao"><label>Agrupar relatório<select data-filtro="relatorio">${sel}</select></label>
-      <div class="frota-acoes">${botao('csv-resumo', 'Exportar resumo CSV')}${botao('csv-detalhes', 'Exportar lançamentos CSV', 'btn-primary')}</div></div>
+      <div class="frota-acoes">${botao('pdf-frota', 'Relatório PDF')}${botao('csv-resumo', 'Exportar resumo CSV')}${botao('csv-detalhes', 'Exportar lançamentos CSV', 'btn-primary')}</div></div>
       ${relatorio === 'veiculo' ? '<p class="frota-nota">Custo por km usa a distância entre a primeira e a última leitura do período. Consumo usa os ciclos de tanque cheio fechados no período; o sinal ≈ indica uma estimativa pela média dos abastecimentos, quando ainda não há ciclo completo.</p>' : ''}
       ${linhas.length ? tabela(colunas.map(c => esc(c.titulo)), linhas.slice(0, limite).map(r => '<tr>' +
         colunas.map(c => '<td>' + c.formato(c.extrair(r), r) + '</td>').join('') + '</tr>').join('')) : vazio('Nenhum dado nesta seleção.')}
@@ -547,14 +611,16 @@
     const colunas = colunasRelatorio();
     const cabecalho = resumo ? colunas.map(c => c.titulo) : ['Data','Placa','Modelo','Centro de custo','Tipo','Categoria','Descrição',
       'Fornecedor','Responsável','Odômetro (km)','Valor (R$)','Combustível','Litros','Preço por litro','Tanque cheio',
-      'Forma de pagamento','Referência do comprovante','Próxima manutenção','Odômetro da próxima manutenção','Observações'];
+      'Forma de pagamento','Referência do comprovante','Próxima manutenção','Odômetro da próxima manutenção','Observações',
+      'Condutor','Auto de infração','Pontos','Vencimento da multa','Situação da multa'];
     const linhas = resumo ? dadosRelatorio().map(r => colunas.map(c => c.extrair(r))) : listaPeriodo()
       .sort((a, b) => b.data.localeCompare(a.data)).map(l => {
         const v = deVeiculo(l.veiculo_id);
         return [l.data, v?.placa, v?.modelo, v?.centro_custo, tipos[l.tipo], l.categoria, l.descricao, l.fornecedor,
           l.responsavel, l.km, Number(l.valor), l.combustivel, l.litros == null ? null : Number(l.litros),
           l.preco_litro == null ? null : Number(l.preco_litro), l.tanque_cheio == null ? '' : l.tanque_cheio ? 'Sim' : 'Não',
-          l.forma_pagamento, l.referencia_documento, l.proxima_data, l.proximo_km, l.observacoes];
+          l.forma_pagamento, l.referencia_documento, l.proxima_data, l.proximo_km, l.observacoes,
+          l.condutor, l.multa_auto, l.multa_pontos, l.multa_vencimento, dados().situacoesMulta[l.multa_situacao] || ''];
       });
     const url = URL.createObjectURL(new Blob([analise().csv(cabecalho, linhas)], { type: 'text/csv;charset=utf-8' }));
     const link = document.createElement('a');
@@ -661,7 +727,20 @@
       case 'historico-veiculo':
         fecharModal(); filtros = { veiculo: id, tipo: '', inicio: '', fim: '' }; aba = 'historico'; limite = tamanhoPagina; return renderizar();
       case 'mais': limite += tamanhoPagina; return renderizar();
-      case 'ver-veiculo': return detalhes('veiculo', deVeiculo(id));
+      case 'ver-veiculo': return fichaVeiculo(deVeiculo(id));
+      case 'plano-veiculo': return dialogoPlano(deVeiculo(id));
+      case 'voltar-ficha': return fichaVeiculo(deVeiculo(id));
+      case 'novo-plano': return formPlano(null, id);
+      case 'editar-plano': return formPlano(planos.find(x => x.id === id));
+      case 'excluir-plano': {
+        const item = planos.find(x => x.id === id);
+        confirmarExclusao('plano', item);
+        if (modal && item) modal.dataset.voltarPlano = item.veiculo_id;
+        return;
+      }
+      case 'sugerir-plano': return sugerirPlanoPadrao(deVeiculo(id));
+      case 'pdf-veiculo': return pdf(() => pdfVeiculo(deVeiculo(id)));
+      case 'pdf-frota': return pdf(pdfFrota);
       case 'ver-lancamento': return detalhes('lancamento', deLancamento(id));
       case 'novo-veiculo': return formVeiculo();
       case 'editar-veiculo': return formVeiculo(deVeiculo(id));
@@ -693,7 +772,11 @@
       case 'reabrir-vencimento': return formReabrirDoc(deVencimento(id));
       case 'excluir-vencimento': return confirmarExclusao('vencimento', deVencimento(id));
       case 'remover-anexo': return el.closest('form') && removerAnexo(el.closest('form'), id);
-      case 'cancelar': return fecharModal();
+      case 'cancelar': {
+        // Do formulário do plano, Cancelar volta para a lista de serviços do veículo.
+        const volta = modal?.dataset.voltarPlano;
+        return volta && !gravando && deVeiculo(volta) ? dialogoPlano(deVeiculo(volta)) : fecharModal();
+      }
     }
   }
 
@@ -721,12 +804,12 @@
       if (e.target.name === 'tipo') ajustarVencimento(e.target.form);
     } else if (modal && e.target.form?.dataset.fentidade === 'concluir') {
       ajustarConclusao(e.target.form);
-    } else if (modal && e.target.form) {
+    } else if (modal && e.target.form && !['veiculo', 'plano'].includes(e.target.form.dataset.fentidade)) {
       const form = e.target.form, campoNome = e.target.name;
       if (campoNome === 'tipo') trocarTipo(form, e.target.value);
       if (['veiculo_id', 'tipo'].includes(campoNome)) preencherPorVeiculo(form);
       if (['veiculo_id', 'data', 'tipo'].includes(campoNome)) { atualizarDicas(form); proximasPrevistas(form); }
-      if (campoNome === 'tipo' || campoNome === 'categoria') sugerirPlano(form);
+      if (campoNome === 'tipo' || campoNome === 'categoria') { sugerirPlano(form); ajustarMulta(form); }
       if (campoNome === 'data' && form.elements.fin_vencimento) sugerir(form.elements.fin_vencimento, e.target.value);
     }
   }
@@ -736,10 +819,12 @@
     if (!modal || !form) return;
     const campoNome = e.target.name;
     delete e.target.dataset.auto;   // digitou: deixa de ser sugestão
+    if (['veiculo', 'plano'].includes(form.dataset.fentidade)) return;
     if (trio.includes(campoNome)) calcularTrio(form, campoNome);
     if (campoNome === 'km' || campoNome === 'data') proximasPrevistas(form);
     if (['responsavel', 'forma_pagamento', 'referencia_documento'].includes(campoNome)) resumoMais(form);
-    if (campoNome === 'categoria' || campoNome === 'descricao') sugerirPlano(form);
+    if (campoNome === 'categoria' || campoNome === 'descricao') { sugerirPlano(form); proximasPrevistas(form); }
+    if (campoNome === 'categoria') ajustarMulta(form);
   }
 
   // Litros, preço e total: os dois últimos digitados definem o terceiro.
@@ -1009,7 +1094,205 @@
       campo('Ano', 'ano', v.ano, 'number', 'min="1886" max="2100" step="1"') + campo('Odômetro inicial (km) *', 'km_inicial', v.km_inicial ?? 0, 'number', 'required ' + kmAttrs) +
       campo('Responsável', 'responsavel', v.responsavel) + campo('Centro de custo', 'centro_custo', v.centro_custo) +
       selecao('Situação', 'ativo', opcao('true', 'Ativo', v.ativo ?? true) + opcao('false', 'Inativo', v.ativo ?? true)) +
+      `<details class="frota-mais frota-largo"${original && [v.tipo, v.combustivel_padrao, v.tanque_litros, v.renavam, v.chassi, v.cor, v.tecnico_id].some(x => x != null && x !== '') ? ' open' : ''}>
+        <summary>Ficha completa <small>tipo, combustível, tanque, RENAVAM, chassi, cor e técnico</small></summary><div class="frota-form">
+        ${selecao('Tipo', 'tipo', opcao('', 'Não informado', v.tipo || '') + Object.entries(dados().tiposVeiculo).map(([k, r]) => opcao(k, r, v.tipo || '')).join(''))}
+        ${campo('Combustível padrão', 'combustivel_padrao', v.combustivel_padrao, 'text', 'list="frota-combustiveis-veiculo" autocomplete="off"')}
+        ${lista('frota-combustiveis-veiculo', ['Gasolina comum', 'Gasolina aditivada', 'Etanol', 'Flex', 'Diesel S10', 'Diesel S500', 'GNV'])}
+        ${campoDecimal('Tanque (litros)', 'tanque_litros', v.tanque_litros, false)}
+        ${campo('Cor', 'cor', v.cor, 'text', 'maxlength="60"')}
+        ${campo('RENAVAM', 'renavam', v.renavam, 'text', 'inputmode="numeric" maxlength="11" pattern="[0-9]{9,11}" title="De 9 a 11 números"')}
+        ${campo('Chassi', 'chassi', v.chassi, 'text', 'maxlength="17" style="text-transform:uppercase" title="17 letras e números"')}
+        ${selecao('Técnico que usa (moviTec)', 'tecnico_id', opcao('', tecnicos.length ? 'Nenhum' : 'Lista de técnicos indisponível', v.tecnico_id ?? '') +
+          tecnicos.filter(t => t.status !== 'inativo' || Number(t.id) === Number(v.tecnico_id)).map(t => opcao(t.id, t.nome, v.tecnico_id ?? '')).join(''))}
+        <p class="frota-dica frota-largo">O técnico vê este veículo primeiro ao lançar abastecimento no moviTec. O tanque ajuda a conferir litros fora do esperado.</p>
+        </div></details>` +
       area('Observações', 'observacoes', v.observacoes));
+  }
+
+  // Ficha do veículo: indicadores de todo o histórico, plano, documentos, multas e últimos lançamentos.
+  function fichaVeiculo(v) {
+    if (!v) return;
+    const ind = analise().indicadoresVeiculo(v, lancamentos);
+    const agendaV = analise().agenda([v], lancamentos, hoje());
+    const plano = dados().planosDisponivel() ? analise().situacaoPlano(v, planos, lancamentos, hoje()) : null;
+    const docsV = vencimentos.filter(d => d.veiculo_id === v.id && !d.concluido_em).sort((a, b) => a.vencimento.localeCompare(b.vencimento));
+    const multas = lancamentos.filter(l => l.veiculo_id === v.id && ehMultaL(l)).sort(recentes);
+    const ultimos = lancamentos.filter(l => l.veiculo_id === v.id).sort(recentes).slice(0, 6);
+    const p = dados().permissoes();
+    const proxima = agendaV[0];
+    const kpi = (rotulo, valor, apoio = '', alerta = false) => `<div class="frota-ficha-kpi${alerta ? ' frota-ficha-kpi--alerta' : ''}"><span>${rotulo}</span><strong>${valor}</strong>${apoio ? `<small>${apoio}</small>` : ''}</div>`;
+    const pares = [['Tipo', dados().tiposVeiculo[v.tipo]], ['Marca', v.marca], ['Modelo', v.modelo], ['Ano', v.ano], ['Cor', v.cor],
+      ['Combustível padrão', v.combustivel_padrao], ['Tanque', v.tanque_litros ? litros(v.tanque_litros) : null], ['RENAVAM', v.renavam], ['Chassi', v.chassi],
+      ['Centro de custo', v.centro_custo], ['Responsável', v.responsavel], ['Técnico (moviTec)', nomeTecnico(v.tecnico_id)],
+      ['Odômetro inicial', valorKm(v.km_inicial)], ['Observações', v.observacoes], ['Cadastrado por', autoria(v.criado_por_nome, v.criado_em)]];
+    const pontos = multas.reduce((s, l) => s + Number(l.multa_pontos || 0), 0);
+    const podeExcluir = p.excluir && !lancamentos.some(l => l.veiculo_id === v.id) && !vencimentos.some(d => d.veiculo_id === v.id);
+    dialogo(nome(v), `<div class="frota-ficha">
+      <div class="frota-ficha-topo"><span class="frota-veiculo-placa">${esc(v.placa)}</span>${situacaoVeiculo(v)}
+        <span class="frota-ficha-sub">${esc([dados().tiposVeiculo[v.tipo], v.marca, v.modelo, v.ano].filter(Boolean).join(' · '))}</span></div>
+      <div class="frota-ficha-kpis">
+        ${kpi('Odômetro', esc(valorKm(ind.kmAtual)), ind.km ? esc(valorKm(ind.km)) + ' rodados' : '')}
+        ${kpi('Custo total', dinheiro(ind.total), ind.custoKm != null ? `${dinheiro(ind.custoKm)} por km` : `${ind.quantidade} lançamentos`)}
+        ${kpi('Consumo médio', esc(consumoTexto(ind.consumo)), ind.litros ? esc(litros(ind.litros)) + ' abastecidos' : '')}
+        ${kpi('Próxima manutenção', proxima ? esc(proxima.descricao) : '—', proxima ? esc([dia(proxima.proxima_data), proxima.proximo_km == null ? '' : valorKm(proxima.proximo_km)].filter(Boolean).join(' ou ')) : 'Nada programado', proxima?.ordem === 0)}
+      </div>
+      <section class="frota-ficha-secao"><h4>Dados do veículo</h4><dl class="frota-detalhes">${pares.filter(([, val]) => val != null && val !== '').map(([r, val]) =>
+        `<div><dt>${esc(r)}</dt><dd>${esc(val)}</dd></div>`).join('')}</dl></section>
+      ${plano ? `<section class="frota-ficha-secao"><h4>Plano de manutenção ${p.editar ? botao('plano-veiculo', 'Gerenciar plano', 'frota-link', v.id) : ''}</h4>${cartasPlano(plano)}</section>` : ''}
+      ${dados().documentosDisponivel() ? `<section class="frota-ficha-secao"><h4>Documentos em aberto</h4>${docsV.length ? cartasDocs(docsV) : vazio('Nenhum documento em aberto.')}</section>` : ''}
+      <section class="frota-ficha-secao"><h4>Multas ${multas.length ? `<small>${plural(multas.length, 'multa', 'multas')} · ${plural(pontos, 'ponto', 'pontos')}</small>` : ''}</h4>
+        ${multas.length ? tabela(['Data', 'Auto', 'Condutor', 'Pontos', 'Valor', 'Situação'], multas.slice(0, 8).map(l => `<tr><td>${esc(dia(l.data))}</td>
+          <td>${esc(l.multa_auto || '—')}</td><td>${esc(l.condutor || '—')}</td><td>${esc(l.multa_pontos ?? '—')}</td><td>${dinheiro(l.valor)}</td>
+          <td>${esc(dados().situacoesMulta[l.multa_situacao] || '—')}${l.multa_vencimento ? `<small> · vence ${esc(dia(l.multa_vencimento))}</small>` : ''}</td></tr>`).join('')) : vazio('Nenhuma multa registrada.')}</section>
+      <section class="frota-ficha-secao"><h4>Últimos lançamentos ${botao('historico-veiculo', 'Ver todos', 'frota-link', v.id)}</h4>
+        ${ultimos.length ? tabela(['Data', 'Tipo', 'Detalhe', 'Valor', ''], ultimos.map(l => `<tr><td>${esc(dia(l.data))}</td>
+          <td><span class="frota-tipo frota-tipo--${l.tipo}">${esc(tipos[l.tipo])}</span></td>
+          <td>${esc(l.tipo === 'abastecimento' ? [l.combustivel, litros(l.litros)].join(' · ') : l.descricao)}</td><td class="frota-num">${dinheiro(l.valor)}</td>
+          <td>${linhaAcao('ver-lancamento', 'Detalhes', l.id)}</td></tr>`).join('')) : vazio('Nenhum lançamento ainda.')}</section>
+      ${blocoHistorico(v.id)}
+      </div>
+      <div class="frota-rodape">${podeExcluir ? botao('excluir-veiculo', 'Excluir', 'frota-perigo', v.id) : ''}
+        ${botao('pdf-veiculo', 'Relatório PDF', '', v.id)}
+        ${p.editar ? botao('editar-veiculo', 'Editar', 'btn-primary', v.id) : botao('cancelar', 'Fechar')}</div>`);
+    modal.classList.add('frota-dialogo--largo');
+  }
+
+  function dialogoPlano(v) {
+    if (!v) return;
+    const lista = analise().situacaoPlano(v, planos, lancamentos, hoje());
+    const ja = new Set(lista.map(s => s.plano.servico.toLocaleLowerCase('pt-BR')));
+    const faltam = analise().planoPadrao(v.tipo).filter(x => !ja.has(x.servico.toLocaleLowerCase('pt-BR')));
+    const p = dados().permissoes();
+    dialogo('Plano de manutenção · ' + v.placa, `<p class="frota-nota">Serviços com intervalo em km, em dias ou os dois. Ao registrar a manutenção de um serviço do plano,
+      a próxima já fica programada na agenda, no contador do menu e no aviso diário.</p>${cartasPlano(lista, true)}
+      <div class="frota-rodape">${botao('voltar-ficha', 'Voltar à ficha', '', v.id)}
+        ${p.editar && faltam.length ? botao('sugerir-plano', `Sugerir plano padrão (${faltam.length})`, '', v.id) : ''}
+        ${p.editar ? botao('novo-plano', 'Adicionar serviço', 'btn-primary', v.id, 'mais') : ''}</div>`);
+    modal.classList.add('frota-dialogo--largo');
+  }
+
+  function formPlano(original, veiculoId) {
+    const pl = original || { veiculo_id: veiculoId, ativo: true };
+    const v = deVeiculo(pl.veiculo_id);
+    if (!v) return;
+    formulario(original ? 'Editar serviço do plano' : 'Adicionar serviço ao plano', 'plano', original,
+      `<input type="hidden" name="veiculo_id" value="${esc(v.id)}"><p class="frota-largo frota-dica">${esc(nome(v))}</p>` +
+      campo('Serviço *', 'servico', pl.servico, 'text', 'required list="frota-servicos" autocomplete="off" placeholder="Ex.: Troca de óleo"') +
+      lista('frota-servicos', sugestoes('categoria', ['Troca de óleo', 'Revisão', 'Alinhamento e balanceamento', 'Pneus', 'Freios', 'Bateria', 'Kit relação', 'Filtro de ar'], x => x.tipo === 'manutencao')) +
+      campo('Categoria', 'categoria', pl.categoria, 'text', 'list="frota-servicos" autocomplete="off"', '<small class="frota-dica">Use a mesma categoria dos lançamentos para o sistema reconhecer o serviço.</small>') +
+      campo('A cada (km)', 'intervalo_km', pl.intervalo_km, 'number', 'min="1" max="1000000" step="1" inputmode="numeric"') +
+      campo('A cada (dias)', 'intervalo_dias', pl.intervalo_dias, 'number', 'min="1" max="3650" step="1" inputmode="numeric"') +
+      selecao('Situação', 'ativo', opcao('true', 'Ativo', pl.ativo ?? true) + opcao('false', 'Inativo', pl.ativo ?? true)) +
+      area('Observações', 'observacoes', pl.observacoes));
+    if (modal) modal.dataset.voltarPlano = v.id;
+  }
+
+  async function sugerirPlanoPadrao(v) {
+    if (!v || gravando) return;
+    const ja = new Set(planos.filter(x => x.veiculo_id === v.id).map(x => x.servico.toLocaleLowerCase('pt-BR')));
+    const faltam = analise().planoPadrao(v.tipo).filter(x => !ja.has(x.servico.toLocaleLowerCase('pt-BR')));
+    gravando = true;
+    const versao = sessao;
+    try {
+      for (const item of faltam) {
+        const salvo = await dados().salvarPlano({ ...item, veiculo_id: v.id }, null, crypto.randomUUID());
+        if (versao !== sessao) return;
+        planos = [...planos.filter(x => x.id !== salvo.id), salvo];
+      }
+      gravando = false;
+      // renderizar refaz a página (e a janela aberta): a lista do plano abre depois.
+      renderizar(`${plural(faltam.length, 'serviço adicionado', 'serviços adicionados')} ao plano do ${v.placa}.`);
+      dialogoPlano(v);
+    } catch (erro) {
+      if (versao !== sessao) return;
+      gravando = false;
+      renderizar();
+      dialogoPlano(v);
+      modal.querySelector('.frota-rodape').insertAdjacentHTML('beforebegin', `<p class="frota-erro" role="alert">${esc(erro.message)}</p>`);
+    }
+  }
+
+  // ---- PDF ----
+  function pdf(gerar) {
+    try { gerar(); } catch (erro) {
+      const alvo = modal?.querySelector('.frota-rodape');
+      if (alvo) alvo.insertAdjacentHTML('beforebegin', `<p class="frota-erro" role="alert">${esc(erro.message)}</p>`);
+      else renderizar(erro.message || 'Não foi possível gerar o PDF.');
+    }
+  }
+  const txtMoeda = valor => moeda.format(Number(valor) || 0);
+  function pdfVeiculo(v) {
+    if (!v) return;
+    const ind = analise().indicadoresVeiculo(v, lancamentos);
+    const proxima = analise().agenda([v], lancamentos, hoje())[0];
+    const plano = dados().planosDisponivel() ? analise().situacaoPlano(v, planos, lancamentos, hoje()) : [];
+    const docsV = vencimentos.filter(d => d.veiculo_id === v.id && !d.concluido_em).sort((a, b) => a.vencimento.localeCompare(b.vencimento));
+    const multas = lancamentos.filter(l => l.veiculo_id === v.id && ehMultaL(l)).sort(recentes);
+    const ultimos = lancamentos.filter(l => l.veiculo_id === v.id).sort(recentes).slice(0, 20);
+    window.FrotaPDF.gerar({
+      titulo: nome(v), subtitulo: [dados().tiposVeiculo[v.tipo], v.marca, v.ano, v.centro_custo, v.ativo ? 'Ativo' : 'Inativo'].filter(Boolean).join(' · '),
+      kpis: [['Odômetro', valorKm(ind.kmAtual), ind.km ? valorKm(ind.km) + ' rodados' : ''],
+        ['Custo total', txtMoeda(ind.total), ind.custoKm != null ? txtMoeda(ind.custoKm) + ' por km' : ''],
+        ['Consumo médio', consumoTexto(ind.consumo), ind.litros ? litros(ind.litros) + ' abastecidos' : ''],
+        ['Próxima manutenção', proxima ? proxima.descricao : 'Nada programado', proxima ? [dia(proxima.proxima_data), proxima.proximo_km == null ? '' : valorKm(proxima.proximo_km)].filter(Boolean).join(' ou ') : '']],
+      secoes: [
+        { titulo: 'Dados do veículo', pares: [['Placa', v.placa], ['Modelo', v.modelo], ['Marca', v.marca], ['Ano', v.ano], ['Tipo', dados().tiposVeiculo[v.tipo]], ['Cor', v.cor],
+          ['Combustível padrão', v.combustivel_padrao], ['Tanque', v.tanque_litros ? litros(v.tanque_litros) : null], ['RENAVAM', v.renavam], ['Chassi', v.chassi],
+          ['Centro de custo', v.centro_custo], ['Responsável', v.responsavel], ['Técnico (moviTec)', nomeTecnico(v.tecnico_id)], ['Odômetro inicial', valorKm(v.km_inicial)]] },
+        { titulo: 'Custos (todo o histórico)', pares: [['Abastecimentos', txtMoeda(ind.abastecimento)], ['Manutenções', txtMoeda(ind.manutencao)],
+          ['Despesas', txtMoeda(ind.despesa)], ['Total', txtMoeda(ind.total)], ['Lançamentos', String(ind.quantidade)], ['Custo por km', ind.custoKm != null ? txtMoeda(ind.custoKm) : '—']] },
+        plano.length ? { titulo: 'Plano de manutenção', tabela: { cab: ['Serviço', 'Intervalo', 'Último', 'Próximo', 'Situação'], larguras: [3, 3, 3, 3, 2],
+          linhas: plano.map(s => { const t = textoPlano(s); return [s.plano.servico, t.intervalo, s.ultimo ? t.ultimo.replace('Último: ', '') : '—', t.proximo || '—', situacoesPlano[s.ordem]]; }) } } : null,
+        docsV.length ? { titulo: 'Documentos em aberto', tabela: { cab: ['Documento', 'Vencimento', 'Situação', 'Valor'], larguras: [4, 2, 3, 2], alinhar: [, , , 'direita'],
+          linhas: docsV.map(d => [rotuloDoc(d), dia(d.vencimento), situacoesDoc[situacaoDoc(d)] + ' · ' + prazoDoc(d), d.valor == null ? '—' : txtMoeda(d.valor)]) } } : null,
+        multas.length ? { titulo: 'Multas', tabela: { cab: ['Data', 'Auto', 'Condutor', 'Pontos', 'Situação', 'Valor'], larguras: [2, 2.4, 3, 1.4, 2.4, 2], alinhar: [, , , , , 'direita'],
+          linhas: multas.map(l => [dia(l.data), l.multa_auto || '—', l.condutor || '—', l.multa_pontos ?? '—', dados().situacoesMulta[l.multa_situacao] || '—', txtMoeda(l.valor)]) } } : null,
+        { titulo: 'Últimos lançamentos', vazio: 'Nenhum lançamento ainda.', tabela: { cab: ['Data', 'Tipo', 'Detalhe', 'Odômetro', 'Valor'], larguras: [2, 2.2, 5, 2.2, 2.2], alinhar: [, , , 'direita', 'direita'],
+          linhas: ultimos.map(l => [dia(l.data), tipos[l.tipo], l.tipo === 'abastecimento' ? [l.combustivel, litros(l.litros)].join(' · ') : l.descricao, l.km == null ? '—' : valorKm(l.km), txtMoeda(l.valor)]) } }
+      ],
+      arquivo: `frota-${v.placa}-${hoje()}.pdf`
+    });
+  }
+  function pdfFrota() {
+    const lista = listaPeriodo();
+    const escopo = emEscopo();
+    const r = dados().resumir(lista);
+    const consumos = analise().consumo(lancamentos, filtros.inicio, filtros.fim);
+    const geral = analise().consumoGeral(analise().consumo(lancamentos.filter(l => !filtros.veiculo || l.veiculo_id === filtros.veiculo), filtros.inicio, filtros.fim));
+    const porV = analise().porVeiculo(escopo, lista, consumos);
+    const meses = [...analise().agrupar(lista, l => l.data.slice(0, 7))].sort(([a], [b]) => b.localeCompare(a));
+    const atencao = analise().agenda(escopo, lancamentos, hoje()).filter(l => l.ordem < 2);
+    const docsAt = vencimentos.filter(d => docAtivo(d) && (!filtros.veiculo || d.veiculo_id === filtros.veiculo) && ['vencido', 'proximo'].includes(situacaoDoc(d)))
+      .sort((a, b) => a.vencimento.localeCompare(b.vencimento));
+    const pontosDe = g => g.reduce((s, l) => s + Number(l.multa_pontos || 0), 0);
+    const multas = [...analise().agrupar(lista.filter(ehMultaL), l => l.condutor || 'Sem condutor informado')]
+      .sort(([, a], [, b]) => pontosDe(b) - pontosDe(a) || dados().resumir(b).total - dados().resumir(a).total);
+    const periodo = filtros.inicio || filtros.fim ? `Período: ${dia(filtros.inicio) || 'início'} a ${dia(filtros.fim) || 'hoje'}` : 'Todo o histórico';
+    const total = porV.reduce((s, x) => s + x.total, 0);
+    const linhaTotal = ['Total', String(lista.length), txtMoeda(r.abastecimento), txtMoeda(r.manutencao), txtMoeda(r.despesa), txtMoeda(total), '', '', ''];
+    linhaTotal.negrito = true;
+    window.FrotaPDF.gerar({
+      titulo: 'Relatório da frota', subtitulo: [periodo, filtros.veiculo ? 'Veículo: ' + nome(deVeiculo(filtros.veiculo)) : `${escopo.filter(v => v.ativo).length} veículos ativos`].join(' · '),
+      kpis: [['Custo no período', txtMoeda(r.total), `${lista.length} lançamentos`], ['Combustível', litros(r.litros), r.litros ? txtMoeda(r.abastecimento / r.litros) + ' por litro' : ''],
+        ['Consumo médio', geral ? formatarMedia(geral.media, geral.aproximado) : '—', ''], ['Pendências', String(atencao.length + docsAt.length),
+          `${atencao.filter(l => l.ordem === 0).length + docsAt.filter(d => situacaoDoc(d) === 'vencido').length} vencidas`]],
+      secoes: [
+        { titulo: 'Custos por veículo', vazio: 'Nenhum veículo nesta seleção.', tabela: { cab: ['Veículo', 'Lanç.', 'Combustível', 'Manutenção', 'Despesas', 'Total', 'Km', 'R$/km', 'km/L'],
+          larguras: [4, 1.2, 2.4, 2.4, 2.2, 2.4, 1.8, 1.6, 1.6], alinhar: [, 'direita', 'direita', 'direita', 'direita', 'direita', 'direita', 'direita', 'direita'],
+          linhas: [...porV.map(x => [nome(x.veiculo), String(x.quantidade), txtMoeda(x.abastecimento), txtMoeda(x.manutencao), txtMoeda(x.despesa), txtMoeda(x.total),
+            x.km ? numero.format(x.km) : '—', x.km ? txtMoeda(x.total / x.km) : '—', x.consumo ? consumoTexto(x.consumo).replace(' km/L', '') : '—']), linhaTotal] } },
+        meses.length ? { titulo: 'Custos por mês', tabela: { cab: ['Mês', 'Lançamentos', 'Combustível', 'Manutenção', 'Despesas', 'Total'], alinhar: [, 'direita', 'direita', 'direita', 'direita', 'direita'],
+          linhas: meses.map(([m, g]) => { const x = dados().resumir(g); return [formatarMes(m), String(g.length), txtMoeda(x.abastecimento), txtMoeda(x.manutencao), txtMoeda(x.despesa), txtMoeda(x.total)]; }) } } : null,
+        { titulo: 'Manutenções que pedem atenção', vazio: 'Nenhuma manutenção vencida ou próxima.', tabela: { cab: ['Veículo', 'Serviço', 'Situação', 'Prazo'], larguras: [3, 4, 2, 3],
+          linhas: atencao.map(l => [nome(l.veiculo), l.descricao, situacoes[l.ordem], [dia(l.proxima_data), l.proximo_km == null ? '' : valorKm(l.proximo_km)].filter(Boolean).join(' ou ')]) } },
+        dados().documentosDisponivel() ? { titulo: 'Documentos a vencer', vazio: 'Nenhum documento vencido ou a vencer.', tabela: { cab: ['Documento', 'Veículo / condutor', 'Vencimento', 'Situação'], larguras: [3, 4, 2, 3],
+          linhas: docsAt.map(d => [rotuloDoc(d), alvoDoc(d), dia(d.vencimento), situacoesDoc[situacaoDoc(d)] + ' · ' + prazoDoc(d)]) } } : null,
+        multas.length ? { titulo: 'Multas por condutor', tabela: { cab: ['Condutor', 'Multas', 'Pontos', 'Total'], larguras: [5, 2, 2, 3], alinhar: [, 'direita', 'direita', 'direita'],
+          linhas: multas.map(([c, g]) => [c, String(g.length), String(pontosDe(g)), txtMoeda(dados().resumir(g).total)]) } } : null
+      ],
+      arquivo: `frota-relatorio-${hoje()}.pdf`
+    });
   }
 
   function campoKm(l, obrigatorio) {
@@ -1051,7 +1334,16 @@
       lista('frota-fornecedores', sugestoes('fornecedor', [], x => x.tipo !== 'abastecimento')) +
       campoKm(l, false) +
       (manutencao ? campo('Próxima manutenção (data)', 'proxima_data', l.proxima_data, 'date') +
-        campo('Próxima manutenção (km)', 'proximo_km', l.proximo_km, 'number', kmAttrs) : '');
+        campo('Próxima manutenção (km)', 'proximo_km', l.proximo_km, 'number', kmAttrs) +
+        '<p class="frota-dica frota-largo" data-dica-plano aria-live="polite"></p>' : '') +
+      (tipo === 'despesa' ? `<div class="frota-form frota-largo frota-bloco-multa" data-bloco-multa hidden>
+        <p class="frota-rotulo frota-largo">Dados da multa</p>
+        ${campo('Condutor (quem dirigia)', 'condutor', l.condutor, 'text', 'list="frota-condutores" autocomplete="off" data-condutor-multa disabled')}
+        ${campo('Auto de infração', 'multa_auto', l.multa_auto, 'text', 'maxlength="60" disabled')}
+        ${campo('Pontos na CNH', 'multa_pontos', l.multa_pontos, 'number', 'min="0" max="99" step="1" inputmode="numeric" disabled')}
+        ${campo('Vencimento da multa', 'multa_vencimento', l.multa_vencimento, 'date', 'disabled')}
+        ${selecao('Situação', 'multa_situacao', opcao('', 'Não informada', l.multa_situacao || '') + Object.entries(dados().situacoesMulta).map(([k, r]) => opcao(k, r, l.multa_situacao || '')).join(''), 'disabled')}
+        </div>` : '');
   }
 
   function formLancamento(original, opcoes = {}) {
@@ -1073,7 +1365,7 @@
     } else if (original?.atende_previsao_id) {
       topo = `<input type="hidden" name="atende_previsao_id" value="${esc(original.atende_previsao_id)}">`;
     }
-    const extras = [l.responsavel, l.forma_pagamento, l.referencia_documento, l.observacoes].some(Boolean) || (l.anexos || []).length > 0;
+    const extras = [l.responsavel, l.forma_pagamento, l.referencia_documento, l.observacoes, l.condutor].some(Boolean) || (l.anexos || []).length > 0;
     const pessoas = sugestoes('responsavel', [...new Set(veiculos.map(v => v.responsavel).filter(Boolean))]);
     formulario(original ? 'Editar lançamento' : previsao ? 'Registrar realização' : 'Registrar lançamento', 'lancamento', original,
       topo + (previsao ? '' : chipsTipo(tipo, !!original)) +
@@ -1086,6 +1378,8 @@
       `<details class="frota-mais frota-largo"${original && extras ? ' open' : ''}><summary>Mais informações <small data-resumo-mais></small></summary>
         <div class="frota-form">
         ${campo('Responsável', 'responsavel', l.responsavel, 'text', 'list="frota-pessoas" autocomplete="off"')}${lista('frota-pessoas', pessoas)}
+        ${campo('Condutor', 'condutor', l.condutor, 'text', 'list="frota-condutores" autocomplete="off" data-condutor-geral')}
+        ${lista('frota-condutores', [...new Set([...lancamentos.map(x => x.condutor), ...tecnicos.map(t => t.nome), ...veiculos.map(v => v.responsavel)].filter(Boolean))].slice(0, 60))}
         ${campo('Forma de pagamento', 'forma_pagamento', l.forma_pagamento, 'text', 'list="frota-pagamentos" autocomplete="off"')}
         ${lista('frota-pagamentos', sugestoes('forma_pagamento', ['Pix', 'Cartão de crédito', 'Cartão de débito', 'Cartão combustível', 'Boleto', 'Dinheiro']))}
         ${campo('Referência do comprovante', 'referencia_documento', l.referencia_documento, 'text', 'placeholder="Nº do cupom ou da nota"')}
@@ -1110,6 +1404,7 @@
     desenharAnexos(form);
     if (form.elements.fin_vencimento) form.elements.fin_vencimento.dataset.auto = '1';
     ajustarFinanceiro(form);
+    ajustarMulta(form);
   }
 
   // Lança no Contas a Pagar um lançamento que já existe (ex.: abastecimento do moviTec).
@@ -1156,10 +1451,20 @@
   }
 
   // Na realização de uma previsão, a próxima repete o mesmo intervalo (dias e km) a partir de agora.
+  // Sem previsão em realização, usa o intervalo do plano de manutenção do veículo para o serviço digitado.
   function proximasPrevistas(form) {
     const f = form.elements;
     if (!f.proxima_data || !f.proximo_km) return;
-    const dias = Number(form.dataset.intervaloDias), intervalo = Number(form.dataset.intervaloKm);
+    let dias = Number(form.dataset.intervaloDias), intervalo = Number(form.dataset.intervaloKm);
+    const dica = form.querySelector('[data-dica-plano]');
+    if (!dias && !intervalo && !form.dataset.fid) {
+      const p = planoDoForm(form);
+      dias = p?.intervalo_dias || 0; intervalo = p?.intervalo_km || 0;
+      if (dica) dica.textContent = p ? `Pelo plano de manutenção (${p.servico}): ${textoPlano({ plano: p }).intervalo}.` : '';
+      sugerir(f.proxima_data, dias && f.data.value ? analise().deslocarData(f.data.value, dias) : '');
+      sugerir(f.proximo_km, intervalo && f.km.value !== '' && Number.isFinite(Number(f.km.value)) ? String(Number(f.km.value) + intervalo) : '');
+      return;
+    }
     if (dias && f.data.value) sugerir(f.proxima_data, analise().deslocarData(f.data.value, dias));
     if (intervalo && f.km.value !== '' && Number.isFinite(Number(f.km.value))) sugerir(f.proximo_km, String(Number(f.km.value) + intervalo));
   }
@@ -1172,8 +1477,11 @@
   function trocarTipo(form, tipo) {
     const f = form.elements;
     const manter = { km: f.km?.value, fornecedor: f.fornecedor?.dataset.auto ? '' : f.fornecedor?.value };
+    const condutorMulta = form.querySelector('[data-condutor-multa]:not(:disabled)'), geral = form.querySelector('[data-condutor-geral]');
+    if (condutorMulta && geral && !geral.value) geral.value = condutorMulta.value;
     form.querySelector('.frota-especificos').innerHTML = camposTipo(tipo, manter, true);
     delete form.dataset.ordemTrio;
+    ajustarMulta(form);
     form.querySelector('.frota-confirmar').textContent = '';
   }
 
@@ -1332,12 +1640,13 @@
   function confirmarExclusao(entidade, original) {
     if (!original) return;
     const rotulo = entidade === 'veiculo' ? nome(original) : entidade === 'vencimento' ? rotuloDoc(original) + ' · ' + dia(original.vencimento)
+      : entidade === 'plano' ? original.servico + ' do plano do ' + (deVeiculo(original.veiculo_id)?.placa || 'veículo')
       : tipos[original.tipo] + ' de ' + dia(original.data) + ' · ' + (deVeiculo(original.veiculo_id)?.placa || '');
     const titulo = entidade === 'lancamento' && original.financeiro_id ? dados().tituloFinanceiro(original.financeiro_id) : null;
     const notaFin = !original.financeiro_id || entidade !== 'lancamento' ? ''
       : titulo?.aberto ? '<p class="frota-largo frota-dica">O título em aberto no Contas a Pagar também será excluído (fica no histórico do financeiro).</p>'
       : '<p class="frota-largo frota-dica">O título no Contas a Pagar já foi baixado ou não está visível para você: ele continua lá.</p>';
-    formulario('Excluir ' + entidade.replace('veiculo', 'veículo').replace('lancamento', 'lançamento'), entidade, original,
+    formulario('Excluir ' + entidade.replace('veiculo', 'veículo').replace('lancamento', 'lançamento').replace('plano', 'serviço do plano'), entidade, original,
       `<p class="frota-largo">Excluir permanentemente <strong>${esc(rotulo)}</strong>?</p>${notaFin}`, { excluir: true });
   }
 
@@ -1355,7 +1664,9 @@
     const form = e.target, entidade = form.dataset.fentidade, excluir = form.dataset.excluir === 'true';
     const veiculo = entidade === 'veiculo';
     const doc = ['vencimento', 'concluir', 'reabrir-doc'].includes(entidade);
-    const original = veiculo ? deVeiculo(form.dataset.fid) : doc ? deVencimento(form.dataset.fid) : deLancamento(form.dataset.fid);
+    const ehPlano = entidade === 'plano';
+    const original = veiculo ? deVeiculo(form.dataset.fid) : doc ? deVencimento(form.dataset.fid) : ehPlano ? planos.find(x => x.id === form.dataset.fid) : deLancamento(form.dataset.fid);
+    const planoVeiculo = ehPlano ? (original?.veiculo_id || form.elements.veiculo_id?.value) : null;
     const outro = e.submitter?.value === 'outro';
     const versao = sessao;
     const aviso = form.querySelector('.frota-erro'), caixa = form.querySelector('.frota-confirmar');
@@ -1365,9 +1676,9 @@
     if (entidade === 'lancamento' && !excluir) {
       if (original) campos.tipo = original.tipo;
       // Leitura estranha do odômetro (ou data futura) pede uma confirmação antes de gravar.
-      const chave = [campos.veiculo_id, campos.data, campos.km ?? ''].join('|');
-      const avisos = analise().conferirOdometro(deVeiculo(campos.veiculo_id), lancamentos,
-        { id: original?.id, data: campos.data, km: campos.km }, hoje());
+      const chave = [campos.veiculo_id, campos.data, campos.km ?? '', campos.litros ?? ''].join('|');
+      const avisos = [...analise().conferirOdometro(deVeiculo(campos.veiculo_id), lancamentos,
+        { id: original?.id, data: campos.data, km: campos.km }, hoje()), ...avisoTanque(campos)];
       if (avisos.length && form.dataset.confirmado !== chave) {
         form.dataset.chave = chave;
         form.dataset.acao = outro ? 'outro' : 'salvar';
@@ -1384,7 +1695,14 @@
       const api = dados();
       if (!api.permissoes()[excluir ? 'excluir' : 'editar']) throw new Error('Seu perfil não permite essa alteração.');
       let mensagem, salvo = null;
-      if (excluir) {
+      if (ehPlano) {
+        if (excluir) await api.excluirPlano(original);
+        else campos.ativo = campos.ativo !== 'false';
+        const salvoPlano = excluir ? null : await api.salvarPlano(campos, original, form.dataset.criacao);
+        if (versao !== sessao) return;
+        planos = excluir ? planos.filter(x => x.id !== original.id) : [...planos.filter(x => x.id !== salvoPlano.id), salvoPlano];
+        mensagem = excluir ? 'Serviço removido do plano.' : 'Plano de manutenção salvo.';
+      } else if (excluir) {
         if (veiculo) await api.excluirVeiculo(original);
         else if (doc) await api.excluirVencimento(original);
         else await api.excluirLancamento(original);
@@ -1457,6 +1775,7 @@
       fecharModal();
       renderizar(mensagem);
       contador();
+      if (ehPlano && deVeiculo(planoVeiculo)) dialogoPlano(deVeiculo(planoVeiculo));
       if (outro && salvo && !veiculo) formLancamento(null, { tipo: salvo.tipo, data: salvo.data });
     } catch (erro) {
       if (versao !== sessao) return;

@@ -191,6 +191,60 @@
     }).sort((a, b) => b.total - a.total || a.veiculo.placa.localeCompare(b.veiculo.placa));
   }
 
+  // Plano de manutenção: uma manutenção atende o item quando a categoria ou a descrição
+  // trazem o serviço do plano ("Troca de óleo" atende "Troca de óleo e filtro").
+  const simples = texto => normalizar(texto).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  function atendePlano(plano, l) {
+    if (l.tipo !== 'manutencao') return false;
+    const alvos = [plano.categoria, plano.servico].map(simples).filter(Boolean);
+    const categoria = simples(l.categoria), descricao = simples(l.descricao);
+    return alvos.some(a => categoria === a || descricao === a || descricao.includes(a));
+  }
+
+  // Situação de cada item: último serviço, próximo por data e km e o que falta.
+  // ordem: 0 vencido, 1 próximo (30 dias ou 500 km), 2 em dia, 3 sem registro, 4 inativo.
+  function situacaoPlano(veiculo, planos, lancamentos, hoje) {
+    const historico = lancamentos.filter(l => l.veiculo_id === veiculo.id && l.data <= hoje);
+    const kmAtual = window.FrotaDados.odometro(veiculo, historico);
+    const limite = deslocarData(hoje, 30);
+    return planos.filter(p => p.veiculo_id === veiculo.id).map(p => {
+      const ultimo = historico.filter(l => atendePlano(p, l)).sort(porLeitura).at(-1) || null;
+      const proximaData = ultimo && p.intervalo_dias ? deslocarData(ultimo.data, p.intervalo_dias) : null;
+      const proximoKm = ultimo && ultimo.km != null && p.intervalo_km ? Number(ultimo.km) + p.intervalo_km : null;
+      let ordem = 2;
+      if (!p.ativo) ordem = 4;
+      else if (!ultimo) ordem = 3;
+      else if ((proximaData && proximaData <= hoje) || (proximoKm != null && proximoKm <= kmAtual)) ordem = 0;
+      else if ((proximaData && proximaData <= limite) || (proximoKm != null && proximoKm - kmAtual <= 500)) ordem = 1;
+      return { plano: p, ultimo, proximaData, proximoKm, kmAtual, ordem };
+    }).sort((a, b) => a.ordem - b.ordem || a.plano.servico.localeCompare(b.plano.servico, 'pt-BR'));
+  }
+
+  // Planos sugeridos por tipo de veículo (intervalos comuns; ajustáveis depois).
+  const planosPadrao = {
+    moto: [['Troca de óleo', 'Troca de óleo', 3000, 90], ['Kit relação', 'Kit relação', 15000, null], ['Revisão', 'Revisão', 6000, 180],
+      ['Pneus', 'Pneus', 15000, null]],
+    carro: [['Troca de óleo', 'Troca de óleo', 10000, 180], ['Revisão', 'Revisão', 10000, 365], ['Alinhamento e balanceamento', 'Alinhamento e balanceamento', 10000, null],
+      ['Pneus', 'Pneus', 40000, null], ['Freios', 'Freios', 20000, null]]
+  };
+  planosPadrao.utilitario = planosPadrao.carro;
+  planosPadrao.caminhao = [['Troca de óleo', 'Troca de óleo', 15000, 180], ['Revisão', 'Revisão', 20000, 365], ['Pneus', 'Pneus', 60000, null], ['Freios', 'Freios', 30000, null]];
+  planosPadrao.outro = planosPadrao.carro;
+  const planoPadrao = tipo => (planosPadrao[tipo] || planosPadrao.carro).map(([servico, categoria, intervalo_km, intervalo_dias]) =>
+    ({ servico, categoria, intervalo_km, intervalo_dias }));
+
+  // Indicadores de todo o histórico de um veículo: custo, km rodados, custo por km e consumo.
+  function indicadoresVeiculo(veiculo, lancamentos) {
+    const linhas = lancamentos.filter(l => l.veiculo_id === veiculo.id);
+    const leituras = linhas.filter(l => l.km != null).sort(porLeitura);
+    const inicio = Number(veiculo.km_inicial ?? leituras[0]?.km ?? 0);
+    const atual = window.FrotaDados.odometro(veiculo, linhas);
+    const km = Math.max(0, atual - inicio);
+    const resumo = window.FrotaDados.resumir(linhas);
+    const c = consumo(lancamentos.filter(l => l.veiculo_id === veiculo.id), '', '').get(veiculo.id) || null;
+    return { ...resumo, quantidade: linhas.length, kmAtual: atual, km, custoKm: km ? resumo.total / km : null, consumo: c };
+  }
+
   function csv(cabecalho, linhas) {
     const celula = valor => {
       let s = String(valor ?? '');
@@ -203,6 +257,6 @@
 
   window.FrotaAnalise = {
     agrupar, agenda, consumo, consumoGeral, consumoPorAbastecimento, conferirOdometro, csv, deslocarData,
-    periodoAnterior, porVeiculo, previsoesBaixadas, ultimaLeitura
+    periodoAnterior, porVeiculo, previsoesBaixadas, ultimaLeitura, atendePlano, situacaoPlano, planoPadrao, indicadoresVeiculo
   };
 })();
