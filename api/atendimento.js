@@ -6677,6 +6677,7 @@ function finCfgPadrao() {
     dias_semana: [0, 1, 2, 3, 4, 5, 6],
     destinatarios: [], avisar_sem_contas: false,
     eventos_ativo: false,      // baixa / cancelamento / estorno, na hora
+    frota_ativo: true,         // vencimentos da frota junto com o lembrete diário
   };
 }
 
@@ -7132,6 +7133,126 @@ async function avisarContasAPagar(e, { forcar = false } = {}) {
     vencidas: dados.vencidas.length, vencidas_valor: dados.total.vencidas,
     vence_hoje: dados.hoje.length, proximas: dados.proximas.length,
   };
+}
+
+// ============================================================================
+// FROTA — documentos (IPVA, licenciamento, seguro, CNH...) e manutenções vencidos
+// ou perto de vencer. Mesmos números, dias e hora do lembrete de contas a pagar,
+// numa mensagem separada e só quando há o que avisar. A regra é a do banco
+// (frota_pendencias), a mesma do contador do menu Veículos no MoviOne.
+// ============================================================================
+const FROTA_DIAS = 30;          // manutenção por data: avisa 30 dias antes (por km: 500 km)
+const FROTA_MAX_ITENS = 8;      // linhas nomeadas na mensagem; o resto vira "e mais N"
+
+async function frotaPendencias(e, hojeISO) {
+  const r = await sb(e, 'rpc/frota_pendencias', { method: 'POST', body: { p_hoje: hojeISO, p_dias: FROTA_DIAS } });
+  return Array.isArray(r) ? r : [];
+}
+
+function frotaKm(n) {
+  return String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' km';
+}
+
+function frotaLinha(p, hojeISO) {
+  const desc = String(p.descricao || '').trim();
+  // CNH já traz o nome do condutor na descrição; os demais levam a placa na frente
+  const quem = p.placa && !desc.includes(p.placa) ? `${p.placa} · ` : '';
+  const prazo = [];
+  if (p.vencimento) {
+    const dias = Math.round((Date.parse(p.vencimento + 'T00:00:00Z') - Date.parse(hojeISO + 'T00:00:00Z')) / 86400000);
+    prazo.push(dias < 0 ? `venceu ${finDiaMes(p.vencimento)} _(${-dias}d)_` : dias === 0 ? 'vence *hoje*'
+      : `${finDiaMes(p.vencimento)} _(em ${dias}d)_`);
+  }
+  if (p.km_previsto != null) prazo.push(`${frotaKm(p.km_previsto)} _(atual ${frotaKm(p.km_atual)})_`);
+  return `• ${quem}${desc}${prazo.length ? ' — ' + prazo.join(' ou ') : ''}`;
+}
+
+function frotaTexto(linhas, { iso, semana }) {
+  const ordem = (a, b) => String(a.vencimento || '9999').localeCompare(String(b.vencimento || '9999'))
+    || String(a.placa || '').localeCompare(String(b.placa || ''));
+  const venc = linhas.filter(p => p.situacao === 'vencido').sort(ordem);
+  const prox = linhas.filter(p => p.situacao !== 'vencido').sort(ordem);
+  const partes = [`🚗 *Frota* · ${FIN_SEMANA_CURTA[semana]} ${finDiaMes(iso)}`];
+  let vagas = FROTA_MAX_ITENS;
+  const bloco = (titulo, itens) => {
+    if (!itens.length) return;
+    const nomeados = itens.slice(0, Math.max(vagas, 1));
+    vagas -= nomeados.length;
+    const resto = itens.length - nomeados.length;
+    partes.push([`\n${titulo} _(${itens.length})_`, ...nomeados.map(p => frotaLinha(p, iso)),
+      ...(resto > 0 ? [`_e mais ${resto}_`] : [])].join('\n'));
+  };
+  bloco('🔴 *Vencidos*', venc);
+  bloco('🟡 *Perto de vencer*', prox);
+  partes.push('\n_Detalhes e baixa em MoviOne › Veículos._');
+  return partes.join('\n');
+}
+
+async function avisarFrota(e, { forcar = false } = {}) {
+  const cfg = await finCfg(e);
+  if (cfg.frota_ativo === false) return { frota: 'desligado' };
+  if (!forcar && cfg.ativo !== true) return { frota: 'lembrete desligado' };
+
+  const destinos = [...new Set((Array.isArray(cfg.destinatarios) ? cfg.destinatarios : [])
+    .map(d => normalizarFone(typeof d === 'string' ? d : (d && d.telefone) || ''))
+    .filter(f => f && f.length >= 12))];
+  if (!destinos.length) return { frota: 'sem destinatário' };
+
+  const agora = partesNoFuso(new Date(), cfg.fuso);
+  if (!forcar) {
+    const diasOk = Array.isArray(cfg.dias_semana) && cfg.dias_semana.length ? cfg.dias_semana : [0, 1, 2, 3, 4, 5, 6];
+    if (!diasOk.includes(agora.semana)) return { frota: 'hoje não é dia de enviar' };
+    const [hc, mc] = String(cfg.hora || '08:00').split(':').map(Number);
+    const alvo = (Number.isFinite(hc) ? hc : 8) * 60 + (Number.isFinite(mc) ? mc : 0);
+    if (agora.minutos < alvo) return { frota: 'antes da hora' };
+    const jaHoje = await sb(e, `frota_avisos_envios?dia=eq.${agora.iso}&select=destino`).catch(() => null);
+    if (Array.isArray(jaHoje) && destinos.every(d => jaHoje.some(x => String(x.destino) === d))) return { frota: 'já enviado hoje' };
+    if (!(await pegarTrava(e, 'frota_aviso', 900))) return { frota: 'aguardando a próxima rodada' };
+  }
+
+  let linhas;
+  try { linhas = await frotaPendencias(e, agora.iso); }
+  catch (err) {
+    // banco sem a estrutura da frota (infra/frota-v2.sql): não é erro do lembrete
+    if (/frota_pendencias|PGRST202|42883|PGRST205|42P01/.test(err.message || '')) return { frota: 'sem a estrutura da frota' };
+    throw err;
+  }
+  if (!linhas.length) return { frota: 'nada a avisar' };
+  const vencidos = linhas.filter(p => p.situacao === 'vencido').length;
+  const texto = frotaTexto(linhas, agora);
+
+  let enviados = 0, falhas = 0, jaEnviados = 0;
+  for (const fone of destinos) {
+    // unique(dia, destino) é a trava: duas passadas do cron não mandam duas vezes
+    let claim = null;
+    try {
+      claim = await sbUm(e, 'frota_avisos_envios', {
+        method: 'POST', prefer: 'return=representation',
+        body: { dia: agora.iso, destino: fone, status: 'enviando', manual: !!forcar, vencidos, proximos: linhas.length - vencidos },
+      });
+    } catch (err) {
+      if (/\b409\b|23505|duplicate key/i.test(err.message || '')) { jaEnviados++; continue; }
+      console.error('[frota] claim:', err.message);
+      falhas++; continue;
+    }
+    if (!claim) { falhas++; continue; }
+    try {
+      const envio = await waEnviar(e, fone, texto);
+      enviados++;
+      await sb(e, `frota_avisos_envios?id=eq.${claim.id}`, {
+        method: 'PATCH', prefer: 'return=minimal',
+        body: { status: 'enviado', enviado_em: new Date().toISOString(), wa_id: idDaEvolution(envio) },
+      }).catch(() => {});
+    } catch (err) {
+      falhas++;
+      console.error('[frota] envio:', err.message);
+      await sb(e, `frota_avisos_envios?id=eq.${claim.id}`, {
+        method: 'PATCH', prefer: 'return=minimal',
+        body: { status: 'erro', erro: String(err.message || '').slice(0, 300) },
+      }).catch(() => {});
+    }
+  }
+  return { frota: 'ok', enviados, falhas, ja_enviados: jaEnviados, vencidos, proximos: linhas.length - vencidos };
 }
 
 function cobDiasEntre(a, b) {
@@ -8438,6 +8559,12 @@ async function tratarCron(e) {
   catch (err) { console.error('[movimentos]', err.message); movimentos = { erro: err.message }; }
   etapa('movimentos');
 
+  // frota: documentos e manutenções vencidos ou perto de vencer, na hora do lembrete
+  let frota = null;
+  try { frota = await avisarFrota(e); }
+  catch (err) { console.error('[frota]', err.message); frota = { erro: err.message }; }
+  etapa('frota');
+
   // a IA aprende com os atendimentos finalizados e cuida sozinha da base:
   // guarda o que vale para todos, descarta o repetido e o que não serve, e
   // tira o que não aparece mais. Por último e com orçamento de tempo: é o que
@@ -8458,7 +8585,7 @@ async function tratarCron(e) {
            bot_parado: { despedidas: encerradas, para_fila: enfileiradas, caladas: encerradasMudas },
            espera: { movidas, avisadas, encerradas: encerradasHumano },
            pesquisas_encerradas: pesquisasEncerradas, sessoes_expiradas: sessoes,
-           cobranca: auto, campanhas, pagamento, interno, fila_chat: filaChat, aniversario, contas, movimentos };
+           cobranca: auto, campanhas, pagamento, interno, fila_chat: filaChat, aniversario, contas, movimentos, frota };
 }
 
 // ============================================================================
@@ -11717,8 +11844,13 @@ async function handler(req, res) {
         const movimentos = await sb(e,
           'atend_financeiro_eventos?select=id,evento,parcial,descricao,valor,conta,autor_email,'
           + 'ocorrido_em,status,erro&order=ocorrido_em.desc&limit=8').catch(() => []);
+        let frotaPrevia = null;
+        if (cfg.frota_ativo !== false) {
+          const fl = await frotaPendencias(e, agora.iso).catch(() => null);
+          if (fl) frotaPrevia = fl.length ? frotaTexto(fl, agora) : '🚗 *Frota*\n\n✅ Nada vencido nem perto de vencer hoje. Nesses dias a mensagem da frota não sai.';
+        }
         return res.status(200).json({
-          ok: true, config: cfg, hoje: agora.iso, sugestao,
+          ok: true, config: cfg, hoje: agora.iso, sugestao, frota_previa: frotaPrevia,
           movimentos: (movimentos || []).map(m => ({ ...m, descricao: finDescricaoEvento(m) })),
           previa: finTexto(dados, { hojeISO: agora.iso, semana: agora.semana, dias, maxItens: cfg.max_itens }),
           resumo: {
@@ -11755,6 +11887,7 @@ async function handler(req, res) {
         }
         const limpo = Object.assign(finCfgPadrao(), d, {
           eventos_ativo: d.eventos_ativo === true,
+          frota_ativo: d.frota_ativo !== false,
           destinatarios: [...new Set(fones)],
           dias: Math.min(90, Math.max(0, Number(d.dias) || FIN_DIAS_PADRAO)),
           // 0 é uma escolha válida: só as faixas, sem nomear título nenhum
@@ -11776,7 +11909,9 @@ async function handler(req, res) {
         if (r.contas === 'sem destinatário') {
           return res.status(400).json({ ok: false, error: 'Nenhum WhatsApp configurado.' });
         }
-        return res.status(200).json({ ok: true, ...r });
+        // a frota vai junto (se houver o que avisar e ainda não tiver saído hoje)
+        const frota = await avisarFrota(e, { forcar: true }).catch(err => ({ frota: 'erro', erro: err.message }));
+        return res.status(200).json({ ok: true, ...r, frota });
       }
 
       // ===== PARÂMETROS DO ATENDIMENTO =====

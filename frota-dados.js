@@ -4,7 +4,18 @@
 
   const VEICULOS = 'frota_veiculos';
   const LANCAMENTOS = 'frota_lancamentos';
+  const VENCIMENTOS = 'frota_vencimentos';
   const tipos = ['abastecimento', 'manutencao', 'despesa'];
+  // Documentos com prazo: rótulo, categoria da despesa e de quantos em quantos anos renova.
+  const documentos = {
+    ipva: { rotulo: 'IPVA', categoria: 'IPVA', anos: 1 },
+    licenciamento: { rotulo: 'Licenciamento', categoria: 'Licenciamento', anos: 1 },
+    seguro: { rotulo: 'Seguro', categoria: 'Seguro', anos: 1 },
+    cnh: { rotulo: 'CNH', categoria: 'CNH', anos: 5 },
+    vistoria: { rotulo: 'Vistoria', categoria: 'Vistoria', anos: 1 },
+    tacografo: { rotulo: 'Tacógrafo', categoria: 'Tacógrafo', anos: 2 },
+    outro: { rotulo: 'Outro documento', categoria: 'Documentação', anos: 0 }
+  };
 
   function permissoes() {
     const usuario = window._usuario;
@@ -70,11 +81,35 @@
     return false;
   }
 
+  // Vencimentos de documentos (infra/frota-v2.sql). Sem a tabela, a frota abre sem a aba de documentos.
+  let docs = null;
+  async function listarVencimentos(usuarioId) {
+    try {
+      const linhas = await listar(VENCIMENTOS, usuarioId);
+      docs = true;
+      return linhas;
+    } catch (erro) {
+      if (!/infra\/frota\.sql/.test(erro.message)) throw erro;
+      docs = false;
+      return [];
+    }
+  }
+
   async function carregar() {
     const usuarioId = await conferirSessao('ler');
-    const [veiculos, lancamentos] = await Promise.all([listar(VEICULOS, usuarioId), listar(LANCAMENTOS, usuarioId)]);
+    const [veiculos, lancamentos, vencimentos] = await Promise.all([listar(VEICULOS, usuarioId), listar(LANCAMENTOS, usuarioId),
+      listarVencimentos(usuarioId)]);
     baixa = await conferirBaixa(lancamentos);
-    return { veiculos, lancamentos };
+    return { veiculos, lancamentos, vencimentos };
+  }
+
+  // Pendências do menu e do aviso: a mesma regra no banco (frota_pendencias) para todos.
+  async function pendencias(hojeISO) {
+    if (!permissoes().ler) return [];
+    const { data, error } = await sbClient.rpc('frota_pendencias', { p_hoje: hojeISO || null, p_dias: 30 });
+    if (error && ['PGRST202', '42883'].includes(error.code)) return [];
+    conferirResposta(error);
+    return Array.isArray(data) ? data : [];
   }
 
   function texto(valor, rotulo, limite, obrigatorio = false) {
@@ -209,6 +244,69 @@
     return registro;
   }
 
+  function camposVencimento(campos) {
+    const tipo = String(campos.tipo || '');
+    if (!documentos[tipo]) throw new Error('Selecione o tipo de documento.');
+    const cnh = tipo === 'cnh';
+    const veiculo_id = cnh ? null : (campos.veiculo_id || null);
+    if (!cnh && !veiculo_id) throw new Error('Selecione o veículo do documento.');
+    const condutor = cnh ? texto(campos.condutor, 'condutor', 200, true) : null;
+    const antecedencia = numero(campos.antecedencia_dias, 'avisar com antecedência', 0, 365, 0);
+    const registro = {
+      tipo, veiculo_id, condutor,
+      descricao: texto(campos.descricao, 'descrição', 200, tipo === 'outro'),
+      vencimento: dataISO(campos.vencimento, 'vencimento', true),
+      valor: numero(campos.valor, 'valor', 0, 999999999999.99, 2),
+      antecedencia_dias: antecedencia ?? 30,
+      observacoes: texto(campos.observacoes, 'observações', 2000)
+    };
+    if ('anexos' in campos) registro.anexos = anexosValidos(campos.anexos);
+    return registro;
+  }
+
+  // Mesmo dia e mês N anos depois (29/02 vira 28/02 quando o ano não é bissexto).
+  function somarAnos(iso, anos) {
+    const [a, m, d] = iso.split('-').map(Number);
+    const fim = new Date(Date.UTC(a + anos, m, 0)).getUTCDate();
+    return [a + anos, String(m).padStart(2, '0'), String(Math.min(d, fim)).padStart(2, '0')].join('-');
+  }
+
+  function situacaoVencimento(d, hojeISO) {
+    if (d.concluido_em) return 'concluido';
+    if (d.vencimento < hojeISO) return 'vencido';
+    const limite = new Date(hojeISO + 'T00:00:00Z');
+    limite.setUTCDate(limite.getUTCDate() + Number(d.antecedencia_dias ?? 30));
+    return d.vencimento <= limite.toISOString().slice(0, 10) ? 'proximo' : 'em_dia';
+  }
+
+  // Baixa de um documento: lança a despesa (opcional), cadastra o próximo vencimento (opcional)
+  // e por último marca este como concluído. Cada passo tem id fixo; repetir não duplica nada.
+  async function concluirVencimento(original, campos, ids) {
+    if (!original?.id) throw new Error('Atualize a frota antes de concluir este documento.');
+    if (original.concluido_em) throw new Error('Este documento já foi concluído.');
+    const concluido_em = dataISO(campos.concluido_em, 'data da conclusão', true);
+    const doc = documentos[original.tipo] || documentos.outro;
+    const lancar = campos.lancar === 'true';
+    if (lancar && !original.veiculo_id) throw new Error('A despesa da frota precisa de um veículo. Desmarque o lançamento da despesa.');
+    let proximo = null;
+    if (campos.proximo === 'true') {
+      // "IPVA 2026" renovado para o ano seguinte vira "IPVA 2027".
+      const anos = Number(String(campos.proximo_vencimento || '').slice(0, 4)) - Number(original.vencimento.slice(0, 4));
+      const descricao = original.descricao && anos > 0 ? original.descricao.replace(/\b(?:19|20)\d{2}\b/g, a => String(Number(a) + anos)) : original.descricao;
+      proximo = camposVencimento({ ...original, descricao, vencimento: campos.proximo_vencimento, valor: original.valor ?? '', anexos: [] });
+      if (proximo.vencimento <= original.vencimento) throw new Error('O próximo vencimento deve ser depois do atual.');
+    }
+    const despesa = lancar ? camposLancamento({
+      tipo: 'despesa', veiculo_id: original.veiculo_id, data: concluido_em, valor: campos.valor,
+      descricao: [doc.rotulo, original.descricao, 'vencimento ' + original.vencimento.split('-').reverse().join('/')].filter(Boolean).join(' · '),
+      categoria: doc.categoria, forma_pagamento: campos.forma_pagamento, fornecedor: campos.fornecedor
+    }) : null;
+    const lancamento = despesa ? await gravar(LANCAMENTOS, despesa, null, ids.lancamento) : null;
+    const novo = proximo ? await gravar(VENCIMENTOS, proximo, null, ids.proximo) : null;
+    const salvo = await gravar(VENCIMENTOS, { concluido_em, lancamento_id: lancamento?.id ?? original.lancamento_id ?? null }, original);
+    return { salvo, lancamento, novo };
+  }
+
   // Fotos do comprovante guardadas no R2 (prefixo frota/), enviadas pelo MoviOne ou pelo moviTec.
   const CHAVE_ANEXO = /^frota\/[0-9]{4}\/[0-9]{2}\/[A-Za-z0-9_-]+\.(jpg|png|webp)$/;
   function anexosValidos(valor) {
@@ -325,7 +423,8 @@
   }
 
   window.FrotaDados = Object.freeze({
-    permissoes, carregar, valorAbastecimento, completarAbastecimento, resumir, odometro, baixaDisponivel: () => baixa === true,
+    permissoes, carregar, pendencias, valorAbastecimento, documentos, somarAnos, situacaoVencimento,
+    documentosDisponivel: () => docs === true, completarAbastecimento, resumir, odometro, baixaDisponivel: () => baixa === true,
     dispensarPrevisao: (original, motivo) => marcarPrevisao(original, String(motivo ?? '')),
     reabrirPrevisao: original => marcarPrevisao(original, null),
     marcarConferido,
@@ -337,6 +436,10 @@
     linksAnexos: async chaves => chaves.length ? (await chamarAnexos('frota-anexo-url', { chaves })).fotos || [] : [],
     salvarVeiculo: async (campos, original = null, idCriacao = null) => gravar(VEICULOS, camposVeiculo(campos), original, idCriacao),
     salvarLancamento: async (campos, original = null, idCriacao = null) => gravar(LANCAMENTOS, camposLancamento(campos), original, idCriacao),
+    salvarVencimento: async (campos, original = null, idCriacao = null) => gravar(VENCIMENTOS, camposVencimento(campos), original, idCriacao),
+    concluirVencimento,
+    reabrirVencimento: async original => gravar(VENCIMENTOS, { concluido_em: null }, original),
+    excluirVencimento: original => excluir(VENCIMENTOS, original),
     excluirVeiculo: original => excluir(VEICULOS, original),
     excluirLancamento: original => excluir(LANCAMENTOS, original)
   });

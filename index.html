@@ -4104,6 +4104,7 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
     <button class="nav-item" data-page="frota" data-tooltip="Controle de veículos" onclick="navTo('frota',this)">
       <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4 11 2-6h12l2 6M3 12l1-1h16l1 1v6H3zM5 18v2m14-2v2M6 14h2m8 0h2"/></svg>
       <span class="nav-label">Veículos</span>
+      <span class="nav-badge" id="nb-frota" style="display:none"></span>
     </button>
     <button class="nav-item" data-page="fornecedores" data-tooltip="Fornecedores" onclick="navTo('fornecedores',this)">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/></svg>
@@ -20038,6 +20039,8 @@ async function entrarNoSistema(user){
   iniciarRealtime();
   // Compras: o contador do menu (pedidos esperando a gerência / orçamentos em aberto)
   setTimeout(()=>{ cmpCarregar().then(cmpBadges).catch(()=>{}); }, 1200);
+  // Veículos: documentos e manutenções vencidos ou próximos no menu (e um aviso por dia)
+  setTimeout(()=>{ if(window.Frota && window.Frota.iniciarContador) window.Frota.iniciarContador(); }, 1600);
   // Inicia monitor de inatividade
   iniciarMonitorInatividade();
   // Menu inicial: na entrada (login ou aba nova); um F5 na mesma aba vai direto
@@ -28646,6 +28649,17 @@ function finRender(j){
     </div>
     ${movsHTML}
 
+    <div class="fin-sep">Frota (Veículos)</div>
+    <div class="fin-linha">
+      <div class="gov-switch ${c.frota_ativo!==false?'on':''}" id="fin-sw-frota" onclick="this.classList.toggle('on')"></div>
+      <label style="font-size:13px;font-weight:600;color:var(--text)">Incluir os vencimentos da frota (documentos e manutenções)</label>
+    </div>
+    <div class="fin-aviso" style="background:rgba(60,157,35,.09);border-left-color:#3C9D23">
+      Sai no mesmo horário e para os mesmos números, numa mensagem separada, só nos dias em que há
+      documento ou manutenção vencidos ou perto de vencer.
+    </div>
+    ${j.frota_previa ? `<div class="fin-previa">${finPreviaHTML(j.frota_previa)}</div>` : ''}
+
     <div class="fin-kpis">
       <div class="fin-kpi venc"><div class="l">Vencidas</div><div class="v">${brl(r.vencidas_valor||0,true)}</div>
         <div class="l" style="letter-spacing:0;text-transform:none;margin-top:2px">${r.vencidas||0} títulos</div></div>
@@ -28668,6 +28682,7 @@ function finColetar(){
     ativo: document.getElementById('fin-sw').classList.contains('on'),
     avisar_sem_contas: document.getElementById('fin-sw-vazio').classList.contains('on'),
     eventos_ativo: document.getElementById('fin-sw-ev').classList.contains('on'),
+    frota_ativo: document.getElementById('fin-sw-frota') ? document.getElementById('fin-sw-frota').classList.contains('on') : (_finCfg||{}).frota_ativo!==false,
     hora: document.getElementById('fin-hora').value||'08:00',
     dias: Number(document.getElementById('fin-dias').value)||0,
     max_itens: Math.max(0, Number(document.getElementById('fin-max').value)||0),
