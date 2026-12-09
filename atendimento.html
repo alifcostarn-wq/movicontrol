@@ -1841,6 +1841,11 @@ body.dark-mode{--meter-ok:#4ade80;--meter-ok-track:#12382a;--meter-warn:#fbbf24;
 .aviso-msg.aviso-fila{border-left-color:var(--orange-fill);}
 .aviso-msg.aviso-fila.super{border-left-color:var(--red-fill);}
 .aviso-msg.aviso-fila b{color:var(--text);}
+/* transferido para mim: azul (não é cliente esperando, é colega passando a vez) */
+.aviso-msg.aviso-transf{border-left-color:var(--blue,#3b82f6);animation:avisoEntra .28s ease both, transfPulsa 1.2s ease-in-out .3s 3;}
+.aviso-msg.aviso-transf b{color:var(--text);}
+.aviso-msg.aviso-transf .am-rec{display:block;margin-top:3px;font-style:italic;}
+@keyframes transfPulsa{0%,100%{box-shadow:var(--shadow-lg);}50%{box-shadow:0 0 0 4px rgba(59,130,246,.35),var(--shadow-lg);}}
 /* selo do cabeçalho para quem supervisiona */
 .fila-off{
   display:inline-flex;align-items:center;gap:6px;background:var(--orange-fill);color:#fff;border:0;font-family:inherit;
@@ -4184,6 +4189,8 @@ function mapearConversa(c){
     // contato bloqueado (spam): as mensagens dele não entram e nada sai para ele
     bloqueadoEm: c.bloqueado_em || null,
     filaDesde: c.fila_desde||null, assumidoEm: c.assumido_em||null,
+    // quem mexeu por último: é o que diz se a conversa veio de um colega (alerta de transferência)
+    updatedBy: c.updated_by||null, updatedAt: c.updated_at||null,
     avatarUrl: c.avatar_url||null, avatarEm: c.avatar_em||null,
     cliente:{
       plano: snap.plano||'—', desde: snap.desde||'—',
@@ -4272,6 +4279,7 @@ async function recarregarConversas(){
   }
   renderAll();
   conferirFila();
+  conferirTransferidas(anteriores);
   asnReler();
 }
 /* conversa aberta com assinatura a reler: busca de novo e só redesenha se algo mudou */
@@ -4691,7 +4699,7 @@ async function bipeSeForDoMeuSetor(id){
   if(c ? passaSetor(c) : (!restritoAoSetor() && !meusSetores.length)) tocarAlerta();
 }
 
-function tocarAlerta(forcar){
+function tocarAlerta(forcar, toqueProprio){
   if(!SOM.ligado && !forcar) return;
   // não repete em rajada: cliente que manda 5 mensagens seguidas viraria
   // uma metralhadora de bipes
@@ -4702,7 +4710,7 @@ function tocarAlerta(forcar){
     SOM.ctx = SOM.ctx || new (window.AudioContext||window.webkitAudioContext)();
     if(SOM.ctx.state==='suspended') SOM.ctx.resume().catch(()=>{});
     const t0=SOM.ctx.currentTime;
-    const toque=SOM_TIPOS[SOM.tipo]||SOM_TIPOS.duplo;
+    const toque=toqueProprio||SOM_TIPOS[SOM.tipo]||SOM_TIPOS.duplo;
     const notas=toque.notas;
     /* MAIS ALTO SEM DISTORCER
 
@@ -4897,6 +4905,90 @@ function renderAvisoFila(){
 function verFila(){
   if(view!=='kanban'){ view='kanban'; document.querySelectorAll('.nav-item[data-view]').forEach(x=>x.classList.toggle('active', x.dataset.view==='kanban')); }
   etapaAtual='fila'; renderAll();
+}
+
+/* ═══════════ ALERTA DE TRANSFERÊNCIA — chegou para mim ════════════════════
+   Quando um colega transfere um atendimento direto para esta pessoa (ou a
+   coloca como responsável), ela fica sabendo na hora: toque próprio (três
+   notas subindo, diferente do bipe de mensagem e do zumbido), tela sacode,
+   aviso azul no canto que FICA até ela abrir a conversa ou dispensar, e, com a
+   aba escondida, a notificação do sistema. Liga e desliga em 🔔 Alerta sonoro
+   (preferência deste navegador; começa ligado).
+
+   Como sabe que veio de outra pessoa: a conversa passou a ser minha e quem
+   mexeu por último (updated_by) não fui eu. Assumir da fila, que sou eu
+   mesmo, não alerta. Cada transferência avisa uma vez só, lembrada neste
+   navegador para recarregar a página não repetir. */
+const ALERTA_TRANSF = { ligado: localStorage.getItem('mt_alerta_transf')!=='0' };
+const ALERTA_TRANSF_CHAVE = 'mt_alertas_transf';
+const TOQUE_TRANSF = { nome:'Transferência', nivel:1, notas:[[659,0,.12],[880,.13,.12],[1175,.26,.26]] };
+function transfFeitos(){ try{ return JSON.parse(localStorage.getItem(ALERTA_TRANSF_CHAVE)||'{}')||{}; }catch{ return {}; } }
+function conferirTransferidas(anteriores){
+  if(!USUARIO || !anteriores || !anteriores.size) return;   // primeira carga: nada "chegou"
+  const feitos=transfFeitos(), agora=Date.now(), novas=[];
+  for(const c of state.conversas){
+    if(c.atendenteId!==USUARIO.id || c.col==='resolvidos') continue;
+    if(!c.updatedBy || c.updatedBy===USUARIO.id) continue;
+    const antes=anteriores.get(c.id);
+    if(antes && antes.atendenteId===USUARIO.id) continue;  // já era minha
+    const k=c.id+'|'+(c.updatedAt||c.assumidoEm||'');
+    if(feitos[k]) continue;
+    feitos[k]=agora; novas.push(c);
+  }
+  for(const k in feitos) if(agora-feitos[k] > 2*864e5) delete feitos[k];
+  try{ localStorage.setItem(ALERTA_TRANSF_CHAVE, JSON.stringify(feitos)); }catch{}
+  limparAvisosTransf();
+  if(novas.length && ALERTA_TRANSF.ligado) avisarTransferidas(novas);
+}
+function avisarTransferidas(novas){
+  novas.forEach(avisoTransf);
+  sacudirTela();
+  tocarAlerta(true, TOQUE_TRANSF);
+  // repete o toque uma vez: quem está de costas para a tela ouve a segunda
+  setTimeout(()=>{ if(document.querySelector('.aviso-transf')) tocarAlerta(true, TOQUE_TRANSF); }, 2200);
+  if('Notification' in window && Notification.permission==='granted' && document.hidden){
+    try{
+      const c=novas[0], de=(EQUIPE.find(p=>p.id===c.updatedBy)||{}).nome;
+      const n=new Notification('🔄 Atendimento transferido para você', {
+        body: novas.length>1 ? `${novas.length} atendimentos novos com você. ${c.nome}${de?' · por '+de:''}.`
+                             : `${c.nome}${c.setor?' · '+c.setor:''}${de?' · por '+de:''}`,
+        icon:'/movitalk-icon-192.png', tag:'movitalk-transf', requireInteraction:true,
+      });
+      n.onclick=()=>{ window.focus(); abrirDaFila(c.id); n.close(); };
+    }catch(e){}
+  }
+}
+// o último recado deixado na transferência, se a conversa já estiver carregada
+function recadoDaTransf(c){
+  const m=(c.msgs||[]).slice().reverse().find(x=>x.origem==='recado' || x.recado);
+  return m ? String(m.x||'').slice(0,80) : '';
+}
+function avisoTransf(c){
+  const wrap = document.getElementById('avisos') || (()=>{
+    const d=document.createElement('div'); d.id='avisos'; d.className='avisos';
+    document.body.appendChild(d); return d;
+  })();
+  wrap.querySelectorAll(`.aviso-transf[data-conv="${c.id}"]`).forEach(x=>x.remove());
+  const de=(EQUIPE.find(p=>p.id===c.updatedBy)||{}).nome;
+  const rec=recadoDaTransf(c);
+  const el=document.createElement('div');
+  el.className='aviso-msg aviso-transf';
+  el.dataset.conv=c.id;
+  el.setAttribute('role','alert');
+  el.innerHTML=`<div class="am-av" style="background:${avColor(c.id)}">${ini(c.nome)}</div>
+    <div class="am-txt"><b>🔄 ${esc(c.nome)}</b>
+      <span>transferido para você${de?' por '+esc(de):''}${c.setor?' · '+esc(c.setor):''}${rec?`<span class="am-rec">📌 ${esc(rec)}</span>`:''}</span></div>
+    <button class="am-x" title="Dispensar">✕</button>`;
+  el.onclick=ev=>{ if(ev.target.closest('.am-x')){ el.remove(); return; } el.remove(); abrirDaFila(c.id); };
+  wrap.appendChild(el);
+  while(wrap.children.length>4) wrap.firstChild.remove();
+}
+// abriu a conversa, ela saiu de mim ou foi finalizada: o aviso some
+function limparAvisosTransf(){
+  document.querySelectorAll('.aviso-transf').forEach(el=>{
+    const id=+el.dataset.conv, c=state.conversas.find(x=>x.id===id);
+    if(!c || c.atendenteId!==(USUARIO&&USUARIO.id) || c.col==='resolvidos' || modalId===id) el.remove();
+  });
 }
 
 /* Os avisos do canto não podem cobrir onde se escreve. Fixos (o de fila só
@@ -10912,7 +11004,7 @@ function openModal(id){
   modalId=id;
   const c=state.conversas.find(x=>x.id===id);
   if(!c) return;
-  if(trocouConversa) ligarVistos(); else vistosTalvezAdiantar();
+  if(trocouConversa){ ligarVistos(); document.querySelectorAll(`.aviso-transf[data-conv="${id}"]`).forEach(x=>x.remove()); } else vistosTalvezAdiantar();
   // primeira abertura: busca a thread no servidor e reabre já preenchida
   if(!c._msgsCarregadas){
     c._msgsCarregadas=true;
@@ -15409,6 +15501,17 @@ function abrirAjusteSom(){
         Com a aba em segundo plano, o título da janela também pisca com a contagem.
       </div>
 
+      <div class="cp-lab" style="margin-top:16px">Atendimento transferido para mim</div>
+      <label class="cob-check" style="margin-bottom:6px">
+        <input type="checkbox" id="soTransf" ${ALERTA_TRANSF.ligado?'checked':''}>
+        <b>Alertar quando um colega transferir um atendimento para mim</b>
+      </label>
+      <div class="tp-nota">
+        Toque próprio (três notas subindo), a tela sacode e um aviso azul fica no
+        canto até você abrir a conversa. Toca mesmo com o alerta de mensagem
+        desligado. <a href="#" id="soTransfTeste">Ouvir o toque</a>
+      </div>
+
       <div class="cp-lab" style="margin-top:16px">Notificação do sistema</div>
       <div class="so-notif" id="soNotif"></div>
       <div class="tp-nota">
@@ -15428,6 +15531,13 @@ function abrirAjusteSom(){
     renderSomBotao();
     if(SOM.ligado) tocarAlerta(true);
   };
+  ov.querySelector('#soTransf').onchange=e=>{
+    ALERTA_TRANSF.ligado=e.target.checked;
+    localStorage.setItem('mt_alerta_transf', ALERTA_TRANSF.ligado?'1':'0');
+    if(ALERTA_TRANSF.ligado) tocarAlerta(true, TOQUE_TRANSF);
+    toast(ALERTA_TRANSF.ligado?'Alerta de transferência ligado':'Alerta de transferência desligado');
+  };
+  ov.querySelector('#soTransfTeste').onclick=e=>{ e.preventDefault(); tocarAlerta(true, TOQUE_TRANSF); };
   ov.querySelectorAll('[data-so]').forEach(x=>x.onclick=()=>{
     SOM.tipo=x.dataset.so;
     localStorage.setItem('mt_som_tipo', SOM.tipo);
