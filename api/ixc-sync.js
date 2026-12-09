@@ -442,19 +442,27 @@ async function rodarOs(cfg, prazo) {
         }
         etapa('fibra');
       }
-      // estoque do IXC (produtos, saldo por almoxarifado, patrimônio): cópia a cada 30 min, só leitura
+      // estoque do IXC (produtos, saldo por almoxarifado, patrimônio) e o dono de cada
+      // comodato: cópia a cada 30 min, só leitura, para a carga do estoque no MoviOne.
+      // Com o estoque do MoviOne em uso (carga feita e movimentação lançada depois),
+      // o oficial é o MoviOne: a cópia para.
       if (!cfg.estoque_em || agora - Date.parse(cfg.estoque_em) > ESTOQUE_CADA_MS) {
-        try { extra.estoque_resultado = await copiarEstoqueDoIxc(io, { agora: new Date(agora) }); }
-        catch (err) { extra.estoque_resultado = { ok: false, em: new Date(agora).toISOString(), erro: semDadosDoCliente(err.message || err) }; }
+        let emUso = false;
+        try { emUso = (await io.sbRpc('estoque_carga_em_uso', {})) === true; } catch (err) { console.error('[ixc-sync] estoque em uso?', String(err.message || err).slice(0, 120)); }
+        if (emUso) {
+          extra.estoque_resultado = { ok: true, em: new Date(agora).toISOString(), pulado: 'o estoque oficial agora é o do MoviOne' };
+        } else {
+          try { extra.estoque_resultado = await copiarEstoqueDoIxc(io, { agora: new Date(agora) }); }
+          catch (err) { extra.estoque_resultado = { ok: false, em: new Date(agora).toISOString(), erro: semDadosDoCliente(err.message || err) }; }
+          etapa('estoque');
+          try {
+            const rc = await resolverComodatosIxc(io, { agora: new Date(agora), ate: Math.min(prazo - 15e3, Date.now() + 20e3) });
+            if (rc.lidos || rc.pendentes) resultado.comodatos_ixc = rc;
+          } catch (err) { resultado.comodatos_ixc = { ok: false, erro: semDadosDoCliente(err.message || err) }; }
+          etapa('comodatos');
+        }
         extra.estoque_em = new Date(agora).toISOString();
-        etapa('estoque');
       }
-      // de quem é cada comodato no IXC (para a carga do estoque no MoviOne): poucos por rodada, até acabar
-      try {
-        const rc = await resolverComodatosIxc(io, { agora: new Date(agora), ate: Math.min(prazo - 15e3, Date.now() + 20e3) });
-        if (rc.lidos || rc.pendentes) resultado.comodatos_ixc = rc;
-      } catch (err) { resultado.comodatos_ixc = { ok: false, erro: semDadosDoCliente(err.message || err) }; }
-      etapa('comodatos');
       // vínculos que o MoviFiber mudou → cadastro de fibra no IXC
       if (['teste', 'ativo'].includes(cfg.fibra_gravar)) {
         try { resultado.fibra_vinculos = await processarVinculosFibra(io, { modo: cfg.fibra_gravar, clienteTeste: cfg.fibra_teste, max: 6, agora: new Date(agora), ate: prazo }); }

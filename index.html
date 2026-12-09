@@ -3252,6 +3252,7 @@ button.ebi-hrow{cursor:pointer}
 .est4-chip.zero{opacity:.4}
 .est4-chip .av{width:15px;height:15px;border-radius:50%;background:var(--text3);color:#fff;font-size:8px;font-weight:800;display:inline-flex;align-items:center;justify-content:center}
 .est4-chip.princ .av{background:var(--accent-fill)}
+.est4-chip .lb{font-weight:600;color:var(--text3);max-width:92px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* seriais: linhas de entrada */
 .est4-ser-rows{max-height:250px;overflow-y:auto;border:1px solid var(--border);border-radius:12px;padding:9px;background:var(--surface2);margin-bottom:8px}
@@ -21836,6 +21837,17 @@ function subEstPrincipalId(){ const p=_cpSubEstoques.find(s=>s.tipo==='principal
 function estPecasScope(){
   return _cpEstoque.filter(p => (p.ativo!==false) && ((p.escopo||'cliente')===_estEscopo));
 }
+// nome curto do local no marcador da distribuição: técnico pelo primeiro nome,
+// depósito sem o "Torre"/"Estoque" da frente
+function estNomeCurtoLocal(s){
+  if(!s) return '';
+  if(s.tipo==='tecnico'){
+    const t = _cpTecnicos.find(x=>x.id==s.tecnico_id);
+    const n = (t && t.nome) || String(s.nome||'').replace(/^estoque\s+/i,'');
+    return (n.trim().split(/\s+/)[0] || 'Técnico');
+  }
+  return String(s.nome||'').replace(/^(torre|estoque)\s+/i,'').trim() || String(s.nome||'');
+}
 function cpSaldoTotal(pecaId){
   return _cpSaldos.filter(s=>s.peca_id==pecaId).reduce((a,s)=>a+(s.qtd||0),0);
 }
@@ -22707,11 +22719,14 @@ function renderEstoque(){
     const barC = ng==='zero'?'cp-ebar-out':ng==='baixo'?'cp-ebar-low':'cp-ebar-ok';
     const qtdC = ng==='zero'?'var(--danger)':ng==='baixo'?'var(--warn)':'var(--accent)';
     const vu = parseFloat(p.valor_unitario)||0;
+    // só os locais com saldo (o Principal sempre), cada um com nome curto: com
+    // depósitos e técnicos a linha passaria de dez marcadores, quase todos zero
     const dist = _cpSubEstoques.map(s=>{
       const sq = cpSaldo(p.id,s.id);
       const princ = s.tipo==='principal';
-      const av = princ ? '🏠' : `<span class="av">${cpIniciais(cpSubNome(s.id).replace(/^[^\s]+\s/,''))}</span>`;
-      return `<span class="est4-chip ${princ?'princ':''} ${sq<=0?'zero':''}" title="${cpSubNome(s.id)}">${av} <b>${sq}</b></span>`;
+      if(!princ && !sq) return '';
+      const av = princ ? '🏠' : `${s.tipo==='deposito'?'🗄':'🧰'}<span class="lb">${escHtml(estNomeCurtoLocal(s))}</span>`;
+      return `<span class="est4-chip ${princ?'princ':''} ${sq<=0?'zero':''}" title="${escHtml(cpSubNome(s.id))}">${av} <b>${sq}</b></span>`;
     }).join('');
     const nCom = _cpSeriais.filter(s=>s.peca_id==p.id&&s.status==='comodato').length;
     const serTag = p.serializado ? `<span class="est4-tag-serial" onclick="event.stopPropagation();abrirSeriaisPeca(${p.id})" title="Ver seriais">📟 SERIAIS${nCom?` · ${nCom} COMODATO`:''}</span>` : '';
