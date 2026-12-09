@@ -723,6 +723,19 @@ mark.achou.atual{background:var(--orange-fill);color:#fff;}
 .tr-op.trava{opacity:.55;cursor:not-allowed;}
 .tr-op.trava:hover{border-color:var(--line);background:var(--card);}
 .tr-int-nota{font-size:11.5px;line-height:1.45;color:var(--text-mid);margin:-2px 2px 0;}
+/* setor escolhido (agora a escolha não transfere na hora: dá para escolher
+   também o atendente antes de confirmar) */
+.tr-op.sel{border-color:var(--green);background:var(--green-soft);box-shadow:0 0 0 1px var(--green) inset;}
+.tr-op.atual.livre{opacity:1;cursor:pointer;}
+.tr-at{margin-bottom:14px;}
+.tr-at select{
+  width:100%;border:1px solid var(--line);border-radius:10px;padding:10px 12px;
+  font-family:inherit;font-size:13px;background:var(--card);color:var(--text);outline:none;cursor:pointer;
+}
+.tr-at select:focus{border-color:var(--green);}
+.tr-at select:disabled{opacity:.6;cursor:not-allowed;}
+#trOk:disabled{opacity:.5;cursor:not-allowed;}
+.tr-at-nota{font-size:11px;color:var(--text-low);margin:6px 2px 0;line-height:1.45;}
 .tr-avisar{
   display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-mid);
   padding:10px 12px;background:var(--card-2);border-radius:9px;margin-bottom:14px;cursor:pointer;
@@ -3917,9 +3930,11 @@ const api = {
       nome:arq.name||'arquivo', legenda:legenda||'',
     }, 60000);   // upload é lento: prazo maior que o padrão
   },
-  async transferirSetor(c, setor, avisar, recado){
+  async transferirSetor(c, setor, avisar, recado, atendenteId){
     return await chamar('conversas.transferir', {
       conversa_id:c.id, setor, avisar_cliente: !!avisar,
+      // opcional: vai direto para essa pessoa (sem ele, cai na fila do setor)
+      atendente_id: atendenteId || null,
       // o que quem transfere sabe e o próximo não tem como adivinhar
       recado: String(recado||'').trim() || null,
     });
@@ -7167,19 +7182,32 @@ function iniciarResposta(c, msgId){
   const i=$('#mInput'); if(i) i.focus();
 }
 
-/* ===== TRANSFERIR SETOR ===== */
+/* ===== TRANSFERIR (SETOR E/OU ATENDENTE) =====
+   Escolhe o setor e, se quiser, a pessoa. Sem pessoa: a conversa vai para a
+   fila do setor, como sempre. Com pessoa: chega em atendimento com ela — e aí
+   pode ser um colega do próprio setor (o setor atual fica selecionável). */
+// quem da equipe atende o setor: sem setor cadastrado (vê tudo) ou admin também
+function atendentesDoSetor(setor){
+  return EQUIPE.filter(p=>{
+    if(!p || !p.id || !p.nome) return false;
+    if(p.atend_admin) return true;
+    const l = (Array.isArray(p.atend_setores) && p.atend_setores.length) ? p.atend_setores : (p.atend_setor ? [p.atend_setor] : []);
+    return !l.length || l.includes(setor);
+  });
+}
 function abrirTransferencia(c){
   const ov=document.createElement('div');
   ov.className='tr-overlay';
+  const op = (s, extraCls, tag, trava, title) => `
+        <button class="tr-op ${extraCls}" data-setor="${esc(s.id)}" ${trava?'disabled':''} ${title?`title="${esc(title)}"`:''}>
+          <span class="tr-dot" style="background:${s.cor}"></span>${esc(s.id)}
+          ${tag?`<span class="tr-tag">${tag}</span>`:''}
+        </button>`;
   ov.innerHTML=`<div class="tr-modal">
     <h3>Transferir atendimento</h3>
-    <div class="tr-sub">A conversa está em <b>${esc(c.setor||'—')}</b>. Escolha o setor de destino.</div>
+    <div class="tr-sub">A conversa está em <b>${esc(c.setor||'—')}</b>${c.atendenteId?` com <b>${esc(c.atendente||'—')}</b>`:''}. Escolha o setor e, se quiser, o atendente.</div>
     <div class="tr-lista">
-      ${setoresDoCliente().map(s=>`
-        <button class="tr-op ${s.id===c.setor?'atual':''}" data-setor="${esc(s.id)}" ${s.id===c.setor?'disabled':''}>
-          <span class="tr-dot" style="background:${s.cor}"></span>${esc(s.id)}
-          ${s.id===c.setor?'<span class="tr-tag">ATUAL</span>':''}
-        </button>`).join('')}
+      ${setoresDoCliente().map(s=>op(s, s.id===c.setor?'atual livre':'', s.id===c.setor?'ATUAL':'', false)).join('')}
       ${(()=>{
         const internos = SETORES.filter(x=>x.interno);
         if(!internos.length) return '';
@@ -7187,15 +7215,18 @@ function abrirTransferencia(c){
         const nomes = internos.map(x=>x.id).join(' / ');
         return `<div class="tr-sep">Interno · não aparece para o cliente</div>`
           + internos.map(s=>{
-              const atual = s.id===c.setor, trava = !atual && !pode;
-              return `<button class="tr-op ${atual?'atual':''} ${trava?'trava':''}" data-setor="${esc(s.id)}" ${atual||trava?'disabled':''}
-                  ${trava?`title="${esc(s.id)} só recebe conversa que já está em atendimento com quem transfere"`:''}>
-                <span class="tr-dot" style="background:${s.cor}"></span>${esc(s.id)}
-                <span class="tr-tag">${atual?'ATUAL':(trava?'🔒 SÓ EM ATENDIMENTO':'🔒 INTERNO')}</span>
-              </button>`;
+              const atual = s.id===c.setor, trava = !pode;
+              return op(s, `${atual?'atual livre':''} ${trava?'trava':''}`,
+                atual?(trava?'ATUAL · 🔒':'ATUAL'):(trava?'🔒 SÓ EM ATENDIMENTO':'🔒 INTERNO'), trava,
+                trava?`${s.id} só recebe conversa que já está em atendimento com quem transfere`:'');
             }).join('')
           + (pode ? '' : `<div class="tr-int-nota">Para mandar para ${esc(nomes)}, a conversa precisa estar <b>em atendimento com você</b>: assuma primeiro e depois transfira.</div>`);
       })()}
+    </div>
+    <div class="tr-at">
+      <label class="tr-rec-lb" for="trAtendente">Atendente <span>opcional</span></label>
+      <select id="trAtendente" disabled><option value="">Escolha o setor primeiro</option></select>
+      <div class="tr-at-nota" id="trAtNota">Sem atendente, a conversa vai para a fila do setor e quem estiver livre assume.</div>
     </div>
     <label class="tr-avisar"><input type="checkbox" id="trAvisar" checked>
       Avisar o cliente no WhatsApp sobre a transferência</label>
@@ -7205,37 +7236,73 @@ function abrirTransferencia(c){
     <textarea class="tr-rec" id="trRecado" rows="3" maxlength="1000"
       placeholder="Ex.: já pedi para reiniciar o roteador e não resolveu. Prometi retorno até as 16h."></textarea>
     <div class="tr-rec-nota">🔒 Fica na conversa, só a equipe vê. Não é enviado ao cliente.</div>
-    <div class="tr-acts"><button class="vinc-btn" id="trCancelar">Cancelar</button></div>
+    <div class="tr-acts">
+      <button class="vinc-btn" id="trCancelar">Cancelar</button>
+      <button class="vinc-btn solid" id="trOk" disabled>Transferir</button>
+    </div>
   </div>`;
   document.body.appendChild(ov);
   ov.onclick=ev=>{ if(ev.target===ov) ov.remove(); };
   ov.querySelector('#trCancelar').onclick=()=>ov.remove();
 
+  const selAt = ov.querySelector('#trAtendente');
+  const nota  = ov.querySelector('#trAtNota');
+  const bOk   = ov.querySelector('#trOk');
+  let destino = null;
+  const atualizar = ()=>{
+    const mesmo = destino===c.setor, at = selAt.value;
+    // no mesmo setor só faz sentido passar para alguém
+    bOk.disabled = !destino || (mesmo && !at);
+    const p = at && EQUIPE.find(x=>x.id===at);
+    nota.textContent = !destino ? 'Sem atendente, a conversa vai para a fila do setor e quem estiver livre assume.'
+      : p ? `A conversa vai direto para ${p.nome}, já em atendimento.`
+      : mesmo ? 'A conversa já está neste setor: escolha um atendente para passar a ele.'
+      : `Sem atendente, a conversa vai para a fila de ${destino} e quem estiver livre assume.`;
+  };
+  const escolherSetor = setor=>{
+    destino = setor;
+    ov.querySelectorAll('[data-setor]').forEach(b=>b.classList.toggle('sel', b.dataset.setor===setor));
+    const mesmo = setor===c.setor;
+    const lista = atendentesDoSetor(setor).filter(p=>!(mesmo && p.id===c.atendenteId && c.col==='atendimento'));
+    const ant = selAt.value;
+    selAt.innerHTML = `<option value="">${mesmo?'— escolha o atendente —':'Qualquer atendente (fila do setor)'}</option>`
+      + lista.map(p=>`<option value="${esc(p.id)}">${esc(p.nome)}${USUARIO&&p.id===USUARIO.id?' (você)':''}</option>`).join('');
+    if(lista.some(p=>p.id===ant)) selAt.value = ant;
+    selAt.disabled = !lista.length;
+    if(!lista.length) selAt.innerHTML = '<option value="">Ninguém da equipe atende este setor</option>';
+    atualizar();
+  };
+  selAt.onchange = atualizar;
   ov.querySelectorAll('[data-setor]').forEach(btn=>{
     if(btn.disabled) return;
-    btn.onclick=async()=>{
-      const destino=btn.dataset.setor;
-      const avisar=ov.querySelector('#trAvisar').checked;
-      const recado=(ov.querySelector('#trRecado').value||'').trim();
-      ov.querySelectorAll('.tr-op').forEach(b=>b.disabled=true);
-      btn.textContent='Transferindo…';
-      try{
-        const r = await api.transferirSetor(c, destino, avisar, recado);
-        ov.remove();
-        await recarregarConversas();
-        const at=state.conversas.find(x=>x.id===c.id);
-        if(at){ at._msgsCarregadas=false; openModal(at.id); }
-        // a transferência pode ter dado certo e o recado não: quem escreveu
-        // precisa saber, para repassar de outro jeito
-        if(recado && r && r.recado_gravado === false) toast('Transferido, mas o recado NÃO foi salvo. Repasse por outro caminho.');
-        else if(recado) toast('Transferido para '+destino+' · recado anexado');
-        else toast('Transferido para '+destino);
-      }catch(err){
-        ov.remove();
-        toast('Falha: '+err.message);
-      }
-    };
+    btn.onclick=()=>escolherSetor(btn.dataset.setor);
   });
+
+  bOk.onclick=async()=>{
+    if(bOk.disabled) return;
+    const avisar=ov.querySelector('#trAvisar').checked;
+    const recado=(ov.querySelector('#trRecado').value||'').trim();
+    const atId = selAt.value || null;
+    const p = atId && EQUIPE.find(x=>x.id===atId);
+    const alvo = p ? (destino===c.setor ? p.nome : destino+' · '+p.nome) : destino;
+    ov.querySelectorAll('button,select').forEach(b=>b.disabled=true);
+    bOk.textContent='Transferindo…';
+    try{
+      const r = await api.transferirSetor(c, destino, avisar, recado, atId);
+      ov.remove();
+      await recarregarConversas();
+      const at=state.conversas.find(x=>x.id===c.id);
+      if(at){ at._msgsCarregadas=false; openModal(at.id); }
+      // a transferência pode ter dado certo e o recado não: quem escreveu
+      // precisa saber, para repassar de outro jeito
+      if(recado && r && r.recado_gravado === false) toast('Transferido, mas o recado NÃO foi salvo. Repasse por outro caminho.');
+      else if(recado) toast('Transferido para '+alvo+' · recado anexado');
+      else toast('Transferido para '+alvo);
+    }catch(err){
+      ov.remove();
+      toast('Falha: '+err.message);
+    }
+  };
 }
 
 /* ===== SELETOR DE EMOJI ===== */
@@ -10719,7 +10786,7 @@ function abrirMenuAcoes(c, ancora){
   if(c.bloqueadoEm){
     itens.push(`<button class="mac-item" id="mDesbloquear">✅ <span>Desbloquear contato<small>as mensagens dele voltam a chegar</small></span></button>`);
   } else {
-  itens.push(`<button class="mac-item" id="mTransferir">🔄 <span>Transferir de setor</span></button>`);
+  itens.push(`<button class="mac-item" id="mTransferir">🔄 <span>Transferir<small>para outro setor ou atendente</small></span></button>`);
   // Assumir NÃO entra aqui: ele está no cabeçalho quando o bot está ligado.
   // Dois botões com o mesmo id fariam o segundo nunca receber o clique.
   if(c.botAtivo===false){
@@ -11576,7 +11643,7 @@ O WhatsApp só permite isso por cerca de dois dias depois do envio.`)) return;
     alvo.classList.add('destacada');
     setTimeout(()=>alvo.classList.remove('destacada'),1200);
   });
-  // transferir de setor
+  // transferir (setor e/ou atendente)
   const bSemSetor=$('#mSemSetor');
   if(bSemSetor) bSemSetor.onclick=()=>abrirTransferencia(c);
   // quick replies (só os que têm data-i; o botão "Agendar" tem handler próprio abaixo)

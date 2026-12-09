@@ -9565,7 +9565,7 @@ async function handler(req, res) {
           sb(e, 'atend_etiquetas?select=id,nome,cor&order=id'),
           sb(e, 'atend_atalhos?select=id,titulo,mensagem,setor&order=id'),
           sb(e, 'atend_regras?select=id,palavra,acao&ativa=is.true&order=id'),
-          sb(e, 'perfis?select=id,nome,atend_setor&atendimento=is.true&order=nome'),
+          sb(e, 'perfis?select=id,nome,atend_setor,atend_setores,atend_admin&atendimento=is.true&order=nome'),
           sbUm(e, 'atend_fluxos?ativo=is.true&select=*&limit=1'),
           listarConversasPainel(e, user, CONV_PAGINA),
           sbUm(e, 'atend_config?id=eq.1&select=dados').catch(() => null),
@@ -9892,7 +9892,7 @@ async function handler(req, res) {
         if (!atual) return res.status(404).json({ ok: false, error: 'Conversa não encontrada.' });
         { const sem = motivoSemAcesso(user, atual); if (sem) return res.status(403).json({ ok: false, error: sem }); }
         if (body.setor && body.setor !== atual.setor && (await setoresInternos(e)).has(body.setor)) {
-          return res.status(400).json({ ok: false, error: `${body.setor} é um setor interno: use "Transferir de setor" com a conversa em atendimento.` });
+          return res.status(400).json({ ok: false, error: `${body.setor} é um setor interno: use "Transferir" com a conversa em atendimento.` });
         }
         const permitido = ['coluna', 'setor', 'atendente_id', 'tags', 'notas', 'nao_lidas', 'bot_ativo', 'rating', 'contato_nome'];
         const patch = { updated_by: user.id };
@@ -12913,23 +12913,49 @@ async function handler(req, res) {
         return res.status(200).json({ ok: true });
       }
 
-      // ===== Transferência de setor (com aviso opcional ao cliente) =====
+      // ===== Transferência de setor e/ou atendente (com aviso opcional ao cliente) =====
+      /* Sem atendente: como sempre, a conversa vai para a FILA do setor de
+         destino e alguém de lá assume. Com atendente: ela já chega "Em
+         atendimento" com a pessoa escolhida — pode ser outro setor ou um
+         colega do mesmo setor (aí o setor não muda). */
       case 'conversas.transferir': {
         const id = Number(body.conversa_id);
-        const destino = String(body.setor || '').trim();
-        if (!id || !destino) return res.status(400).json({ ok: false, error: 'conversa_id e setor obrigatórios.' });
+        const paraId = body.atendente_id ? String(body.atendente_id).trim() : null;
+        if (!id) return res.status(400).json({ ok: false, error: 'conversa_id obrigatório.' });
 
         const c = await sbUm(e, `atend_conversas?id=eq.${id}&select=*`);
         if (!c) return res.status(404).json({ ok: false, error: 'Conversa não encontrada.' });
         { const sem = motivoSemAcesso(user, c); if (sem) return res.status(403).json({ ok: false, error: sem }); }
+        // só com atendente o setor pode ficar o mesmo (colega do mesmo setor)
+        const destino = String(body.setor || (paraId ? c.setor || '' : '')).trim();
+        if (!destino) return res.status(400).json({ ok: false, error: 'conversa_id e setor obrigatórios.' });
         const setores = await sb(e, 'atend_setores?select=*');
         const validos = (setores || []).map(s => s.nome);
         if (validos.length && !validos.includes(destino)) {
           return res.status(400).json({ ok: false, error: `Setor inválido. Disponíveis: ${validos.join(', ')}` });
         }
-        if (destino === c.setor) return res.status(400).json({ ok: false, error: 'A conversa já está nesse setor.' });
+        const mudaSetor = destino !== c.setor;
+        if (!mudaSetor && !paraId) return res.status(400).json({ ok: false, error: 'A conversa já está nesse setor.' });
+
+        // o atendente escolhido precisa existir, ter o MoviTalk e atender o setor
+        let para = null;
+        if (paraId) {
+          para = await sbUm(e, `perfis?id=eq.${encodeURIComponent(paraId)}&atendimento=is.true&select=id,nome,perfil,atend_setor,atend_setores,atend_admin`);
+          if (!para) return res.status(400).json({ ok: false, error: 'Atendente não encontrado (ou sem acesso ao MoviTalk).' });
+          const setoresPara = (Array.isArray(para.atend_setores) && para.atend_setores.length)
+            ? para.atend_setores.map(String) : (para.atend_setor ? [para.atend_setor] : []);
+          const adminPara = !!para.atend_admin || para.perfil === 'admin';
+          if (!adminPara && setoresPara.length && !setoresPara.includes(destino)) {
+            return res.status(400).json({ ok: false, error: `${para.nome || 'Esse atendente'} não atende o setor ${destino}.` });
+          }
+          if (!mudaSetor && c.atendente_id === para.id && c.coluna === 'atendimento') {
+            return res.status(400).json({ ok: false, error: `A conversa já está com ${para.nome || 'esse atendente'}.` });
+          }
+        }
+
         // setor interno (Gerência): só a partir de um atendimento em aberto, e
-        // por quem está com ele — não pega conversa da fila nem do bot
+        // por quem está com ele — não pega conversa da fila nem do bot. Vale
+        // também para passar a um colega dentro do próprio setor interno.
         if (nomesInternos(setores).has(destino)) {
           const emAtendimento = (c.coluna === 'atendimento' || c.coluna === 'aguardando') && c.atendente_id;
           if (!emAtendimento) {
@@ -12940,22 +12966,33 @@ async function handler(req, res) {
           }
         }
 
+        const agora = new Date().toISOString();
         await sb(e, `atend_conversas?id=eq.${id}`, {
           method: 'PATCH', prefer: 'return=minimal',
           body: {
             setor: destino,
-            // quem transfere solta a conversa: ela volta para a FILA e o novo
-            // setor precisa assumir — o relógio de espera reinicia para eles
-            atendente_id: null,
             bot_ativo: false,
-            coluna: 'fila',
-            fila_desde: new Date().toISOString(),
-            assumido_em: null,
-            assumido_por: null,
+            ...(para ? {
+              // direto para a pessoa: já chega em atendimento com ela. O
+              // primeiro "assumido" fica como estava: o tempo de espera
+              // original do cliente não pode ser apagado
+              atendente_id: para.id,
+              coluna: 'atendimento',
+              assumido_em: c.assumido_em || agora,
+              assumido_por: c.assumido_por || para.id,
+            } : {
+              // quem transfere solta a conversa: ela volta para a FILA e o novo
+              // setor precisa assumir — o relógio de espera reinicia para eles
+              atendente_id: null,
+              coluna: 'fila',
+              fila_desde: agora,
+              assumido_em: null,
+              assumido_por: null,
+            }),
             // o setor novo começa do zero: carimbo de aviso velho faria a
             // conversa pular direto para o encerramento se ela voltasse para
             // "Aguardando cliente" depois
-            ultima_msg_em: new Date().toISOString(),
+            ultima_msg_em: agora,
             aguardando_desde: null,
             aviso_inatividade_em: null,
             updated_by: user.id,
@@ -12963,7 +13000,11 @@ async function handler(req, res) {
         });
 
         if (body.avisar_cliente) {
-          const aviso = `Estou transferindo seu atendimento para o setor ${destino}. Em instantes alguém continua com você. 🔄`;
+          // o cliente fala com o SETOR, não com a pessoa (ver "assumir"): o
+          // nome do atendente não vai para o WhatsApp
+          const aviso = mudaSetor
+            ? `Estou transferindo seu atendimento para o setor ${destino}. Em instantes alguém continua com você. 🔄`
+            : `Estou transferindo seu atendimento para outro atendente do setor ${destino}. Em instantes alguém continua com você. 🔄`;
           try {
             const env = await waEnviar(e, c.contato_fone, aviso);
             await sb(e, 'atend_mensagens', {
@@ -12972,13 +13013,16 @@ async function handler(req, res) {
             });
           } catch (err) { console.error('[atendimento]', err.message); }
         }
-        // trilha interna: quem transferiu, de onde, para onde
+        // trilha interna: quem transferiu, de onde, para onde (e para quem)
+        const quem = user.nome || 'Atendente';
+        const trilha = !para
+          ? `${quem} transferiu de ${c.setor || '—'} para ${destino}`
+          : mudaSetor
+            ? `${quem} transferiu de ${c.setor || '—'} para ${destino} · atendente ${para.nome || '—'}`
+            : `${quem} transferiu para ${para.nome || '—'} (${destino})`;
         await sb(e, 'atend_mensagens', {
           method: 'POST', prefer: 'return=minimal',
-          body: {
-            conversa_id: id, direcao: 'sys', autor_id: user.id,
-            conteudo: `${user.nome || 'Atendente'} transferiu de ${c.setor || '—'} para ${destino}`,
-          },
+          body: { conversa_id: id, direcao: 'sys', autor_id: user.id, conteudo: trilha },
         });
 
         /* Recado para quem receber.
@@ -13014,7 +13058,7 @@ async function handler(req, res) {
         }
 
         await sb(e, `atend_sessoes?contato_fone=eq.${c.contato_fone}`, { method: 'DELETE', prefer: 'return=minimal' });
-        return res.status(200).json({ ok: true, setor: destino, recado_gravado: recadoGravado });
+        return res.status(200).json({ ok: true, setor: destino, atendente_id: para ? para.id : null, atendente_nome: para ? para.nome : null, recado_gravado: recadoGravado });
       }
 
       case 'mensagens.enviar': {
