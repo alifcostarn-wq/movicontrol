@@ -2157,6 +2157,9 @@ body.flow-full .flow-wrap{position:fixed;inset:0;z-index:6000;height:100vh;min-h
 .promo-liga{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;cursor:pointer;user-select:none}
 .promo-liga input{width:16px;height:16px;accent-color:#f97316;cursor:pointer}
 .promo-msg,.promo-previa{white-space:pre-wrap;font-size:13px;line-height:1.5;background:var(--green-bubble);color:var(--text);border-radius:10px;padding:9px 11px;margin:10px 0 8px;max-width:520px;word-break:break-word}
+/* arte da promoção: vai como imagem, com a mensagem de legenda */
+.promo-msg img,.promo-previa img{display:block;max-width:240px;width:100%;border-radius:8px;margin:0 0 8px}
+.promo-img-erro{font-size:12px;color:var(--red-txt);margin-top:4px}
 .promo-previa .vazio{color:var(--text-low);font-style:italic}
 .promo-acoes{display:flex;gap:8px}
 .promo-form{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
@@ -13732,6 +13735,8 @@ const promoData = iso => new Date(iso).toLocaleString('pt-BR',{day:'2-digit',mon
 // valor de <input type="datetime-local"> (hora local) a partir de um ISO
 const promoParaCampo = iso => { const d=new Date(iso), p=n=>String(n).padStart(2,'0');
   return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
+const promoImgOk = u => /^https:\/\/\S{4,}$/.test(String(u||''));
+const promoImgHtml = u => promoImgOk(u) ? `<img src="${esc(u)}" alt="Arte da promoção" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'promo-img-erro',textContent:'⚠ Não consegui abrir a imagem deste link'}))">` : '';
 function promoSituacao(p){
   if(!p.ativa) return { k:'fora', t:'Fora do ar' };
   if(p.valida_ate && new Date(p.valida_ate).getTime() <= Date.now()) return { k:'venceu', t:'Venceu em '+promoData(p.valida_ate) };
@@ -13761,7 +13766,7 @@ async function renderPromocoes(el, recarregar=true){
         <div class="promo-nome">${esc(p.titulo)}</div>
         <span class="promo-sit ${s.k}">${esc(s.t)}</span>
       </div>
-      <div class="promo-msg">${fmtWA(esc(p.texto))}</div>
+      <div class="promo-msg">${promoImgHtml(p.imagem_url)}${fmtWA(esc(p.texto))}</div>
       <div class="promo-acoes">
         <button class="fbtn" type="button" data-predit="${p.id}">✏️ Editar</button>
         <button class="fbtn" type="button" data-prexc="${p.id}">🗑 Excluir</button>
@@ -13773,11 +13778,14 @@ async function renderPromocoes(el, recarregar=true){
       <div class="flow-field"><label>Mensagem que o robô manda ao cliente</label>
         <textarea id="prTexto" maxlength="2000" placeholder="ex.: 🔥 *PROMOÇÃO* 🔥 Assine 300 mega e leve 600…">${esc(ed.texto||'')}</textarea>
         <div class="promo-dica">*negrito* · _itálico_ · ~riscado~ — como no WhatsApp.</div></div>
+      <div class="flow-field"><label>Imagem da promoção (opcional)</label>
+        <input id="prImagem" maxlength="500" inputmode="url" value="${esc(ed.imagem_url||'')}" placeholder="https://… (link de uma imagem JPG ou PNG)">
+        <div class="promo-dica">A imagem vai junto, com a mensagem acima como legenda. Use um link público https de JPG ou PNG.</div></div>
       <div class="flow-field"><label>Sai do ar sozinha em (opcional)</label>
         <input type="datetime-local" id="prValida" value="${ed.valida_ate?promoParaCampo(ed.valida_ate):''}"></div>
       ${ed.id?'':`<label class="promo-agora"><input type="checkbox" id="prLigar" ${ed.ligar?'checked':''}> Colocar no ar ao salvar</label>`}
       <div class="promo-previa-t">Como o cliente vê:</div>
-      <div class="promo-previa" id="prPrevia">${ed.texto?fmtWA(esc(ed.texto)):'<span class="vazio">a mensagem aparece aqui</span>'}</div>
+      <div class="promo-previa" id="prPrevia">${promoImgHtml(ed.imagem_url)}${ed.texto?fmtWA(esc(ed.texto)):'<span class="vazio">a mensagem aparece aqui</span>'}</div>
       ${PROMO.erro?`<div class="promo-erro">${esc(PROMO.erro)}</div>`:''}
       <div class="promo-botoes">
         <button class="btn primary" type="button" id="prSalvar">${ed.id?'Salvar alterações':'Salvar promoção'}</button>
@@ -13795,13 +13803,15 @@ async function renderPromocoes(el, recarregar=true){
   const q=s=>el.querySelector(s);
   const irFluxo=q('#prIrFluxo'); if(irFluxo) irFluxo.onclick=ev=>{ ev.preventDefault(); configTab='fluxo'; renderAux(); };
   const nova=q('#prNova'); if(nova) nova.onclick=()=>{
-    PROMO.editando={ titulo:'', texto:'', valida_ate:null, ligar:false }; PROMO.erro='';
+    PROMO.editando={ titulo:'', texto:'', valida_ate:null, imagem_url:'', ligar:false }; PROMO.erro='';
     renderPromocoes(el,false); const t=q('#prTitulo'); if(t) t.focus();
   };
   if(ed){
-    const ti=q('#prTitulo'), tx=q('#prTexto'), va=q('#prValida'), lg=q('#prLigar'), pv=q('#prPrevia');
+    const ti=q('#prTitulo'), tx=q('#prTexto'), va=q('#prValida'), lg=q('#prLigar'), pv=q('#prPrevia'), im=q('#prImagem');
+    const previa=()=>{ pv.innerHTML=promoImgHtml(ed.imagem_url)+(ed.texto?fmtWA(esc(ed.texto)):'<span class="vazio">a mensagem aparece aqui</span>'); };
     ti.oninput=()=>{ ed.titulo=ti.value; };
-    tx.oninput=()=>{ ed.texto=tx.value; pv.innerHTML=tx.value?fmtWA(esc(tx.value)):'<span class="vazio">a mensagem aparece aqui</span>'; };
+    tx.oninput=()=>{ ed.texto=tx.value; previa(); };
+    im.onchange=()=>{ ed.imagem_url=im.value.trim(); previa(); };
     va.onchange=()=>{ ed.valida_ate = va.value ? new Date(va.value).toISOString() : null; };
     if(lg) lg.onchange=()=>{ ed.ligar=lg.checked; };
     q('#prCancelar').onclick=()=>{ PROMO.editando=null; PROMO.erro=''; renderPromocoes(el,false); };
@@ -13809,8 +13819,9 @@ async function renderPromocoes(el, recarregar=true){
     bs.onclick=async()=>{
       bs.disabled=true; bs.textContent='Salvando…';
       try{
+        ed.imagem_url=(im.value||'').trim();
         await chamar('promocoes.salvar',{ id:ed.id||undefined, titulo:ed.titulo, texto:ed.texto, valida_ate:ed.valida_ate||null,
-          ...(ed.id?{}:{ ativa: !!ed.ligar }) });
+          imagem_url: ed.imagem_url || null, ...(ed.id?{}:{ ativa: !!ed.ligar }) });
         toast(!ed.id&&ed.ligar ? '🔥 Promoção no ar: já entra no robô' : 'Promoção salva');
         PROMO.editando=null; PROMO.erro='';
         renderPromocoes(el,true);
@@ -13831,7 +13842,7 @@ async function renderPromocoes(el, recarregar=true){
   });
   el.querySelectorAll('[data-predit]').forEach(b=>b.onclick=()=>{
     const p=lista.find(x=>x.id===+b.dataset.predit); if(!p) return;
-    PROMO.editando={ id:p.id, titulo:p.titulo, texto:p.texto, valida_ate:p.valida_ate||null }; PROMO.erro='';
+    PROMO.editando={ id:p.id, titulo:p.titulo, texto:p.texto, valida_ate:p.valida_ate||null, imagem_url:p.imagem_url||'' }; PROMO.erro='';
     renderPromocoes(el,false); el.scrollIntoView({block:'start'});
   });
   el.querySelectorAll('[data-prexc]').forEach(b=>b.onclick=async()=>{

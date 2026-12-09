@@ -3443,10 +3443,32 @@ const IA_LIMITE = { regra: 2500, fato: 4000, exemplo: 3000, exemplos: 6 };
    O bloco "promocao" do fluxo manda cada uma ao cliente, e a IA só oferece
    estas — antes a promoção morava no texto de um bloco de mensagem e, quando
    acabava, alguém tinha de lembrar de tirá-la de lá (e da IA). */
+const LEGENDA_MAX = 1000;   // legenda de imagem no WhatsApp (o limite real é ~1024)
+/* A arte da promoção: link público https de uma imagem JPG ou PNG (WEBP o
+   WhatsApp mostra como figurinha). Baixada na hora do envio; sem conseguir,
+   a promoção vai só com o texto. */
+export async function baixarArtePromocao(url, { buscar = fetch, maxBytes = 5e6, prazoMs = 10e3 } = {}) {
+  let u;
+  try { u = new URL(String(url || '')); } catch { throw new Error('link da imagem inválido'); }
+  if (u.protocol !== 'https:') throw new Error('o link da imagem precisa ser https');
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), prazoMs);
+  try {
+    const r = await buscar(u.toString(), { signal: ctl.signal, redirect: 'follow' });
+    if (!r.ok) throw new Error(`imagem respondeu ${r.status}`);
+    const mime = String(r.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    if (!['image/jpeg', 'image/png'].includes(mime)) throw new Error(`a imagem precisa ser JPG ou PNG (veio ${mime || 'sem tipo'})`);
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (!buf.length) throw new Error('imagem vazia');
+    if (buf.length > maxBytes) throw new Error('imagem grande demais');
+    return { base64: buf.toString('base64'), mime, nomeArquivo: 'promocao.' + (mime === 'image/png' ? 'png' : 'jpg') };
+  } catch (err) {
+    throw new Error(err.name === 'AbortError' ? 'a imagem demorou demais para baixar' : err.message);
+  } finally { clearTimeout(t); }
+}
 async function lerPromocoesNoAr(e) {
   // a validade é conferida aqui, não na consulta: são poucas linhas, e um filtro
   // de data malformado no PostgREST viraria "nenhuma promoção" sem aviso
-  const l = await sb(e, 'atend_promocoes?ativa=is.true&select=id,titulo,texto,valida_ate&order=id.asc&limit=20');
+  const l = await sb(e, 'atend_promocoes?ativa=is.true&select=id,titulo,texto,valida_ate,imagem_url&order=id.asc&limit=20');
   const agora = Date.now();
   return (Array.isArray(l) ? l : []).filter(p => !p.valida_ate || new Date(p.valida_ate).getTime() > agora).slice(0, 10);
 }
@@ -4379,7 +4401,12 @@ async function rodarFluxo(e, { fluxo, sessao, conversa, texto, pesquisaLiberada,
         const lista = promocoesAtivas ? await promocoesAtivas() : [];
         for (const p of lista) {
           const t = montarTexto(p.texto, vars);
-          if (t.trim()) out.enviar.push({ texto: t, node: no.id });
+          // com arte: vai a imagem com a mensagem de legenda (baixada na hora do envio,
+          // em aplicarResultado). Legenda do WhatsApp tem limite: texto longo vai separado.
+          if (p.imagem_url) {
+            if (t.length > LEGENDA_MAX) { out.enviar.push({ texto: '', imagem_url: p.imagem_url, node: no.id }); out.enviar.push({ texto: t, node: no.id }); }
+            else out.enviar.push({ texto: t, imagem_url: p.imagem_url, node: no.id });
+          } else if (t.trim()) out.enviar.push({ texto: t, node: no.id });
         }
         break;
       }
@@ -4642,6 +4669,14 @@ async function aplicarResultado(e, conversa, out) {
   for (let i = 0; i < out.enviar.length; i++) {
     const m = out.enviar[i];
     let erro = null, env = null;
+    // arte da promoção: vira mídia agora; sem conseguir baixar, segue só o texto
+    if (m.imagem_url && !m.midia) {
+      try { const a = await baixarArtePromocao(m.imagem_url); m.midia = { base64: a.base64, tipo: 'image', mimetype: a.mime, nomeArquivo: a.nomeArquivo }; }
+      catch (err) {
+        await logFluxo(e, { conversa_id: conversa.id, contato_fone: conversa.contato_fone, node_id: m.node || null, erro: `arte da promoção não foi: ${err.message}` });
+        if (!String(m.texto || '').trim()) continue;      // era só a imagem (o texto vai na mensagem seguinte)
+      }
+    }
     try {
       // item com mídia (PDF do boleto, QR do Pix). Sem isto o bot só sabia
       // mandar texto — era por isso que a 2ª via saía como linha digitável solta.
@@ -9394,6 +9429,8 @@ async function marcarEvento(e, tipo, detalhe = null) {
 
 // o robô roda os conectores dentro do fluxo; os testes chamam direto
 export { CONECTORES as conectoresDoRobo };
+// o motor do fluxo, para os testes de bloco (sem WhatsApp e sem banco nos blocos simples)
+export { rodarFluxo as rodarFluxoDoRobo };
 
 async function handler(req, res) {
   const inicioReq = Date.now();   // o prazo da Vercel conta daqui
@@ -13118,8 +13155,20 @@ async function handler(req, res) {
         if (ligar && validaAte && validaAte <= agora) {
           return res.status(400).json({ ok: false, error: 'A validade já passou: escolha uma data futura para colocar no ar.' });
         }
+        // arte (opcional): link público https de JPG/PNG; vazio ou null tira; sem o campo, não mexe
+        let imagem;
+        if (body.imagem_url !== undefined) {
+          const u = String(body.imagem_url || '').trim();
+          if (!u) imagem = null;
+          else {
+            let ok = false; try { const x = new URL(u); ok = x.protocol === 'https:' && u.length <= 500; } catch { ok = false; }
+            if (!ok) return res.status(400).json({ ok: false, error: 'O link da imagem precisa começar com https:// (até 500 caracteres).' });
+            imagem = u;
+          }
+        }
         const id = Number(body.id) || 0;
         const linha = { titulo, texto, valida_ate: validaAte, atualizado_em: agora, atualizado_por: user.id,
+          ...(imagem !== undefined ? { imagem_url: imagem } : {}),
           ...(typeof body.ativa === 'boolean' ? { ativa: ligar } : {}) };
         const r = id
           ? await sbUm(e, `atend_promocoes?id=eq.${id}`, { method: 'PATCH', body: linha })
