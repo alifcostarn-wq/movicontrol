@@ -173,8 +173,6 @@
       centro_custo: texto(campos.centro_custo, 'centro de custo', 200),
       observacoes: texto(campos.observacoes, 'observações', 2000)
     };
-    if (baixa !== true) delete registro.atende_previsao_id;
-    return registro;
   }
 
   function camposLancamento(campos) {
@@ -207,7 +205,38 @@
       observacoes: texto(campos.observacoes, 'observações', 2000)
     };
     if (baixa !== true) delete registro.atende_previsao_id;
+    if ('anexos' in campos) registro.anexos = anexosValidos(campos.anexos);
     return registro;
+  }
+
+  // Fotos do comprovante guardadas no R2 (prefixo frota/), enviadas pelo MoviOne ou pelo moviTec.
+  const CHAVE_ANEXO = /^frota\/[0-9]{4}\/[0-9]{2}\/[A-Za-z0-9_-]+\.(jpg|png|webp)$/;
+  function anexosValidos(valor) {
+    let lista = valor;
+    if (typeof valor === 'string') {
+      try { lista = valor ? JSON.parse(valor) : []; } catch { throw new Error('Os comprovantes estão inválidos. Abra o lançamento de novo.'); }
+    }
+    if (!Array.isArray(lista)) lista = [];
+    if (lista.length > 10) throw new Error('Use no máximo 10 comprovantes por lançamento.');
+    return lista.map(a => {
+      if (!a || !CHAVE_ANEXO.test(String(a.chave))) throw new Error('Comprovante inválido. Remova e envie a foto de novo.');
+      return { chave: a.chave, nome: String(a.nome || a.chave.split('/').pop()).slice(0, 120), tipo: String(a.tipo || 'image/jpeg').slice(0, 40),
+        tamanho: Number.isFinite(Number(a.tamanho)) && a.tamanho !== null ? Number(a.tamanho) : null, enviado_em: a.enviado_em || new Date().toISOString() };
+    });
+  }
+
+  async function chamarAnexos(alvo, corpo) {
+    const { data } = await sbClient.auth.getSession();
+    const token = data?.session?.access_token;
+    if (!token) throw new Error('Sua sessão expirou. Entre novamente.');
+    let resposta;
+    try {
+      resposta = await fetch('/api/ixc-proxy', { method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-target': alvo, Authorization: 'Bearer ' + token }, body: JSON.stringify(corpo) });
+    } catch { throw new Error('Sem conexão para enviar ou abrir os comprovantes.'); }
+    const j = await resposta.json().catch(() => ({}));
+    if (!resposta.ok) throw new Error(j.error || 'Falha ao acessar os comprovantes.');
+    return j;
   }
 
   function limitarAoOriginal(consulta, original) {
@@ -229,7 +258,9 @@
       conferirResposta(erroBusca);
       if (existente) {
         const iguais = Object.entries(campos).every(([chave, valor]) =>
-          typeof valor === 'number' ? existente[chave] !== null && Number(existente[chave]) === valor : existente[chave] === valor);
+          typeof valor === 'number' ? existente[chave] !== null && Number(existente[chave]) === valor
+          : Array.isArray(valor) ? JSON.stringify((existente[chave] || []).map(a => a.chave)) === JSON.stringify(valor.map(a => a.chave))
+          : existente[chave] === valor);
         if (iguais) return existente;
         throw new Error('Este cadastro já foi salvo com outros dados. Atualize a frota para editá-lo.');
       }
@@ -248,6 +279,14 @@
     const campos = motivo === null ? { previsao_dispensada_em: null, previsao_dispensada_motivo: null }
       : { previsao_dispensada_em: new Date().toISOString(), previsao_dispensada_motivo: texto(motivo, 'motivo', 500) };
     const { data, error } = await limitarAoOriginal(sbClient.from(LANCAMENTOS).update(campos), original).select('*').maybeSingle();
+    conferirResposta(error);
+    if (!data) throw new Error('O registro mudou, foi removido ou você perdeu acesso. Atualize a frota.');
+    return data;
+  }
+
+  async function marcarConferido(original) {
+    await conferirSessao('editar');
+    const { data, error } = await limitarAoOriginal(sbClient.from(LANCAMENTOS).update({ conferir_motivo: null }), original).select('*').maybeSingle();
     conferirResposta(error);
     if (!data) throw new Error('O registro mudou, foi removido ou você perdeu acesso. Atualize a frota.');
     return data;
@@ -289,6 +328,13 @@
     permissoes, carregar, valorAbastecimento, completarAbastecimento, resumir, odometro, baixaDisponivel: () => baixa === true,
     dispensarPrevisao: (original, motivo) => marcarPrevisao(original, String(motivo ?? '')),
     reabrirPrevisao: original => marcarPrevisao(original, null),
+    marcarConferido,
+    enviarAnexo: async (dataUrl, nome) => {
+      await conferirSessao('editar');
+      const j = await chamarAnexos('frota-anexo', { foto_base64: dataUrl });
+      return { chave: j.chave, nome: String(nome || j.chave.split('/').pop()).slice(0, 120), tipo: j.tipo, tamanho: j.tamanho, enviado_em: new Date().toISOString() };
+    },
+    linksAnexos: async chaves => chaves.length ? (await chamarAnexos('frota-anexo-url', { chaves })).fotos || [] : [],
     salvarVeiculo: async (campos, original = null, idCriacao = null) => gravar(VEICULOS, camposVeiculo(campos), original, idCriacao),
     salvarLancamento: async (campos, original = null, idCriacao = null) => gravar(LANCAMENTOS, camposLancamento(campos), original, idCriacao),
     excluirVeiculo: original => excluir(VEICULOS, original),

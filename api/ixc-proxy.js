@@ -61,6 +61,82 @@ async function handler(req, res) {
   }
 
   // ============================================================
+  // FROTA — fotos do comprovante de abastecimento (cupom, nota)
+  // x-target: frota-anexo     · body { foto_base64, extensao } → { chave }
+  // x-target: frota-anexo-url · body { chaves: [...] }          → { fotos: [{ chave, url }] }
+  // Quem pode é o próprio banco que diz (rpc frota_acesso, com a sessão de quem
+  // pede): enviar = escritório que edita a frota ou técnico ativo do moviTec;
+  // ver = quem vê a frota no MoviOne. O R2 não é público: a foto só abre por
+  // link assinado de 10 minutos.
+  // ============================================================
+  const alvoFrota = (req.headers['x-target'] || '').toLowerCase();
+  if (alvoFrota === 'frota-anexo' || alvoFrota === 'frota-anexo-url') {
+    const SUPA_URL = process.env.SUPABASE_URL || 'https://mgtetsmcswdtvsgewcen.supabase.co';
+    const SRV = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+    const token = String(req.headers['authorization'] || '').replace(/^Bearer\s+/i, '').trim();
+    if (!token) return res.status(401).json({ error: 'Entre de novo para enviar ou ver as fotos.' });
+    let acesso = null;
+    try {
+      const ra = await fetch(`${SUPA_URL}/rest/v1/rpc/frota_acesso`, {
+        method: 'POST',
+        headers: { apikey: SRV, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: '{}',
+      });
+      if (ra.status === 401) return res.status(401).json({ error: 'Sessão expirada: entre de novo.' });
+      if (!ra.ok) return res.status(502).json({ error: 'Não consegui conferir seu acesso à frota.' });
+      acesso = await ra.json();
+    } catch (e) { return res.status(502).json({ error: 'Não consegui conferir seu acesso à frota.' }); }
+
+    const R2_ACCOUNT  = process.env.R2_ACCOUNT_ID        || '';
+    const R2_KEY      = process.env.R2_ACCESS_KEY_ID     || '';
+    const R2_SECRET   = process.env.R2_SECRET_ACCESS_KEY || '';
+    const R2_BUCKET   = process.env.R2_BUCKET_NAME       || 'movionfotos';
+    const R2_ENDPOINT = (process.env.R2_ENDPOINT || `https://${R2_ACCOUNT}.r2.cloudflarestorage.com`).replace(/\/$/, '');
+    if (!R2_KEY || !R2_SECRET) return res.status(500).json({ error: 'Armazenamento de fotos (R2) não configurado.' });
+    const aws = new AwsClient({ accessKeyId: R2_KEY, secretAccessKey: R2_SECRET, service: 's3', region: 'auto' });
+    const CHAVE_FROTA = /^frota\/[0-9]{4}\/[0-9]{2}\/[A-Za-z0-9_-]+\.(jpg|png|webp)$/;
+    const urlDe = k => `${R2_ENDPOINT}/${R2_BUCKET}/${k.split('/').map(encodeURIComponent).join('/')}`;
+
+    if (alvoFrota === 'frota-anexo') {
+      if (!['editar', 'tecnico'].includes(acesso)) return res.status(403).json({ error: 'Seu usuário não pode enviar fotos da frota.' });
+      const b = req.body || {};
+      const base64 = String(b.foto_base64 || '').replace(/^data:image\/[a-z]+;base64,/i, '');
+      if (!base64) return res.status(400).json({ error: 'Foto ausente.' });
+      const buf = Buffer.from(base64, 'base64');
+      if (buf.length < 100 || buf.length > 3 * 1024 * 1024) return res.status(413).json({ error: 'A foto precisa ter até 3 MB.' });
+      // o tipo vem dos bytes, não do que o aparelho diz
+      const ext = buf[0] === 0xFF && buf[1] === 0xD8 && buf[2] === 0xFF ? 'jpg'
+        : buf.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])) ? 'png'
+        : buf.slice(0, 4).toString('latin1') === 'RIFF' && buf.slice(8, 12).toString('latin1') === 'WEBP' ? 'webp' : null;
+      if (!ext) return res.status(415).json({ error: 'Envie uma foto JPG, PNG ou WEBP.' });
+      const agora = new Date();
+      const chave = `frota/${agora.getUTCFullYear()}/${String(agora.getUTCMonth() + 1).padStart(2, '0')}/`
+        + `${agora.getTime()}_${Math.random().toString(36).slice(2, 10)}.${ext}`;
+      const tipo = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
+      try {
+        const r2 = await aws.fetch(urlDe(chave), { method: 'PUT', headers: { 'Content-Type': tipo }, body: buf });
+        if (!r2.ok) return res.status(502).json({ error: `R2 ${r2.status} ao guardar a foto.` });
+      } catch (e) { return res.status(502).json({ error: 'Erro ao guardar a foto: ' + String(e.message || e).slice(0, 160) }); }
+      return res.status(200).json({ ok: true, chave, tipo, tamanho: buf.length });
+    }
+
+    if (!['editar', 'ver'].includes(acesso)) return res.status(403).json({ error: 'Seu usuário não pode ver as fotos da frota.' });
+    const chaves = [...new Set(Array.isArray((req.body || {}).chaves) ? req.body.chaves : [])].map(String).filter(k => CHAVE_FROTA.test(k)).slice(0, 20);
+    try {
+      const fotos = [];
+      for (const k of chaves) {
+        const url = new URL(urlDe(k));
+        url.searchParams.set('X-Amz-Expires', '600');
+        const assinado = await aws.sign(new Request(url, { method: 'GET' }), { aws: { signQuery: true } });
+        fotos.push({ chave: k, url: assinado.url });
+      }
+      return res.status(200).json({ ok: true, fotos });
+    } catch (e) {
+      return res.status(502).json({ error: 'Erro ao preparar as fotos: ' + String(e.message || e).slice(0, 160) });
+    }
+  }
+
+  // ============================================================
   // SUPABASE ADMIN - cria o tecnico INTEIRAMENTE no servidor.
   // Nenhum signUp roda no navegador => a sessao do admin nunca e afetada.
   // Acionado pelo header x-target: supabase-admin

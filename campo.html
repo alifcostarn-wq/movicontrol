@@ -590,6 +590,30 @@ body.dk .dav-laudo.err{background:rgba(226,75,74,.15);color:#F7C1C1}
 .bx-falta{font-size:12px;color:var(--tx3);text-align:center;margin-top:10px;min-height:16px}
 .btn-red{background:var(--red);color:#fff}
 body.dk .btn-red{background:#C42B27}  /* o vermelho do tema escuro é claro demais para texto branco */
+/* ---- VEÍCULO: abastecimento lançado pelo técnico ---- */
+.ab-cta{background:var(--ac2);border-color:var(--ac);color:var(--ac)}
+.ab-veic{background:var(--sf);border:1px solid var(--bd);border-radius:12px;padding:12px 14px;display:flex;gap:12px;align-items:center;cursor:pointer;width:100%;text-align:left;font-family:inherit;color:var(--tx)}
+.ab-veic:active{opacity:.8}
+.ab-placa{font-family:'JetBrains Mono',monospace;font-weight:700;font-size:13px;letter-spacing:.06em;padding:6px 8px;border-radius:7px;border:1.5px solid var(--tx2);background:var(--sf2);flex-shrink:0}
+.ab-veic b{display:block;font-size:14px}
+.ab-veic small{display:block;font-size:11.5px;color:var(--tx3);margin-top:2px;line-height:1.4}
+.ab-meu{display:inline-block;font-size:10px;font-weight:700;color:var(--ac);background:var(--ac2);border-radius:6px;padding:1px 6px;margin-left:6px;vertical-align:1px}
+.ab-ir{margin-left:auto;font-size:20px;color:var(--ac);flex-shrink:0}
+.ab-chips{display:flex;flex-wrap:wrap;gap:6px}
+.ab-chip{min-height:40px;padding:8px 13px;border-radius:20px;border:1px solid var(--bd);background:var(--sf2);color:var(--tx2);font-family:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.ab-chip[aria-pressed="true"]{border-color:var(--ac);background:var(--ac2);color:var(--ac)}
+.ab-trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.ab-trio label{font-size:11px;font-weight:600;color:var(--tx2);display:flex;flex-direction:column;gap:5px}
+.ab-trio .finput{font-family:'JetBrains Mono',monospace;font-size:16px;font-weight:700;text-align:right;padding:11px 10px}
+.ab-trio .finput.calc{background:var(--ac2);border-style:dashed;color:var(--ac)}
+.ab-km{font-family:'JetBrains Mono',monospace;font-size:19px;font-weight:700;letter-spacing:.04em}
+.ab-dica{font-size:12px;color:var(--tx3);margin-top:6px;line-height:1.45;min-height:16px}
+.ab-dica.aviso{color:var(--amb);font-weight:600}
+.ab-foto-btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:58px;border:1.5px dashed var(--bd);border-radius:12px;background:var(--sf2);color:var(--tx);font-weight:700;font-size:14px;cursor:pointer}
+.ab-foto-btn:active{opacity:.8}
+.ab-fotos{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.ab-fotos:empty{display:none}
+.ab-rec-conf{display:block;color:var(--amb);font-weight:600;margin-top:2px}
 .bx-rec-it{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--bd);border-radius:11px;background:var(--sf);margin-top:8px;font-size:12.5px;line-height:1.4}
 .bx-rec-it .q{font-family:'JetBrains Mono',monospace;font-weight:700;color:var(--red);flex-shrink:0;min-width:34px}
 .bx-rec-it small{display:block;color:var(--tx3);margin-top:2px}
@@ -664,6 +688,7 @@ body.dk .btn-red{background:#C42B27}  /* o vermelho do tema escuro é claro dema
       <button class="vtab" id="tab-os" style="--aba:var(--f2)" onclick="trocarView('os')"><span class="vt-ic">🗂</span><span class="vt-lb">Minhas OS</span><span class="vt-bd" id="tab-os-bd" style="display:none">0</span></button>
       <button class="vtab" id="tab-est" style="--aba:var(--f11)" onclick="trocarView('estoque')"><span class="vt-ic">📦</span><span class="vt-lb">Estoque</span></button>
       <button class="vtab" id="tab-rede" style="--aba:var(--f4)" onclick="trocarView('rede')"><span class="vt-ic">📡</span><span class="vt-lb">CTOs</span></button>
+      <button class="vtab" id="tab-vei" style="--aba:var(--f5)" onclick="trocarView('veiculo')"><span class="vt-ic">⛽</span><span class="vt-lb">Veículo</span></button>
     </div>
 
     <div id="view-rota">
@@ -733,6 +758,13 @@ body.dk .btn-red{background:#C42B27}  /* o vermelho do tema escuro é claro dema
       <button class="bx-cta" id="bx-cta" onclick="abrirBaixa()" style="display:none"><span aria-hidden="true">🗑️</span><span>Dar baixa<small>Material com defeito ou consumo sem OS</small></span></button>
       <div class="list" id="lista-est"></div>
       <div id="bx-recentes"></div>
+    </div>
+
+    <!-- VEÍCULO: abastecimento -->
+    <div id="view-veiculo" style="display:none">
+      <button class="bx-cta ab-cta" id="ab-cta" onclick="abrirAbastecer()" style="display:none"><span aria-hidden="true">⛽</span><span>Lançar abastecimento<small>Foto do cupom, odômetro e valores</small></span></button>
+      <div class="list" id="ab-veiculos"><div class="empty"><div class="empty-ico">⛽</div>Carregando veículos…</div></div>
+      <div id="ab-recentes"></div>
     </div>
 
   </div>
@@ -820,6 +852,62 @@ body.dk .btn-red{background:#C42B27}  /* o vermelho do tema escuro é claro dema
       <button class="btn-full btn-red" id="bx-ok" onclick="confirmarBaixa()" disabled>Confirmar baixa</button>
       <div class="bx-falta" id="bx-falta"></div>
       <button class="btn-full btn-ghost" onclick="fecharBaixa()" style="margin-top:6px">Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: ABASTECIMENTO -->
+<div class="ov" id="ov-abast" onclick="if(event.target===this)fecharAbastecer()">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="ab-titulo">
+    <div class="sheet-handle"></div>
+    <button class="sheet-close" onclick="fecharAbastecer()" aria-label="Fechar">✕</button>
+    <div class="sheet-head">
+      <div class="sheet-title" id="ab-titulo">⛽ Lançar abastecimento</div>
+      <div class="sheet-sub">VAI DIRETO PARA O CONTROLE DE VEÍCULOS</div>
+    </div>
+    <div class="sheet-body">
+      <label class="flabel" for="ab-veiculo">Veículo</label>
+      <select class="finput" id="ab-veiculo" onchange="abVeiculoMudou()"></select>
+
+      <label class="flabel">Foto do cupom <span style="font-weight:500;color:var(--tx3)">(até 3)</span></label>
+      <label class="ab-foto-btn" for="ab-foto-in" id="ab-foto-btn"><span aria-hidden="true">📷</span>Fotografar o cupom</label>
+      <input type="file" id="ab-foto-in" accept="image/*" capture="environment" multiple hidden onchange="abAdicionarFotos(this)">
+      <div class="ab-fotos" id="ab-fotos"></div>
+
+      <label class="flabel" for="ab-km">Odômetro (km) <span style="color:var(--red)">*</span></label>
+      <input class="finput ab-km" id="ab-km" type="text" inputmode="numeric" autocomplete="off" placeholder="Ex.: 47320" oninput="abAtualiza()">
+      <div class="ab-dica" id="ab-dica-km" aria-live="polite"></div>
+
+      <label class="flabel">Combustível <span style="color:var(--red)">*</span></label>
+      <div class="ab-chips" id="ab-comb"></div>
+
+      <label class="flabel">Valores do cupom <span style="color:var(--red)">*</span> <span style="font-weight:500;color:var(--tx3)">preencha dois, o terceiro é calculado</span></label>
+      <div class="ab-trio">
+        <label>Total (R$)<input class="finput" id="ab-total" data-campo="total" inputmode="decimal" autocomplete="off" oninput="abTrio(this)"></label>
+        <label>Preço/litro<input class="finput" id="ab-preco" data-campo="preco_litro" inputmode="decimal" autocomplete="off" oninput="abTrio(this)"></label>
+        <label>Litros<input class="finput" id="ab-litros" data-campo="litros" inputmode="decimal" autocomplete="off" oninput="abTrio(this)"></label>
+      </div>
+      <div class="ab-dica" id="ab-dica-trio" aria-live="polite"></div>
+
+      <label class="flabel">Completou o tanque?</label>
+      <div class="ab-chips" id="ab-tanque">
+        <button type="button" class="ab-chip" data-v="true" aria-pressed="true" onclick="abEscolher('tanque',this)">Sim, tanque cheio</button>
+        <button type="button" class="ab-chip" data-v="false" aria-pressed="false" onclick="abEscolher('tanque',this)">Não, parcial</button>
+      </div>
+      <div class="ab-dica">Com o tanque cheio o sistema calcula quantos km o veículo faz por litro.</div>
+
+      <label class="flabel" for="ab-posto">Posto</label>
+      <input class="finput" id="ab-posto" maxlength="200" autocomplete="off" placeholder="Nome do posto">
+
+      <label class="flabel">Pagamento</label>
+      <div class="ab-chips" id="ab-pag"></div>
+
+      <label class="flabel" for="ab-obs">Observação</label>
+      <textarea class="finput" id="ab-obs" rows="2" maxlength="500" style="min-height:60px" placeholder="Opcional"></textarea>
+
+      <button class="btn-full" id="ab-ok" style="background:var(--ac);color:#fff" onclick="confirmarAbastecer()" disabled>Lançar abastecimento</button>
+      <div class="bx-falta" id="ab-falta"></div>
+      <button class="btn-full btn-ghost" onclick="fecharAbastecer()" style="margin-top:6px">Cancelar</button>
     </div>
   </div>
 </div>
@@ -1131,6 +1219,7 @@ async function atualizar(manual=false, smart=false){
   kpis();
   render();
   renderMeuEstoque();
+  if(_view==='veiculo') carregarFrotaCampo(true);
   // Se estiver na aba rota, re-renderiza a lista (sem recalcular, só atualiza status)
   if(_view==='rota' && (_rotaState.paradas.length || (_rotaState.semCoord || []).length)) _renderRota();
   const mud = _rotaMudancas(antes);
@@ -1446,12 +1535,15 @@ function trocarView(v){
   $('tab-os').classList.toggle('on', v==='os');
   $('tab-est').classList.toggle('on', v==='estoque');
   $('tab-rede').classList.toggle('on', v==='rede');
+  $('tab-vei').classList.toggle('on', v==='veiculo');
+  $('view-veiculo').style.display  = v==='veiculo' ? '' : 'none';
   $('view-rota').style.display     = v==='rota' ? '' : 'none';
   $('view-os').style.display       = v==='os' ? '' : 'none';
   $('view-estoque').style.display  = v==='estoque' ? '' : 'none';
   $('view-rede').style.display     = v==='rede' ? '' : 'none';
   if(v==='rota') iniciarTelaRota();
   if(v==='rede') iniciarTelaRede();
+  if(v==='veiculo') carregarFrotaCampo();
 }
 
 
@@ -5012,6 +5104,298 @@ function _assinaBlob(){
     if(!_assinaCanvas || !_assinaTem){ resolve(null); return; }
     _assinaCanvas.toBlob(b => resolve(b), 'image/png');
   });
+}
+
+/* ============================================================
+   ⛽ VEÍCULO — o técnico lança o abastecimento no posto
+   Vai direto para o Controle de veículos do MoviOne (origem moviTec).
+   O banco confere que é um técnico ativo, que o total fecha com
+   litros × preço e marca odômetro estranho para o escritório conferir,
+   sem travar quem está no posto. Cada abertura do formulário tem um id:
+   se o sinal cair e o técnico tocar de novo, não lança duas vezes.
+   ============================================================ */
+const AB_COMBUSTIVEIS = ['Gasolina comum', 'Gasolina aditivada', 'Etanol', 'Diesel S10', 'Diesel S500', 'GNV'];
+const AB_PAGAMENTOS = ['Cartão da empresa', 'Dinheiro', 'Pix', 'Vale-combustível'];
+let _abVeiculos = [], _abMeus = [], _abCarregado = false, _abCarregando = false, _abErro = '';
+let _ab = { id:null, fotos:[], comb:'', tanque:true, pag:'', ordem:[], calc:null, enviando:false };
+
+const _abFmt = (n, casas=2) => Number(n).toLocaleString('pt-BR', { minimumFractionDigits:casas, maximumFractionDigits:casas });
+const _abKm = n => Number(n).toLocaleString('pt-BR') + ' km';
+const _abDia = iso => iso ? String(iso).slice(8,10)+'/'+String(iso).slice(5,7) : '';
+const _abLitros = n => _abFmt(n,3).replace(/0+$/,'').replace(/,$/,'');
+function _abUuid(){
+  try{ if(crypto.randomUUID) return crypto.randomUUID(); }catch(e){}
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80;
+  const h = [...b].map(x=>x.toString(16).padStart(2,'0')).join('');
+  return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`;
+}
+// "1.234,56", "1234,56" ou "1234.56" → número; null se vazio; NaN se inválido ou com casas demais
+function _abNum(txt, casas){
+  const t = String(txt||'').trim().replace(/\s/g,'').replace(/^R\$/i,'');
+  if(!t) return null;
+  const lit = t.includes(',') ? t.replace(/\./g,'').replace(',','.') : t;
+  if(!/^\d+(\.\d+)?$/.test(lit)) return NaN;
+  const fr = (lit.split('.')[1]||'').replace(/0+$/,'');
+  const n = Number(lit);
+  return (n>0 && fr.length<=casas) ? n : NaN;
+}
+// mesma conta do banco: litros (3 casas) × preço (4 casas), arredondado em centavos
+const _abEsc = (n,c) => BigInt(n.toFixed(c).replace('.',''));
+const _abCent = (mil,dec) => (mil*dec + 50000n) / 100000n;
+const _abDiv = (a,b) => (a*2n + b) / (b*2n);
+function _abProcurar(base, ok){
+  for(let p=0n; p<=500n; p++){
+    if(base+p>0n && ok(base+p)) return base+p;
+    if(p && base-p>0n && ok(base-p)) return base-p;
+  }
+  return null;
+}
+function _abCalcular(calc, litros, preco, total){
+  if(calc==='total') return { litros, preco, total:Number(_abCent(_abEsc(litros,3), _abEsc(preco,4)))/100, ajustado:false };
+  const c = _abEsc(total,2);
+  if(calc==='litros'){
+    const dec = _abEsc(preco,4), base = _abDiv(c*100000n, dec);
+    const a = _abProcurar(base, m=>_abCent(m,dec)===c), m = a ?? base;
+    if(m<=0n) return null;
+    return { litros:Number(m)/1000, preco, total:Number(_abCent(m,dec))/100, ajustado:a===null };
+  }
+  const mil = _abEsc(litros,3), base = _abDiv(c*100000n, mil);
+  const a = _abProcurar(base, d=>_abCent(mil,d)===c), d = a ?? base;
+  if(d<=0n) return null;
+  return { litros, preco:Number(d)/10000, total:Number(_abCent(mil,d))/100, ajustado:a===null };
+}
+
+async function carregarFrotaCampo(forcar){
+  if(!_tec || _abCarregando || (_abCarregado && !forcar)) return;
+  _abCarregando = true;
+  try{
+    const [v, m] = await Promise.all([sb.rpc('frota_campo_veiculos'), sb.rpc('frota_campo_meus', { p_limite:10 })]);
+    if(v.error){ if(!_abVeiculos.length) _abErro = v.error.message || 'Não foi possível carregar os veículos.'; }
+    else { _abErro = ''; _abVeiculos = v.data || []; }
+    if(!m.error) _abMeus = m.data || [];
+    _abCarregado = true;
+  }catch(e){ if(!_abVeiculos.length) _abErro = 'Sem conexão com o servidor.'; }
+  _abCarregando = false;
+  renderVeiculoCampo();
+}
+
+function renderVeiculoCampo(){
+  const el = $('ab-veiculos'), cta = $('ab-cta'); if(!el) return;
+  cta.style.display = _abVeiculos.length ? '' : 'none';
+  if(_abErro && !_abVeiculos.length){
+    el.innerHTML = `<div class="empty"><div class="empty-ico">⛽</div>${_escR(_abErro)}<br><button class="est-acao" onclick="carregarFrotaCampo(true)">Tentar de novo</button></div>`;
+  } else if(!_abVeiculos.length){
+    el.innerHTML = `<div class="empty"><div class="empty-ico">🚗</div>Nenhum veículo ativo no controle da frota.<br>Peça ao escritório para cadastrar.</div>`;
+  } else {
+    el.innerHTML = `<div class="est-grupo">Veículos da empresa</div>` + _abVeiculos.map(v=>`
+      <button type="button" class="ab-veic" onclick="abrirAbastecer('${_escR(v.id)}')">
+        <span class="ab-placa">${_escR(v.placa)}</span>
+        <span><b>${_escR(v.modelo)}${v.meu?'<span class="ab-meu">SEU</span>':''}</b>
+        <small>Última leitura: ${_abKm(v.ultimo_km)}${v.ultima_data?' em '+_abDia(v.ultima_data):''}</small>
+        ${v.ultimo_combustivel?`<small>Último: ${_escR(v.ultimo_combustivel)}${v.ultimo_preco?' · R$ '+_abFmt(v.ultimo_preco,2)+'/L':''}</small>`:''}</span>
+        <span class="ab-ir" aria-hidden="true">⛽</span>
+      </button>`).join('');
+  }
+  const rec = $('ab-recentes'); if(!rec) return;
+  rec.innerHTML = !_abMeus.length ? '' : `<div class="est-grupo" style="margin-top:18px">Seus últimos abastecimentos</div>` + _abMeus.map(a=>`
+    <div class="bx-rec-it"><span class="q" style="color:var(--ac)">⛽</span><span><b>${_escR(a.placa)} · R$ ${_abFmt(a.valor)} · ${_abLitros(a.litros)} L</b>
+      <small>${_abDia(a.data)} · ${_abKm(a.km)} · ${_escR(a.combustivel||'')}${a.fotos?` · 📷 ${a.fotos}`:''}</small>
+      ${a.conferir_motivo?`<small class="ab-rec-conf">⚠ O escritório vai conferir: ${_escR(a.conferir_motivo)}</small>`:''}</span></div>`).join('');
+}
+
+const _abVeic = () => _abVeiculos.find(v=>v.id===$('ab-veiculo').value) || null;
+function abrirAbastecer(veiculoId){
+  if(!_abVeiculos.length){ toast('Nenhum veículo ativo no controle da frota.'); return; }
+  _ab = { id:_abUuid(), fotos:[], comb:'', tanque:true, pag:'', ordem:[], calc:null, enviando:false };
+  const sel = $('ab-veiculo');
+  sel.innerHTML = _abVeiculos.map(v=>`<option value="${_escR(v.id)}">${_escR(v.placa)} · ${_escR(v.modelo)}${v.meu?' (seu)':''}</option>`).join('');
+  const alvo = _abVeiculos.find(v=>v.id===veiculoId) || _abVeiculos.find(v=>v.meu) || _abVeiculos[0];
+  sel.value = alvo.id;
+  ['ab-km','ab-total','ab-preco','ab-litros','ab-posto','ab-obs'].forEach(id=>{ $(id).value=''; $(id).classList.remove('calc'); });
+  $('ab-pag').innerHTML = AB_PAGAMENTOS.map(p=>`<button type="button" class="ab-chip" data-v="${_escR(p)}" aria-pressed="false" onclick="abEscolher('pag',this)">${_escR(p)}</button>`).join('');
+  abEscolher('tanque', document.querySelector('#ab-tanque [data-v="true"]'));
+  abRenderFotos();
+  abVeiculoMudou();
+  $('ov-abast').classList.add('open');
+  setTimeout(()=>$('ab-km').focus(), 250);
+}
+function fecharAbastecer(){
+  if(_ab.enviando) return;
+  if(_ab.fotos.length || $('ab-total').value || $('ab-km').value){
+    if(!confirm('Descartar este abastecimento?')) return;
+  }
+  $('ov-abast').classList.remove('open');
+}
+function abVeiculoMudou(){
+  const v = _abVeic(); if(!v) return;
+  _ab.id = _abUuid();
+  const sugerido = v.ultimo_combustivel || v.combustivel_padrao || '';
+  const lista = sugerido && !AB_COMBUSTIVEIS.includes(sugerido) ? [sugerido, ...AB_COMBUSTIVEIS] : AB_COMBUSTIVEIS;
+  $('ab-comb').innerHTML = lista.map(c=>`<button type="button" class="ab-chip" data-v="${_escR(c)}" aria-pressed="false" onclick="abEscolher('comb',this)">${_escR(c)}</button>`).join('');
+  _ab.comb = '';
+  const chip = sugerido && [...document.querySelectorAll('#ab-comb .ab-chip')].find(b=>b.dataset.v===sugerido);
+  if(chip) abEscolher('comb', chip);
+  if(!$('ab-posto').value && v.ultimo_posto) $('ab-posto').value = v.ultimo_posto;
+  $('ab-preco').placeholder = v.ultimo_preco ? _abFmt(v.ultimo_preco,2) : '0,00';
+  $('ab-km').placeholder = 'Última: ' + Number(v.ultimo_km).toLocaleString('pt-BR');
+  abAtualiza();
+}
+function abEscolher(grupo, btn){
+  if(!btn) return;
+  const caixa = btn.parentElement;
+  const ligar = grupo==='pag' ? btn.getAttribute('aria-pressed')!=='true' : true;   // pagamento pode ficar em branco
+  caixa.querySelectorAll('.ab-chip').forEach(b=>b.setAttribute('aria-pressed', 'false'));
+  if(ligar) btn.setAttribute('aria-pressed', 'true');
+  const v = ligar ? btn.dataset.v : '';
+  if(grupo==='comb') _ab.comb = v;
+  if(grupo==='tanque') _ab.tanque = v==='true';
+  if(grupo==='pag') _ab.pag = v;
+  abAtualiza();
+}
+// os dois valores digitados por último definem o terceiro (como no MoviOne)
+function abTrio(input){
+  const campo = input.dataset.campo;
+  const elDe = { total:$('ab-total'), preco_litro:$('ab-preco'), litros:$('ab-litros') };
+  input.classList.remove('calc');
+  _ab.ordem = _ab.ordem.filter(c=>c!==campo);
+  if(input.value.trim()) _ab.ordem.push(campo);
+  if(_ab.ordem.length>2) _ab.ordem = _ab.ordem.slice(-2);
+  const alvo = ['total','preco_litro','litros'].find(c=>!_ab.ordem.includes(c));
+  Object.entries(elDe).forEach(([c, el])=>{ if(c!==campo && !_ab.ordem.includes(c) && el.classList.contains('calc')){ el.value=''; el.classList.remove('calc'); } });
+  _ab.calc = null;
+  if(_ab.ordem.length===2){
+    const litros = _abNum($('ab-litros').value, 3), preco = _abNum($('ab-preco').value, 4), total = _abNum($('ab-total').value, 2);
+    const lidos = { total, preco_litro:preco, litros };
+    if(_ab.ordem.every(c=>Number.isFinite(lidos[c]))){
+      const r = _abCalcular(alvo, litros, preco, total);
+      if(r){
+        _ab.calc = r;
+        const el = elDe[alvo];
+        el.value = alvo==='total' ? _abFmt(r.total,2) : alvo==='litros' ? _abLitros(r.litros) : _abFmt(r.preco,4).replace(/0{1,2}$/,'');
+        el.classList.add('calc');
+      }
+    }
+  }
+  abAtualiza();
+}
+function abDados(){
+  const v = _abVeic();
+  const kmTxt = $('ab-km').value.replace(/[.\s]/g,'');
+  const km = /^\d{1,7}$/.test(kmTxt) ? parseInt(kmTxt,10) : null;
+  let valores = _ab.calc;
+  if(!valores){
+    const litros = _abNum($('ab-litros').value,3), preco = _abNum($('ab-preco').value,4), total = _abNum($('ab-total').value,2);
+    if(Number.isFinite(litros) && Number.isFinite(preco) && Number.isFinite(total)){
+      const r = _abCalcular('total', litros, preco);
+      if(r && r.total===total) valores = r;
+    }
+  }
+  return { v, km, valores };
+}
+function abAtualiza(){
+  const { v, km, valores } = abDados();
+  const dk = $('ab-dica-km');
+  if(v){
+    let txt = `Última leitura: ${_abKm(v.ultimo_km)}${v.ultima_data?' em '+_abDia(v.ultima_data):''}.`, aviso = false;
+    if(km!==null){
+      const dif = km - v.ultimo_km;
+      const dias = v.ultima_data ? Math.max(0, Math.round((Date.now() - Date.parse(v.ultima_data+'T12:00:00'))/86400000)) : 0;
+      if(dif<0){ txt = `Menor que a última leitura (${_abKm(v.ultimo_km)}). Confira o painel: se estiver certo, o escritório confere depois.`; aviso = true; }
+      else if(v.ultimo_km>0 && km>=v.ultimo_km*5 && dif>5000){ txt = `Parece ter um dígito a mais (última: ${_abKm(v.ultimo_km)}).`; aviso = true; }
+      else if(dif>Math.max(1500, dias*600)){ txt = `Salto de ${_abKm(dif)} desde a última leitura. Confira o painel.`; aviso = true; }
+      else txt = `Rodou ${_abKm(dif)} desde a última leitura.`;
+    }
+    dk.textContent = txt; dk.className = 'ab-dica'+(aviso?' aviso':'');
+  }
+  const dt = $('ab-dica-trio');
+  const casas = { 'ab-total':2, 'ab-preco':4, 'ab-litros':3 };
+  const invalido = Object.keys(casas).find(id=>Number.isNaN(_abNum($(id).value, casas[id])));
+  if(invalido){ dt.textContent = {'ab-total':'Confira o total (até 2 casas decimais).','ab-preco':'Confira o preço por litro (até 4 casas).','ab-litros':'Confira os litros (até 3 casas).'}[invalido]; dt.className='ab-dica aviso'; }
+  else if(valores && valores.ajustado){ dt.textContent = `Total ajustado para R$ ${_abFmt(valores.total)} para fechar com litros × preço.`; dt.className='ab-dica aviso'; }
+  else if(valores && v && v.tanque_litros && valores.litros > v.tanque_litros*1.05){ dt.textContent = `Mais litros que o tanque (${_abFmt(v.tanque_litros,0)} L). Confira o cupom.`; dt.className='ab-dica aviso'; }
+  else if(valores){ dt.textContent = `${_abLitros(valores.litros)} L × R$ ${_abFmt(valores.preco,3)} = R$ ${_abFmt(valores.total)}`; dt.className='ab-dica'; }
+  else { dt.textContent = ''; dt.className='ab-dica'; }
+  const falta = !v ? 'Escolha o veículo.' : km===null ? 'Informe o odômetro.' : !_ab.comb ? 'Escolha o combustível.'
+    : !valores ? 'Preencha dois valores do cupom.' : '';
+  $('ab-falta').textContent = _ab.enviando ? '' : falta;
+  const b = $('ab-ok');
+  b.disabled = !!falta || _ab.enviando;
+  b.textContent = _ab.enviando ? 'Enviando…' : valores && !falta ? `Lançar · R$ ${_abFmt(valores.total)}` : 'Lançar abastecimento';
+  const fb = $('ab-foto-btn'); if(fb) fb.style.display = _ab.fotos.length>=3 ? 'none' : '';
+}
+function abAdicionarFotos(input){
+  const files = Array.from(input.files||[]).slice(0, Math.max(0, 3-_ab.fotos.length));
+  input.value = '';
+  files.forEach(f=>{
+    const reader = new FileReader();
+    reader.onload = async e=>{
+      // cupom precisa de letra legível: um pouco maior que a foto da OS
+      const comprimida = await _comprimirFoto(e.target.result, 1600, 0.72);
+      if(_ab.fotos.length>=3) return;
+      _ab.fotos.push({ dataUrl:comprimida, kb:Math.round(comprimida.length*3/4/1024), status:'pend', chave:null });
+      abRenderFotos(); abAtualiza();
+    };
+    reader.readAsDataURL(f);
+  });
+}
+function abRenderFotos(){
+  const el = $('ab-fotos'); if(!el) return;
+  el.innerHTML = _ab.fotos.map((f,i)=>`
+    <div class="foto-thumb">
+      <img src="${f.dataUrl}" alt="Foto ${i+1} do cupom">
+      <button class="foto-del" onclick="abRemoverFoto(${i})" ${f.status==='up'||_ab.enviando?'disabled':''} aria-label="Remover foto">✕</button>
+      <div class="foto-status ${f.status==='env'?'pend':f.status}">${f.status==='up'?'✓':f.status==='err'?'Erro':f.status==='env'?'Enviando':f.kb+'KB'}</div>
+    </div>`).join('');
+}
+function abRemoverFoto(i){
+  if(_ab.enviando || _ab.fotos[i]?.status==='up') return;
+  _ab.fotos.splice(i,1); abRenderFotos(); abAtualiza();
+}
+async function confirmarAbastecer(){
+  const { v, km, valores } = abDados();
+  if(!v || km===null || !_ab.comb || !valores || _ab.enviando) return;
+  if(navigator.onLine===false){ toast('⚠️ Sem internet. Tente de novo quando o sinal voltar.', 3500); return; }
+  _ab.enviando = true; abAtualiza(); abRenderFotos();
+  try{
+    if(_ab.fotos.some(f=>f.status!=='up')){
+      const { data } = await sb.auth.getSession();
+      const token = data && data.session && data.session.access_token;
+      if(!token) throw new Error('Sua sessão expirou. Entre de novo no moviTec.');
+      for(const f of _ab.fotos){
+        if(f.status==='up') continue;
+        f.status = 'env'; abRenderFotos();
+        try{
+          const r = await fetch('/api/ixc-proxy', { method:'POST',
+            headers:{ 'Content-Type':'application/json', 'x-target':'frota-anexo', 'Authorization':'Bearer '+token },
+            body: JSON.stringify({ foto_base64:f.dataUrl }) });
+          const j = await r.json().catch(()=>({}));
+          if(r.ok && j.chave){ f.status='up'; f.chave=j.chave; f.tipo=j.tipo; f.tamanho=j.tamanho; }
+          else { f.status='err'; f.erro=j.error||''; }
+        }catch(e){ f.status='err'; }
+        abRenderFotos();
+      }
+      const falhou = _ab.fotos.find(f=>f.status==='err');
+      if(falhou) throw new Error((falhou.erro ? falhou.erro+' ' : 'Uma foto não subiu. ')+'Toque em Lançar para tentar de novo ou remova a foto.');
+    }
+    const agora = new Date().toISOString();
+    const anexos = _ab.fotos.filter(f=>f.chave).map((f,i)=>({ chave:f.chave, nome:`cupom-${i+1}.${f.chave.split('.').pop()}`,
+      tipo:f.tipo||'image/jpeg', tamanho:f.tamanho||null, enviado_em:agora }));
+    const r = await sb.rpc('frota_campo_abastecer', {
+      p_id:_ab.id, p_veiculo_id:v.id, p_km:km, p_litros:valores.litros, p_preco_litro:valores.preco, p_valor:valores.total,
+      p_combustivel:_ab.comb, p_tanque_cheio:_ab.tanque, p_posto:$('ab-posto').value.trim()||null,
+      p_forma_pagamento:_ab.pag||null, p_observacoes:$('ab-obs').value.trim()||null, p_anexos:anexos });
+    if(r.error) throw new Error(r.error.message || 'Não foi possível lançar.');
+    _ab.enviando = false;
+    $('ov-abast').classList.remove('open');
+    const res = r.data || {};
+    toast(res.repetido ? 'Esse abastecimento já estava lançado.'
+      : res.conferir_motivo ? '✓ Lançado. O escritório vai conferir (veja abaixo).' : `✓ Abastecimento lançado: R$ ${_abFmt(valores.total)}`, res.conferir_motivo ? 6000 : 3200);
+    carregarFrotaCampo(true);
+  }catch(e){
+    _ab.enviando = false; abAtualiza(); abRenderFotos();
+    toast('⚠️ '+(e.message||'Não foi possível lançar.'), 5000);
+  }
 }
 
 /* ---- FOTOS ---- */

@@ -31,6 +31,12 @@
   const dataCurta = iso => iso ? new Date(iso).toLocaleDateString('pt-BR') : '';
   const diasEntre = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
   const temPrevisao = l => l.tipo === 'manutencao' && (!!l.proxima_data || l.proximo_km != null);
+  const dataHora = iso => iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '';
+  const autoria = (nomeAutor, quando, origem) => nomeAutor || origem === 'movitec'
+    ? [nomeAutor || 'Técnico', origem === 'movitec' ? 'pelo moviTec' : '', quando ? 'em ' + dataHora(quando) : ''].filter(Boolean).join(' ') : null;
+  const selos = l => (l.origem === 'movitec' ? '<span class="frota-selo">moviTec</span>' : '') +
+    (l.conferir_motivo ? '<span class="frota-selo frota-selo--alerta">Conferir</span>' : '') +
+    ((l.anexos || []).length ? `<span class="frota-selo" title="Comprovantes anexados">${(l.anexos || []).length} foto${l.anexos.length > 1 ? 's' : ''}</span>` : '');
   const realizadaPor = l => lancamentos.find(x => x.atende_previsao_id === l.id);
 
   let botaoMenu, fundoMenu;
@@ -143,7 +149,7 @@
       return `<tr><td>${esc(dia(l.data))}</td><td class="frota-placa-tabela"><strong>${esc(v?.placa || '—')}</strong>
         ${v ? `<small>${esc(v.modelo)}</small>` : ''}</td>
         <td><span class="frota-tipo frota-tipo--${l.tipo}">${esc(tipos[l.tipo])}</span></td>
-        <td class="frota-registro"><strong>${esc(registro)}</strong>${meta ? `<small>${esc(meta)}</small>` : ''}</td>
+        <td class="frota-registro"><strong>${esc(registro)}</strong>${selos(l)}${meta ? `<small>${esc(meta)}</small>` : ''}</td>
         <td class="frota-num">${dinheiro(l.valor)}</td><td>${linhaAcao('ver-lancamento', 'Detalhes', l.id)}</td></tr>`;
     }).join('');
     return `<div class="frota-filtros">
@@ -265,7 +271,15 @@
     const variacao = valorAnterior > 0 ? (r.total / valorAnterior - 1) * 100 : null;
     const variacaoRotulo = variacao == null ? `${lista.length} lançamentos` :
       `<span class="val-monetario">${esc(variacao > 0 ? '+' : '')}${esc(numero.format(Math.round(variacao * 10) / 10))}%</span> ante o período anterior`;
-    return `${filtrosPeriodo()}<div class="frota-resumo frota-indicadores-painel">
+    const conferir = lancamentos.filter(l => l.conferir_motivo && (!filtros.veiculo || l.veiculo_id === filtros.veiculo))
+      .sort((a, b) => String(b.criado_em).localeCompare(String(a.criado_em)));
+    const blocoConferir = !conferir.length ? '' : `<section class="frota-painel frota-painel-conferir">
+      ${tituloCard('Lançamentos do moviTec para conferir', `${conferir.length} com odômetro ou litros fora do esperado`, 'alerta')}
+      <ul class="frota-alertas">${conferir.slice(0, 5).map(l => `<li><div><b>${esc(nome(deVeiculo(l.veiculo_id)) || '—')}</b>
+        <small>${esc(dia(l.data))} · ${esc(l.criado_por_nome || l.responsavel || 'Técnico')}</small><small>${esc(l.conferir_motivo)}</small></div>
+        <div><span class="frota-status frota-status-0">Conferir</span><small>${dinheiro(l.valor)}</small></div>
+        <div class="frota-alerta-acoes">${linhaAcao('ver-lancamento', 'Conferir', l.id)}</div></li>`).join('')}</ul></section>`;
+    return `${filtrosPeriodo()}${blocoConferir}<div class="frota-resumo frota-indicadores-painel">
       ${cartao('custo', 'custo', 'Custo no período', dinheiro(r.total), variacaoRotulo)}
       ${cartao('veiculos', 'veiculos', 'Veículos ativos', esc(escopo.filter(v => v.ativo).length), `${escopo.length} cadastrados na seleção`)}
       ${cartao('combustivel', 'combustivel', 'Abastecimento', esc(litros(r.litros)),
@@ -528,6 +542,8 @@
       }
       case 'excluir-veiculo': return confirmarExclusao('veiculo', deVeiculo(id));
       case 'excluir-lancamento': return confirmarExclusao('lancamento', deLancamento(id));
+      case 'marcar-conferido': return marcarConferido(deLancamento(id));
+      case 'remover-anexo': return el.closest('form') && removerAnexo(el.closest('form'), id);
       case 'cancelar': return fecharModal();
     }
   }
@@ -544,6 +560,9 @@
       limite = tamanhoPagina;
       renderizar();
       pagina.querySelector(`[data-filtro="${filtro}"]`).focus();
+    } else if (modal && e.target.matches('[data-anexo-arquivo]')) {
+      adicionarAnexos(e.target.closest('form'), e.target.files);
+      e.target.value = '';
     } else if (modal && e.target.form) {
       const form = e.target.form, campoNome = e.target.name;
       if (campoNome === 'tipo') trocarTipo(form, e.target.value);
@@ -653,16 +672,126 @@
           : 'Em aberto']);
       }
     }
-    pares.push(['Observações', r.observacoes]);
+    if (!veiculo) pares.push(['Condutor', r.condutor], ['Conferência', r.conferir_motivo]);
+    pares.push(['Observações', r.observacoes], ['Lançado por', autoria(r.criado_por_nome, r.criado_em, r.origem)],
+      ['Última alteração', r.atualizado_por_nome && r.atualizado_em !== r.criado_em ? autoria(r.atualizado_por_nome, r.atualizado_em) : null]);
     const permissoes = dados().permissoes();
     const podeExcluir = permissoes.excluir && (!veiculo || !lancamentos.some(l => l.veiculo_id === r.id));
     const acoesPrevisao = !veiculo && permissoes.editar && temPrevisao(r) && !realizada
       ? (r.previsao_dispensada_em ? botao('reabrir-previsao', 'Reabrir previsão', '', r.id)
         : (dados().baixaDisponivel() ? botao('dispensar-previsao', 'Dispensar previsão', '', r.id) : '') + botao('realizar-previsao', 'Registrar realização', '', r.id)) : '';
+    const anexos = !veiculo ? r.anexos || [] : [];
+    const acaoConferir = !veiculo && r.conferir_motivo && permissoes.editar ? botao('marcar-conferido', 'Marcar como conferido', '', r.id) : '';
     dialogo(veiculo ? nome(r) : tipos[r.tipo], `<dl class="frota-detalhes">${pares.filter(([,val]) => val != null && val !== '').map(([rotulo, val]) =>
-      `<div><dt>${esc(rotulo)}</dt><dd class="${['Valor', 'Preço por litro'].includes(rotulo) ? 'val-monetario' : ''}">${esc(val)}</dd></div>`).join('')}</dl><div class="frota-rodape">
-      ${podeExcluir ? botao('excluir-' + entidade, 'Excluir', 'frota-perigo', r.id) : ''}${acoesPrevisao}
+      `<div><dt>${esc(rotulo)}</dt><dd class="${['Valor', 'Preço por litro'].includes(rotulo) ? 'val-monetario' : ''}${rotulo === 'Conferência' ? ' frota-conferir-texto' : ''}">${esc(val)}</dd></div>`).join('')}</dl>
+      ${anexos.length ? `<div class="frota-comprovantes"><span class="frota-rotulo">Comprovantes</span><div class="frota-anexos" data-miniaturas>Carregando ${anexos.length} foto${anexos.length > 1 ? 's' : ''}…</div></div>` : ''}
+      <div class="frota-rodape">
+      ${podeExcluir ? botao('excluir-' + entidade, 'Excluir', 'frota-perigo', r.id) : ''}${acoesPrevisao}${acaoConferir}
       ${permissoes.editar ? botao('editar-' + entidade, 'Editar', 'btn-primary', r.id) : botao('cancelar', 'Fechar')}</div>`);
+    if (anexos.length) miniaturas(modal.querySelector('[data-miniaturas]'), anexos);
+  }
+
+  // Miniaturas por link assinado (10 min): o R2 não é público.
+  async function miniaturas(el, anexos, remover = false) {
+    if (!el) return;
+    const versao = sessao;
+    try {
+      const links = new Map((await dados().linksAnexos(anexos.map(a => a.chave))).map(f => [f.chave, f.url]));
+      if (versao !== sessao || !el.isConnected) return;
+      el.innerHTML = anexos.map((a, i) => {
+        const url = links.get(a.chave);
+        return `<figure class="frota-anexo">${url ? `<a href="${esc(url)}" target="_blank" rel="noopener" title="Abrir em tamanho real"><img src="${esc(url)}" alt="Comprovante ${i + 1}" loading="lazy"></a>`
+          : '<span class="frota-anexo-falta">Sem prévia</span>'}${remover ? botao('remover-anexo', '×', 'frota-anexo-remover', a.chave) : ''}</figure>`;
+      }).join('');
+    } catch (erro) {
+      if (el.isConnected) el.textContent = erro.message || 'Não foi possível abrir os comprovantes.';
+    }
+  }
+
+  async function marcarConferido(l) {
+    if (!l || gravando) return;
+    gravando = true;
+    const versao = sessao;
+    try {
+      const salvo = await dados().marcarConferido(l);
+      if (versao !== sessao) return;
+      lancamentos = lancamentos.map(x => x.id === salvo.id ? salvo : x);
+      fecharModal();
+      renderizar('Lançamento marcado como conferido.');
+    } catch (erro) {
+      if (versao !== sessao) return;
+      gravando = false;
+      const aviso = modal?.querySelector('.frota-rodape');
+      if (aviso) aviso.insertAdjacentHTML('beforebegin', `<p class="frota-erro" role="alert">${esc(erro.message || 'Falha ao marcar.')}</p>`);
+    }
+  }
+
+  // Comprovantes no formulário: os que já existem (campo oculto) e as fotos novas, enviadas ao salvar.
+  function blocoAnexos(anexos) {
+    return `<div class="frota-largo frota-comprovantes" data-comprovantes><span class="frota-rotulo">Comprovantes <small>fotos do cupom ou da nota, até 10</small></span>
+      <input type="hidden" name="anexos" value="${esc(JSON.stringify(anexos || []))}">
+      <div class="frota-anexos" data-anexos-lista></div>
+      <label class="btn frota-anexo-btn">${icone('mais')}Adicionar foto<input type="file" accept="image/*" multiple data-anexo-arquivo hidden></label></div>`;
+  }
+  const anexosForm = form => { try { return JSON.parse(form.elements.anexos?.value || '[]'); } catch { return []; } };
+  function desenharAnexos(form) {
+    const el = form.querySelector('[data-anexos-lista]');
+    if (!el) return;
+    const existentes = anexosForm(form), novos = form._anexosNovos || [];
+    el.innerHTML = existentes.map(a => `<figure class="frota-anexo" data-chave="${esc(a.chave)}"><span class="frota-anexo-falta">Foto</span>${botao('remover-anexo', '×', 'frota-anexo-remover', a.chave)}</figure>`).join('') +
+      novos.map(n => `<figure class="frota-anexo"><img src="${esc(n.dataUrl)}" alt="${esc(n.nome)}">${botao('remover-anexo', '×', 'frota-anexo-remover', n.id)}<figcaption>${n.enviado ? 'Enviada' : 'Nova'}</figcaption></figure>`).join('');
+    const total = existentes.length + novos.length;
+    form.querySelector('.frota-anexo-btn').hidden = total >= 10;
+    if (existentes.length) miniaturasForm(form, existentes);
+  }
+  async function miniaturasForm(form, existentes) {
+    try {
+      const links = new Map((await dados().linksAnexos(existentes.map(a => a.chave))).map(f => [f.chave, f.url]));
+      for (const fig of form.querySelectorAll('figure[data-chave]')) {
+        const url = links.get(fig.dataset.chave);
+        if (url && fig.querySelector('.frota-anexo-falta')) fig.querySelector('.frota-anexo-falta').outerHTML = `<img src="${esc(url)}" alt="Comprovante">`;
+      }
+    } catch { /* sem prévia: o comprovante continua salvo */ }
+  }
+  function comprimirFoto(arquivo) {
+    return new Promise((resolve, reject) => {
+      const leitor = new FileReader();
+      leitor.onerror = () => reject(new Error('Não foi possível ler a foto.'));
+      leitor.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('Esse arquivo não é uma foto.'));
+        img.onload = () => {
+          const max = 1600, escalaFoto = Math.min(1, max / Math.max(img.width, img.height));
+          const c = document.createElement('canvas');
+          c.width = Math.round(img.width * escalaFoto); c.height = Math.round(img.height * escalaFoto);
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          resolve(c.toDataURL('image/jpeg', 0.72));
+        };
+        img.src = leitor.result;
+      };
+      leitor.readAsDataURL(arquivo);
+    });
+  }
+  async function adicionarAnexos(form, arquivos) {
+    form._anexosNovos ||= [];
+    const vagas = 10 - anexosForm(form).length - form._anexosNovos.length;
+    for (const arquivo of [...arquivos].slice(0, Math.max(0, vagas))) {
+      try {
+        form._anexosNovos.push({ id: crypto.randomUUID(), nome: arquivo.name, dataUrl: await comprimirFoto(arquivo), enviado: null });
+      } catch (erro) { form.querySelector('.frota-erro').textContent = erro.message; }
+    }
+    desenharAnexos(form);
+  }
+  function removerAnexo(form, id) {
+    const existentes = anexosForm(form);
+    if (existentes.some(a => a.chave === id)) form.elements.anexos.value = JSON.stringify(existentes.filter(a => a.chave !== id));
+    form._anexosNovos = (form._anexosNovos || []).filter(n => n.id !== id);
+    desenharAnexos(form);
+  }
+  async function prepararAnexos(form) {
+    const novos = form._anexosNovos || [];
+    for (const n of novos) if (!n.enviado) n.enviado = await dados().enviarAnexo(n.dataUrl, n.nome);
+    return [...anexosForm(form), ...novos.map(n => n.enviado)];
   }
 
   function campo(rotulo, nomeCampo, valor, tipo = 'text', atributos = '', apoio = '') {
@@ -781,7 +910,7 @@
     } else if (original?.atende_previsao_id) {
       topo = `<input type="hidden" name="atende_previsao_id" value="${esc(original.atende_previsao_id)}">`;
     }
-    const extras = [l.responsavel, l.forma_pagamento, l.referencia_documento, l.observacoes].some(Boolean);
+    const extras = [l.responsavel, l.forma_pagamento, l.referencia_documento, l.observacoes].some(Boolean) || (l.anexos || []).length > 0;
     const pessoas = sugestoes('responsavel', [...new Set(veiculos.map(v => v.responsavel).filter(Boolean))]);
     formulario(original ? 'Editar lançamento' : previsao ? 'Registrar realização' : 'Registrar lançamento', 'lancamento', original,
       topo + (previsao ? '' : chipsTipo(tipo, !!original)) +
@@ -794,7 +923,7 @@
         ${campo('Forma de pagamento', 'forma_pagamento', l.forma_pagamento, 'text', 'list="frota-pagamentos" autocomplete="off"')}
         ${lista('frota-pagamentos', sugestoes('forma_pagamento', ['Pix', 'Cartão de crédito', 'Cartão de débito', 'Cartão combustível', 'Boleto', 'Dinheiro']))}
         ${campo('Referência do comprovante', 'referencia_documento', l.referencia_documento, 'text', 'placeholder="Nº do cupom ou da nota"')}
-        ${area('Observações', 'observacoes', l.observacoes)}</div></details>`,
+        ${area('Observações', 'observacoes', l.observacoes)}${blocoAnexos(l.anexos)}</div></details>`,
       { outro: !original && !previsao });
     const form = modal?.querySelector('form');
     if (!form) return;
@@ -812,6 +941,7 @@
     atualizarDicas(form);
     proximasPrevistas(form);
     resumoMais(form);
+    desenharAnexos(form);
   }
 
   // Sugestão: só ocupa campo vazio ou outra sugestão; o que a pessoa digitou fica.
@@ -946,6 +1076,8 @@
         mensagem = entidade === 'dispensa' ? 'Previsão dispensada: ela saiu da agenda.' : 'Previsão reaberta: ela voltou para a agenda.';
       } else {
         if (veiculo) campos.ativo = campos.ativo === 'true';
+        else if (form.elements.anexos) campos.anexos = JSON.stringify(await prepararAnexos(form));
+        if (versao !== sessao) return;
         salvo = veiculo ? await api.salvarVeiculo(campos, original, form.dataset.criacao) : await api.salvarLancamento(campos, original, form.dataset.criacao);
         if (versao !== sessao) return;
         if (veiculo) veiculos = [...veiculos.filter(v => v.id !== salvo.id), salvo];
