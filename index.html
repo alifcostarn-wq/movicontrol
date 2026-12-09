@@ -22042,9 +22042,11 @@ let _entCam = null;   // { lidos:[{tipo,linha,valor,criou}], ref }
 const entCodMac = t => /^([0-9a-f]{2}[:\-.]?){5}[0-9a-f]{2}$/i.test(String(t||'').trim());
 const entCodNormMac = t => { const h = String(t||'').replace(/[^0-9a-f]/ig,''); return h.length===12 ? h.match(/.{2}/g).join(':').toUpperCase() : String(t||'').trim().toUpperCase(); };
 function entLinhas(){ return [...document.querySelectorAll('#ent-ser-rows .est4-ser-row')]; }
-// tamanho do número de série desta peça, pelo que já está cadastrado (quando um tamanho domina)
+// tamanho do número de série desta peça, pelo que já foi lançado no MoviOne (quando um tamanho
+// domina). O código de patrimônio que veio do IXC (5 caracteres, gerado por ele) não está na
+// etiqueta do equipamento, então não serve de referência.
 function entTamanhoSerie(pecaId){
-  const t = _cpSeriais.filter(x=>x.peca_id==pecaId && x.serial).map(x=>String(x.serial).trim().length);
+  const t = _cpSeriais.filter(x=>x.peca_id==pecaId && x.serial && !x.ixc_patrimonio_id).map(x=>String(x.serial).trim().length);
   if(t.length<3) return null;
   const c = {}; t.forEach(n=>c[n]=(c[n]||0)+1);
   const [tam, n] = Object.entries(c).sort((a,b)=>b[1]-a[1])[0];
@@ -22096,7 +22098,7 @@ function entLerCodigos(valores){
       usados.push(...sns.map(x=>x.bruto));
       let rows = entLinhas();
       if(rows.some(r=>r.querySelector('.i-sn').value.trim().toUpperCase()===v)){ msgs.push(`${v} já foi lido nesta entrada.`); ok = false; }
-      else if(_cpSeriais.some(x=>(x.serial||'').toUpperCase()===v && x.status!=='baixado')){ msgs.push(`${v} já está cadastrado no estoque.`); ok = false; }
+      else if(_cpSeriais.some(x=>(x.serial||'').toUpperCase()===v)){ const ja = _cpSeriais.find(x=>(x.serial||'').toUpperCase()===v); msgs.push(`${v} já está cadastrado no estoque${ja.status==='baixado'?' (baixado)':''}.`); ok = false; }
       else {
         let i = rows.findIndex(r=>!r.querySelector('.i-sn').value.trim()), criou = false;
         if(i<0){
@@ -22163,7 +22165,7 @@ function entSerCheck(){
     if(!v) return;
     preenchidos++;
     const dupLocal = vistos[v]; vistos[v]=true;
-    const dupBase = _cpSeriais.some(s=>(s.serial||'').toUpperCase()===v && s.status!=='baixado');
+    const dupBase = _cpSeriais.some(s=>(s.serial||'').toUpperCase()===v);   // o banco não aceita repetido, nem de baixado
     inp.classList.add(dupLocal||dupBase?'dup':'ok');
   });
   const q=rows.length;
@@ -22205,7 +22207,7 @@ async function salvarEntrada(){
       const mac=rows[i].querySelector('.i-mac').value.trim().toUpperCase();
       if(!sn){ showToast(`Linha ${i+1}: informe o número de série.`, true); rows[i].querySelector('.i-sn').focus(); return; }
       if(seriais.some(x=>x.serial===sn)){ showToast(`Linha ${i+1}: serial ${sn} repetido.`, true); return; }
-      if(_cpSeriais.some(s=>(s.serial||'').toUpperCase()===sn && s.status!=='baixado')){ showToast(`Linha ${i+1}: serial ${sn} já cadastrado.`, true); return; }
+      if(_cpSeriais.some(s=>(s.serial||'').toUpperCase()===sn)){ showToast(`Linha ${i+1}: serial ${sn} já cadastrado${_cpSeriais.some(s=>(s.serial||'').toUpperCase()===sn && s.status==='baixado')?' (baixado)':''}.`, true); return; }
       seriais.push({serial:sn, mac});
     }
   }
@@ -24305,7 +24307,7 @@ function cmpEntRender(){
     const custo = (+i.preco||0)*t.fator;
     return `<tr><td>${i.pi||i.peca_id?`<span class="t1">${escHtml(i.descricao)}</span>`:`<input class="cmp-mini" maxlength="200" value="${cmpA(i.descricao)}" placeholder="Descrição" oninput="_cmpEnt.itens[${ix}].descricao=this.value">`}
         <span class="t2">${i.peca_id?`📦 entra no estoque${ser?' · 📟 com número de série':''}`:'fora do estoque (só no contas a pagar)'}</span>
-        ${ser?`<textarea class="cmp-mini cmp-ser" placeholder="Um número de série por linha" oninput="_cmpEnt.itens[${ix}].seriais=this.value;cmpEntCalc()" aria-label="Números de série">${escHtml(i.seriais)}</textarea><span class="t2" id="cmp-ent-ser-${ix}"></span>`:''}</td>
+        ${ser?`<textarea class="cmp-mini cmp-ser" id="cmp-ent-sertxt-${ix}" placeholder="Um número de série por linha" oninput="_cmpEnt.itens[${ix}].seriais=this.value;cmpEntCalc()" aria-label="Números de série">${escHtml(i.seriais)}</textarea><button class="btn" type="button" style="margin:4px 0;padding:5px 10px;font-size:12px" onclick="cmpEntAbrirCamera(${ix})">📷 Ler com a câmera</button><span class="t2" id="cmp-ent-ser-${ix}"></span>`:''}</td>
       ${e.ped?`<td class="num">${cmpN(i.qtdPed)}</td><td class="num">${cmpN(i.rec)}</td>`:''}
       <td class="num"><input class="cmp-mini num" style="width:84px" type="number" min="0" ${e.ped?`max="${i.qtdPed-i.rec}"`:''} step="1" value="${cmpA(String(i.qtd))}" oninput="_cmpEnt.itens[${ix}].qtd=this.value;cmpEntCalc(true)" aria-label="${cmpA('Quantidade recebida de '+i.descricao)}"></td>
       <td class="num"><input class="cmp-mini num" style="width:104px" type="number" min="0" step="0.01" value="${cmpA(String(i.preco))}" oninput="_cmpEnt.itens[${ix}].preco=this.value;cmpEntCalc(true)" aria-label="${cmpA('Preço na nota de '+i.descricao)}"></td>
@@ -24350,6 +24352,91 @@ function cmpEntRender(){
     </div>`;
   cmpEntCalc();
 }
+// ---------- recebimento: números de série pela câmera ----------
+// Mesmo leitor da entrada do Estoque. Aqui a quantidade vem do pedido/nota: a câmera
+// preenche até o que chegou, sem somar unidade. O MAC lido vai junto do número de série.
+let _cmpCam = null;   // { ix, lidos:[{tipo,valor,serial}], ref }
+function cmpCamItem(){ return _cmpCam && _cmpEnt ? _cmpEnt.itens[_cmpCam.ix] : null; }
+async function cmpEntAbrirCamera(ix){
+  const i = _cmpEnt && _cmpEnt.itens[ix]; if(!i) return;
+  const p = cmpPeca(i.peca_id);
+  if(!p || !p.serializado){ showToast('Este item não controla número de série.', true); return; }
+  if(!(+i.qtd>0)){ showToast(`Informe quanto chegou de "${i.descricao}" antes de ler.`, true); return; }
+  try{ await carregarLeitorCodigo(); }
+  catch(_){ showToast('Não deu para abrir o leitor (internet?). Digite à mão.', true); return; }
+  _cmpCam = { ix, lidos: [], ref: entTamanhoSerie(p.id) };
+  LeitorCodigo.abrir({
+    titulo: '📷 ' + (i.descricao||'Item'),
+    dica: 'Mire no código de barras do número de série. Depois, se quiser, no do MAC.',
+    aoLer: cmpEntLerCodigos, resumo: cmpCamResumo, desfazer: cmpCamDesfazer,
+    aoFechar: ()=>{ cmpEntCalc(); _cmpCam = null; },
+  });
+}
+function cmpCamTexto(i){ const ta = document.getElementById('cmp-ent-sertxt-'+_cmpCam.ix); if(ta) ta.value = i.seriais; cmpEntCalc(); }
+function cmpCamResumo(){
+  const i = cmpCamItem(); if(!i) return '';
+  const ss = cmpEntSeriais(i), nm = ss.filter(x=>(i.macs||{})[x]).length;
+  return `${ss.length} de ${+i.qtd||0} números de série${nm?` · ${nm} com MAC`:''}`;
+}
+function cmpEntLerCodigos(valores){
+  const c = _cmpCam, i = cmpCamItem();
+  if(!i) return { ok:false, msg:'Item não encontrado.', usados:[] };
+  const lista = (valores||[]).map(v=>({ bruto:v, v:String(v).trim().toUpperCase() })).filter(x=>x.v && x.v.length<=40 && /^[A-Z0-9][A-Z0-9._:\/-]*$/.test(x.v));
+  const usados = (valores||[]).filter(v=>!lista.some(x=>x.bruto===v));
+  const msgs = []; let ok;
+  const macs = lista.filter(x=>entCodMac(x.v)), sns = lista.filter(x=>!entCodMac(x.v));
+  if(sns.length){
+    const cand = c.ref ? sns.filter(x=>x.v.length===c.ref) : sns;
+    if(c.ref && !cand.length){ usados.push(...sns.map(x=>x.bruto)); msgs.push(`Código com ${sns[0].v.length} caracteres ignorado: o número de série desta peça tem ${c.ref}.`); ok = false; }
+    else if(cand.length>1){ msgs.push('Mais de um código na imagem: mire só no número de série.'); ok = false; }
+    else {
+      const v = cand[0].v, atuais = cmpEntSeriais(i), q = +i.qtd||0;
+      usados.push(...sns.map(x=>x.bruto));
+      const naNota = _cmpEnt.itens.some(x=>cmpEntSeriais(x).includes(v));
+      if(naNota){ msgs.push(`${v} já foi lido nesta nota.`); ok = false; }
+      else if(_cpSeriais.some(x=>(x.serial||'').toUpperCase()===v)){ msgs.push(`${v} já está cadastrado no estoque.`); ok = false; }
+      else if(atuais.length>=q){ msgs.push(`Já tem os ${q} números deste item. Se chegou mais, aumente "Chegou".`); ok = false; }
+      else {
+        i.seriais = atuais.concat(v).join('\n');
+        c.lidos.push({ tipo:'sn', valor:v });
+        if(!c.ref) c.ref = v.length;
+        cmpCamTexto(i);
+        const falta = q - atuais.length - 1;
+        msgs.push(`${atuais.length+1}º: ${v}${falta>0?` · faltam ${falta}`:' · completo'}`); ok = true;
+      }
+    }
+  }
+  for(const m of macs){
+    const mac = entCodNormMac(m.v);
+    i.macs = i.macs || {};
+    if(_cmpEnt.itens.some(x=>Object.values(x.macs||{}).includes(mac))){ usados.push(m.bruto); continue; }
+    if(_cpSeriais.some(x=>(x.mac||'').toUpperCase()===mac && x.status!=='baixado')){ usados.push(m.bruto); msgs.push(`MAC ${mac} já está cadastrado no estoque.`); if(ok===undefined) ok = false; continue; }
+    const ss = cmpEntSeriais(i);
+    const ult = [...c.lidos].reverse().find(l=>l.tipo==='sn' && ss.includes(l.valor) && !i.macs[l.valor]);
+    const alvo = ult ? ult.valor : ss.find(x=>!i.macs[x]);
+    if(!alvo){ if(!msgs.length){ msgs.push('Leia primeiro o número de série; depois o MAC.'); ok = false; } continue; }
+    i.macs[alvo] = mac;
+    c.lidos.push({ tipo:'mac', valor:mac, serial:alvo });
+    usados.push(m.bruto);
+    msgs.push(`${alvo}: MAC ${mac}`); if(ok!==false) ok = true;
+    cmpCamTexto(i);
+  }
+  return { ok: ok===undefined ? null : ok, msg: msgs.join(' · '), usados };
+}
+function cmpCamDesfazer(){
+  const c = _cmpCam, i = cmpCamItem();
+  if(!c || !i || !c.lidos.length) return 'Nada para desfazer.';
+  const l = c.lidos.pop();
+  if(l.tipo==='sn'){
+    const ss = cmpEntSeriais(i), k = ss.lastIndexOf(l.valor);
+    if(k>=0) ss.splice(k,1);
+    i.seriais = ss.join('\n');
+    if(i.macs) delete i.macs[l.valor];
+  } else if(i.macs && i.macs[l.serial]===l.valor) delete i.macs[l.serial];
+  if(!c.lidos.some(x=>x.tipo==='sn')) c.ref = entTamanhoSerie(i.peca_id);
+  cmpCamTexto(i);
+  return `Desfeito: ${l.tipo==='sn'?'número de série':'MAC'} ${l.valor}.`;
+}
 function cmpEntAdd(estoque){
   if(estoque){ const p = cmpPeca(+cmpEl('cmp-ent-peca').value); if(!p){ showToast('Escolha a peça.', true); return; }
     _cmpEnt.itens.push({ pi:null, peca_id:p.id, descricao:p.nome, qtd:1, preco: +p.valor_unitario ? Math.round(+p.valor_unitario*100)/100 : 0, seriais:'' }); }
@@ -24372,7 +24459,7 @@ function cmpEntCalc(totaisMudaram){
   e.itens.forEach((i,ix)=>{
     const cu = cmpEl('cmp-ent-cu-'+ix); if(cu) cu.textContent = cmpR4((+i.preco||0)*t.fator);
     const st = cmpEl('cmp-ent-st-'+ix); if(st) st.textContent = cmpR((+i.qtd||0)*(+i.preco||0));
-    const se = cmpEl('cmp-ent-ser-'+ix); if(se){ const n = cmpEntSeriais(i).length, q = +i.qtd||0; se.textContent = `${n} de ${q} números de série`; se.style.color = n===q ? 'var(--accent)' : 'var(--danger)'; }
+    const se = cmpEl('cmp-ent-ser-'+ix); if(se){ const ss = cmpEntSeriais(i), n = ss.length, q = +i.qtd||0, nm = ss.filter(x=>(i.macs||{})[x]).length; se.textContent = `${n} de ${q} números de série${nm?` · ${nm} com MAC`:''}`; se.style.color = n===q ? 'var(--accent)' : 'var(--danger)'; }
   });
   const pag = cmpEl('cmp-ent-pag');
   if(pag){
@@ -24446,7 +24533,7 @@ async function cmpSalvarEntrada(){
     plano:e.plano, conta_id:+e.conta, obs:e.obs||null,
     itens: e.itens.filter(i=>(+i.qtd||0)>0).map(i=>{ const pc = cmpPeca(i.peca_id);
       return { pedido_item_id:i.pi||null, peca_id:i.peca_id||null, descricao:String(i.descricao).trim(), qtd:+i.qtd, preco:+i.preco,
-        ...(pc && pc.serializado ? { seriais:cmpEntSeriais(i).map(s=>({ serial:s })) } : {}) }; }),
+        ...(pc && pc.serializado ? { seriais:cmpEntSeriais(i).map(s=>({ serial:s, mac:(i.macs||{})[s] || null })) } : {}) }; }),
   };
   const r = await cmpRpc('compras_entrada_registrar', { p });
   btn.disabled = false;
