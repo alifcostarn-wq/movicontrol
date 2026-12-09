@@ -3273,6 +3273,29 @@ button.ebi-hrow{cursor:pointer}
 .est4-ser-tec{background:var(--info-bg);color:var(--info)}
 .est4-ser-com{background:var(--warn-bg);color:var(--warn)}
 .est4-ser-bx{background:var(--danger-bg);color:var(--danger)}
+.est4-ser-man{background:var(--surface2);color:var(--text2);border:1px solid var(--border)}
+/* carga do estoque a partir do IXC */
+.cix-vazio{text-align:center;padding:34px 10px;color:var(--text3);font-size:13px}
+.cix-tab-wrap{max-height:280px;overflow:auto;border:1px solid var(--border);border-radius:10px;margin-bottom:14px}
+.cix-tab-wrap.alto{max-height:400px}
+.cix-tbl{font-size:12px}
+.cix-tbl th{position:sticky;top:0;z-index:1;background:var(--surface)}
+.cix-tbl td,.cix-tbl th{padding:6px 9px}
+.cix-tbl .r{text-align:right;white-space:nowrap}
+.cix-tbl tr.cix-off td{opacity:.5}
+.cix-tbl .cix-sub{font-size:10.5px;color:var(--text3)}
+.cix-tag{display:inline-block;font-size:10px;font-weight:700;padding:2px 7px;border-radius:9px;background:var(--surface2);color:var(--text3);border:1px solid var(--border);white-space:nowrap}
+.cix-alerta{display:block;font-size:10.5px;color:var(--warn);margin-top:2px}
+.cix-chips{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:14px}
+.cix-chip{display:flex;align-items:center;gap:6px;font-size:12.5px;padding:6px 11px;border:1px solid var(--border);border-radius:20px;background:var(--surface2);cursor:pointer}
+.cix-barra{display:flex;flex-wrap:wrap;gap:7px;align-items:center;margin-bottom:8px}
+.cix-com{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:6px}
+.cix-com div{background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:9px 11px}
+.cix-com b{display:block;font-size:18px}
+.cix-com span{font-size:11px;color:var(--text3)}
+.cix-resumo{font-size:12px;color:var(--text2);margin-right:auto;line-height:1.45}
+#cix-btn:disabled{opacity:.45;cursor:not-allowed}
+.cix-ok{border:1px solid var(--accent);background:var(--accent2);border-radius:12px;padding:14px 16px;font-size:13px;line-height:1.6}
 
 /* inventário */
 .est4-inv-ok td{background:var(--accent2)!important}
@@ -4376,7 +4399,7 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
           <div class="kh-lbl">💰 VALOR IMOBILIZADO EM ESTOQUE</div>
           <div class="kh-num" id="est4-k-valor">—</div>
           <div class="kh-bar"><i class="b1" id="est4-k-bar1"></i><i class="b2" id="est4-k-bar2"></i></div>
-          <div class="kh-leg"><span>🏠 Principal <b id="est4-k-vp">—</b></span><span>🚐 Técnicos <b id="est4-k-vt">—</b></span></div>
+          <div class="kh-leg"><span>🏠 Principal e depósitos <b id="est4-k-vp">—</b></span><span>🚐 Técnicos <b id="est4-k-vt">—</b></span></div>
         </div>
         <div class="est4-glass est4-anim">
           <div class="kg-ico sc-cliente" id="est4-kg-ico">📦</div>
@@ -4416,7 +4439,8 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
             <button class="btn perm-edit" onclick="abrirModalAjuste()" title="Ajuste manual de saldo" style="color:var(--warn)">⚙️ Ajuste</button>
             <button class="btn perm-edit" onclick="abrirModalInventario()" title="Contagem física" style="color:var(--info)">📋 Inventário</button>
             <button class="btn" onclick="estImprimirContagem(false)" title="Imprimir folha de contagem">🖨 Imprimir</button>
-            <button class="btn perm-edit" onclick="abrirModalSubEstoques()" title="Gerenciar sub-estoques">🗂</button>
+            <button class="btn" id="btn-est-carga-ixc" onclick="abrirCargaIxc()" title="Trazer o estoque do IXC para o MoviOne (só administrador)" style="display:none">⬇ Carga do IXC</button>
+            <button class="btn perm-edit" onclick="abrirModalSubEstoques()" title="Locais de estoque: técnicos e depósitos">🗂</button>
             <button class="btn btn-primary perm-edit" onclick="abrirModalPeca()">+ Nova Peça</button>
           </div>
         </div>
@@ -4803,16 +4827,34 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
     <div class="modal-overlay" id="modal-sub-estoques">
       <div class="modal md">
         <div class="modal-header">
-          <span class="modal-title">🗂 Sub-estoques</span>
+          <span class="modal-title">🗂 Locais de estoque</span>
           <button class="modal-close" onclick="fecharModal('modal-sub-estoques')">✕</button>
         </div>
         <div class="modal-body">
-          <div class="cp-info-box info">Cada técnico só enxerga o próprio sub-estoque no app de campo. O Principal nunca fica visível para ele.</div>
+          <div class="cp-info-box info">Cada técnico só enxerga o próprio estoque no app de campo. O Principal e os depósitos (torres, almoxarifados) nunca ficam visíveis para ele.</div>
           <div id="sub-est-lista" style="margin-bottom:16px"></div>
-          <div class="form-section">➕ Novo sub-estoque de técnico</div>
-          <div class="form-grid"><div class="form-group"><label class="form-label">Técnico<span>*</span></label><select class="cp-form-select" id="sub-tec"></select></div><div class="form-group"><label class="form-label">Nome (opcional)</label><input class="cp-form-input" id="sub-nome" placeholder="Ex: Mochila João"></div></div>
+          <div class="form-section">➕ Novo local</div>
+          <div class="form-grid"><div class="form-group"><label class="form-label">Tipo<span>*</span></label><select class="cp-form-select" id="sub-tipo" onchange="subTipoMudou()"><option value="tecnico">🧰 Estoque de técnico</option><option value="deposito">🗄 Depósito (torre, almoxarifado)</option></select></div><div class="form-group" id="sub-tec-grupo"><label class="form-label">Técnico<span>*</span></label><select class="cp-form-select" id="sub-tec"></select></div></div>
+          <div class="form-grid full"><div class="form-group"><label class="form-label" id="sub-nome-rot">Nome (opcional)</label><input class="cp-form-input" id="sub-nome" placeholder="Ex: Mochila João"></div></div>
         </div>
-        <div class="modal-footer"><button class="btn" onclick="fecharModal('modal-sub-estoques')">Fechar</button><button class="btn btn-primary" onclick="criarSubEstoque()">Criar sub-estoque</button></div>
+        <div class="modal-footer"><button class="btn" onclick="fecharModal('modal-sub-estoques')">Fechar</button><button class="btn btn-primary" onclick="criarSubEstoque()">Criar</button></div>
+      </div>
+    </div>
+
+    <!-- Modal: Carga do estoque a partir do IXC (só administrador) -->
+    <div class="modal-overlay" id="modal-carga-ixc">
+      <div class="modal xl">
+        <div class="modal-header">
+          <span class="modal-title">⬇ Carga do estoque a partir do IXC</span>
+          <button class="modal-close" onclick="fecharModal('modal-carga-ixc')">✕</button>
+        </div>
+        <div class="modal-body" id="cix-corpo"><div class="cix-vazio">Lendo a cópia do IXC…</div></div>
+        <div class="modal-footer" style="flex-wrap:wrap;gap:8px;align-items:center">
+          <div class="cix-resumo" id="cix-resumo"></div>
+          <input class="cp-form-input" id="cix-confirma" placeholder="Digite CARREGAR" autocomplete="off" style="max-width:170px" oninput="cixAtualizar()">
+          <button class="btn" id="cix-fechar" onclick="fecharModal('modal-carga-ixc')">Cancelar</button>
+          <button class="btn btn-primary" id="cix-btn" onclick="cixCarregar()" disabled>Carregar estoque</button>
+        </div>
       </div>
     </div>
 
@@ -19950,6 +19992,7 @@ async function entrarNoSistema(user){
     document.getElementById('nav-usuarios').style.display='';
     document.getElementById('nav-acessos').style.display='';
     document.getElementById('nav-cp-acessos').style.display='';
+    document.getElementById('btn-est-carga-ixc')?.style.removeProperty('display');
   }
   // Roteadores (TR-069): admin ou quem tiver o módulo liberado em Usuários
   const podeRot = user.perfil==='admin' || !!user.roteadores;
@@ -21337,6 +21380,7 @@ function cpSubNome(subId){
   const s = _cpSubEstoques.find(x=>x.id==subId);
   if(!s) return '—';
   if(s.tipo==='principal') return '🏢 '+s.nome;
+  if(s.tipo==='deposito') return '🗄 '+s.nome;
   const t = _cpTecnicos.find(t=>t.id==s.tecnico_id);
   return '🧰 '+(s.nome||(t?t.nome:'Técnico'));
 }
@@ -22197,7 +22241,8 @@ function renderSeriaisPeca(){
   el.innerHTML = lista.length ? lista.map(s=>{
     let cls='est4-ser-disp', lbl='DISPONÍVEL', loc=cpSubNome(s.sub_estoque_id);
     if(s.status==='comodato'){ cls='est4-ser-com'; lbl='EM COMODATO'; loc='Cliente (comodato)'; }
-    else if(s.status==='baixado'){ cls='est4-ser-bx'; lbl='BAIXADO'; }
+    else if(s.status==='baixado'){ cls='est4-ser-bx'; lbl='BAIXADO'; loc='fora do estoque'; }
+    else if(s.status==='manutencao'){ cls='est4-ser-man'; lbl='EM MANUTENÇÃO'; }
     else if(_cpSubEstoques.find(x=>x.id==s.sub_estoque_id)?.tipo==='tecnico'){ cls='est4-ser-tec'; lbl='COM TÉCNICO'; }
     return `<div class="est4-ser-item">
       <div><div class="est4-ser-sn">${s.serial}</div><div class="est4-ser-mac">${s.mac||'sem MAC'} · ${loc}</div></div>
@@ -22315,7 +22360,15 @@ function abrirModalSubEstoques(){
     ? tecsSemEst.map(t=>`<option value="${t.id}">${t.nome}</option>`).join('')
     : '<option value="">Todos os técnicos já têm estoque</option>';
   document.getElementById('sub-nome').value='';
+  const tp = document.getElementById('sub-tipo'); if(tp) tp.value = 'tecnico';
+  subTipoMudou();
   abrirModal('modal-sub-estoques');
+}
+function subTipoMudou(){
+  const dep = document.getElementById('sub-tipo')?.value==='deposito';
+  const g = document.getElementById('sub-tec-grupo'); if(g) g.style.display = dep ? 'none' : '';
+  const rot = document.getElementById('sub-nome-rot'); if(rot) rot.innerHTML = dep ? 'Nome do depósito<span>*</span>' : 'Nome (opcional)';
+  const inp = document.getElementById('sub-nome'); if(inp) inp.placeholder = dep ? 'Ex: Torre Pomar' : 'Ex: Mochila João';
 }
 function renderSubEstoquesLista(){
   const el = document.getElementById('sub-est-lista');
@@ -22330,16 +22383,224 @@ function renderSubEstoquesLista(){
 }
 async function criarSubEstoque(){
   if(soVerBarra()) return;
-  const tecId = parseInt(document.getElementById('sub-tec').value);
-  if(!tecId){ showToast('Selecione um técnico.', true); return; }
-  const tec = _cpTecnicos.find(t=>t.id==tecId);
-  const nome = document.getElementById('sub-nome').value.trim() || ('Estoque '+(tec?tec.nome:'Técnico'));
-  const { error } = await sbClient.from('campo_sub_estoques').insert({ nome, tipo:'tecnico', tecnico_id:tecId, ativo:true });
+  const deposito = document.getElementById('sub-tipo')?.value==='deposito';
+  let linha;
+  if(deposito){
+    const nome = document.getElementById('sub-nome').value.trim();
+    if(!nome){ showToast('Dê um nome ao depósito (ex.: Torre Pomar).', true); return; }
+    if(_cpSubEstoques.some(x=>x.tipo!=='tecnico' && (x.nome||'').trim().toLowerCase()===nome.toLowerCase())){ showToast('Já existe um local com esse nome.', true); return; }
+    linha = { nome, tipo:'deposito', ativo:true };
+  } else {
+    const tecId = parseInt(document.getElementById('sub-tec').value);
+    if(!tecId){ showToast('Selecione um técnico.', true); return; }
+    const tec = _cpTecnicos.find(t=>t.id==tecId);
+    linha = { nome: document.getElementById('sub-nome').value.trim() || ('Estoque '+(tec?tec.nome:'Técnico')), tipo:'tecnico', tecnico_id:tecId, ativo:true };
+  }
+  const { error } = await sbClient.from('campo_sub_estoques').insert(linha);
   if(error){ showToast('Erro: '+error.message, true); return; }
   await carregarCampo();
   popularSubEstoqueSel();
   abrirModalSubEstoques();
-  showToast('Sub-estoque criado!');
+  showToast(deposito ? 'Depósito criado!' : 'Estoque do técnico criado!');
+}
+
+// ---------- CARGA DO ESTOQUE A PARTIR DO IXC (só administrador) ----------
+// O MoviOne passa a ser o estoque oficial: uma vez, traz do IXC os produtos, o
+// saldo de cada almoxarifado, os números de série (patrimônio) e os comodatos.
+// Mostra tudo antes; o administrador desmarca o que não quer e confirma
+// digitando CARREGAR. A gravação é uma função do banco, numa transação só.
+let _cix = null;
+const cixN = n => (Number(n)||0).toLocaleString('pt-BR', { maximumFractionDigits: 0 });
+const cixQuando = v => v ? new Date(v).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}) : '—';
+// tem número de série no IXC (disponível, em comodato ou em manutenção): o saldo é o dos seriais
+function cixSerializado(p){ const x=p.series||{}; return (x.disponivel||0)+(x.comodato||0)+(x.manutencao||0) > 0; }
+// saldo que entra nos locais marcados (negativo e fração abaixo de 1 ficam de fora, como na carga)
+function cixSaldoNos(p, almox){ let t=0; for(const [a,v] of Object.entries(p.saldos||{})){ const q=Math.round(Number(v)||0); if(almox.has(String(a)) && q>=1) t+=q; } return t; }
+function cixUnidades(p, almox){ return cixSerializado(p) ? ((p.series||{}).disponivel||0) : cixSaldoNos(p, almox); }
+function cixNomeLocal(id){ const a=(_cix?.previa?.almox||[]).find(x=>String(x.id)===String(id)); return a ? a.nome_movione : 'local '+id; }
+function cixAlertas(p, almox){
+  const al = [];
+  const neg = Object.entries(p.saldos||{}).filter(([a,v])=>almox.has(String(a)) && Math.round(Number(v)||0)<0).map(([a])=>cixNomeLocal(a));
+  if(neg.length) al.push(`saldo negativo no IXC (${neg.join(', ')}): entra zerado`);
+  if(cixSerializado(p)){
+    const saldo = Object.values(p.saldos||{}).reduce((t,v)=>t+Math.max(0,Math.round(Number(v)||0)),0);
+    const disp = (p.series||{}).disponivel||0;
+    if(saldo!==disp) al.push(`no IXC: saldo ${cixN(saldo)}, com nº de série disponível ${cixN(disp)} — entram os ${cixN(disp)} com série`);
+  }
+  if(p.ativo===false || p.ativo==='N') al.push('produto inativo no IXC');
+  return al;
+}
+async function abrirCargaIxc(){
+  if((window._usuario||{}).perfil!=='admin'){ showToast('Só o administrador faz a carga do estoque.', true); return; }
+  _cix = null;
+  document.getElementById('cix-corpo').innerHTML = '<div class="cix-vazio">Lendo a cópia do IXC…</div>';
+  document.getElementById('cix-confirma').value = '';
+  document.getElementById('cix-confirma').style.display = '';
+  document.getElementById('cix-btn').style.display = '';
+  document.getElementById('cix-fechar').textContent = 'Cancelar';
+  cixAtualizar();
+  abrirModal('modal-carga-ixc');
+  const { data, error } = await sbClient.rpc('estoque_ixc_previa');
+  if(error){ document.getElementById('cix-corpo').innerHTML = `<div class="cp-info-box danger">Não deu para ler a cópia do IXC: ${escHtml(error.message)}</div>`; return; }
+  const pv = data || {};
+  const lista = pv.almox || [];
+  // começa com os almoxarifados ativos no IXC; o "ESTOQUE PRINCIPAL" (id 1) é o principal
+  const principal = lista.some(a=>String(a.id)==='1') ? '1' : String((lista[0]||{}).id||'');
+  const almox = new Set(lista.filter(a=>a.ativo).map(a=>String(a.id)));
+  if(principal) almox.add(principal);
+  const produtos = new Set((pv.produtos||[]).filter(p=>cixSaldoNos(p, almox)>0 || cixSerializado(p)).map(p=>String(p.id)));
+  _cix = { previa: pv, almox, principal, tecnicos: new Set((pv.tecnicos||[]).map(t=>String(t.id))), produtos, busca:'', filtro:'', enviando:false };
+  renderCargaIxc();
+}
+function renderCargaIxc(){
+  const c=_cix; if(!c) return;
+  const pv=c.previa, at=pv.atual||{}, com=pv.comodato||{};
+  let h='';
+  if(at.em_uso) h += `<div class="cp-info-box danger" style="margin:0 0 12px">🔒 O estoque do MoviOne já está em uso desde a carga de ${cixQuando(at.ultima_carga?.em)}${at.ultima_carga?.por_nome?` (${escHtml(at.ultima_carga.por_nome)})`:''}. Uma carga nova apagaria o que a equipe lançou depois, por isso ela está bloqueada.</div>`;
+  h += `<div class="cp-info-box info" style="margin:0 0 12px">O MoviOne passa a ser o estoque oficial. Esta carga traz do IXC, de uma vez, os produtos, o saldo de cada local, os números de série e os comodatos. Cópia do IXC de <b>${cixQuando(pv.copia_ixc_em)}</b>. Confira, desmarque o que não quiser e confirme no fim.</div>`;
+  const apagar = [['itens','itens'],['sub_estoques','locais'],['movimentacoes','movimentações'],['comodatos','comodatos'],['seriais','números de série'],['os_pecas','peças lançadas em OS']]
+    .filter(([k])=>(at[k]||0)>0).map(([k,l])=>`<b>${cixN(at[k])}</b> ${l}`);
+  if(apagar.length) h += `<div class="cp-info-box warn" style="margin:0 0 14px">Começo limpo: o que está hoje no estoque do MoviOne (dados de teste) será apagado — ${apagar.join(', ')}.${at.os_equip_ligados?` ${cixN(at.os_equip_ligados)} equipamento(s) de OS perdem o vínculo com a peça de teste (o registro na OS continua).`:''}</div>`;
+  h += `<div class="form-section">1 · Locais (almoxarifados do IXC)</div><div class="cix-tab-wrap" id="cix-almox"></div>`;
+  h += `<div class="form-section">2 · Técnicos</div><div style="font-size:12px;color:var(--text3);margin:-4px 0 8px">Cada técnico marcado ganha o próprio estoque, começando vazio. Depois é só transferir do Principal para ele.</div><div class="cix-chips">`
+     + ((pv.tecnicos||[]).length ? pv.tecnicos.map(t=>{ const id=String(t.id); return `<label class="cix-chip"><input type="checkbox" ${c.tecnicos.has(id)?'checked':''} onchange="cixMarcar('tecnicos','${id}',this.checked)"> 🧰 ${escHtml(t.nome)}</label>`; }).join('') : '<span style="font-size:12px;color:var(--text3)">Nenhum técnico ativo cadastrado.</span>')
+     + `</div>`;
+  h += `<div class="form-section">3 · Produtos</div>
+    <div class="cix-barra">
+      <input class="cp-search-input" type="text" placeholder="Buscar produto…" value="${escHtml(c.busca).replace(/"/g,'&quot;')}" oninput="_cix.busca=this.value;renderCixProdutos()">
+      <select class="cp-filter-select" onchange="_cix.filtro=this.value;renderCixProdutos()">
+        <option value="">Todos</option><option value="marcados">Marcados</option><option value="fora">Desmarcados</option><option value="alerta">Com aviso</option><option value="cliente">📡 Rede do cliente</option><option value="empresa">🏢 Infraestrutura</option>
+      </select>
+      <button class="btn" onclick="cixMarcarTodos('saldo')" title="Marca só os que têm saldo nos locais marcados ou número de série">Marcar os com saldo</button>
+      <button class="btn" onclick="cixMarcarTodos('visiveis')">Marcar os da lista</button>
+      <button class="btn" onclick="cixMarcarTodos('nenhum')">Desmarcar todos</button>
+    </div>
+    <div class="cix-tab-wrap alto" id="cix-prods"></div>`;
+  h += `<div class="form-section">4 · Comodatos</div><div class="cix-com">
+      <div><b>${cixN(com.total)}</b><span>em comodato no IXC</span></div>
+      <div><b style="color:var(--accent)">${cixN(com.com_cliente)}</b><span>cliente achado: entram ligados à ficha</span></div>
+      <div><b>${cixN(com.cliente_fora_do_movione)}</b><span>contrato que não está no MoviOne</span></div>
+      <div><b>${cixN(com.sem_cliente_no_ixc)}</b><span>sem empréstimo aberto no IXC</span></div>
+      ${com.buscando?`<div><b>${cixN(com.buscando)}</b><span>ainda buscando no IXC</span></div>`:''}
+      ${com.erro?`<div><b style="color:var(--danger)">${cixN(com.erro)}</b><span>erro na busca</span></div>`:''}
+    </div>
+    <div style="font-size:12px;color:var(--text3);margin-bottom:6px">Todo equipamento em comodato entra como "em comodato". Os sem cliente achado ficam sem ficha ligada: dá para ligar depois.${com.buscando?' A busca no IXC roda nas rodadas das OS (dias úteis, 7h às 19h; sábado, 8h às 12h).':''}</div>`;
+  document.getElementById('cix-corpo').innerHTML = h;
+  renderCixAlmox();
+  renderCixProdutos();
+  cixAtualizar();
+}
+function renderCixAlmox(){
+  const c=_cix, el=document.getElementById('cix-almox'); if(!c||!el) return;
+  el.innerHTML = `<table class="cp-tbl cix-tbl"><thead><tr><th></th><th>Principal</th><th>No IXC</th><th>No MoviOne</th><th class="r">Produtos</th><th class="r">Unidades</th><th class="r">Patrimônios</th><th></th></tr></thead><tbody>`
+    + (c.previa.almox||[]).map(a=>{ const id=String(a.id), on=c.almox.has(id), pr=c.principal===id;
+      return `<tr class="${on?'':'cix-off'}">
+        <td><input type="checkbox" ${on?'checked':''} ${pr?'disabled title="O principal sempre entra"':''} onchange="cixMarcar('almox','${id}',this.checked)"></td>
+        <td><input type="radio" name="cix-princ" ${pr?'checked':''} onchange="cixPrincipal('${id}')"></td>
+        <td>${escHtml(a.nome)}</td><td><b>${pr?'🏢':'🗄'} ${escHtml(a.nome_movione)}</b></td>
+        <td class="r">${cixN(a.produtos)}</td><td class="r">${cixN(a.unidades)}</td><td class="r">${cixN(a.patrimonios)}</td>
+        <td>${a.ativo?'':'<span class="cix-tag">inativo no IXC</span>'}</td></tr>`; }).join('')
+    + `</tbody></table>`;
+}
+function cixProdutosVisiveis(){
+  const c=_cix, b=(c.busca||'').trim().toLowerCase();
+  return (c.previa.produtos||[]).filter(p=>{
+    if(b && !String(p.descricao||'').toLowerCase().includes(b) && String(p.id)!==b) return false;
+    const on = c.produtos.has(String(p.id));
+    if(c.filtro==='marcados' && !on) return false;
+    if(c.filtro==='fora' && on) return false;
+    if(c.filtro==='alerta' && !cixAlertas(p, c.almox).length) return false;
+    if((c.filtro==='cliente'||c.filtro==='empresa') && (p.escopo||'cliente')!==c.filtro) return false;
+    return true;
+  });
+}
+function renderCixProdutos(){
+  const c=_cix, el=document.getElementById('cix-prods'); if(!c||!el) return;
+  const lista = cixProdutosVisiveis();
+  const tipoNome = { P:'produto', O:'material', C:'comodato' };
+  el.innerHTML = `<table class="cp-tbl cix-tbl"><thead><tr><th></th><th>Produto</th><th>Categoria</th><th>Escopo</th><th>Unid.</th><th class="r">Custo</th><th class="r">Entra</th><th class="r">Nº de série: disp. · comod. · manut. · baixa</th></tr></thead><tbody>`
+    + (lista.length ? lista.map(p=>{ const id=String(p.id), on=c.produtos.has(id), x=p.series||{}, al=cixAlertas(p, c.almox);
+      return `<tr class="${on?'':'cix-off'}">
+        <td><input type="checkbox" ${on?'checked':''} onchange="cixMarcar('produtos','${id}',this.checked,this)"></td>
+        <td><b>${escHtml(p.descricao||('Produto '+id))}</b><div class="cix-sub">IXC ${escHtml(id)} · ${tipoNome[p.tipo]||escHtml(p.tipo||'')}</div>${al.map(a=>`<span class="cix-alerta">⚠ ${escHtml(a)}</span>`).join('')}</td>
+        <td>${estCatIco(p.categoria)} ${escHtml(p.categoria||'')}</td>
+        <td>${(p.escopo||'cliente')==='empresa'?'🏢 Infra':'📡 Cliente'}</td>
+        <td>${escHtml(p.unidade||'')}</td>
+        <td class="r">${estFmtBRL(Number(p.custo)||0)}</td>
+        <td class="r"><b>${cixN(cixUnidades(p, c.almox))}</b></td>
+        <td class="r">${cixSerializado(p)||x.baixado ? `${cixN(x.disponivel)} · ${cixN(x.comodato)} · ${cixN(x.manutencao)} · ${cixN(x.baixado)}` : '—'}</td></tr>`; }).join('')
+      : `<tr><td colspan="8" class="cp-empty-row">Nenhum produto nesta busca</td></tr>`)
+    + `</tbody></table>`;
+}
+function cixMarcar(tipo, id, on, el){
+  const c=_cix; if(!c) return;
+  if(tipo==='almox' && id===c.principal) on = true;
+  c[tipo][on?'add':'delete'](String(id));
+  if(tipo==='almox'){ renderCixAlmox(); renderCixProdutos(); }
+  else if(tipo==='produtos'){ const tr = el && el.closest ? el.closest('tr') : null; if(tr) tr.classList.toggle('cix-off', !on); }
+  cixAtualizar();
+}
+function cixPrincipal(id){
+  const c=_cix; if(!c) return;
+  c.principal = String(id); c.almox.add(String(id));
+  renderCixAlmox(); renderCixProdutos(); cixAtualizar();
+}
+function cixMarcarTodos(modo){
+  const c=_cix; if(!c) return;
+  if(modo==='nenhum') c.produtos.clear();
+  else if(modo==='visiveis') cixProdutosVisiveis().forEach(p=>c.produtos.add(String(p.id)));
+  else c.produtos = new Set((c.previa.produtos||[]).filter(p=>cixSaldoNos(p, c.almox)>0 || cixSerializado(p)).map(p=>String(p.id)));
+  renderCixProdutos(); cixAtualizar();
+}
+function cixAtualizar(){
+  const c=_cix, btn=document.getElementById('cix-btn'), res=document.getElementById('cix-resumo');
+  if(!btn||!res) return;
+  if(!c){ btn.disabled = true; res.textContent=''; return; }
+  if(c.feito){ btn.disabled = true; return; }
+  const prods = (c.previa.produtos||[]).filter(p=>c.produtos.has(String(p.id)));
+  let un=0, val=0; const ser={ disponivel:0, comodato:0, manutencao:0, baixado:0 };
+  prods.forEach(p=>{ const u=cixUnidades(p, c.almox); un+=u; val+=u*(Number(p.custo)||0); const x=p.series||{}; Object.keys(ser).forEach(k=>ser[k]+=(x[k]||0)); });
+  const dep = Math.max(0, c.almox.size-1);
+  res.innerHTML = `Vai entrar: <b>1</b> principal + <b>${dep}</b> depósito${dep===1?'':'s'}, <b>${c.tecnicos.size}</b> técnico${c.tecnicos.size===1?'':'s'}, <b>${cixN(prods.length)}</b> produtos, <b>${cixN(un)}</b> unidades (${estFmtBRL(val)})`
+    + `<br>Nº de série: ${cixN(ser.disponivel)} disponíveis · ${cixN(ser.comodato)} em comodato · ${cixN(ser.manutencao)} em manutenção · ${cixN(ser.baixado)} baixados (histórico)`;
+  const digitou = (document.getElementById('cix-confirma').value||'').trim().toUpperCase()==='CARREGAR';
+  btn.disabled = c.enviando || !!c.previa.atual?.em_uso || !digitou || !prods.length || !c.almox.has(c.principal);
+  btn.textContent = c.enviando ? 'Carregando…' : 'Carregar estoque';
+}
+async function cixCarregar(){
+  const c=_cix; if(!c || c.enviando || c.feito) return;
+  if((document.getElementById('cix-confirma').value||'').trim().toUpperCase()!=='CARREGAR'){ showToast('Digite CARREGAR para confirmar.', true); return; }
+  if(!c.produtos.size){ showToast('Marque ao menos um produto.', true); return; }
+  c.enviando = true; cixAtualizar();
+  const plano = { confirmacao:'CARREGAR', principal:c.principal, almox:[...c.almox], produtos:[...c.produtos], tecnicos:[...c.tecnicos].map(Number) };
+  const { data, error } = await sbClient.rpc('estoque_ixc_carregar', { p_plano: plano });
+  c.enviando = false;
+  if(error){ cixAtualizar(); showToast('A carga não foi feita: '+error.message, true); return; }
+  c.feito = data || {};
+  renderCixResultado(c.feito);
+  await carregarCampo();
+  _estSubSel = subEstPrincipalId();
+  renderEstoque();
+  showToast('Estoque carregado do IXC!');
+}
+function renderCixResultado(r){
+  const x=r.seriais||{}, ap=r.apagado||{};
+  const semCliente = Math.max(0,(x.comodato||0)-(x.comodato_com_cliente||0));
+  const apagado = [['itens','itens'],['sub_estoques','locais'],['movimentacoes','movimentações'],['comodatos','comodatos'],['seriais','números de série'],['os_pecas','peças de OS']]
+    .filter(([k])=>(ap[k]||0)>0).map(([k,l])=>`${cixN(ap[k])} ${l}`);
+  document.getElementById('cix-corpo').innerHTML = `<div class="cix-ok">
+    <div style="font-size:15px;font-weight:800;margin-bottom:6px">✅ Estoque carregado do IXC</div>
+    <div><b>${cixN(r.itens)}</b> produtos · <b>${cixN(r.locais)}</b> locais (Principal e depósitos) · <b>${cixN(r.tecnicos)}</b> estoques de técnico (vazios)</div>
+    <div><b>${cixN(r.unidades)}</b> unidades · valor <b>${estFmtBRL(Number(r.valor)||0)}</b></div>
+    <div>Nº de série: <b>${cixN(x.disponivel)}</b> disponíveis · <b>${cixN(x.manutencao)}</b> em manutenção · <b>${cixN(x.comodato)}</b> em comodato (<b>${cixN(x.comodato_com_cliente)}</b> já ligados ao cliente) · <b>${cixN(x.baixado)}</b> baixados</div>
+    ${(x.repetidos_fora||0)>0?`<div>⚠ ${cixN(x.repetidos_fora)} número(s) de série repetido(s) no IXC ficaram de fora (entrou um de cada).</div>`:''}
+    ${apagado.length?`<div style="color:var(--text3)">Apagado do teste: ${apagado.join(', ')}.</div>`:''}
+    <div style="margin-top:8px"><b>Próximos passos:</b> transferir do Principal para o estoque de cada técnico (🔄 Transferir)${semCliente?` e ligar os ${cixN(semCliente)} comodatos sem cliente`:''}.</div>
+  </div>`;
+  document.getElementById('cix-resumo').innerHTML = '';
+  document.getElementById('cix-confirma').style.display = 'none';
+  document.getElementById('cix-btn').style.display = 'none';
+  document.getElementById('cix-fechar').textContent = 'Fechar';
 }
 async function excluirSubEstoque(id){
   if(soVerBarra()) return;
@@ -22369,11 +22630,15 @@ function renderEstoque(){
   // ===== KPIs GLOBAIS (independem do local selecionado) =====
   const nivGlobal = p => { const t=cpSaldoTotal(p.id); return t<=0?'zero':t<=(p.qtd_minima||0)?'baixo':'ok'; };
   let vTot=0, vPrinc=0;
-  const princId = subEstPrincipalId();
-  pecas.forEach(p=>{
-    const vu = parseFloat(p.valor_unitario)||0;
-    vTot += cpSaldoTotal(p.id)*vu;
-    vPrinc += cpSaldo(p.id,princId)*vu;
+  // "Principal e depósitos" = tudo o que não está com técnico
+  const naoTec = new Set(_cpSubEstoques.filter(s=>s.tipo!=='tecnico').map(s=>s.id));
+  const idsPecas = new Set(pecas.map(p=>p.id));
+  const vuDe = new Map(pecas.map(p=>[p.id, parseFloat(p.valor_unitario)||0]));
+  _cpSaldos.forEach(x=>{
+    if(!idsPecas.has(x.peca_id)) return;
+    const v = (x.qtd||0)*(vuDe.get(x.peca_id)||0);
+    vTot += v;
+    if(naoTec.has(x.sub_estoque_id)) vPrinc += v;
   });
   const setT=(id,v)=>{ const el=document.getElementById(id); if(el) el.textContent=v; };
   setT('est4-k-valor', estFmtBRL(vTot));
