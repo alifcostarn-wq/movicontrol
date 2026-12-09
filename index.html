@@ -22286,9 +22286,11 @@ function renderSeriaisPeca(){
     else if(s.status==='baixado'){ cls='est4-ser-bx'; lbl='BAIXADO'; loc='fora do estoque'; }
     else if(s.status==='manutencao'){ cls='est4-ser-man'; lbl='EM MANUTENÇÃO'; }
     else if(_cpSubEstoques.find(x=>x.id==s.sub_estoque_id)?.tipo==='tecnico'){ cls='est4-ser-tec'; lbl='COM TÉCNICO'; }
-    // em manutenção: voltou consertado ou sem conserto (baixa)
+    // disponível: mandar para a manutenção; em manutenção: voltou consertado ou sem conserto (baixa)
     const acoes = s.status==='manutencao'
       ? `<button class="btn perm-edit" style="padding:3px 9px;font-size:11px" onclick="serManutAbrir(${s.id},'voltar')" title="Consertado: volta a ficar disponível">✔ Voltou</button><button class="btn perm-edit" style="padding:3px 9px;font-size:11px;color:var(--danger)" onclick="serManutAbrir(${s.id},'baixar')" title="Sem conserto: sai do estoque">✖ Dar baixa</button>`
+      : s.status==='disponivel'
+      ? `<button class="btn perm-edit" style="padding:3px 9px;font-size:11px;color:var(--text3)" onclick="serManutAbrir(${s.id},'enviar')" title="Com defeito: sai do saldo e fica em manutenção">🔧 Manutenção</button>`
       : '';
     return `<div class="est4-ser-item">
       <div><div class="est4-ser-sn">${escHtml(s.serial)}</div><div class="est4-ser-mac">${escHtml(s.mac||'sem MAC')} · ${escHtml(loc)}</div></div>
@@ -22301,38 +22303,49 @@ function renderSeriaisPeca(){
 
 // ---------- NÚMERO DE SÉRIE EM MANUTENÇÃO: voltou ou dar baixa ----------
 let _smn = null;
+// textos de cada ação: mandar para a manutenção, voltou, dar baixa
+const SMN = {
+  enviar: { titulo:'🔧 Mandar para manutenção', caixa:'warn', texto:'Sai do saldo disponível e fica em manutenção até voltar consertado ou receber baixa.',
+            local:'Fica em qual local durante o conserto', rot:'Defeito<span>*</span>', ph:'Ex.: não liga, LOS piscando', obrig:'Diga o defeito (ex.: não liga, LOS piscando).',
+            btn:'Mandar para manutenção', cls:'btn-primary' },
+  voltar: { titulo:'✔ Voltou da manutenção', caixa:'info', texto:'Volta a ficar disponível e entra no saldo do local escolhido.',
+            local:'Volta para qual local', rot:'Observação (opcional)', ph:'Ex.: trocada a fonte', obrig:'', btn:'Voltar ao estoque', cls:'btn-primary' },
+  baixar: { titulo:'✖ Dar baixa (sem conserto)', caixa:'danger', texto:'Sai do estoque de vez e fica no histórico como perda (inutilizável).',
+            local:'', rot:'Motivo da baixa<span>*</span>', ph:'Ex.: queimou, sem conserto', obrig:'Diga o motivo da baixa (ex.: queimou, sem conserto).', btn:'Dar baixa', cls:'btn-danger' },
+};
 function serManutAbrir(id, acao){
   if(soVerBarra()) return;
-  const s = _cpSeriais.find(x=>x.id==id); if(!s) return;
+  const s = _cpSeriais.find(x=>x.id==id); if(!s || !SMN[acao]) return;
   const p = _cpEstoque.find(x=>x.id==s.peca_id);
-  const voltar = acao==='voltar';
+  const a = SMN[acao];
   _smn = { id, acao };
-  document.getElementById('smn-titulo').textContent = voltar ? '✔ Voltou da manutenção' : '✖ Dar baixa (sem conserto)';
+  document.getElementById('smn-titulo').textContent = a.titulo;
   const info = document.getElementById('smn-info');
-  info.className = 'cp-info-box ' + (voltar ? 'info' : 'danger');
-  info.innerHTML = `<b>${escHtml(p?p.nome:'')}</b> · série <b>${escHtml(s.serial)}</b><br>`
-    + (voltar ? 'Volta a ficar disponível e entra no saldo do local escolhido.' : 'Sai do estoque de vez e fica no histórico como perda (inutilizável).');
-  document.getElementById('smn-dest-box').style.display = voltar ? '' : 'none';
-  if(voltar){
+  info.className = 'cp-info-box ' + a.caixa;
+  info.innerHTML = `<b>${escHtml(p?p.nome:'')}</b> · série <b>${escHtml(s.serial)}</b><br>${a.texto}`;
+  document.getElementById('smn-dest-box').style.display = a.local ? '' : 'none';
+  if(a.local){
+    document.querySelector('#smn-dest-box .form-label').innerHTML = a.local + '<span>*</span>';
     // começa no local onde ele está hoje (ou no Principal)
     const atual = _cpSubEstoques.some(x=>x.id==s.sub_estoque_id) ? s.sub_estoque_id : subEstPrincipalId();
     document.getElementById('smn-dest').innerHTML = _cpSubEstoques.filter(x=>x.ativo!==false)
       .map(x=>`<option value="${x.id}" ${x.id==atual?'selected':''}>${escHtml(cpSubNome(x.id))}</option>`).join('');
   }
-  document.getElementById('smn-mot-rot').innerHTML = voltar ? 'Observação (opcional)' : 'Motivo da baixa<span>*</span>';
+  document.getElementById('smn-mot-rot').innerHTML = a.rot;
   const mot = document.getElementById('smn-motivo');
-  mot.value = ''; mot.placeholder = voltar ? 'Ex.: trocada a fonte' : 'Ex.: queimou, sem conserto';
+  mot.value = ''; mot.placeholder = a.ph;
   const btn = document.getElementById('smn-btn');
-  btn.textContent = voltar ? 'Voltar ao estoque' : 'Dar baixa'; btn.disabled = false;
-  btn.className = 'btn ' + (voltar ? 'btn-primary' : 'btn-danger');
+  btn.textContent = a.btn; btn.disabled = false;
+  btn.className = 'btn ' + a.cls;
   abrirModal('modal-ser-manut');
 }
 async function serManutSalvar(){
   if(!_smn || soVerBarra()) return;
-  const voltar = _smn.acao==='voltar';
+  const a = SMN[_smn.acao]; if(!a) return;
+  const voltar = _smn.acao==='voltar', enviar = _smn.acao==='enviar';
   const motivo = document.getElementById('smn-motivo').value.trim();
-  if(!voltar && !motivo){ showToast('Diga o motivo da baixa (ex.: queimou, sem conserto).', true); return; }
-  const dest = voltar ? parseInt(document.getElementById('smn-dest').value) : null;
+  if(a.obrig && !motivo){ showToast(a.obrig, true); return; }
+  const dest = a.local ? parseInt(document.getElementById('smn-dest').value) : null;
   const btn = document.getElementById('smn-btn'); btn.disabled = true;
   const { error } = await sbClient.rpc('estoque_serial_manutencao', { p_serial_id:_smn.id, p_acao:_smn.acao, p_sub_destino:dest, p_motivo:motivo||null });
   btn.disabled = false;
@@ -22342,7 +22355,7 @@ async function serManutSalvar(){
   await carregarCampo();
   renderEstoque();
   if(document.getElementById('modal-seriais')?.classList.contains('open')){ serMontarFiltro(document.getElementById('ser-fil')?.value||''); renderSeriaisPeca(); }
-  showToast(voltar ? `Voltou ao estoque: ${cpSubNome(dest)}.` : 'Baixa registrada no histórico.');
+  showToast(enviar ? `Foi para manutenção: ${cpSubNome(dest)}.` : voltar ? `Voltou ao estoque: ${cpSubNome(dest)}.` : 'Baixa registrada no histórico.');
 }
 
 // ---------- ESTOQUE V4: IMPRESSÃO ----------
