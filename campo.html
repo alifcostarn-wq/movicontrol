@@ -923,8 +923,8 @@ body.dk .btn-red{background:#C42B27}  /* o vermelho do tema escuro é claro dema
       <div class="chip-list" id="fin-pecas-list"></div>
 
       <!-- EQUIPAMENTOS -->
-      <label class="flabel">📡 Equipamentos instalados <span style="color:var(--red)">*</span></label>
-      <div style="font-size:11px;color:var(--tx3);margin-bottom:2px">Registre ao menos 1 (MAC ou nº de série) e diga de onde ele veio. Se veio do seu estoque, a baixa sai sozinha.</div>
+      <label class="flabel">📡 Equipamentos instalados <span id="fin-eq-obrig" style="color:var(--red)">*</span></label>
+      <div id="fin-eq-dica" style="font-size:11px;color:var(--tx3);margin-bottom:2px">Registre ao menos 1 (MAC ou nº de série) e diga de onde ele veio. Se veio do seu estoque, a baixa sai sozinha.</div>
       <button class="scan-btn" type="button" onclick="abrirScanner()">📷 Escanear MAC / Nº de Série</button>
       <div class="frow2" style="margin-top:8px">
         <input class="finput" id="eq-mac" placeholder="MAC" autocapitalize="characters" oninput="_casarSerial()">
@@ -952,7 +952,8 @@ body.dk .btn-red{background:#C42B27}  /* o vermelho do tema escuro é claro dema
         📷 Abrir câmera / galeria
       </label>
 
-      <!-- ASSINATURA DO CLIENTE -->
+      <!-- ASSINATURA DO CLIENTE (OS de estrutura não tem cliente: o bloco some) -->
+      <div id="fin-assina-box">
       <label class="flabel">✍️ Assinatura do cliente <span style="color:var(--red)">*</span></label>
       <div style="font-size:11px;color:var(--tx3);margin-bottom:4px">Peça ao cliente para assinar no quadro abaixo com o dedo.</div>
       <div style="position:relative;border:1px solid var(--bd);border-radius:12px;background:#fff;overflow:hidden">
@@ -962,6 +963,7 @@ body.dk .btn-red{background:#C42B27}  /* o vermelho do tema escuro é claro dema
       <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;margin-bottom:4px">
         <span id="assina-status" style="font-size:11.5px;color:var(--tx3)">Não assinado</span>
         <button type="button" onclick="assinaturaLimpar()" style="font-size:12px;padding:6px 12px;border-radius:8px;border:1px solid var(--bd);background:var(--sf2);color:var(--tx);cursor:pointer">🧹 Limpar</button>
+      </div>
       </div>
 
       <button class="btn-full btn-green" id="btn-fin" onclick="confirmarFin()">✅ Confirmar Finalização</button>
@@ -993,7 +995,7 @@ const SB_KEY = 'sb_publishable_sJbQFk74Yhxw9Mnt6r3Piw_ahaydtFQ';
 const sb = window.supabase.createClient(SB_URL, SB_KEY);
 
 let _tec = null, _os = [], _fil = '', _aberta = null, _proxyUrl = '', _ixcUrl = '', _ixcToken = '', _ixcUser = '';
-let _subEstoqueId = null, _meuEstoque = [], _meusSeriais = [], _finPecas = [], _finEquip = [], _zx = null, _track = null, _view = 'os', _finGeo = null, _finSemGps = null;
+let _subEstoqueId = null, _meuEstoque = [], _meusSeriais = [], _finPecas = [], _finEquip = [], _zx = null, _track = null, _view = 'os', _finGeo = null, _finSemGps = null, _finSemCliente = false;
 
 /* ---- UTILS ---- */
 const $  = id => document.getElementById(id);
@@ -2172,7 +2174,8 @@ async function calcularRota(){
     const livresComCoord   = enriquecer(livres);
 
     if(!travadasComCoord.length && !livresComCoord.length){
-      $('rota-lista').innerHTML=`<div class="empty"><div class="empty-ico">📍</div>Nenhuma OS tem coordenada GPS cadastrada ainda.<br><small>A localização é preenchida ao finalizar uma OS no local ou no cadastro do cliente.</small></div>`;
+      _rotaState = { ..._rotaState, paradas: [], semCoord };
+      $('rota-lista').innerHTML=htmlSemRota(semCoord) + `<div class="empty"><div class="empty-ico">📍</div>Nenhuma OS tem coordenada GPS cadastrada ainda.<br><small>A localização é preenchida ao finalizar uma OS no local ou no cadastro do cliente.</small></div>`;
       $('rota-map').style.display='none'; $('rota-acoes').style.display='none';
       return;
     }
@@ -2385,9 +2388,7 @@ function _renderRota(){
     </div>`;
   }).join('');
 
-  if(semCoord && semCoord.length){
-    html += `<div class="alert warn" style="margin-top:6px">📍 ${semCoord.length} OS sem GPS (fora da rota):<br>${semCoord.map(o=>'• '+(o.cliente||'Cliente')).join('<br>')}</div>`;
-  }
+  if(semCoord && semCoord.length) html += htmlSemRota(semCoord);
 
   // Se todas concluídas, mensagem de parabéns
   if(idxAtiva === -1 && paradas.length > 0){
@@ -3166,7 +3167,7 @@ async function abrirDet(id){
   }
 
   // Localização: usa SOMENTE a latitude/longitude do cliente (vindas do MoviOne)
-  let navHtml = '';
+  let navHtml = '', _temLocal = false;
   if(!isNaN(_cliIdNum)){
     let lat=null, lng=null;
     try{
@@ -3181,6 +3182,7 @@ async function abrirDet(id){
     }catch(e){ /* sem coordenada */ }
 
     if(lat!=null && lng!=null){
+      _temLocal = true;
       const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
       const wazeUrl = `https://waze.com/ul?ll=${lat},${lng}&navigate=yes`;
       navHtml = `<div class="row-sec">
@@ -3206,12 +3208,23 @@ async function abrirDet(id){
 
   // Dados do cliente
   html += `<div class="row-sec">
-    <div class="row-sec-title">👤 Cliente</div>
+    <div class="row-sec-title">${osSemCliente(os) ? '🏗️ Estrutura' : '👤 Cliente'}</div>
     <div class="drow"><span class="dlab">Nome</span><span class="dval">${os.cliente||'—'}</span></div>
     <div class="drow"><span class="dlab">Telefone</span><span class="dval">${os.telefone||'—'}</span></div>
     <div class="drow"><span class="dlab">Endereço</span><span class="dval">${os.endereco||'—'}</span></div>
     ${_refOs(os)?`<div class="drow"><span class="dlab">Referência</span><span class="dval">${_escR(_refOs(os))}</span></div>`:''}
   </div>`;
+  // sem localização a OS não entra na rota: as etapas (assumir, iniciar, finalizar) ficam aqui
+  const _etapasAqui = !_temLocal && ST_ATIVAS.includes(os.status);
+  if(_etapasAqui){
+    html += `<div class="row-sec">
+      <div class="row-sec-title">▶ Etapas desta OS</div>
+      <div style="padding:2px 12px 12px">
+        <div style="font-size:12px;color:var(--tx3);margin-top:6px">${osSemCliente(os) ? '🏗️ OS de estrutura (sem cliente): fica fora da rota, então as etapas são por aqui.' : '📍 Cliente sem localização: a OS fica fora da rota, então as etapas são por aqui.'}</div>
+        ${acoesSemRota(os, 'det')}
+      </div>
+    </div>`;
+  }
 
   // Comodato (equipamentos da empresa na casa do cliente)
   html += comodatoHtml;
@@ -3288,7 +3301,7 @@ async function abrirDet(id){
   // Ações de status — removidas do detalhe (somente leitura)
   // O técnico age apenas pela aba Rota do Dia
   const fim = ['finalizada','concluida','cancelada','reagendada'];
-  if(!fim.includes(os.status)){
+  if(!fim.includes(os.status) && !_etapasAqui){
     html += `<div class="alert warn" style="margin-top:8px;text-align:center">
       🔒 Use a aba <b>Rota do Dia</b> para assumir, executar ou finalizar esta OS.
     </div>`;
@@ -3301,7 +3314,8 @@ async function abrirDet(id){
       <div class="row-sec-title">🔕 Sem aviso ao cliente</div>
       <div style="font-size:12.5px;color:var(--tx2);padding:8px 12px 12px;line-height:1.5">OS de <b>retirada de equipamento</b>: o cliente <b>não é avisado</b> pelo WhatsApp ao assumir, chegar ou finalizar.</div>
     </div>`;
-  } else if(!['cancelada'].includes(os.status)){
+  } else if(!['cancelada'].includes(os.status) && !osSemCliente(os)){
+    // OS de estrutura não tem cliente para avisar
     html += `<div class="row-sec" style="margin-top:14px">
       <div class="row-sec-title">💬 Avisos ao cliente (automáticos)</div>
       <div style="font-size:11px;color:var(--tx3);padding:8px 12px 2px">Enviados sozinhos ao assumir, executar e finalizar. Use os botões só para reenviar.</div>
@@ -3361,6 +3375,51 @@ async function _carregarEquipDet(osId){
   } catch(e){ alvo.innerHTML=''; }
 }
 
+/* ---- OS FORA DA ROTA ----
+   A rota só junta OS com a localização do cliente. Sem ela (cliente sem GPS,
+   ou chamado de ESTRUTURA do IXC, que não tem cliente), a OS ficava só num
+   aviso, sem botão: o técnico não conseguia assumir, executar nem finalizar.
+   Agora as etapas dela ficam no aviso da rota e no detalhe da OS. */
+function osSemCliente(os){ const c = String((os && os.cliente_id) || '').trim(); return !c || c === '0'; }
+function acoesSemRota(os, ctx){
+  if(!os || !ST_ATIVAS.includes(os.status)) return '';
+  const det = ctx === 'det';
+  const etapa = st => det ? `rapidoDet('${st}')` : `rapidoRota(${os.id},'${st}')`;
+  const outraExec = (_os || []).find(o => o.id !== os.id && ['executando','andamento'].includes(o.status));
+  let b = '';
+  if(os.status === 'aberta')
+    b = `<button class="btn-full btn-blu" onclick="${etapa('assumida')}" style="margin-top:8px;padding:12px;font-size:13px">✋ Assumir OS</button>`;
+  else if(os.status === 'assumida')
+    b = outraExec
+      ? `<div class="rota-lock">🔒 Finalize ou reagende a OS #${String(outraExec.numero||0).padStart(4,'0')} antes de iniciar esta</div>`
+      : `<button class="btn-full btn-amb" style="margin-top:8px;padding:12px;font-size:13px;background:var(--amb)" onclick="${etapa('executando')}">🔧 Iniciar execução</button>`;
+  else
+    b = `<button class="btn-full btn-green" onclick="${det ? 'abrirFinDet()' : `abrirFinRota(${os.id})`}" style="margin-top:8px;padding:12px;font-size:13px">✅ Finalizar OS</button>`;
+  b += `<button class="btn-full" onclick="${det ? 'fecharDet();' : ''}abrirReagendar(${os.id})" style="margin-top:6px;padding:11px;font-size:13px;background:var(--pur-bg);border:1px solid var(--pur);color:var(--pur);border-radius:10px;width:100%;cursor:pointer;font-weight:600">📅 Reagendar</button>`;
+  return b;
+}
+function htmlSemRota(lista){
+  // situação de agora (a lista da rota é de quando ela foi calculada)
+  const atuais = (lista || []).map(o => (_os || []).find(x => x.id === o.id) || o).filter(o => ST_ATIVAS.includes(o.status));
+  if(!atuais.length) return '';
+  const estrutura = atuais.some(osSemCliente);
+  return `<div class="alert warn" style="margin-top:6px">📍 ${atuais.length} OS sem localização ${atuais.length===1?'fica':'ficam'} fora da rota${estrutura?' (OS de estrutura não tem cliente)':''}. As etapas dela${atuais.length===1?'':'s'} ficam aqui:</div>`
+    + atuais.map(o => {
+      const st = ST_LB[o.status] || o.status, cl = ST_CL[o.status] || 's-aberta';
+      const nome = o.cliente || (osSemCliente(o) ? 'Estrutura' : 'Cliente');
+      return `<div class="rota-card semrota">
+        <div class="rota-num" style="background:var(--tx3)">📍</div>
+        <div class="rota-card-body">
+          <div class="rota-cli">OS #${String(o.numero||0).padStart(4,'0')} — ${_escR(nome)}</div>
+          <div class="rota-end">${_escR(o.endereco || '—')}${_refOs(o)?`<br><span class="rota-ref">📌 ${_escR(_refOs(o))}</span>`:''}</div>
+          <div class="rota-meta"><span class="st ${cl}" style="font-size:10.5px;padding:2px 8px"><span class="st-dot"></span>${st}</span>${osSemCliente(o)?'<span class="rota-tag">🏗️ Estrutura</span>':''}</div>
+          <div class="rota-nav"><a onclick="abrirDetOS(${o.id});return false;" href="#">📋 Detalhe</a></div>
+          ${acoesSemRota(o, 'rota')}
+        </div>
+      </div>`;
+    }).join('');
+}
+
 /* ---- AÇÃO RÁPIDA NA ROTA (substitui rapido() para OS da rota) ---- */
 async function rapidoRota(id, status){
   // GPS obrigatório: onde o técnico estava ao assumir / ao marcar "cheguei"
@@ -3398,8 +3457,9 @@ function fecharDet(){ $('ov-det').classList.remove('open'); _aberta=null; }
 
 async function rapidoDet(status){
   if(!_aberta) return;
+  const id = _aberta.id;
   fecharDet();
-  await rapidoRota(_aberta.id, status);
+  await rapidoRota(id, status);
 }
 
 /* ---- REAGENDAMENTO ---- */
@@ -4572,8 +4632,17 @@ function abrirFin(evt, id){
   $('fin-peca-qtd').value=''; $('eq-mac').value=''; $('eq-serial').value=''; $('eq-modelo').value=''; $('eq-origem').value='';
   $('eq-dica').hidden=true;
   popularPecaSelect(); popularOrigemEquip(); renderFinPecas(); renderFinEquip();
+  // OS de estrutura (sem cliente): não há assinatura de cliente nem equipamento obrigatório
+  _finSemCliente = osSemCliente(os);
+  const eqOb = $('fin-eq-obrig'), eqDica = $('fin-eq-dica'), assBox = $('fin-assina-box');
+  if(eqOb) eqOb.style.display = _finSemCliente ? 'none' : '';
+  if(eqDica) eqDica.textContent = _finSemCliente
+    ? 'OS de estrutura: registre o equipamento de rede que instalou ou trocou, se houver (opcional).'
+    : 'Registre ao menos 1 (MAC ou nº de série) e diga de onde ele veio. Se veio do seu estoque, a baixa sai sozinha.';
+  if(assBox) assBox.style.display = _finSemCliente ? 'none' : '';
+  _assinaTem = false;
   $('ov-fin').classList.add('open');
-  setTimeout(_assinaInit, 180);
+  if(!_finSemCliente) setTimeout(_assinaInit, 180);
   capturarLocalizacao();
 }
 
@@ -4607,8 +4676,9 @@ function capturarLocalizacao(){
 
 function abrirFinDet(){
   if(!_aberta) return;
+  const id = _aberta.id;
   fecharDet();
-  abrirFin(null, _aberta.id);
+  abrirFin(null, id);
 }
 
 function fecharFin(){ $('ov-fin').classList.remove('open'); }
@@ -4904,8 +4974,8 @@ async function confirmarFin(){
   if(!_aberta) return;
   const sol = $('fin-sol').value.trim();
   if(!sol){ toast('⚠️ Descreva o que foi feito.'); return; }
-  if(_finEquip.length===0){ toast('⚠️ Registre ao menos 1 equipamento (MAC ou nº de série).'); return; }
-  if(!_assinaTem){ toast('✍️ Colete a assinatura do cliente para finalizar.'); return; }
+  if(_finEquip.length===0 && !_finSemCliente){ toast('⚠️ Registre ao menos 1 equipamento (MAC ou nº de série).'); return; }
+  if(!_assinaTem && !_finSemCliente){ toast('✍️ Colete a assinatura do cliente para finalizar.'); return; }
   // GPS obrigatório ao finalizar: usa a leitura feita ao abrir a tela; sem ela, pede agora
   _finSemGps = null;
   if(!_finGeo || _finGeo.lat == null){
@@ -4919,9 +4989,9 @@ async function confirmarFin(){
   btn.disabled=true; btn.textContent='Finalizando...';
 
   try {
-    // 0) Upload da assinatura (obrigatória) para o Supabase Storage
+    // 0) Upload da assinatura (obrigatória; OS de estrutura não tem cliente para assinar)
     let _assinaPath = null;
-    {
+    if(!_finSemCliente){
       const blob = await _assinaBlob();
       if(!blob){ toast('✍️ Colete a assinatura do cliente para finalizar.'); btn.disabled=false; btn.textContent='✅ Confirmar Finalização'; return; }
       _assinaPath = `os/${_aberta.id}/assinatura_${Date.now()}.png`;
@@ -4971,7 +5041,7 @@ async function confirmarFin(){
       fin_gps: _finGeo ? null : (_finSemGps || null),
       finalizado_em: new Date().toISOString(),
       assinatura_path: _assinaPath,
-      assinatura_em: new Date().toISOString(),
+      assinatura_em: _assinaPath ? new Date().toISOString() : null,
     }).eq('id',_aberta.id);
 
     if(error){ toast('Erro: '+error.message); return; }
