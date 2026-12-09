@@ -4943,15 +4943,34 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
 
     <!-- Modal: Seriais de uma peça (ESTOQUE V4) -->
     <div class="modal-overlay" id="modal-seriais" onclick="if(event.target===this)fecharModal('modal-seriais')">
-      <div class="modal sm">
+      <div class="modal md">
         <div class="modal-header">
           <span class="modal-title" id="ser-title">📟 Seriais</span>
           <button class="modal-close" onclick="fecharModal('modal-seriais')">✕</button>
         </div>
         <div class="modal-body">
-          <input class="cp-form-input" type="text" id="ser-busca" placeholder="Buscar serial ou MAC…" oninput="renderSeriaisPeca()" style="width:100%;margin-bottom:12px">
-          <div id="ser-lista" style="max-height:340px;overflow-y:auto"></div>
+          <div style="display:flex;gap:8px;margin-bottom:12px">
+            <input class="cp-form-input" type="text" id="ser-busca" placeholder="Buscar serial ou MAC…" oninput="renderSeriaisPeca()" style="flex:1">
+            <select class="cp-filter-select" id="ser-fil" onchange="renderSeriaisPeca()"></select>
+          </div>
+          <div id="ser-lista" style="max-height:380px;overflow-y:auto"></div>
         </div>
+      </div>
+    </div>
+
+    <!-- Modal: número de série em manutenção (voltou / dar baixa) -->
+    <div class="modal-overlay" id="modal-ser-manut">
+      <div class="modal md" style="max-width:520px">
+        <div class="modal-header">
+          <span class="modal-title" id="smn-titulo">🔧 Manutenção</span>
+          <button class="modal-close" onclick="fecharModal('modal-ser-manut')">✕</button>
+        </div>
+        <div class="modal-body">
+          <div class="cp-info-box info" id="smn-info" style="margin:0 0 12px"></div>
+          <div class="form-grid full" id="smn-dest-box"><div class="form-group"><label class="form-label">Volta para qual local<span>*</span></label><select class="cp-form-select" id="smn-dest"></select></div></div>
+          <div class="form-grid full"><div class="form-group"><label class="form-label" id="smn-mot-rot">Observação (opcional)</label><input class="cp-form-input" id="smn-motivo" maxlength="300" placeholder="Ex.: trocada a fonte"></div></div>
+        </div>
+        <div class="modal-footer"><button class="btn" onclick="fecharModal('modal-ser-manut')">Cancelar</button><button class="btn btn-primary" id="smn-btn" onclick="serManutSalvar()">Confirmar</button></div>
       </div>
     </div>
 
@@ -22238,17 +22257,28 @@ async function concluirInventario(){
 
 // ---------- ESTOQUE V4: SERIAIS ----------
 let _serPecaId = null;
-function abrirSeriaisPeca(pid){
+function abrirSeriaisPeca(pid, filtro){
   _serPecaId = pid;
   const p = _cpEstoque.find(x=>x.id==pid);
   document.getElementById('ser-title').textContent = `📟 Seriais — ${p?p.nome:''}`;
   document.getElementById('ser-busca').value='';
+  serMontarFiltro(filtro||'');
   renderSeriaisPeca();
   abrirModal('modal-seriais');
 }
+// filtro por situação, com quantos há de cada (só aparece a situação que existe)
+function serMontarFiltro(sel){
+  const el = document.getElementById('ser-fil'); if(!el) return;
+  const da = _cpSeriais.filter(x=>x.peca_id==_serPecaId);
+  const n = st => da.filter(x=>x.status===st).length;
+  const ops = [['','Todos ('+da.length+')'],['disponivel','Disponíveis'],['manutencao','Em manutenção'],['comodato','Em comodato'],['baixado','Baixados']]
+    .map(([v,l])=> v ? [v, `${l} (${n(v)})`, n(v)] : [v,l,1]).filter(o=>o[2]>0 || o[0]===sel);
+  el.innerHTML = ops.map(([v,l])=>`<option value="${v}" ${v===sel?'selected':''}>${l}</option>`).join('');
+}
 function renderSeriaisPeca(){
   const busca = document.getElementById('ser-busca').value.toLowerCase();
-  const lista = _cpSeriais.filter(s=>s.peca_id==_serPecaId && (!busca || (s.serial||'').toLowerCase().includes(busca) || (s.mac||'').toLowerCase().includes(busca)));
+  const fil = document.getElementById('ser-fil')?.value || '';
+  const lista = _cpSeriais.filter(s=>s.peca_id==_serPecaId && (!fil || s.status===fil) && (!busca || (s.serial||'').toLowerCase().includes(busca) || (s.mac||'').toLowerCase().includes(busca)));
   const el = document.getElementById('ser-lista');
   el.innerHTML = lista.length ? lista.map(s=>{
     let cls='est4-ser-disp', lbl='DISPONÍVEL', loc=cpSubNome(s.sub_estoque_id);
@@ -22256,11 +22286,63 @@ function renderSeriaisPeca(){
     else if(s.status==='baixado'){ cls='est4-ser-bx'; lbl='BAIXADO'; loc='fora do estoque'; }
     else if(s.status==='manutencao'){ cls='est4-ser-man'; lbl='EM MANUTENÇÃO'; }
     else if(_cpSubEstoques.find(x=>x.id==s.sub_estoque_id)?.tipo==='tecnico'){ cls='est4-ser-tec'; lbl='COM TÉCNICO'; }
+    // em manutenção: voltou consertado ou sem conserto (baixa)
+    const acoes = s.status==='manutencao'
+      ? `<button class="btn perm-edit" style="padding:3px 9px;font-size:11px" onclick="serManutAbrir(${s.id},'voltar')" title="Consertado: volta a ficar disponível">✔ Voltou</button><button class="btn perm-edit" style="padding:3px 9px;font-size:11px;color:var(--danger)" onclick="serManutAbrir(${s.id},'baixar')" title="Sem conserto: sai do estoque">✖ Dar baixa</button>`
+      : '';
     return `<div class="est4-ser-item">
-      <div><div class="est4-ser-sn">${s.serial}</div><div class="est4-ser-mac">${s.mac||'sem MAC'} · ${loc}</div></div>
-      <span class="est4-ser-st ${cls}">${lbl}</span>
+      <div><div class="est4-ser-sn">${escHtml(s.serial)}</div><div class="est4-ser-mac">${escHtml(s.mac||'sem MAC')} · ${escHtml(loc)}</div></div>
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end">${acoes}<span class="est4-ser-st ${cls}">${lbl}</span></div>
     </div>`;
-  }).join('') : '<div style="font-size:12px;color:var(--text3);text-align:center;padding:16px">Nenhum serial cadastrado para esta peça ainda. Registre pela Entrada.</div>';
+  }).join('') : (_cpSeriais.some(s=>s.peca_id==_serPecaId)
+      ? '<div style="font-size:12px;color:var(--text3);text-align:center;padding:16px">Nenhum número de série nesta busca.</div>'
+      : '<div style="font-size:12px;color:var(--text3);text-align:center;padding:16px">Nenhum serial cadastrado para esta peça ainda. Registre pela Entrada.</div>');
+}
+
+// ---------- NÚMERO DE SÉRIE EM MANUTENÇÃO: voltou ou dar baixa ----------
+let _smn = null;
+function serManutAbrir(id, acao){
+  if(soVerBarra()) return;
+  const s = _cpSeriais.find(x=>x.id==id); if(!s) return;
+  const p = _cpEstoque.find(x=>x.id==s.peca_id);
+  const voltar = acao==='voltar';
+  _smn = { id, acao };
+  document.getElementById('smn-titulo').textContent = voltar ? '✔ Voltou da manutenção' : '✖ Dar baixa (sem conserto)';
+  const info = document.getElementById('smn-info');
+  info.className = 'cp-info-box ' + (voltar ? 'info' : 'danger');
+  info.innerHTML = `<b>${escHtml(p?p.nome:'')}</b> · série <b>${escHtml(s.serial)}</b><br>`
+    + (voltar ? 'Volta a ficar disponível e entra no saldo do local escolhido.' : 'Sai do estoque de vez e fica no histórico como perda (inutilizável).');
+  document.getElementById('smn-dest-box').style.display = voltar ? '' : 'none';
+  if(voltar){
+    // começa no local onde ele está hoje (ou no Principal)
+    const atual = _cpSubEstoques.some(x=>x.id==s.sub_estoque_id) ? s.sub_estoque_id : subEstPrincipalId();
+    document.getElementById('smn-dest').innerHTML = _cpSubEstoques.filter(x=>x.ativo!==false)
+      .map(x=>`<option value="${x.id}" ${x.id==atual?'selected':''}>${escHtml(cpSubNome(x.id))}</option>`).join('');
+  }
+  document.getElementById('smn-mot-rot').innerHTML = voltar ? 'Observação (opcional)' : 'Motivo da baixa<span>*</span>';
+  const mot = document.getElementById('smn-motivo');
+  mot.value = ''; mot.placeholder = voltar ? 'Ex.: trocada a fonte' : 'Ex.: queimou, sem conserto';
+  const btn = document.getElementById('smn-btn');
+  btn.textContent = voltar ? 'Voltar ao estoque' : 'Dar baixa'; btn.disabled = false;
+  btn.className = 'btn ' + (voltar ? 'btn-primary' : 'btn-danger');
+  abrirModal('modal-ser-manut');
+}
+async function serManutSalvar(){
+  if(!_smn || soVerBarra()) return;
+  const voltar = _smn.acao==='voltar';
+  const motivo = document.getElementById('smn-motivo').value.trim();
+  if(!voltar && !motivo){ showToast('Diga o motivo da baixa (ex.: queimou, sem conserto).', true); return; }
+  const dest = voltar ? parseInt(document.getElementById('smn-dest').value) : null;
+  const btn = document.getElementById('smn-btn'); btn.disabled = true;
+  const { error } = await sbClient.rpc('estoque_serial_manutencao', { p_serial_id:_smn.id, p_acao:_smn.acao, p_sub_destino:dest, p_motivo:motivo||null });
+  btn.disabled = false;
+  if(error){ showToast('Erro: '+error.message, true); return; }
+  fecharModal('modal-ser-manut');
+  _smn = null;
+  await carregarCampo();
+  renderEstoque();
+  if(document.getElementById('modal-seriais')?.classList.contains('open')){ serMontarFiltro(document.getElementById('ser-fil')?.value||''); renderSeriaisPeca(); }
+  showToast(voltar ? `Voltou ao estoque: ${cpSubNome(dest)}.` : 'Baixa registrada no histórico.');
 }
 
 // ---------- ESTOQUE V4: IMPRESSÃO ----------
@@ -22731,7 +22813,9 @@ function renderEstoque(){
       return `<span class="est4-chip ${princ?'princ':''} ${sq<=0?'zero':''}" title="${escHtml(cpSubNome(s.id))}">${av} <b>${sq}</b></span>`;
     }).join('');
     const nCom = _cpSeriais.filter(s=>s.peca_id==p.id&&s.status==='comodato').length;
-    const serTag = p.serializado ? `<span class="est4-tag-serial" onclick="event.stopPropagation();abrirSeriaisPeca(${p.id})" title="Ver seriais">📟 SERIAIS${nCom?` · ${nCom} COMODATO`:''}</span>` : '';
+    const nMan = _cpSeriais.filter(s=>s.peca_id==p.id&&s.status==='manutencao').length;
+    const serTag = (p.serializado ? `<span class="est4-tag-serial" onclick="event.stopPropagation();abrirSeriaisPeca(${p.id})" title="Ver seriais">📟 SERIAIS${nCom?` · ${nCom} COMODATO`:''}</span>` : '')
+      + (nMan ? ` <span class="est4-tag-serial" onclick="event.stopPropagation();abrirSeriaisPeca(${p.id},'manutencao')" title="Em manutenção: voltou ou dar baixa">🔧 ${nMan} EM MANUTENÇÃO</span>` : '');
     const acoes = `
       <button class="action-btn perm-edit" onclick="abrirModalEntrada(${p.id})" title="Entrada"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
       <button class="action-btn perm-edit" onclick="abrirModalSaida(${p.id})" title="Saída"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
