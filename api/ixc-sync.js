@@ -337,6 +337,41 @@ async function ixcEditar(tabela, id, corpo, prazo) {
   return d;
 }
 
+/* Contas a pagar (Etapa 2, MoviOne → IXC): só estes endereços do pagar do IXC
+   — incluir título (POST fn_apagar), editar título (PUT fn_apagar/{id}), baixa
+   manual (POST botao_pagar_26409), estorno de baixa (DELETE
+   fn_apagar_baixas/{id_movim_finan}) e excluir título (DELETE fn_apagar/{id}).
+   Sempre por id numérico maior que zero. A resposta volta crua ({ status, d,
+   txt }): quem julga é o _ixc_pagar_envio.js. */
+export function rotaPagarPermitida(metodo, caminho) {
+  const c = String(caminho || '');
+  if (metodo === 'POST') return c === 'fn_apagar' || c === 'botao_pagar_26409';
+  if (metodo === 'PUT') return /^fn_apagar\/[1-9]\d{0,9}$/.test(c);
+  if (metodo === 'DELETE') return /^(fn_apagar|fn_apagar_baixas)\/[1-9]\d{0,9}$/.test(c);
+  return false;
+}
+async function ixcPagarHttp(metodo, caminho, corpo, prazo) {
+  if (!rotaPagarPermitida(metodo, caminho)) throw new Error(`endereço do IXC não permitido: ${metodo} ${caminho}`);
+  const auth = 'Basic ' + Buffer.from(`${process.env.IXC_USER || ''}:${process.env.IXC_TOKEN || ''}`).toString('base64');
+  const resta = prazo - Date.now();
+  if (resta <= 1500) throw new Error('sem tempo nesta rodada para gravar no IXC');
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), Math.min(resta, 20e3));
+  let r;
+  try {
+    r = await fetch(`${IXC_URL}/webservice/v1/${caminho}`, {
+      method: metodo, signal: ctl.signal,
+      headers: metodo === 'DELETE' ? { Authorization: auth, ixcsoft: 'deletar' } : { 'Content-Type': 'application/json', Authorization: auth },
+      ...(metodo === 'DELETE' ? {} : { body: JSON.stringify(corpo || {}) }),
+    });
+  } catch (err) {
+    throw new Error(err.name === 'AbortError' ? 'o IXC demorou demais para responder' : `IXC: ${err.message}`);
+  } finally { clearTimeout(timer); }
+  const txt = await r.text();
+  let d = null; try { d = JSON.parse(txt); } catch { d = null; }
+  return { status: r.status, d, txt: String(txt || '').slice(0, 600) };
+}
+
 /* OS do IXC (ver _ixc_os.js), pela rodada própria do agendador ("os", a cada
    2 min — a cópia de clientes só chama o servidor de 30 em 30 min).
    'previa': lê, conta e guarda os números (no máximo a cada 15 min);
@@ -397,6 +432,7 @@ async function rodarOs(cfg, prazo) {
   const io = { ixcListar: (t, f, o = {}) => ixcListar(t, f, { ...o, prazo }), ixcFecharOs: c => ixcFecharOs(c, prazo),
     ixcGravar: (ep, c) => ixcGravar(ep, c, prazo), ixcEditarCliente: (id, c) => ixcEditarCliente(id, c, prazo),
     ixcEditarFibra: (id, c) => ixcEditarFibra(id, c, prazo), ixcGrade: (t, f) => ixcGrade(t, f, prazo, 12e3), sb, sbTudo,
+    ixcPagarHttp: (m, c, corpo) => ixcPagarHttp(m, c, corpo, prazo),
     sbRpc: (nome, corpo) => sb(`rpc/${nome}`, { method: 'POST', body: corpo }) };
   let resultado, extra = {};
   const etapa = medirEtapas('os');          // CPU de cada parte, no medidor (rota "parte")

@@ -192,10 +192,46 @@ export async function sondarContasFinanceiro(io, { dias = 30, agora = new Date()
 
 /* Pedido: [{ tabela, contar?: [campos], filtro?: { qtype, query, oper }, ordem? }]
    ou { contas_financeiro: true, dias? } para os caixas e contas do financeiro. */
+/* O usuário da API pode INCLUIR no contas a pagar do IXC? Teste sem criar
+   nada: um POST em fn_apagar SEM NENHUM CAMPO. Com permissão, o IXC recusa
+   pelos campos obrigatórios (fornecedor, valor, vencimento...); sem permissão,
+   recusa pela permissão ("não está disponível", "sem permissão"). Se, contra
+   tudo, aceitar e devolver um id, o título vazio é apagado na hora por esse id.
+   Sai só o status, o tipo e a mensagem do IXC (sem números longos). */
+const limparMsgIxc = s => String(s || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').replace(/\d{6,}/g, '(número)').trim().slice(0, 200);
+const msgIxc = r => limparMsgIxc((r.d && (r.d.message || r.d.valor || r.d.mensagem)) || (r.d ? '' : r.txt));
+export async function sondarPermissaoPagar(io) {
+  if (typeof io.ixcPagarHttp !== 'function') return { erro: 'gravação do pagar indisponível nesta rodada' };
+  const r = await io.ixcPagarHttp('POST', 'fn_apagar', {});
+  const d = r.d || {};
+  const id = Number(d.id ?? d.ret);
+  const out = { http: r.status, tipo: d.type ? String(d.type).slice(0, 20) : null, mensagem: msgIxc(r) };
+  if (String(d.type || '').toLowerCase() === 'success' || (Number.isInteger(id) && id > 0)) {
+    out.criou_titulo_vazio = true;
+    if (Number.isInteger(id) && id > 0) {
+      const x = await io.ixcPagarHttp('DELETE', `fn_apagar/${id}`);
+      out.apagado = { http: x.status, tipo: (x.d && x.d.type) || null, mensagem: msgIxc(x) };
+    }
+    out.conclusao = 'grava: o IXC aceitou até um título vazio (apagado em seguida)';
+  } else if (/permiss|autoriza|negad|dispon[ií]vel|bloque|acesso/i.test(out.mensagem)) {
+    out.conclusao = 'sem permissão para incluir no contas a pagar';
+  } else if (!r.d || r.status >= 500) {
+    out.conclusao = 'resposta inesperada do IXC (ver mensagem)';
+  } else {
+    out.conclusao = 'pode incluir: o IXC recusou só pelos campos obrigatórios';
+  }
+  return out;
+}
+
 export async function sondarIxc(io, pedido, { agora = new Date() } = {}) {
   const itens = (Array.isArray(pedido) ? pedido : []).slice(0, MAX_TABELAS);
   const tabelas = {};
   for (const it of itens) {
+    if (it && it.permissao_pagar === true) {
+      try { tabelas.permissao_pagar = await sondarPermissaoPagar(io); }
+      catch (err) { tabelas.permissao_pagar = { erro: limparMsgIxc((err && err.message) || err) }; }
+      continue;
+    }
     if (it && it.contas_financeiro === true) {
       try { tabelas.contas_financeiro = await sondarContasFinanceiro(io, { dias: it.dias, agora }); }
       catch (err) { tabelas.contas_financeiro = { erro: String((err && err.message) || err).replace(/\d{6,}/g, '(número)').slice(0, 200) }; }
