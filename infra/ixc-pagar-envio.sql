@@ -1,0 +1,348 @@
+-- ============================================================================
+-- CONTAS A PAGAR: MoviOne → IXC · Etapa 2 (gravação no IXC)
+-- ----------------------------------------------------------------------------
+-- O MoviOne é o controle. O que a equipe faz aqui vai para o pagar do IXC:
+--   criar   título novo do MoviOne vira título no IXC (fn_apagar), pelo de-para
+--   baixar  título pago no MoviOne baixa no IXC (botao_pagar_26409)
+--   estornar estorno no MoviOne desfaz a baixa que o MoviOne mandou ao IXC
+--   cancelar título cancelado/apagado no MoviOne sai do IXC, se foi o MoviOne
+--           que o criou lá e ninguém pagou
+--   editar  (só aviso por enquanto) o título mudou depois de criado no IXC
+-- Modos (ixc_sync_config.pagar_modo): 'teste' calcula a fila e só manda o que
+-- um administrador mandar, um por um; 'ativo' manda sozinho a cada rodada.
+-- Só acréscimos: aplicado em migrações pequenas (8, 9 e 10; a parte 9 foi
+-- reaplicada como 11: a baixa do título que o MoviOne criou nunca é "antiga").
+-- ============================================================================
+
+-- ======================= parte 8: tabelas e configuração =====================
+-- conta do razão da conta de pagamento: é o id_conta da baixa no IXC
+alter table public.ixc_contas_bancarias add column if not exists id_planejamento bigint;
+
+-- envio: a partir de quando, quantos dias à frente e quantos por rodada
+alter table public.ixc_sync_config add column if not exists pagar_envio_desde timestamptz;
+alter table public.ixc_sync_config add column if not exists pagar_envio_dias integer not null default 35;
+alter table public.ixc_sync_config add column if not exists pagar_envio_lote integer not null default 10;
+alter table public.ixc_sync_config add column if not exists pagar_envio_em timestamptz;
+alter table public.ixc_sync_config add column if not exists pagar_envio_resultado jsonb;
+
+-- tudo o que o MoviOne mandou ao IXC (ou tentou): é também a memória do que
+-- foi criado/baixado por aqui (só isso o MoviOne pode estornar ou tirar do IXC)
+create table if not exists public.ixc_pagar_envios (
+  id bigserial primary key,
+  lancamento_id bigint not null,
+  operacao text not null check (operacao in ('criar', 'baixar', 'estornar', 'cancelar', 'editar', 'vincular')),
+  ixc_apagar_id bigint,
+  situacao text not null check (situacao in ('enviado', 'erro')),
+  modo text,
+  pedido jsonb,
+  resposta jsonb,
+  erro text,
+  feito_por text,
+  criado_em timestamptz not null default now()
+);
+create index if not exists ixc_pagar_envios_lanc_idx on public.ixc_pagar_envios (lancamento_id, operacao, situacao);
+create index if not exists ixc_pagar_envios_em_idx on public.ixc_pagar_envios (criado_em desc);
+comment on table public.ixc_pagar_envios is 'O que o MoviOne mandou ao pagar do IXC (criar, baixar, estornar, cancelar), com a resposta.';
+
+-- escolhas da equipe por título: fornecedor (plano com vários), outra conta,
+-- não mandar, mandar mesmo sendo de antes do início do envio
+create table if not exists public.ixc_pagar_ajustes (
+  lancamento_id bigint primary key,
+  ixc_fornecedor_id bigint,
+  ixc_conta_id bigint,
+  ixc_contas_id bigint,
+  tipo_pagamento text,
+  ignorar boolean not null default false,
+  forcar boolean not null default false,
+  atualizado_em timestamptz not null default now(),
+  atualizado_por text
+);
+comment on table public.ixc_pagar_ajustes is 'Escolhas por título para o envio ao IXC (fornecedor, contas, não mandar, mandar mesmo assim).';
+
+alter table public.ixc_pagar_envios enable row level security;
+alter table public.ixc_pagar_ajustes enable row level security;
+do $$
+declare t text;
+begin
+  foreach t in array array['ixc_pagar_envios', 'ixc_pagar_ajustes'] loop
+    if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = t and policyname = t || '_ler') then
+      execute format('create policy %I on public.%I for select to authenticated using (public.ixc_pagar_pode_ler())', t || '_ler', t);
+    end if;
+  end loop;
+end $$;
+
+-- ======================= parte 9: a fila (o que mandar) ======================
+-- Uma linha por operação, com o grupo:
+--   pronto    pode ir ao IXC (no teste, pelo botão; no ativo, sozinho)
+--   pendente  falta algo (de-para, fornecedor, banco sem par, dúvida aberta)
+--   antigo    é de antes do início do envio: só vai se a equipe mandar
+--   manual    o IXC tem de ser ajustado à mão (baixa parcial, grupo, edição)
+--   ignorado  a equipe marcou para não mandar
+-- Títulos com vencimento além de pagar_envio_dias ficam de fora (entram depois).
+create or replace function public.ixc_pagar_envio_itens(p_lancamento bigint default null)
+returns table (
+  lancamento_id bigint, operacao text, grupo text, motivo text, ixc_apagar_id bigint,
+  data date, status text, valor numeric, pago numeric, data_efetivacao date, plano text, historico text,
+  banco_id bigint, criado_em timestamptz,
+  ixc_fornecedor_id bigint, ixc_conta_id bigint, ixc_contas_id bigint, ixc_contas_razao bigint, ixc_contas_caixa boolean,
+  tipo_pagamento text, sug_conta_id bigint, sug_fornecedor_id bigint, varios_fornecedores boolean,
+  ixc_status text, ixc_valor numeric, ixc_aberto numeric, ixc_vencimento date)
+language sql stable security definer set search_path = public as $$
+  with cfg0 as (
+    -- sem início gravado (modo teste), vale o começo de hoje (horário de Fortaleza)
+    select coalesce(c.pagar_desde, date '2026-01-01') as desde,
+           coalesce(c.pagar_envio_desde, date_trunc('day', now() at time zone 'America/Fortaleza') at time zone 'America/Fortaleza') as inicio,
+           coalesce(c.pagar_envio_dias, 35) as dias,
+           (now() at time zone 'America/Fortaleza')::date as hoje
+    from ixc_sync_config c where c.id = 1
+  ),
+  cfg as (select cfg0.*, (cfg0.inicio at time zone 'America/Fortaleza')::date as inicio_dia from cfg0),
+  filhos as (
+    select f.parcial_de as pai, sum(coalesce(f.pago, 0)) as pago
+    from lancamentos f
+    where f.tipo = 'pagar' and not f.deletado and f.parcial_de is not null
+      and f.status = 'Pago' and not coalesce(f.cancelado, false)
+    group by f.parcial_de
+  ),
+  t as (
+    select l.id, l.data, l.status, l.plano, l.conta_id, l.historico, l.data_efetivacao, l.created_at, l.estornado,
+           coalesce(l.pago, 0) as pago,
+           round(coalesce(nullif(l.valor_total_titulo, 0),
+                 case when l.status = 'Pago' then coalesce(l.pago, 0) else coalesce(l.a_pagar, 0) end + coalesce(fi.pago, 0)), 2) as valor,
+           (coalesce(l.parcial, false) or fi.pai is not null) as parcial,
+           (l.deletado or coalesce(l.cancelado, false) or coalesce(l.status, '') = 'Cancelado') as fora
+    from lancamentos l
+    left join filhos fi on fi.pai = l.id
+    cross join cfg
+    where public.ixc_pagar_pode_ler()
+      and l.tipo = 'pagar' and l.parcial_de is null and l.data >= cfg.desde
+      and coalesce(l.historico, '') !~* '^\s*(juros|multa)\s+ref'
+      and (p_lancamento is null or l.id = p_lancamento)
+  ),
+  v as (
+    select vv.lancamento_id, vv.ixc_apagar_id, vv.tipo,
+           count(*) over (partition by vv.ixc_apagar_id) as n_no_ixc
+    from ixc_apagar_vinculos vv where vv.situacao = 'confirmado'
+  ),
+  env as (
+    select e.lancamento_id,
+           max(e.ixc_apagar_id) filter (where e.operacao in ('criar', 'vincular') and e.situacao = 'enviado') as ixc_criado,
+           max(e.criado_em) filter (where e.operacao = 'baixar' and e.situacao = 'enviado') as baixou_em,
+           max(e.criado_em) filter (where e.operacao = 'estornar' and e.situacao = 'enviado') as estornou_em
+    from ixc_pagar_envios e group by e.lancamento_id
+  ),
+  cand as (select distinct c.lanc_id from cfg, public.ixc_pagar_candidatos(cfg.desde) c),
+  par as (
+    select l.plano, a.ixc_conta_id, a.ixc_fornecedor_id, a.tipo_pagamento
+    from ixc_apagar_vinculos vv
+    join lancamentos l on l.id = vv.lancamento_id
+    join ixc_apagar a on a.id = vv.ixc_apagar_id
+    where vv.situacao = 'confirmado' and l.plano is not null
+  ),
+  sg_conta as (
+    select distinct on (x.plano) x.plano, x.ixc_conta_id from (
+      select p.plano, p.ixc_conta_id, count(*) as n from par p where p.ixc_conta_id is not null group by 1, 2) x
+    order by x.plano, x.n desc, x.ixc_conta_id
+  ),
+  sg_forn as (
+    select distinct on (x.plano) x.plano, x.ixc_fornecedor_id from (
+      select p.plano, p.ixc_fornecedor_id, count(*) as n from par p where p.ixc_fornecedor_id is not null group by 1, 2) x
+    order by x.plano, x.n desc, x.ixc_fornecedor_id
+  ),
+  sg_tipo as (
+    select distinct on (x.plano) x.plano, x.tipo_pagamento from (
+      select p.plano, p.tipo_pagamento, count(*) as n from par p where coalesce(p.tipo_pagamento, '') <> '' group by 1, 2) x
+    order by x.plano, x.n desc, x.tipo_pagamento
+  ),
+  b as (
+    select t.*, v.ixc_apagar_id, v.tipo as vinc_tipo, v.n_no_ixc,
+           a.status as a_status, a.valor as a_valor, a.valor_aberto as a_aberto, a.valor_total_pago as a_pago,
+           a.data_vencimento as a_venc, coalesce(a.removido_no_ixc, false) as a_removido,
+           coalesce(aj.ignorar, false) as ignorar, coalesce(aj.forcar, false) as forcar,
+           coalesce(aj.ixc_fornecedor_id, case when not coalesce(dp.varios_fornecedores, false) then dp.ixc_fornecedor_id end) as forn,
+           coalesce(aj.ixc_conta_id, dp.ixc_conta_id) as conta,
+           coalesce(aj.ixc_contas_id, dc.ixc_contas_id) as contas,
+           coalesce(dp.varios_fornecedores, false) as varios,
+           sc.ixc_conta_id as sg_conta, sf.ixc_fornecedor_id as sg_forn,
+           cb.id_planejamento as razao, (cb.tipo_conta = 'C') as caixa,
+           coalesce(nullif(aj.tipo_pagamento, ''), st.tipo_pagamento, case when cb.tipo_conta = 'C' then 'Dinheiro' else 'Transferencia' end) as tipo_pag,
+           env.ixc_criado, env.baixou_em, env.estornou_em,
+           (cand.lanc_id is not null) as em_duvida,
+           (t.data >= cfg.inicio_dia or t.created_at >= cfg.inicio) as novo,
+           (t.data <= cfg.hoje + cfg.dias) as no_prazo,
+           (t.data_efetivacao >= cfg.inicio_dia) as pago_depois
+    from t
+    cross join cfg
+    left join v on v.lancamento_id = t.id
+    left join ixc_apagar a on a.id = v.ixc_apagar_id
+    left join ixc_pagar_ajustes aj on aj.lancamento_id = t.id
+    left join ixc_depara_plano dp on dp.plano = t.plano
+    left join ixc_depara_contas dc on dc.banco_id = t.conta_id
+    left join ixc_contas_bancarias cb on cb.id = coalesce(aj.ixc_contas_id, dc.ixc_contas_id)
+    left join sg_conta sc on sc.plano = t.plano
+    left join sg_forn sf on sf.plano = t.plano
+    left join sg_tipo st on st.plano = t.plano
+    left join env on env.lancamento_id = t.id
+    left join cand on cand.lanc_id = t.id
+  ),
+  ops as (
+    -- criar: sem par no IXC
+    select b.*, 'criar'::text as op,
+      case when b.ignorar then 'ignorado'
+           when b.ixc_criado is not null then 'manual'
+           when b.em_duvida then 'pendente'
+           when not b.novo and not b.forcar then 'antigo'
+           when b.plano is null or b.conta is null or b.forn is null or b.contas is null then 'pendente'
+           else 'pronto' end as grp,
+      case when b.ignorar then 'marcado para não mandar ao IXC'
+           when b.ixc_criado is not null then 'já criado no IXC pelo MoviOne, mas sem vínculo: confira'
+           when b.em_duvida then 'há um título parecido no IXC: resolva a dúvida na aba Títulos do mês'
+           when not b.novo and not b.forcar then 'lançado antes do início do envio'
+           when b.plano is null then 'título sem plano de contas'
+           when b.conta is null then 'confirme a conta contábil do plano (aba De-para)'
+           when b.forn is null and b.varios then 'plano com vários fornecedores: escolha o fornecedor'
+           when b.forn is null then 'confirme o fornecedor do plano (aba De-para)'
+           when b.contas is null then 'banco sem par no IXC (aba Contas bancárias)'
+           else case when b.status = 'Pago' then 'cria e já dá a baixa' else null end end as mot
+    from b
+    where b.ixc_apagar_id is null and not b.fora and b.valor > 0 and (b.no_prazo or b.forcar)
+    union all
+    -- baixar: pago no MoviOne, aberto no IXC (o título que o próprio MoviOne criou
+    -- nunca é "antigo": quem lançou já pago hoje com pagamento de ontem tem a baixa)
+    select b.*, 'baixar',
+      case when b.ignorar then 'ignorado'
+           when b.vinc_tipo = 'grupo' or b.n_no_ixc > 1 or b.parcial then 'manual'
+           when abs(b.pago - b.a_aberto) > 0.01 then 'manual'
+           when not (coalesce(b.pago_depois, false) or coalesce(b.ixc_criado = b.ixc_apagar_id, false)) and not b.forcar then 'antigo'
+           when b.contas is null or b.razao is null then 'pendente'
+           else 'pronto' end,
+      case when b.ignorar then 'marcado para não mandar ao IXC'
+           when b.vinc_tipo = 'grupo' or b.n_no_ixc > 1 then 'vínculo em grupo: dê a baixa no IXC'
+           when b.parcial then 'baixa parcial: dê a baixa no IXC'
+           when abs(b.pago - b.a_aberto) > 0.01 then 'valor pago diferente do aberto no IXC: dê a baixa no IXC'
+           when not (coalesce(b.pago_depois, false) or coalesce(b.ixc_criado = b.ixc_apagar_id, false)) and not b.forcar then 'pago antes do início do envio'
+           when b.contas is null then 'banco sem par no IXC (aba Contas bancárias)'
+           when b.razao is null then 'a conta do IXC ainda não tem a conta do razão: aguarde a próxima leitura'
+           else null end
+    from b
+    where b.ixc_apagar_id is not null and not b.fora and b.status = 'Pago' and b.data_efetivacao is not null
+      and b.a_status = 'A' and not b.a_removido
+    union all
+    -- estornar: reaberto no MoviOne, pago no IXC
+    select b.*, 'estornar',
+      case when b.baixou_em is not null and (b.estornou_em is null or b.estornou_em < b.baixou_em) then 'pronto' else 'manual' end,
+      case when b.baixou_em is not null and (b.estornou_em is null or b.estornou_em < b.baixou_em) then null
+           else 'baixa lançada no IXC à mão: estorne lá' end
+    from b
+    where b.ixc_apagar_id is not null and not b.fora and b.status = 'A Pagar' and b.estornado
+      and b.a_status in ('F', 'P') and not b.a_removido
+    union all
+    -- cancelar: cancelado/apagado no MoviOne, ainda aberto no IXC
+    select b.*, 'cancelar',
+      case when b.ixc_criado = b.ixc_apagar_id and b.a_pago = 0 then 'pronto' else 'manual' end,
+      case when b.ixc_criado = b.ixc_apagar_id and b.a_pago = 0 then 'tira do IXC o título que o MoviOne criou'
+           else 'título lançado no IXC à mão: cancele lá' end
+    from b
+    where b.ixc_apagar_id is not null and b.fora and b.a_status = 'A' and not b.a_removido
+    union all
+    -- editar: mudou no MoviOne depois de criado no IXC (por enquanto, aviso)
+    select b.*, 'editar', 'manual', 'valor ou vencimento mudou no MoviOne depois de criado no IXC: ajuste lá'
+    from b
+    where b.ixc_apagar_id is not null and not b.fora and b.status = 'A Pagar' and b.a_status = 'A' and not b.a_removido
+      and b.ixc_criado = b.ixc_apagar_id and (abs(b.valor - b.a_valor) > 0.01 or b.data <> b.a_venc)
+  )
+  select o.id, o.op, o.grp, o.mot, o.ixc_apagar_id,
+         o.data, o.status, o.valor, o.pago, o.data_efetivacao, o.plano, o.historico,
+         o.conta_id, o.created_at,
+         o.forn, o.conta, o.contas, o.razao, coalesce(o.caixa, false),
+         o.tipo_pag, o.sg_conta, o.sg_forn, o.varios,
+         o.a_status, o.a_valor, o.a_aberto, o.a_venc
+  from ops o
+  order by case o.grp when 'pronto' then 1 when 'pendente' then 2 when 'manual' then 3 when 'antigo' then 4 else 5 end,
+           o.data, o.id
+$$;
+
+-- ======================= parte 10: painel e escolhas =========================
+-- O que a aba "Envio ao IXC" mostra: configuração, a fila e os últimos envios.
+create or replace function public.ixc_pagar_envio_painel()
+returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_res jsonb;
+begin
+  if not public.ixc_pagar_pode_ler() then
+    raise exception 'Seu usuário não pode ver o contas a pagar' using errcode = '42501';
+  end if;
+  select jsonb_build_object(
+    'config', (select jsonb_build_object('modo', c.pagar_modo, 'desde', c.pagar_envio_desde, 'dias', c.pagar_envio_dias,
+                 'lote', c.pagar_envio_lote, 'em', c.pagar_envio_em, 'resultado', c.pagar_envio_resultado)
+               from ixc_sync_config c where c.id = 1),
+    'pode_editar', public.ixc_pagar_pode_editar(),
+    'itens', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'lanc', i.lancamento_id, 'op', i.operacao, 'grupo', i.grupo, 'motivo', i.motivo, 'ixc', i.ixc_apagar_id,
+        'venc', i.data, 'status', i.status, 'valor', i.valor, 'pago', i.pago, 'pago_em', i.data_efetivacao,
+        'plano', i.plano, 'hist', left(i.historico, 160), 'banco', bc.nome,
+        'forn', i.ixc_fornecedor_id, 'forn_nome', coalesce(nullif(f.fantasia, ''), f.razao),
+        'conta', i.ixc_conta_id, 'conta_nome', pc.descricao,
+        'contas', i.ixc_contas_id, 'contas_nome', cb.descricao, 'razao', i.ixc_contas_razao, 'caixa', i.ixc_contas_caixa,
+        'tipo_pag', i.tipo_pagamento, 'sug_conta', i.sug_conta_id, 'sug_conta_nome', sc.descricao,
+        'sug_forn', i.sug_fornecedor_id, 'sug_forn_nome', coalesce(nullif(sf.fantasia, ''), sf.razao), 'varios', i.varios_fornecedores,
+        'ixc_status', i.ixc_status, 'ixc_valor', i.ixc_valor, 'ixc_aberto', i.ixc_aberto, 'ixc_venc', i.ixc_vencimento))
+      from public.ixc_pagar_envio_itens(null) i
+      left join bancos bc on bc.id = i.banco_id
+      left join ixc_fornecedores f on f.id = i.ixc_fornecedor_id
+      left join ixc_plano_contas pc on pc.id = i.ixc_conta_id
+      left join ixc_contas_bancarias cb on cb.id = i.ixc_contas_id
+      left join ixc_plano_contas sc on sc.id = i.sug_conta_id
+      left join ixc_fornecedores sf on sf.id = i.sug_fornecedor_id), '[]'::jsonb),
+    'envios', coalesce((
+      select jsonb_agg(jsonb_build_object('id', e.id, 'lanc', e.lancamento_id, 'op', e.operacao, 'ixc', e.ixc_apagar_id,
+               'situacao', e.situacao, 'modo', e.modo, 'erro', e.erro, 'por', e.feito_por, 'em', e.criado_em,
+               'aviso', e.resposta->>'aviso') order by e.criado_em desc)
+      from (select * from ixc_pagar_envios order by criado_em desc limit 60) e), '[]'::jsonb),
+    'fornecedores', coalesce((select jsonb_agg(jsonb_build_object('id', f.id, 'nome', coalesce(nullif(f.fantasia, ''), f.razao), 'ativo', f.ativo)
+                     order by coalesce(nullif(f.fantasia, ''), f.razao)) from ixc_fornecedores f), '[]'::jsonb)
+  ) into v_res;
+  return v_res;
+end $$;
+
+-- Escolhas por título (fornecedor, contas, forma de pagamento, não mandar,
+-- mandar mesmo assim). Campo ausente no JSON fica como está; null limpa.
+create or replace function public.ixc_pagar_envio_ajustar(p_lancamento bigint, p_campos jsonb)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_quem text;
+  v_c jsonb := coalesce(p_campos, '{}'::jsonb);
+  v_forn bigint; v_conta bigint; v_contas bigint;
+begin
+  if not public.ixc_pagar_pode_editar() then
+    raise exception 'Seu usuário não pode alterar o contas a pagar' using errcode = '42501';
+  end if;
+  if not exists (select 1 from lancamentos where id = p_lancamento and tipo = 'pagar' and parcial_de is null) then
+    raise exception 'Título do MoviOne não encontrado';
+  end if;
+  select coalesce(nullif(p.nome, ''), p.email) into v_quem from perfis p where p.id = auth.uid();
+  v_quem := coalesce(v_quem, 'servidor');
+  v_forn := nullif(v_c->>'ixc_fornecedor_id', '')::bigint;
+  v_conta := nullif(v_c->>'ixc_conta_id', '')::bigint;
+  v_contas := nullif(v_c->>'ixc_contas_id', '')::bigint;
+  if v_forn is not null and not exists (select 1 from ixc_fornecedores where id = v_forn) then raise exception 'Fornecedor do IXC não encontrado'; end if;
+  if v_conta is not null and not exists (select 1 from ixc_plano_contas where id = v_conta) then raise exception 'Conta contábil do IXC não encontrada'; end if;
+  if v_contas is not null and not exists (select 1 from ixc_contas_bancarias where id = v_contas) then raise exception 'Conta de pagamento do IXC não encontrada'; end if;
+  if length(coalesce(v_c->>'tipo_pagamento', '')) > 30 then raise exception 'Forma de pagamento inválida'; end if;
+
+  insert into ixc_pagar_ajustes (lancamento_id, atualizado_em, atualizado_por) values (p_lancamento, now(), v_quem)
+  on conflict (lancamento_id) do nothing;
+  update ixc_pagar_ajustes a set
+    ixc_fornecedor_id = case when v_c ? 'ixc_fornecedor_id' then v_forn else a.ixc_fornecedor_id end,
+    ixc_conta_id = case when v_c ? 'ixc_conta_id' then v_conta else a.ixc_conta_id end,
+    ixc_contas_id = case when v_c ? 'ixc_contas_id' then v_contas else a.ixc_contas_id end,
+    tipo_pagamento = case when v_c ? 'tipo_pagamento' then nullif(btrim(v_c->>'tipo_pagamento'), '') else a.tipo_pagamento end,
+    ignorar = case when v_c ? 'ignorar' then coalesce((v_c->>'ignorar')::boolean, false) else a.ignorar end,
+    forcar = case when v_c ? 'forcar' then coalesce((v_c->>'forcar')::boolean, false) else a.forcar end,
+    atualizado_em = now(), atualizado_por = v_quem
+  where a.lancamento_id = p_lancamento;
+  return jsonb_build_object('ok', true);
+end $$;

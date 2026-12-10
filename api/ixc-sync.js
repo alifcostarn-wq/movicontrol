@@ -30,6 +30,7 @@ import { processarLocalizacoesIxc } from './_ixc_localizacao.js';
 import { sondarIxc } from './_ixc_sondagem.js';
 import { lerFaturasAbertas } from './_ixc_faturas.js';
 import { sincronizarPagar } from './_ixc_pagar.js';
+import { enviarUm, rodarEnvioPagar, diaFortaleza } from './_ixc_pagar_envio.js';
 import { copiarRedeFibra } from './_ixc_fibra.js';
 import { copiarEstoqueDoIxc, resolverComodatosIxc } from './_ixc_estoque.js';
 import { reconciliarFibra, processarVinculosFibra } from './_ixc_fibra_sinc.js';
@@ -385,35 +386,50 @@ const FUNCIONARIOS_CADA_MS = 6 * 3600e3;  // lista de colaboradores do IXC (resp
 // endereço do cliente) — o resultado aparece na tela: fica só o código e a regra
 // o "details" do banco traz a linha recusada: sai inteiro, mesmo quando a mensagem veio cortada no meio dele
 const semDadosDoCliente = m => String(m || '').replace(/"details":"(?:[^"\\]|\\.)*(?:"|\\?$)/g, '"details":"(omitido)"').slice(0, 300);
-/* Contas a pagar (MoviOne → IXC), Etapa 1: espelho do pagar do IXC e vínculo
-   com os títulos do MoviOne (api/_ixc_pagar.js). Só LÊ o IXC. Roda dentro da
-   rodada das OS (a cada 15 min, se sobrar tempo) e pelo botão da tela
-   Contas a Pagar › IXC. Trava própria: o botão e a rodada não se atropelam. */
+/* Contas a pagar (MoviOne → IXC). Etapa 1: espelho do pagar do IXC e vínculo
+   com os títulos do MoviOne (api/_ixc_pagar.js), lido dentro da rodada das OS
+   (a cada 15 min, se sobrar tempo) e pelo botão da tela Contas a Pagar › IXC.
+   Etapa 2 (api/_ixc_pagar_envio.js): no modo 'teste' o administrador manda ao
+   IXC um título por vez (ação pagar.enviar); no 'ativo', depois de cada
+   leitura vai sozinho o que estiver pronto. Trava própria: botão, leitura e
+   envio não se atropelam. */
 const PAGAR_CADA_MS = 15 * 60e3;
 const PAGAR_TRAVA_MS = 2 * 60e3;
 const PAGAR_MODOS_LEITURA = ['previa', 'teste', 'ativo'];
+const PAGAR_MODOS_ENVIO = ['teste', 'ativo'];
+const ioPagar = prazo => ({ ixcListar: (t, f, o = {}) => ixcListar(t, f, { ...o, prazo }), sb, sbTudo,
+  sbRpc: (nome, corpo) => sb(`rpc/${nome}`, { method: 'POST', body: corpo }),
+  ixcPagarHttp: (m, c, corpo) => ixcPagarHttp(m, c, corpo, prazo) });
+const pegarTravaPagar = agora => sb(`ixc_sync_config?id=eq.1&or=(pagar_rodando_desde.is.null,pagar_rodando_desde.lt.${new Date(agora - PAGAR_TRAVA_MS).toISOString()})`, {
+  method: 'PATCH', prefer: 'return=representation', body: { pagar_rodando_desde: new Date(agora).toISOString() },
+}).then(r => Array.isArray(r) && r.length > 0);
 async function rodarPagar(cfg, prazo, { manual = null } = {}) {
   const modo = cfg.pagar_modo || 'desligado';
   if (!PAGAR_MODOS_LEITURA.includes(modo)) return { ok: true, modo, pulado: 'desligado' };
   if (!process.env.IXC_USER || !process.env.IXC_TOKEN) return { ok: false, modo, erro: 'IXC não configurado no servidor' };
   const agora = Date.now();
-  const pego = await sb(`ixc_sync_config?id=eq.1&or=(pagar_rodando_desde.is.null,pagar_rodando_desde.lt.${new Date(agora - PAGAR_TRAVA_MS).toISOString()})`, {
-    method: 'PATCH', prefer: 'return=representation', body: { pagar_rodando_desde: new Date(agora).toISOString() },
-  });
-  if (!Array.isArray(pego) || !pego.length) return { ok: true, modo, pulado: 'outra leitura do contas a pagar em andamento' };
-  const io = { ixcListar: (t, f, o = {}) => ixcListar(t, f, { ...o, prazo }), sb, sbTudo,
-    sbRpc: (nome, corpo) => sb(`rpc/${nome}`, { method: 'POST', body: corpo }) };
+  if (!(await pegarTravaPagar(agora))) return { ok: true, modo, pulado: 'outra leitura do contas a pagar em andamento' };
+  const io = ioPagar(prazo);
   let resultado;
   try {
     resultado = await sincronizarPagar(io, { desde: cfg.pagar_desde || '2026-01-01', agora: new Date(agora), apoioEm: cfg.pagar_apoio_em });
   } catch (err) {
     resultado = { ok: false, em: new Date(agora).toISOString(), erro: semDadosDoCliente(err.message || err) };
   }
+  // modo ativo: depois da leitura automática, vai ao IXC o que estiver pronto
+  let envio = null;
+  if (modo === 'ativo' && resultado.ok && !manual) {
+    try { envio = await rodarEnvioPagar(io, { modo, lote: cfg.pagar_envio_lote || 10, ate: prazo - 3e3, agora: new Date() }); }
+    catch (err) { envio = { ok: false, em: new Date().toISOString(), erro: semDadosDoCliente(err.message || err) }; }
+    if (!envio.ok) console.error('[ixc-sync] envio do contas a pagar:', envio.erro);
+  }
   const { apoio_em: apoioEm, ...guardar } = resultado;
   Object.assign(guardar, { modo, origem: manual ? `manual por ${manual}` : 'automática' });
+  if (envio) guardar.envio = { ok: envio.ok, prontos: envio.prontos, enviados: envio.enviados, erros: envio.erros, erro: envio.erro };
   await sb('ixc_sync_config?id=eq.1', {
     method: 'PATCH', prefer: 'return=minimal',
-    body: { pagar_resultado: guardar, pagar_em: new Date(agora).toISOString(), pagar_rodando_desde: null, ...(apoioEm ? { pagar_apoio_em: apoioEm } : {}) },
+    body: { pagar_resultado: guardar, pagar_em: new Date(agora).toISOString(), pagar_rodando_desde: null, ...(apoioEm ? { pagar_apoio_em: apoioEm } : {}),
+      ...(envio ? { pagar_envio_em: envio.em, pagar_envio_resultado: envio } : {}) },
   }).catch(err => console.error('[ixc-sync] gravar contas a pagar:', err.message));
   if (!guardar.ok) console.error('[ixc-sync] contas a pagar:', guardar.erro);
   return guardar;
@@ -899,14 +915,35 @@ async function handler(req, res) {
       return res.status(200).json(await rodarPagar(cfg, Date.now() + 45e3, { manual: quem.nome }));
     }
     if (quem.perfil !== 'admin') return res.status(403).json({ erro: 'só o administrador muda a sincronização automática' });
-    // contas a pagar do IXC: desligado / prévia (só lê). Teste e ativo gravam no IXC e chegam com a Etapa 2.
+    // contas a pagar: manda ao IXC um item da fila, recalculado na hora (modo teste ou ativo)
+    if (acao === 'pagar.enviar') {
+      if (!PAGAR_MODOS_ENVIO.includes(cfg.pagar_modo)) return res.status(400).json({ erro: 'Ligue o modo teste do contas a pagar para mandar ao IXC.' });
+      if (!process.env.IXC_USER || !process.env.IXC_TOKEN) return res.status(500).json({ erro: 'IXC não configurado no servidor' });
+      const agora = Date.now();
+      if (!(await pegarTravaPagar(agora))) return res.status(409).json({ erro: 'Há uma leitura ou um envio do contas a pagar em andamento. Tente de novo em instantes.' });
+      const prazo = agora + 45e3;
+      let r, erro = null;
+      try {
+        r = await enviarUm(ioPagar(prazo), { lancamento_id: b.lancamento_id, operacao: String(b.operacao || '') },
+          { modo: cfg.pagar_modo, quem: quem.nome, agora: new Date(agora), ate: prazo });
+      } catch (err) { erro = semDadosDoCliente(err.message || err); }
+      // solta a trava antes de responder (a função pode ser congelada logo depois da resposta)
+      await sb('ixc_sync_config?id=eq.1', { method: 'PATCH', prefer: 'return=minimal', body: { pagar_rodando_desde: null } }).catch(() => null);
+      return erro ? res.status(400).json({ erro }) : res.status(200).json(r);
+    }
+    // contas a pagar do IXC: desligado / prévia (só lê) / teste (lê; o administrador manda
+    // um por um) / ativo (manda sozinho; pede confirmação e marca o início do envio)
     if (acao === 'pagar_salvar') {
       const modo = String(b.pagar_modo || '');
-      if (!['desligado', 'previa'].includes(modo)) return res.status(400).json({ erro: 'modo inválido: por enquanto só desligado ou prévia' });
-      const novo = await sb('ixc_sync_config?id=eq.1', { method: 'PATCH', prefer: 'return=representation',
-        body: { pagar_modo: modo, ...(modo !== cfg.pagar_modo ? { pagar_em: null } : {}), atualizado_em: new Date().toISOString(), atualizado_por: quem.nome } });
+      if (!['desligado', 'previa', 'teste', 'ativo'].includes(modo)) return res.status(400).json({ erro: 'modo inválido' });
+      if (modo === 'ativo' && cfg.pagar_modo !== 'ativo' && b.confirmo !== true) return res.status(400).json({ erro: 'confirme o modo ativo: ele grava no IXC sozinho' });
+      const mudar = { pagar_modo: modo, atualizado_em: new Date().toISOString(), atualizado_por: quem.nome };
+      if (modo !== cfg.pagar_modo) mudar.pagar_em = null;
+      // no ativo, o que foi lançado antes de hoje não vai sozinho (a equipe manda, se quiser)
+      if (modo === 'ativo' && !cfg.pagar_envio_desde) mudar.pagar_envio_desde = new Date(`${diaFortaleza()}T00:00:00-03:00`).toISOString();
+      const novo = await sb('ixc_sync_config?id=eq.1', { method: 'PATCH', prefer: 'return=representation', body: mudar });
       const c = (novo && novo[0]) || cfg;
-      return res.status(200).json({ ok: true, pagar_modo: c.pagar_modo });
+      return res.status(200).json({ ok: true, pagar_modo: c.pagar_modo, pagar_envio_desde: c.pagar_envio_desde || null });
     }
 
     if (acao === 'salvar') {

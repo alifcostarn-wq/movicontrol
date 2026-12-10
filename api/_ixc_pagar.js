@@ -57,8 +57,10 @@ export const linhaFornecedorPagar = (r, lidoEm) => ({
   id: idNum(r.id), razao: txt(r.razao, 120), fantasia: txt(r.fantasia, 120), ativo: letra(r.ativo),
   tipo_pessoa: letra(r.tipo_pessoa), ixc_conta_id: idNum(r.id_conta), lido_em: lidoEm,
 });
+// id_planejamento = a conta do razão desta conta de pagamento (vai no id_conta da baixa)
 export const linhaContaPagamento = (r, lidoEm) => ({
-  id: idNum(r.id), descricao: txt(r.conta, 80), tipo_conta: txt(r.tipo_conta, 10), ativo: letra(r.ativo), lido_em: lidoEm,
+  id: idNum(r.id), descricao: txt(r.conta, 80), tipo_conta: txt(r.tipo_conta, 10), ativo: letra(r.ativo),
+  id_planejamento: idNum(r.id_planejamento), lido_em: lidoEm,
 });
 
 /* Contas contábeis: o planejamento analítico do IXC tem milhares de contas
