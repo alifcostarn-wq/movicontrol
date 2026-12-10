@@ -4630,6 +4630,22 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
       </div>
     </div>
 
+    <!-- ===== CONTAS A PAGAR ⇄ IXC (títulos nos dois sistemas, de-para e contas) ===== -->
+    <div class="modal-overlay" id="modal-ixc-pagar" onclick="if(event.target===this)fecharModal('modal-ixc-pagar')">
+      <div class="modal" style="max-width:1000px;width:96vw">
+        <div class="modal-header">
+          <span class="modal-title">⇄ Contas a pagar no IXC</span>
+          <button class="modal-close" onclick="fecharModal('modal-ixc-pagar')">✕</button>
+        </div>
+        <div class="modal-body" id="ixp-corpo">
+          <div class="fin-carregando">Carregando…</div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn" onclick="fecharModal('modal-ixc-pagar')">Fechar</button>
+        </div>
+      </div>
+    </div>
+
     <div class="modal-overlay" id="modal-tecnico">
       <div class="modal md">
         <div class="modal-header">
@@ -5621,6 +5637,7 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
         </div>
         <div style="display:flex;gap:8px;margin-left:auto">
           <button class="btn" id="btn-fin-lembrete" onclick="finAbrir()" title="Lembrete de contas a pagar no WhatsApp">🔔 Lembrete</button>
+          <button class="btn" id="btn-ixc-pagar" onclick="ixpAbrir()" title="Contas a pagar no IXC: títulos nos dois sistemas, de-para do plano e contas bancárias">⇄ IXC</button>
           <button class="btn" onclick="ctxExportarCSV()">↓ CSV</button>
           <button class="btn btn-primary" onclick="abrirModalLancamento(_ctActiveTab)">+ Lançamento</button>
         </div>
@@ -9637,6 +9654,41 @@ function getTransferenciasDiario(){
   return rows;
 }
 
+/* Entradas, saídas e ajustes de saldo feitos direto na conta (Contas Bancárias)
+   também mexem no saldo: entram no Livro Diário, como as transferências.
+   O valor guardado já tem sinal (+ entrou, − saiu). */
+const DIARIO_MOV_NOME = { ajuste:'Ajuste de saldo', entrada:'Entrada na conta', saida:'Saída da conta' };
+function getMovimentosDiario(){
+  const fst=document.getElementById('d-fstatus')?.value||'';
+  if(fst) return []; // filtro de status (A Receber/Pago/etc.) não se aplica a movimentação da conta
+  const busca=(document.getElementById('d-busca')?.value||'').toLowerCase();
+  const fco=document.getElementById('d-fconta')?.value||'';
+  const fde=document.getElementById('d-fde')?.value||'';
+  const fat=document.getElementById('d-fate')?.value||'';
+  const rows=[];
+  gdMov().forEach(m=>{
+    const cat=String(m.cat||'');
+    if(!cat || cat.startsWith('transferencia')) return;   // transferências já entram aos pares
+    const valor=Number(m.valor)||0;
+    if(!valor) return;
+    const conta=m.contaNome||'';
+    if(fco&&conta!==fco)return;
+    if(fde&&(m.data||'')<fde)return;
+    if(fat&&(m.data||'')>fat)return;
+    const nome=DIARIO_MOV_NOME[cat]||('Movimentação: '+cat);
+    const usuario=m.usuarioNome||'';
+    const hist=`${m.descricao||nome}${usuario?(' · '+usuario):''}`;
+    if(busca&&![hist,nome,conta,brlTxt(Math.abs(valor))].join(' ').toLowerCase().includes(busca))return;
+    rows.push({
+      _mov:true, _id:m.id??null, _valor:valor, _cat:cat,
+      status:nome, data:m.data||'', dataEfetivacao:m.data||'',
+      plano:nome, cliente:'', fornecedor:'', historico:hist, descricao:m.descricao||'',
+      aReceber:0, recebido:0, aPagar:0, pago:0, conta, lin:cat==='ajuste'?'⚖':'±',
+    });
+  });
+  return rows;
+}
+
 async function cancelarTransferencia(pairId){
   if(soVerBarra()) return;
   if(!pairId)return;
@@ -9716,9 +9768,10 @@ function renderDiario(){
   const fde  = document.getElementById('d-fde')?.value  || '';
   const fate = document.getElementById('d-fate')?.value || '';
   const mesStr = String(_diarioAno)+'-'+String(_diarioMes+1).padStart(2,'0');
-  // Livro Diário mostra SOMENTE lançamentos efetivados (Recebido/Pago) + transferências.
-  // Títulos em aberto (A Receber/A Pagar) aparecem apenas no módulo Contas a Pagar/Receber.
-  let lista=[...getLancFiltrados().filter(_lancEfetivado), ...getTransferenciasDiario()];
+  // Livro Diário mostra os lançamentos efetivados (Recebido/Pago), as transferências e as entradas,
+  // saídas e ajustes de saldo feitos direto na conta. Títulos em aberto (A Receber/A Pagar) aparecem
+  // apenas no módulo Contas a Pagar/Receber.
+  let lista=[...getLancFiltrados().filter(_lancEfetivado), ...getTransferenciasDiario(), ...getMovimentosDiario()];
   if(!fde && !fate){
     lista = lista.filter(l => {
       const dataRef = (l.status==='Pago'||l.status==='Recebido') && l.dataEfetivacao
@@ -9738,6 +9791,27 @@ function renderDiario(){
   const emp=document.getElementById('d-empty');
   emp.style.display=total===0?'':'none';
   tbody.innerHTML=pag.map(l=>{
+    if(l._mov){
+      const ent=l._valor>0, cor='var(--laranja-txt)';
+      return`<tr style="background:rgba(212,160,39,0.06)">
+        <td class="td-mono" style="color:${cor};font-weight:700">${l.lin}</td>
+        <td><span class="status-badge" style="background:rgba(212,160,39,.16);color:${cor}"><span class="status-dot" style="background:${cor}"></span>${ctxEsc(l.status)}</span></td>
+        <td class="td-mono td-muted">${fmtData(l.data)}</td>
+        <td class="td-mono td-green">${fmtData(l.data)}</td>
+        <td style="font-size:11px;color:var(--text2)">${ctxEsc(l.plano)}<br><span style="font-size:9.5px;color:var(--text3)">movimento direto na conta</span></td>
+        <td class="td-muted">—</td>
+        <td class="td-muted">—</td>
+        <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;color:var(--text2);font-size:11px" title="${ctxEsc(l.historico)}">${ctxEsc(l.historico)}</td>
+        <td class="td-mono td-muted">—</td>
+        <td class="td-mono" ${ent?`style="color:${cor};font-weight:600" title="Entrou em ${ctxEsc(l.conta)}"`:'class="td-muted"'}>${ent?'+ '+brlTxt(l._valor):'—'}</td>
+        <td class="td-mono td-muted">—</td>
+        <td class="td-mono" ${!ent?`style="color:${cor};font-weight:600" title="Saiu de ${ctxEsc(l.conta)}"`:'class="td-muted"'}>${!ent?'− '+brlTxt(-l._valor):'—'}</td>
+        <td style="font-size:11px">${ctxEsc(l.conta||'—')}</td>
+        <td><div class="action-btns">
+          ${l._id!=null?`<button class="action-btn del" onclick="excluirMovimento(${Number(l._id)})" title="Excluir a movimentação (fica no histórico)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6M9 6V4h6v2"/></svg></button>`:''}
+        </div></td>
+      </tr>`;
+    }
     if(l._transf){
       return`<tr style="background:rgba(59,130,246,0.045)">
         <td class="td-mono" style="color:var(--azul-txt);font-weight:700">⇄</td>
@@ -9908,7 +9982,18 @@ function efetivarLancamento(idx, id=null){
   if(l.status==='A Receber') abrirModalReceber(idx, l.id??null);
   else if(l.status==='A Pagar') abrirModalQuitar(idx, l.id??null);
 }
-function exportarDiarioCSV(){const lc=gd('sf_lancamentos');if(!lc.length){showToast('Sem dados.',true);return;}const h='Vencimento;Efetivação;Status;Plano;Cliente;Fornecedor;Histórico;A Receber;Recebido;A Pagar;Pago;Conta;Val.Líquido';const r=lc.map(l=>[l.data||'',l.dataEfetivacao||'',l.status||'',l.plano||'',l.cliente||'',l.fornecedor||'',(l.historico||'').replace(/;/g,' '),l.aReceber||0,l.recebido||0,l.aPagar||0,l.pago||0,l.conta||'',l.valorLiquido||0].join(';'));const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\uFEFF'+[h,...r].join('\n')],{type:'text/csv'}));a.download='livro-diario.csv';a.click();showToast('CSV exportado!');}
+function exportarDiarioCSV(){
+  const lc=gd('sf_lancamentos'), mv=gdMov();
+  if(!lc.length && !mv.length){showToast('Sem dados.',true);return;}
+  const h='Vencimento;Efetivação;Status;Plano;Cliente;Fornecedor;Histórico;A Receber;Recebido;A Pagar;Pago;Conta;Val.Líquido';
+  const limpa=t=>String(t||'').replace(/[;\r\n]+/g,' ');
+  const r=lc.map(l=>[l.data||'',l.dataEfetivacao||'',l.status||'',l.plano||'',l.cliente||'',l.fornecedor||'',limpa(l.historico),l.aReceber||0,l.recebido||0,l.aPagar||0,l.pago||0,l.conta||'',l.valorLiquido||0].join(';'));
+  // transferências (cada ponta), entradas, saídas e ajustes de saldo feitos direto na conta
+  const nomeMov=c=>c==='transferencia_saida'?'Transferência (saída)':c==='transferencia_entrada'?'Transferência (entrada)':(DIARIO_MOV_NOME[c]||('Movimentação: '+c));
+  mv.forEach(m=>{const v=Number(m.valor)||0; if(!v) return; const n=nomeMov(String(m.cat||''));
+    r.push([m.data||'',m.data||'',n,n,'','',limpa(m.descricao),0,v>0?v:0,0,v<0?-v:0,m.contaNome||'',v].join(';'));});
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\uFEFF'+[h,...r].join('\n')],{type:'text/csv'}));a.download='livro-diario.csv';a.click();showToast('CSV exportado!');
+}
 
 // ============================================================
 // FLUXO DE CAIXA
@@ -28822,6 +28907,469 @@ async function ifCobAPI(acao,dados){
   const j=await r.json().catch(()=>({ok:false,error:'Resposta inválida do MoviTalk.'}));
   if(!j.ok&&j.error) throw new Error(j.error);
   return j;
+}
+
+/* ═══════════ CONTAS A PAGAR ⇄ IXC ═════════════════════════════════════════
+
+   O controle do contas a pagar é do MoviOne: criar e baixar aqui vai criar e
+   baixar no IXC (Etapa 2). Antes de gravar qualquer coisa lá, esta janela
+   mostra o que o servidor leu do IXC (só leitura, api/_ixc_pagar.js) e o que o
+   banco concluiu (ixc_pagar_painel, em infra/ixc-pagar.sql):
+   * Títulos: o que já está nos dois sistemas (vinculado sozinho quando o valor
+     bate e o vencimento é o mais próximo), as dúvidas e o que só existe de um
+     lado. A equipe confirma, recusa ou desfaz; nada é apagado.
+   * De-para: o IXC trabalha no modo contábil, sem o nosso plano de contas.
+     Cada plano do MoviOne precisa de uma conta contábil e de um fornecedor lá.
+   * Contas: as contas bancárias do MoviOne ao lado das contas do IXC, para
+     ficarem as mesmas nos dois (a baixa sai, no IXC, da conta pareada).
+   Nada aqui grava no IXC. */
+const IXP_MES = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+const IXP_ST = { A:'em aberto', F:'pago', P:'pago em parte', C:'cancelado' };
+const IXP_MODOS_LEITURA = ['previa','teste','ativo'];
+let _ixp = { d:null, mes:null, aba:'titulos', edit:null, vinc:null, ocupado:false };
+
+(function injetarCssIxp(){
+  if(document.getElementById('css-ixp')) return;
+  const st = document.createElement('style');
+  st.id = 'css-ixp';
+  st.textContent = `
+    .ixp-topo{display:flex;gap:10px 16px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;margin-bottom:10px}
+    .ixp-estado{font-size:12.5px;color:var(--text2);line-height:1.6;flex:1;min-width:260px;overflow-wrap:anywhere}
+    .ixp-estado b{color:var(--text);font-weight:600}
+    .ixp-acoes{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+    .ixp-acoes select{width:auto;min-width:190px}
+    .ixp-modo{font-size:11px;font-weight:700;padding:2px 9px;border-radius:10px;background:var(--surface2);border:1px solid var(--border);color:var(--text2)}
+    .ixp-modo.on{background:var(--accent2);color:var(--accent-txt);border-color:var(--accent3)}
+    .ixp-abas{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 14px}
+    .ixp-mesbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+    .ixp-mesbar select{width:auto;min-width:200px}
+    .ixp-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px;margin-bottom:12px}
+    .ixp-kpi{background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:8px 11px}
+    .ixp-kpi .l{font-size:9.5px;letter-spacing:1px;text-transform:uppercase;color:var(--text3)}
+    .ixp-kpi .v{font-family:'DM Mono',monospace;font-size:16px;font-weight:700;margin-top:2px;color:var(--text)}
+    .ixp-kpi .s{font-size:11px;color:var(--text3);margin-top:1px}
+    .ixp-kpi.ok .v{color:var(--accent-txt)}
+    .ixp-kpi.alerta .v{color:var(--laranja-txt)}
+    .ixp-caixa{background:var(--surface2);border:1px solid var(--border);border-left:3px solid var(--info);border-radius:8px;padding:9px 12px;font-size:12px;color:var(--text2);line-height:1.5;margin-bottom:12px}
+    .ixp-sec{font-size:10px;letter-spacing:1.4px;text-transform:uppercase;color:var(--text3);border-top:1px solid var(--border);padding-top:12px;margin:16px 0 8px;display:flex;justify-content:space-between;gap:8px}
+    details.ixp-det{border-top:1px solid var(--border);margin-top:14px;padding-top:10px}
+    details.ixp-det>summary{cursor:pointer;font-size:10px;letter-spacing:1.4px;text-transform:uppercase;color:var(--text3);margin-bottom:8px}
+    .ixp-nota{font-size:12px;color:var(--text2);line-height:1.45;margin-bottom:8px}
+    .ixp-card{border:1px solid var(--border);border-radius:10px;padding:9px 11px;margin-bottom:8px;background:var(--surface)}
+    .ixp-lin{display:flex;gap:4px 10px;align-items:center;flex-wrap:wrap;font-size:12.5px;color:var(--text)}
+    .ixp-lin .d{font-family:'DM Mono',monospace;color:var(--text2);font-size:12px}
+    .ixp-lin .sub,.ixp-tab .sub,.ixp-sub{font-size:11.5px;color:var(--text3)}
+    .ixp-lado{font-size:9.5px;font-weight:800;letter-spacing:.05em;padding:2px 7px;border-radius:8px;white-space:nowrap}
+    .ixp-lado.ixc{background:rgba(37,99,235,.12);color:var(--azul-txt)}
+    .ixp-lado.mov{background:var(--accent2);color:var(--accent-txt)}
+    .ixp-cands{margin-top:7px;display:grid;gap:5px}
+    .ixp-cand{display:flex;gap:8px 12px;align-items:center;flex-wrap:wrap;font-size:12px;padding:6px 8px;border-radius:8px;background:var(--surface2)}
+    .ixp-cand .ixp-lin{flex:1;min-width:200px}
+    .ixp-btn-p{padding:4px 10px!important;font-size:11.5px!important}
+    .ixp-dir{margin-left:auto}
+    .ixp-picker{margin-top:8px;border-top:1px dashed var(--border);padding-top:8px}
+    .ixp-picker label{display:flex;gap:8px;align-items:center;padding:4px 0;cursor:pointer}
+    .ixp-picker input{width:15px;height:15px;margin:0;flex-shrink:0;accent-color:var(--accent-fill)}
+    .ixp-scroll{overflow-x:auto}
+    .ixp-tab{width:100%;border-collapse:collapse;font-size:12px}
+    .ixp-tab th{padding:7px 9px;text-align:left;font-size:9.5px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:.05em;border-bottom:1px solid var(--border);background:var(--surface2);white-space:nowrap}
+    .ixp-tab td{padding:7px 9px;border-bottom:1px solid var(--border);color:var(--text);vertical-align:middle}
+    .ixp-tab select{max-width:280px;font-size:12px}
+    .ixp-tab tr.ixp-editando td{background:var(--surface2);vertical-align:top}
+    .ixp-chk{display:flex;gap:6px;align-items:center;font-size:11.5px;color:var(--text2);margin-top:6px;cursor:pointer}
+    .ixp-chk input{width:14px;height:14px;margin:0}
+    .ixp-ok{color:var(--accent-txt)} .ixp-aviso{color:var(--laranja-txt)} .ixp-erro{color:var(--danger-txt)}
+    .ixp-vazio{padding:12px 0;text-align:center;color:var(--text3);font-size:12px}
+  `;
+  document.head.appendChild(st);
+})();
+
+const ixpMesNome = m => { const [a, n] = String(m || '').split('-'); return n ? `${IXP_MES[Number(n) - 1]}/${a}` : '—'; };
+const ixpNum = n => Number(n || 0).toLocaleString('pt-BR');
+const ixpAdmin = () => !!window._usuario && window._usuario.perfil === 'admin';
+// pode decidir vínculo e de-para: o banco diz (financeiro sem "só ver") e a tela Contas não é "só ver"
+const ixpPode = () => !!(_ixp.d && _ixp.d.pode_editar) && podeEditarTela('contas');
+const ixpErro = e => (e && e.code === '42501') ? MSG_SO_VER : ((e && e.message) || 'erro desconhecido');
+
+function ixpAbrir(){
+  _ixp.edit = null; _ixp.vinc = null;
+  document.getElementById('ixp-corpo').innerHTML = '<div class="fin-carregando">Carregando…</div>';
+  abrirModal('modal-ixc-pagar');
+  ixpCarregar();
+}
+
+async function ixpCarregar(mes){
+  let r;
+  try{ r = await sbClient.rpc('ixc_pagar_painel', { p_mes: mes || _ixp.mes || null }); }
+  catch(e){ r = { error: { message: e.message } }; }
+  const el = document.getElementById('ixp-corpo'); if(!el) return;
+  if(r.error){
+    const msg = r.error.code === '42501' ? 'Seu usuário não vê o financeiro.' : 'Não consegui ler o contas a pagar do IXC: ' + (r.error.message || 'erro');
+    el.innerHTML = `<div class="ixp-caixa ixp-erro">${ctxEsc(msg)}</div>`;
+    return;
+  }
+  _ixp.d = r.data || {};
+  _ixp.mes = _ixp.d.mes || null;
+  ixpRender();
+}
+
+// o que a última leitura fez, numa linha
+function ixpResumo(res){
+  if(!res) return '<span class="ixp-sub">ainda não leu o IXC</span>';
+  if(res.pulado) return `<span class="ixp-aviso">${ctxEsc(res.pulado)}</span>`;
+  if(!res.ok) return `<span class="ixp-erro">✕ não deu certo: ${ctxEsc(res.erro || 'erro desconhecido')}</span>`;
+  const c = res.conciliacao || {}, mud = (res.novos || 0) + (res.alterados || 0);
+  return `<span class="ixp-ok">✓ ${ixpNum(res.lidos)} títulos lidos${res.completo === false ? ' (leitura incompleta)' : ''}</span>`
+    + ` · ${mud ? ixpNum(mud) + (mud === 1 ? ' novo ou alterado' : ' novos ou alterados') : 'nada tinha mudado'}`
+    + (res.removidos ? ` · ${ixpNum(res.removidos)} sumiram do IXC` : '')
+    + (c.automaticos ? ` · ${ixpNum(c.automaticos)} vinculados sozinhos` : '');
+}
+
+function ixpRender(){
+  const el = document.getElementById('ixp-corpo'); if(!el || !_ixp.d) return;
+  const d = _ixp.d, c = d.config || {}, modo = c.modo || 'desligado', lendo = IXP_MODOS_LEITURA.includes(modo);
+  const res = c.resultado || null;
+  const nomeModo = { desligado:'desligada', previa:'prévia (só lê o IXC)', teste:'teste', ativo:'ativa' }[modo] || modo;
+  const temIxc = !!c.em || (d.meses || []).some(m => m.ixc > 0);
+  const topo = `
+    <div class="ixp-topo">
+      <div class="ixp-estado">
+        <div><b>Leitura do IXC:</b> <span class="ixp-modo ${lendo ? 'on' : ''}">${ctxEsc(nomeModo)}</span>${lendo ? ' · a cada 15 minutos, no horário comercial' : ''}</div>
+        <div><b>Última:</b> ${c.em ? _ixaHora(c.em) + (res && res.origem ? ` (${ctxEsc(res.origem)})` : '') + ' · ' : ''}${ixpResumo(res)}</div>
+      </div>
+      <div class="ixp-acoes">
+        ${ixpAdmin() ? `<select id="ixp-modo" class="cp-form-input" onchange="ixpModo(this.value)" title="Só o administrador muda">
+            <option value="desligado" ${modo === 'desligado' ? 'selected' : ''}>Leitura desligada</option>
+            <option value="previa" ${modo === 'previa' ? 'selected' : ''}>Prévia: só lê o IXC</option>
+            ${['teste', 'ativo'].includes(modo) ? `<option value="${modo}" selected disabled>${ctxEsc(nomeModo)}</option>` : ''}
+          </select>` : ''}
+        ${lendo && ixpPode() ? '<button class="btn" id="ixp-btn-ler" onclick="ixpSincronizar()">⟳ Ler o IXC agora</button>' : ''}
+      </div>
+    </div>`;
+  const aviso = temIxc ? '' : `<div class="ixp-caixa">${modo === 'desligado'
+      ? 'O espelho do IXC ainda está vazio. Para começar, ligue a prévia: o servidor só <b>lê</b> o contas a pagar do IXC (nada é gravado lá) e vincula sozinho os títulos que já estão nos dois sistemas. '
+        + (ixpAdmin() ? 'Escolha “Prévia: só lê o IXC” acima.' : 'Peça ao administrador para ligar a prévia.')
+      : 'A prévia está ligada, mas o IXC ainda não foi lido. Clique em “Ler o IXC agora” ou aguarde a próxima leitura.'}</div>`;
+  const abas = [['titulos', 'Títulos do mês'], ['plano', 'De-para do plano'], ['contas', 'Contas bancárias']];
+  const abasHTML = `<div class="ixp-abas">${abas.map(([k, n]) =>
+    `<button class="periodo-btn ${_ixp.aba === k ? 'act' : ''}" onclick="ixpAba('${k}')">${n}</button>`).join('')}</div>`;
+  const corpo = _ixp.aba === 'plano' ? ixpRenderPlano(d) : _ixp.aba === 'contas' ? ixpRenderContas(d) : ixpRenderTitulos(d, temIxc);
+  el.innerHTML = topo + aviso + abasHTML + corpo;
+}
+
+function ixpLinIxc(t){
+  return `<span class="ixp-lado ixc">IXC #${Number(t.id)}</span>
+    <span class="d">${fmtData(t.venc)}</span> <b>${brlTxt(t.valor)}</b>
+    <span class="sub">${ctxEsc(IXP_ST[t.status] || t.status || '')}${t.status === 'P' ? ' (' + brlTxt(t.pago) + ')' : ''}</span>
+    ${t.fornecedor ? `<span>${ctxEsc(t.fornecedor)}</span>` : ''}
+    ${t.conta ? `<span class="sub">${ctxEsc(t.conta)}</span>` : ''}
+    ${t.obs ? `<span class="sub">“${ctxEsc(t.obs)}”</span>` : ''}`;
+}
+function ixpLinMov(t){
+  return `<span class="ixp-lado mov">MoviOne #${Number(t.id)}</span>
+    <span class="d">${fmtData(t.venc)}</span> <b>${brlTxt(t.valor)}</b>
+    <span class="sub">${ctxEsc(String(t.status || '').toLowerCase())}${t.parcial ? ' (com baixa parcial)' : ''}</span>
+    ${t.plano ? `<span>${ctxEsc(t.plano)}</span>` : ''}
+    ${t.hist ? `<span class="sub">${ctxEsc(t.hist)}</span>` : ''}
+    ${t.conta ? `<span class="sub">${ctxEsc(t.conta)}</span>` : ''}`;
+}
+const ixpDias = n => !n ? 'mesmo vencimento' : `${n} dia${n > 1 ? 's' : ''} de diferença`;
+function ixpRegra(p){
+  const r = p.regra === 'manual' ? 'Confirmado a mão'
+    : p.regra === 'único par' ? 'Vinculado sozinho: único título com o mesmo valor'
+    : p.regra === 'vencimento mais próximo' ? 'Vinculado sozinho: mesmo valor e vencimento mais próximo' : 'Vinculado';
+  return r + (p.por && p.por !== 'automático' ? ' por ' + p.por : '') + (p.em ? ' · ' + _ixaHora(p.em) : '');
+}
+
+function ixpRenderTitulos(d, temIxc){
+  const meses = (d.meses || []).filter(x => /^\d{4}-\d{2}$/.test(x.mes));
+  const i = meses.findIndex(x => x.mes === d.mes), m = meses[i] || {};
+  const ant = i > 0 ? meses[i - 1].mes : null, prox = i >= 0 && i < meses.length - 1 ? meses[i + 1].mes : null;
+  const opt = meses.map(x => `<option value="${x.mes}" ${x.mes === d.mes ? 'selected' : ''}>${ixpMesNome(x.mes)}`
+    + `${x.duvidas ? ` · ${x.duvidas} dúvida${x.duvidas > 1 ? 's' : ''}` : ''}${x.so_ixc ? ` · ${x.so_ixc} só no IXC` : ''}</option>`).join('');
+  const bar = `<div class="ixp-mesbar">
+      <button class="btn ixp-btn-p" ${ant ? `onclick="ixpMes('${ant}')"` : 'disabled'} title="Mês anterior">‹</button>
+      <select class="cp-form-input" onchange="ixpMes(this.value)">${opt}</select>
+      <button class="btn ixp-btn-p" ${prox ? `onclick="ixpMes('${prox}')"` : 'disabled'} title="Próximo mês">›</button>
+    </div>`;
+  const kpi = (l, v, s, cls = '') => `<div class="ixp-kpi ${cls}"><div class="l">${l}</div><div class="v">${v}</div>${s ? `<div class="s">${s}</div>` : ''}</div>`;
+  const kpis = `<div class="ixp-kpis">
+      ${kpi('No IXC', ixpNum(m.ixc), brlTxt(m.ixc_valor || 0))}
+      ${kpi('No MoviOne', ixpNum(m.mov), brlTxt(m.mov_valor || 0))}
+      ${kpi('Nos dois', ixpNum(m.vinculados), 'vinculados', m.vinculados ? 'ok' : '')}
+      ${kpi('Dúvidas', ixpNum(m.duvidas), 'mais de um candidato', m.duvidas ? 'alerta' : '')}
+      ${kpi('Só no IXC', ixpNum(m.so_ixc), 'sem par no MoviOne', m.so_ixc ? 'alerta' : '')}
+      ${kpi('Só no MoviOne', ixpNum(m.so_mov), 'sem par no IXC')}
+    </div>`;
+  if(!temIxc) return bar + kpis;
+  const pode = ixpPode(), soMov = d.so_mov || [];
+
+  const duvidas = (d.duvidas || []).map(x => `<div class="ixp-card">
+      <div class="ixp-lin">${ixpLinIxc(x.ixc)}</div>
+      <div class="ixp-cands">${(x.candidatos || []).map(c => `<div class="ixp-cand">
+          <div class="ixp-lin">${ixpLinMov(c)} <span class="sub">· ${ixpDias(c.dias)}</span></div>
+          ${pode ? `<button class="btn ixp-btn-p" onclick="ixpDecidir(${Number(x.ixc.id)},[${Number(c.id)}],'confirmar')">✓ É este</button>` : ''}
+        </div>`).join('')}</div>
+      ${pode ? `<div style="margin-top:6px"><button class="btn ixp-btn-p" onclick="ixpDecidir(${Number(x.ixc.id)},null,'recusar')">Nenhum destes</button></div>` : ''}
+    </div>`).join('');
+
+  const soIxc = (d.so_ixc || []).map(t => {
+    const aberto = _ixp.vinc === Number(t.id);
+    return `<div class="ixp-card">
+      <div class="ixp-lin">${ixpLinIxc(t)}
+        ${pode && soMov.length ? `<button class="btn ixp-btn-p ixp-dir" onclick="ixpVinc(${Number(t.id)})">${aberto ? 'Fechar' : 'Vincular…'}</button>` : ''}</div>
+      ${aberto ? ixpPicker(t, soMov) : ''}
+    </div>`;
+  }).join('');
+
+  const soMovHTML = soMov.length ? `<div class="ixp-scroll"><table class="ixp-tab"><thead><tr>
+      <th>#</th><th>Vencimento</th><th>Valor</th><th>Situação</th><th>Plano</th><th>Histórico</th><th>Conta</th></tr></thead><tbody>
+      ${soMov.map(x => `<tr><td class="td-mono">${Number(x.id)}</td><td class="td-mono">${fmtData(x.venc)}</td>
+        <td class="td-mono">${brlTxt(x.valor)}</td><td>${ctxEsc(x.status || '')}</td><td>${ctxEsc(x.plano || '—')}</td>
+        <td style="max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${ctxEsc(x.hist || '')}">${ctxEsc(x.hist || '—')}</td>
+        <td>${ctxEsc(x.conta || '—')}</td></tr>`).join('')}
+    </tbody></table></div>` : '<div class="ixp-vazio">Nenhum.</div>';
+
+  const pares = (d.pares || []).map(p => `<div class="ixp-card">
+      <div class="ixp-lin">${ixpLinIxc(p.ixc)}</div>
+      ${(p.mov || []).map(x => `<div class="ixp-lin" style="margin-top:4px">${ixpLinMov(x)}</div>`).join('')}
+      <div class="ixp-lin" style="margin-top:5px"><span class="sub">${ctxEsc(ixpRegra(p))}</span>
+        ${pode ? `<button class="btn ixp-btn-p ixp-dir" onclick="ixpDecidir(${Number(p.ixc.id)},null,'desfazer')">Desfazer</button>` : ''}</div>
+    </div>`).join('');
+
+  return bar + kpis + `
+    <div class="ixp-caixa">Título com o <b>mesmo valor</b> e vencimento até 7 dias de diferença é vinculado sozinho quando só há um candidato,
+      ou quando um deles é claramente o de vencimento mais próximo. O resto fica aqui para a equipe decidir. Nada desta tela grava no IXC.</div>
+    <div class="ixp-sec"><span>Dúvidas</span><span>${ixpNum((d.duvidas || []).length)}</span></div>
+    ${duvidas || '<div class="ixp-vazio">Nenhuma dúvida neste mês.</div>'}
+    <div class="ixp-sec"><span>Só no IXC</span><span>${ixpNum((d.so_ixc || []).length)}</span></div>
+    ${(d.so_ixc || []).length ? '<div class="ixp-nota">Lançados só no IXC. Se um deles é o mesmo de um título do MoviOne (com outro valor ou vencimento), vincule. Os que ficarem sem par serão revisados antes de qualquer importação.</div>' : ''}
+    ${soIxc || '<div class="ixp-vazio">Nenhum.</div>'}
+    <details class="ixp-det" ${soMov.length && soMov.length <= 15 ? 'open' : ''}><summary>Só no MoviOne · ${ixpNum(soMov.length)}</summary>
+      <div class="ixp-nota">Quando a gravação no IXC for ligada (próxima etapa), são estes que o MoviOne vai criar lá.</div>
+      ${soMovHTML}
+    </details>
+    <details class="ixp-det"><summary>Nos dois · ${ixpNum((d.pares || []).length)}</summary>
+      ${pares || '<div class="ixp-vazio">Nenhum vínculo neste mês.</div>'}
+    </details>`;
+}
+
+function ixpPicker(t, lista){
+  return `<div class="ixp-picker" id="ixp-pk">
+    <div class="ixp-nota">Marque o título do MoviOne que é o mesmo deste (ou vários, se o IXC juntou num só). A lista traz os títulos do MoviOne deste mês ainda sem par.</div>
+    ${lista.map(x => `<label><input type="checkbox" value="${Number(x.id)}" data-v="${Number(x.valor) || 0}" onchange="ixpPickSoma(${Number(t.valor) || 0})">
+      <span class="ixp-lin">${ixpLinMov(x)}</span></label>`).join('')}
+    <div class="ixp-lin" style="margin-top:6px">
+      <span id="ixp-pk-soma" class="sub">Nenhum marcado</span>
+      <button class="btn btn-primary ixp-btn-p ixp-dir" onclick="ixpVincConfirmar(${Number(t.id)})">Vincular marcados</button>
+    </div>
+  </div>`;
+}
+function ixpPickSoma(alvo){
+  const marcados = [...document.querySelectorAll('#ixp-pk input:checked')];
+  const el = document.getElementById('ixp-pk-soma'); if(!el) return;
+  if(!marcados.length){ el.textContent = 'Nenhum marcado'; el.className = 'sub'; return; }
+  const soma = Math.round(marcados.reduce((s, b) => s + Number(b.dataset.v || 0), 0) * 100) / 100;
+  const dif = Math.round((soma - alvo) * 100) / 100;
+  el.textContent = `${marcados.length} marcado${marcados.length > 1 ? 's' : ''}: ${brlTxt(soma)}`
+    + (Math.abs(dif) < 0.01 ? ' · bate com o IXC' : ` · diferença de ${brlTxt(Math.abs(dif))}`);
+  el.className = Math.abs(dif) < 0.01 ? 'ixp-ok' : 'ixp-aviso';
+}
+function ixpVincConfirmar(ixcId){
+  const ids = [...document.querySelectorAll('#ixp-pk input:checked')].map(b => Number(b.value)).filter(Boolean);
+  if(!ids.length){ showToast('Marque o título do MoviOne.', true); return; }
+  ixpDecidir(ixcId, ids, 'confirmar');
+}
+
+function ixpRenderPlano(d){
+  const contas = new Map((d.ixc_contas_contabeis || []).map(c => [Number(c.id), c]));
+  const forn = new Map((d.ixc_fornecedores || []).map(f => [Number(f.id), f]));
+  const nomeConta = id => { const c = contas.get(Number(id)); return c ? c.nome : (id ? '#' + id : '—'); };
+  const nomeForn = id => { const f = forn.get(Number(id)); return f ? f.nome : (id ? '#' + id : '—'); };
+  const pode = ixpPode();
+  const lista = d.depara_plano || [];
+  const feitos = lista.filter(p => p.conf_conta != null).length;
+  const linhas = lista.map((p, i) => {
+    if(_ixp.edit === i) return ixpPlanoEdit(p, i, d);
+    const sugC = (p.contas || [])[0], sugF = (p.fornecedores || [])[0];
+    const conf = p.conf_conta != null || p.conf_fornecedor != null || p.conf_varios;
+    const contaTxt = p.conf_conta != null ? `<span class="ixp-ok">✓</span> ${ctxEsc(nomeConta(p.conf_conta))}`
+      : sugC ? `${ctxEsc(nomeConta(sugC.id))} <span class="sub">sugestão: ${ixpNum(sugC.n)} de ${ixpNum(p.pares)}</span>`
+      : '<span class="sub">sem par ainda</span>';
+    const fornTxt = p.conf_varios ? `<span class="ixp-ok">✓</span> vários${p.conf_fornecedor != null ? ` <span class="sub">(padrão: ${ctxEsc(nomeForn(p.conf_fornecedor))})</span>` : ''}`
+      : p.conf_fornecedor != null ? `<span class="ixp-ok">✓</span> ${ctxEsc(nomeForn(p.conf_fornecedor))}`
+      : p.n_fornecedores > 1 ? `vários <span class="sub">(${ixpNum(p.n_fornecedores)} nos pares)</span>`
+      : sugF ? `${ctxEsc(nomeForn(sugF.id))} <span class="sub">sugestão</span>` : '<span class="sub">—</span>';
+    const acoes = !pode ? '' : (!conf && sugC ? `<button class="btn ixp-btn-p" onclick="ixpPlanoSugestao(${i})" title="Usar a sugestão">✓ Aceitar</button> ` : '')
+      + `<button class="btn ixp-btn-p" onclick="ixpEditar(${i})" title="Escolher">✎</button>`;
+    return `<tr><td>${ctxEsc(p.plano)}</td><td class="td-mono">${ixpNum(p.titulos)}</td><td class="td-mono">${ixpNum(p.pares)}</td>
+      <td>${contaTxt}</td><td>${fornTxt}</td><td style="white-space:nowrap">${acoes}</td></tr>`;
+  }).join('');
+  return `<div class="ixp-caixa">O IXC trabalha no modo contábil, sem o nosso plano de contas. Para o MoviOne criar o título lá, cada plano daqui precisa
+      de uma <b>conta contábil</b> e de um <b>fornecedor</b> do IXC. A sugestão vem dos títulos que já estão nos dois sistemas; confirme ou escolha outra.
+      Quando o plano tem vários fornecedores, marque “vários”: o fornecedor sai do título.</div>
+    <div class="ixp-sec"><span>Planos do MoviOne com contas a pagar desde ${fmtData((d.config || {}).desde)}</span><span>${ixpNum(feitos)} de ${ixpNum(lista.length)} confirmados</span></div>
+    ${lista.length ? `<div class="ixp-scroll"><table class="ixp-tab"><thead><tr><th>Plano do MoviOne</th><th>Títulos</th><th>Nos dois</th>
+      <th>Conta contábil no IXC</th><th>Fornecedor no IXC</th><th></th></tr></thead><tbody>${linhas}</tbody></table></div>`
+      : '<div class="ixp-vazio">Nenhum título a pagar no período.</div>'}`;
+}
+
+function ixpPlanoEdit(p, i, d){
+  const sugC = (p.contas || [])[0], sugF = (p.fornecedores || [])[0];
+  const atualC = p.conf_conta ?? (sugC ? sugC.id : null);
+  const atualF = p.conf_fornecedor ?? (sugF && !(p.n_fornecedores > 1) ? sugF.id : null);
+  const varios = !!p.conf_varios || (p.conf_conta == null && p.n_fornecedores > 1);
+  const grupos = new Map();
+  (d.ixc_contas_contabeis || []).forEach(c => { const g = c.grupo || 'Sem grupo'; if(!grupos.has(g)) grupos.set(g, []); grupos.get(g).push(c); });
+  const optC = [...grupos].map(([g, cs]) => `<optgroup label="${ctxEsc(g)}">${cs.map(c =>
+    `<option value="${Number(c.id)}" ${Number(c.id) === Number(atualC) ? 'selected' : ''}>${ctxEsc(c.nome)}${c.ativo === 'N' ? ' (inativa)' : ''}</option>`).join('')}</optgroup>`).join('');
+  const optF = (d.ixc_fornecedores || []).map(f =>
+    `<option value="${Number(f.id)}" ${Number(f.id) === Number(atualF) ? 'selected' : ''}>${ctxEsc(f.nome)}${f.ativo === 'N' ? ' (inativo)' : ''}</option>`).join('');
+  return `<tr class="ixp-editando"><td>${ctxEsc(p.plano)}</td><td class="td-mono">${ixpNum(p.titulos)}</td><td class="td-mono">${ixpNum(p.pares)}</td>
+    <td><select id="ixp-ed-conta" class="cp-form-input"><option value="">— sem conta —</option>${optC}</select></td>
+    <td><select id="ixp-ed-forn" class="cp-form-input"><option value="">— nenhum —</option>${optF}</select>
+      <label class="ixp-chk"><input type="checkbox" id="ixp-ed-varios" ${varios ? 'checked' : ''}> vários fornecedores (sai do título)</label></td>
+    <td style="white-space:nowrap"><button class="btn btn-primary ixp-btn-p" onclick="ixpPlanoSalvar(${i})">Salvar</button>
+      <button class="btn ixp-btn-p" onclick="ixpEditar(null)">Cancelar</button></td></tr>`;
+}
+
+function ixpRenderContas(d){
+  const ixc = d.ixc_contas_pagamento || [];
+  const porId = new Map(ixc.map(c => [Number(c.id), c]));
+  const nome = id => { const c = porId.get(Number(id)); return c ? c.nome : (id ? '#' + id : '—'); };
+  const pode = ixpPode();
+  const pareadas = new Map();   // conta do IXC → conta do MoviOne (confirmada ou sugerida)
+  const mov = (d.depara_contas || []).map(b => {
+    const sug = (b.contas || [])[0];
+    const atual = b.conf_contas ?? (sug ? sug.id : null);
+    if(atual != null && (!pareadas.has(Number(atual)) || b.conf_contas != null)) pareadas.set(Number(atual), { banco: b.nome, conf: b.conf_contas != null });
+    const chave = 'b' + Number(b.banco_id), editando = _ixp.edit === chave;
+    const opt = ixc.map(c => `<option value="${Number(c.id)}" ${Number(c.id) === Number(atual) ? 'selected' : ''}>${ctxEsc(c.nome)}${c.ativo === 'N' ? ' (inativa)' : ''}</option>`).join('');
+    const txt = b.conf_contas != null ? `<span class="ixp-ok">✓</span> ${ctxEsc(nome(b.conf_contas))}`
+      : sug ? `${ctxEsc(nome(sug.id))} <span class="sub">sugestão: ${ixpNum(sug.n)} baixa${sug.n > 1 ? 's' : ''} nos dois</span>`
+      : '<span class="ixp-aviso">sem par</span>';
+    const acoes = !pode ? '' : editando
+      ? `<button class="btn btn-primary ixp-btn-p" onclick="ixpContaSalvar(${Number(b.banco_id)})">Salvar</button> <button class="btn ixp-btn-p" onclick="ixpEditar(null)">Cancelar</button>`
+      : (b.conf_contas == null && sug ? `<button class="btn ixp-btn-p" onclick="ixpDepara('conta','${Number(b.banco_id)}',${Number(sug.id)},null,false)">✓ Aceitar</button> ` : '')
+        + `<button class="btn ixp-btn-p" onclick="ixpEditar('${chave}')" title="Escolher">✎</button>`;
+    return `<tr><td><b>${ctxEsc(b.nome || '')}</b></td><td class="td-mono">${ixpNum(b.titulos)}</td>
+      <td>${editando ? `<select id="ixp-ed-banco" class="cp-form-input"><option value="">— sem par —</option>${opt}</select>` : txt}</td>
+      <td style="white-space:nowrap">${acoes}</td></tr>`;
+  }).join('');
+  const lado = ixc.map(c => {
+    const p = pareadas.get(Number(c.id));
+    const situ = p ? `${p.conf ? '<span class="ixp-ok">✓</span> ' : ''}${ctxEsc(p.banco || '')}${p.conf ? '' : ' <span class="sub">sugestão</span>'}`
+      : c.titulos ? '<span class="ixp-aviso">falta no MoviOne</span>' : '<span class="sub">sem uso no pagar</span>';
+    return `<tr><td>${ctxEsc(c.nome || '')}${c.ativo === 'N' ? ' <span class="sub">(inativa)</span>' : ''}</td><td class="sub">${ctxEsc(c.tipo || '')}</td>
+      <td class="td-mono">${ixpNum(c.titulos)}</td><td>${situ}</td>
+      <td>${!p && pode && c.ativo !== 'N' ? `<button class="btn ixp-btn-p" onclick="ixpCriarBanco(${Number(c.id)})">+ Criar no MoviOne</button>` : ''}</td></tr>`;
+  }).join('');
+  return `<div class="ixp-caixa">As contas precisam ser as mesmas nos dois sistemas. A baixa feita no MoviOne vai sair, no IXC, da conta pareada aqui;
+      e quando o recebimento vier do IXC (próxima fase), ele entra na conta pareada do MoviOne. A sugestão vem das baixas que já estão nos dois sistemas.</div>
+    <div class="ixp-sec"><span>Contas do MoviOne</span><span>${ixpNum((d.depara_contas || []).length)}</span></div>
+    <div class="ixp-scroll"><table class="ixp-tab"><thead><tr><th>Conta</th><th>Títulos a pagar</th><th>Conta no IXC</th><th></th></tr></thead><tbody>${mov}</tbody></table></div>
+    <div class="ixp-sec"><span>Contas do IXC</span><span>${ixpNum(ixc.length)}</span></div>
+    ${ixc.length ? `<div class="ixp-scroll"><table class="ixp-tab"><thead><tr><th>Conta</th><th>Tipo</th><th>Títulos a pagar</th><th>No MoviOne</th><th></th></tr></thead><tbody>${lado}</tbody></table></div>`
+      : '<div class="ixp-vazio">As contas do IXC aparecem depois da primeira leitura.</div>'}`;
+}
+
+function ixpAba(k){ _ixp.aba = k; _ixp.edit = null; _ixp.vinc = null; ixpRender(); }
+function ixpMes(m){ if(!/^\d{4}-\d{2}$/.test(String(m || ''))) return; _ixp.mes = m; _ixp.vinc = null; ixpCarregar(m); }
+function ixpVinc(id){ _ixp.vinc = _ixp.vinc === id ? null : id; ixpRender(); }
+function ixpEditar(k){ _ixp.edit = k; ixpRender(); }
+
+function ixpPlanoSugestao(i){
+  const p = ((_ixp.d && _ixp.d.depara_plano) || [])[i]; if(!p) return;
+  const sugC = (p.contas || [])[0], sugF = (p.fornecedores || [])[0], varios = p.n_fornecedores > 1;
+  if(!sugC) return;
+  ixpDepara('plano', p.plano, Number(sugC.id), !varios && sugF ? Number(sugF.id) : null, varios);
+}
+function ixpPlanoSalvar(i){
+  const p = ((_ixp.d && _ixp.d.depara_plano) || [])[i]; if(!p) return;
+  const conta = Number(document.getElementById('ixp-ed-conta')?.value) || null;
+  const forn = Number(document.getElementById('ixp-ed-forn')?.value) || null;
+  const varios = !!document.getElementById('ixp-ed-varios')?.checked;
+  ixpDepara('plano', p.plano, conta, forn, varios);
+}
+function ixpContaSalvar(bancoId){
+  const v = Number(document.getElementById('ixp-ed-banco')?.value) || null;
+  ixpDepara('conta', String(bancoId), v, null, false);
+}
+
+async function ixpDepara(tipo, chave, conta, forn, varios){
+  if(soVerBarra() || _ixp.ocupado) return;
+  _ixp.ocupado = true;
+  try{
+    const { error } = await sbClient.rpc('ixc_pagar_depara', { p_tipo: tipo, p_chave: String(chave), p_ixc_conta: conta, p_ixc_fornecedor: forn, p_varios: !!varios });
+    if(error) throw new Error(ixpErro(error));
+    registrarAuditoria('alteracao', 'Contas a Pagar', tipo === 'plano' ? 'ixc_depara_plano' : 'ixc_depara_contas', String(chave),
+      tipo === 'plano' ? `De-para do plano "${chave}" no IXC: conta ${conta || '—'}, fornecedor ${forn || '—'}${varios ? ', vários fornecedores' : ''}`
+                       : `Conta bancária ${chave} pareada com a conta ${conta || '—'} do IXC`);
+    showToast('De-para salvo ✓');
+    _ixp.edit = null;
+    await ixpCarregar();
+  }catch(e){ showToast(e.message, true); }
+  finally{ _ixp.ocupado = false; }
+}
+
+async function ixpDecidir(ixcId, lancs, decisao){
+  if(soVerBarra() || _ixp.ocupado) return;
+  if(decisao === 'desfazer' && !confirm('Desfazer este vínculo?\n\nO par não volta sozinho. Para vincular de novo, use “Vincular…” em Só no IXC.')) return;
+  _ixp.ocupado = true;
+  try{
+    const { error } = await sbClient.rpc('ixc_pagar_decidir', { p_ixc_apagar_id: ixcId, p_lancamentos: lancs, p_decisao: decisao });
+    if(error) throw new Error(ixpErro(error));
+    registrarAuditoria('alteracao', 'Contas a Pagar', 'ixc_apagar_vinculos', String(ixcId),
+      decisao === 'confirmar' ? `Título #${ixcId} do IXC vinculado a ${(lancs || []).map(x => '#' + x).join(', ')} do MoviOne`
+      : decisao === 'recusar' ? `Título #${ixcId} do IXC: nenhum candidato do MoviOne é o mesmo`
+      : `Vínculo do título #${ixcId} do IXC desfeito`);
+    showToast(decisao === 'confirmar' ? 'Vinculado ✓' : decisao === 'recusar' ? 'Anotado: não é nenhum destes.' : 'Vínculo desfeito.');
+    _ixp.vinc = null;
+    await ixpCarregar();
+  }catch(e){ showToast(e.message, true); }
+  finally{ _ixp.ocupado = false; }
+}
+
+async function ixpSincronizar(){
+  if(soVerBarra() || _ixp.ocupado) return;
+  const b = document.getElementById('ixp-btn-ler');
+  _ixp.ocupado = true;
+  if(b){ b.disabled = true; b.textContent = 'Lendo o IXC…'; }
+  try{
+    const r = await ixaAPI('pagar.sincronizar', {}, 58000);
+    if(r.pulado) showToast(r.pulado);
+    else if(!r.ok) showToast('A leitura não deu certo: ' + (r.erro || 'erro desconhecido'), true);
+    else showToast(`IXC lido: ${ixpNum(r.lidos)} títulos, ${ixpNum((r.novos || 0) + (r.alterados || 0))} novos ou alterados.`);
+  }catch(e){ showToast(e.message, true); }
+  finally{ _ixp.ocupado = false; }
+  await ixpCarregar();
+}
+
+async function ixpModo(modo){
+  if(!ixpAdmin() || _ixp.ocupado) return;
+  _ixp.ocupado = true;
+  let ok = false;
+  try{
+    await ixaAPI('pagar_salvar', { pagar_modo: modo });
+    ok = true;
+    registrarAuditoria('alteracao', 'Contas a Pagar', 'ixc_sync_config', '1',
+      modo === 'previa' ? 'Leitura do contas a pagar do IXC ligada (prévia, só leitura)' : 'Leitura do contas a pagar do IXC desligada');
+    showToast(modo === 'previa' ? 'Prévia ligada: o servidor só lê o IXC.' : 'Leitura do IXC desligada.');
+  }catch(e){ showToast(e.message, true); }
+  finally{ _ixp.ocupado = false; }
+  await ixpCarregar();
+  // primeira vez: já lê, para a equipe ver os números sem esperar a próxima rodada
+  const c = (_ixp.d && _ixp.d.config) || {};
+  if(ok && modo === 'previa' && c.modo === 'previa' && !c.em) ixpSincronizar();
+}
+
+function ixpCriarBanco(id){
+  if(soVerBarra()) return;
+  const c = ((_ixp.d && _ixp.d.ixc_contas_pagamento) || []).find(x => Number(x.id) === Number(id)); if(!c) return;
+  fecharModal('modal-ixc-pagar');
+  abrirModalBanco(null);
+  document.getElementById('bc-nome').value = c.nome || '';
+  showToast('Confira e salve a conta. Depois volte em ⇄ IXC para parear com a do IXC.');
 }
 
 /* ═══════════ TODO WHATSAPP AO CLIENTE SAI PELO MOVITALK ═════════════════════

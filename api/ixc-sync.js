@@ -29,6 +29,7 @@ import { previaOsDoIxc, importarOsDoIxc, linhaFuncionarioDoIxc, processarAcoesIx
 import { processarLocalizacoesIxc } from './_ixc_localizacao.js';
 import { sondarIxc } from './_ixc_sondagem.js';
 import { lerFaturasAbertas } from './_ixc_faturas.js';
+import { sincronizarPagar } from './_ixc_pagar.js';
 import { copiarRedeFibra } from './_ixc_fibra.js';
 import { copiarEstoqueDoIxc, resolverComodatosIxc } from './_ixc_estoque.js';
 import { reconciliarFibra, processarVinculosFibra } from './_ixc_fibra_sinc.js';
@@ -349,6 +350,39 @@ const FUNCIONARIOS_CADA_MS = 6 * 3600e3;  // lista de colaboradores do IXC (resp
 // endereço do cliente) — o resultado aparece na tela: fica só o código e a regra
 // o "details" do banco traz a linha recusada: sai inteiro, mesmo quando a mensagem veio cortada no meio dele
 const semDadosDoCliente = m => String(m || '').replace(/"details":"(?:[^"\\]|\\.)*(?:"|\\?$)/g, '"details":"(omitido)"').slice(0, 300);
+/* Contas a pagar (MoviOne → IXC), Etapa 1: espelho do pagar do IXC e vínculo
+   com os títulos do MoviOne (api/_ixc_pagar.js). Só LÊ o IXC. Roda dentro da
+   rodada das OS (a cada 15 min, se sobrar tempo) e pelo botão da tela
+   Contas a Pagar › IXC. Trava própria: o botão e a rodada não se atropelam. */
+const PAGAR_CADA_MS = 15 * 60e3;
+const PAGAR_TRAVA_MS = 2 * 60e3;
+const PAGAR_MODOS_LEITURA = ['previa', 'teste', 'ativo'];
+async function rodarPagar(cfg, prazo, { manual = null } = {}) {
+  const modo = cfg.pagar_modo || 'desligado';
+  if (!PAGAR_MODOS_LEITURA.includes(modo)) return { ok: true, modo, pulado: 'desligado' };
+  if (!process.env.IXC_USER || !process.env.IXC_TOKEN) return { ok: false, modo, erro: 'IXC não configurado no servidor' };
+  const agora = Date.now();
+  const pego = await sb(`ixc_sync_config?id=eq.1&or=(pagar_rodando_desde.is.null,pagar_rodando_desde.lt.${new Date(agora - PAGAR_TRAVA_MS).toISOString()})`, {
+    method: 'PATCH', prefer: 'return=representation', body: { pagar_rodando_desde: new Date(agora).toISOString() },
+  });
+  if (!Array.isArray(pego) || !pego.length) return { ok: true, modo, pulado: 'outra leitura do contas a pagar em andamento' };
+  const io = { ixcListar: (t, f, o = {}) => ixcListar(t, f, { ...o, prazo }), sb, sbTudo,
+    sbRpc: (nome, corpo) => sb(`rpc/${nome}`, { method: 'POST', body: corpo }) };
+  let resultado;
+  try {
+    resultado = await sincronizarPagar(io, { desde: cfg.pagar_desde || '2026-01-01', agora: new Date(agora), apoioEm: cfg.pagar_apoio_em });
+  } catch (err) {
+    resultado = { ok: false, em: new Date(agora).toISOString(), erro: semDadosDoCliente(err.message || err) };
+  }
+  const { apoio_em: apoioEm, ...guardar } = resultado;
+  Object.assign(guardar, { modo, origem: manual ? `manual por ${manual}` : 'automática' });
+  await sb('ixc_sync_config?id=eq.1', {
+    method: 'PATCH', prefer: 'return=minimal',
+    body: { pagar_resultado: guardar, pagar_em: new Date(agora).toISOString(), pagar_rodando_desde: null, ...(apoioEm ? { pagar_apoio_em: apoioEm } : {}) },
+  }).catch(err => console.error('[ixc-sync] gravar contas a pagar:', err.message));
+  if (!guardar.ok) console.error('[ixc-sync] contas a pagar:', guardar.erro);
+  return guardar;
+}
 async function rodarOs(cfg, prazo) {
   const modo = cfg.os_modo || 'desligado';
   if (modo === 'desligado') return { ok: true, modo };
@@ -480,6 +514,15 @@ async function rodarOs(cfg, prazo) {
   } catch (err) {
     resultado = { ok: false, modo, erro: semDadosDoCliente(err.message || err) };
     console.error('[ixc-sync] OS:', resultado.erro);
+  }
+  // contas a pagar do IXC (espelho e vínculo, só leitura): a cada 15 min, se sobrar tempo nesta rodada
+  if (PAGAR_MODOS_LEITURA.includes(cfg.pagar_modo) && (!cfg.pagar_em || agora - Date.parse(cfg.pagar_em) > PAGAR_CADA_MS)
+      && prazo - Date.now() > 25e3) {
+    try {
+      const p = await rodarPagar(cfg, prazo);
+      resultado.pagar = { ok: p.ok, lidos: p.lidos, novos: p.novos, alterados: p.alterados, pulado: p.pulado, erro: p.erro, ms: p.ms };
+    } catch (err) { resultado.pagar = { ok: false, erro: semDadosDoCliente(err.message || err) }; }
+    etapa('pagar');
   }
   resultado.ms = Date.now() - agora;
   await sb('ixc_sync_config?id=eq.1', {
@@ -662,6 +705,9 @@ async function quemChama(req) {
 // Usuários › Módulos: esta tela é "só ver" para quem chama? (a mesma regra de soVerBarra(dono) no MoviOne)
 export const soVe = (quem, tela) => !!quem && quem.perfil !== 'admin'
   && Array.isArray(quem.modulos) && Array.isArray(quem.modulos_ver) && quem.modulos_ver.includes(tela);
+// pode alterar o Contas a Pagar (a mesma regra da tela: Usuários › Módulos, sem "só ver")
+export const podeContas = quem => !!quem && (quem.perfil === 'admin' || (quem.perfil === 'operador'
+  && (!Array.isArray(quem.modulos) || quem.modulos.includes('contas')) && !soVe(quem, 'contas')));
 
 async function rodar(cfg, { manual = null } = {}) {
   const agora = Date.now();
@@ -810,7 +856,22 @@ async function handler(req, res) {
         tecnicos_ixc: (tecs || []).filter(t => t.status !== 'inativo').map(t => ({ nome: t.nome, ixc: t.ixc_funcionario_id ? (nomeIxc.get(String(t.ixc_funcionario_id)) || `#${t.ixc_funcionario_id}`) : null })) };
     };
     if (acao === 'status') return res.status(200).json(await comFuncionarios(statusDe(cfg, quem)));
+    // ---- Contas a Pagar › IXC: ler o pagar do IXC agora (Etapa 1, só leitura no IXC) ----
+    if (acao === 'pagar.sincronizar') {
+      if (!podeContas(quem)) return res.status(403).json({ erro: 'Seu usuário só pode ver o Contas a Pagar, sem alterar.' });
+      if (!PAGAR_MODOS_LEITURA.includes(cfg.pagar_modo)) return res.status(400).json({ erro: 'A leitura do contas a pagar do IXC está desligada.' });
+      return res.status(200).json(await rodarPagar(cfg, Date.now() + 45e3, { manual: quem.nome }));
+    }
     if (quem.perfil !== 'admin') return res.status(403).json({ erro: 'só o administrador muda a sincronização automática' });
+    // contas a pagar do IXC: desligado / prévia (só lê). Teste e ativo gravam no IXC e chegam com a Etapa 2.
+    if (acao === 'pagar_salvar') {
+      const modo = String(b.pagar_modo || '');
+      if (!['desligado', 'previa'].includes(modo)) return res.status(400).json({ erro: 'modo inválido: por enquanto só desligado ou prévia' });
+      const novo = await sb('ixc_sync_config?id=eq.1', { method: 'PATCH', prefer: 'return=representation',
+        body: { pagar_modo: modo, ...(modo !== cfg.pagar_modo ? { pagar_em: null } : {}), atualizado_em: new Date().toISOString(), atualizado_por: quem.nome } });
+      const c = (novo && novo[0]) || cfg;
+      return res.status(200).json({ ok: true, pagar_modo: c.pagar_modo });
+    }
 
     if (acao === 'salvar') {
       const intervalo = Number(b.intervalo_min);
