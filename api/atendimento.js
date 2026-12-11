@@ -724,7 +724,7 @@ async function desbloquearContato(e, user, body) {
 // IXC — leitura/escrita (mesmo padrão dos outros proxies do moviOn)
 // Auth: Basic base64(IXC_USER:IXC_TOKEN) — o token sozinho NÃO funciona.
 // ============================================================================
-async function ixc(e, endpoint, params = {}, metodo = 'listar') {
+async function ixc(e, endpoint, params = {}, metodo = 'listar', ms = 20000) {
   if (!e.IXC_USER || !e.IXC_TOKEN) throw new Error('IXC não configurado (IXC_USER / IXC_TOKEN).');
   const auth = Buffer.from(`${e.IXC_USER}:${e.IXC_TOKEN}`).toString('base64');
   const r = await fetchComPrazo(`${e.IXC_URL}/webservice/v1/${endpoint}`, {
@@ -735,7 +735,7 @@ async function ixc(e, endpoint, params = {}, metodo = 'listar') {
       ixcsoft: metodo,
     },
     body: JSON.stringify(params),
-  });
+  }, ms);
   const txt = await r.text();
   if (!r.ok) throw new Error(`IXC ${r.status}: ${txt.slice(0, 300)}`);
   try { return JSON.parse(txt); } catch { return { raw: txt }; }
@@ -745,7 +745,7 @@ async function ixc(e, endpoint, params = {}, metodo = 'listar') {
 // Procura recursivamente qualquer string EMV que comece com "0002".
 // Envio de arquivo (boleto em PDF) e imagem (QR do Pix) pela Evolution.
 // `media` vai em base64 puro, sem o prefixo data:.
-async function waEnviarMidia(e, fone, { base64, tipo = 'document', mimetype, nomeArquivo, legenda }) {
+async function waEnviarMidia(e, fone, { base64, tipo = 'document', mimetype, nomeArquivo, legenda }, { ms = 45000, tentativas = 3 } = {}) {
   if (!e.EVO_URL || !e.EVO_KEY || !e.EVO_INST) throw new Error('Evolution API não configurada.');
   const limpo = String(base64 || '').replace(/^data:[^;]+;base64,/, '');
   if (!limpo) throw new Error('Arquivo vazio.');
@@ -757,7 +757,7 @@ async function waEnviarMidia(e, fone, { base64, tipo = 'document', mimetype, nom
     media: limpo,
     fileName: nomeArquivo || 'arquivo.pdf',
     caption: legenda || '',
-  }, 45000);
+  }, ms, tentativas);
 }
 
 /* Áudio de voz tem endpoint PRÓPRIO na Evolution. Mandado por sendMedia, ele
@@ -1569,6 +1569,45 @@ async function notasDasFaturas(e, faturas, { vendasCliente = null } = {}) {
 
 // as notas de UMA fatura, conferindo que ela é do cliente da conversa:
 // nota fiscal tem nome, documento e endereço de quem paga
+/* Envio manual de fatura (painel do MoviTalk): pede ao IXC o PDF ou o Pix
+   dentro do tempo que sobra na função. Em 11/12 o IXC passou de 20 s para gerar
+   o boleto/Pix e três envios caíram com "Tempo esgotado após 20s"; o prazo fixo
+   de 20 s fica para as outras consultas. Devolve o que o IXC deu e quanto levou,
+   ou o motivo de não ter dado (sem nada do cliente: só tipo, mensagem e chaves). */
+export function formatoRespostaIxc(r) {
+  if (!r || typeof r !== 'object') return typeof r;
+  const msg = r.message || r.mensagem || null;
+  return [r.type ? `type=${String(r.type).slice(0, 20)}` : null, msg ? `msg=${String(msg).replace(/\s+/g, ' ').slice(0, 120)}` : null,
+    `chaves=${Object.keys(r).slice(0, 12).join(',')}`].filter(Boolean).join(' · ');
+}
+export async function cobrancaDoIxc(e, tipo, faturaId, msMax, chamarIxc = ixc) {
+  const t = Date.now();
+  const ms = () => Date.now() - t;
+  let r;
+  try {
+    r = tipo === 'pdf'
+      ? await chamarIxc(e, 'get_boleto', { boletos: String(faturaId), juros: 'N', multa: 'N', atualiza_boleto: 'N', tipo_boleto: 'arquivo', base64: 'S' }, 'listar', msMax)
+      : await chamarIxc(e, 'get_pix', { id_areceber: String(faturaId) }, 'listar', msMax);
+  } catch (err) {
+    const msg = String((err && err.message) || err);
+    return { ok: false, motivo: /Tempo esgotado/i.test(msg) ? 'demorou' : 'erro', erro: msg.slice(0, 200), ms: ms() };
+  }
+  if (tipo === 'pdf') {
+    const b64 = acharBase64(r);
+    return b64 ? { ok: true, b64, ms: ms() } : { ok: false, motivo: 'sem_pdf', erro: 'o IXC respondeu sem o PDF · ' + formatoRespostaIxc(r), ms: ms() };
+  }
+  const pix = acharPix(r);
+  return pix ? { ok: true, pix, qr: acharBase64(r), ms: ms() } : { ok: false, motivo: 'sem_pix', erro: 'o IXC respondeu sem o Pix · ' + formatoRespostaIxc(r), ms: ms() };
+}
+// o que o atendente lê quando o IXC não deu a cobrança (só o fato, sem adivinhar a causa)
+export function textoFalhaCobranca(tipo, f) {
+  const oque = tipo === 'pdf' ? 'o PDF' : 'o Pix';
+  if (f.motivo === 'demorou') return `O IXC não respondeu em ${Math.round(f.ms / 1000)} s ao gerar ${oque} desta fatura. Nada foi enviado ao cliente.`;
+  if (f.motivo === 'sem_pdf') return 'O IXC não retornou o PDF do boleto. Verifique se a fatura tem boleto gerado. Nada foi enviado ao cliente.';
+  if (f.motivo === 'sem_pix') return 'Não consegui gerar o Pix desta fatura no IXC. Nada foi enviado ao cliente.';
+  return `O IXC recusou ${oque}: ${String(f.erro || '').slice(0, 160)}. Nada foi enviado ao cliente.`;
+}
+
 async function notasDaFatura(e, faturaId, clienteIxc) {
   if (!clienteIxc) return { notas: [], erro: 'vincule o cadastro do cliente a esta conversa antes' };
   const d = await ixc(e, 'fn_areceber', { qtype: 'fn_areceber.id', query: String(faturaId), oper: '=', rp: '1' });
@@ -10593,6 +10632,7 @@ async function handler(req, res) {
 
       // envia a cobrança escolhida ao cliente: PDF, Pix ou código de barras
       case 'fatura.enviar': {
+        const t0 = inicioReq;   // o prazo da Vercel conta do começo da requisição (login e leituras incluídos)
         const id = Number(body.conversa_id);
         const faturaId = String(body.fatura_id || '').trim();
         const tipo = String(body.tipo || '').trim();          // pdf | pix | barras | nota
@@ -10610,13 +10650,23 @@ async function handler(req, res) {
           });
         };
 
-        // a nota fiscal: sozinha (tipo "nota") ou junto da cobrança (com_nota)
+        /* Tempo: a função tem 60 s e o IXC às vezes passa de 20 s para gerar o PDF
+           ou o Pix. O item principal (PDF, Pix, código de barras) sai primeiro, com o
+           tempo que sobra; a nota fiscal que vai junto (com_nota) vem depois, se
+           ainda houver tempo. Cada tentativa fica em atend_fluxo_logs (node_tipo
+           'envio_manual'): o tempo do IXC e, na falha, o motivo. */
+        const PRAZO_MS = 54e3;
+        const resta = (reserva = 0) => Math.max(3e3, PRAZO_MS - (Date.now() - t0) - reserva);
+        const tentativa = (resultado, erro, extra = {}) => logFluxo(e, { conversa_id: id, node_tipo: 'envio_manual', conector: 'fatura.' + tipo,
+          entrada: faturaId, resultado, erro: erro ? String(erro).slice(0, 300) : null, ms: Date.now() - t0, ...extra });
+
+        // a nota fiscal sozinha (tipo "nota"): é o item principal
         let nfDaFatura = null;
-        if (tipo === 'nota' || body.com_nota === true) {
-          // falha ao achar a nota nunca segura a cobrança que vai junto
+        if (tipo === 'nota') {
           try { nfDaFatura = await notasDaFatura(e, faturaId, c.cliente_ixc_id); }
           catch (err) { nfDaFatura = { notas: [], erro: String(err.message || err).slice(0, 200) }; }
-          if (tipo === 'nota' && !nfDaFatura.notas.length) {
+          if (!nfDaFatura.notas.length) {
+            await tentativa('sem_nota', nfDaFatura.erro || 'sem nota emitida');
             return res.status(200).json({ ok: false, error: nfDaFatura.erro
               ? 'Não consegui a nota fiscal no IXC: ' + nfDaFatura.erro
               : 'Esta fatura ainda não tem nota fiscal emitida no IXC.' });
@@ -10624,26 +10674,35 @@ async function handler(req, res) {
         }
 
         if (tipo === 'pdf') {
-          const r = await ixc(e, 'get_boleto', {
-            boletos: faturaId, juros: 'N', multa: 'N', atualiza_boleto: 'N',
-            tipo_boleto: 'arquivo', base64: 'S',
-          }, 'listar');
-          const b64 = acharBase64(r);
-          if (!b64) return res.status(200).json({ ok: false, error: 'O IXC não retornou o PDF do boleto. Verifique se a fatura tem boleto gerado.' });
+          // reserva ~10 s para o WhatsApp receber o arquivo
+          const g = await cobrancaDoIxc(e, 'pdf', faturaId, resta(10e3));
+          if (!g.ok) {
+            await tentativa(g.motivo, g.erro, { resultado: `${g.motivo} · IXC ${Math.round(g.ms / 1000)} s` });
+            return res.status(200).json({ ok: false, error: textoFalhaCobranca('pdf', g) });
+          }
           const legenda = String(body.legenda || '').trim() || 'Segue sua fatura em PDF. 📄';
-          await waEnviarMidia(e, c.contato_fone, {
-            base64: b64, tipo: 'document', mimetype: 'application/pdf',
-            nomeArquivo: `fatura-${faturaId}.pdf`, legenda,
-          });
+          try {
+            await waEnviarMidia(e, c.contato_fone, {
+              base64: g.b64, tipo: 'document', mimetype: 'application/pdf',
+              nomeArquivo: `fatura-${faturaId}.pdf`, legenda,
+            }, { ms: resta(1e3), tentativas: resta() > 30e3 ? 2 : 1 });
+          } catch (err) {
+            await tentativa('whatsapp', 'WhatsApp: ' + err.message, { resultado: `whatsapp · IXC ${Math.round(g.ms / 1000)} s` });
+            throw err;
+          }
           await registrar(`📄 Fatura #${faturaId} enviada em PDF`, 'documento');
+          await tentativa('ok', null, { resultado: `ok · IXC ${Math.round(g.ms / 1000)} s` });
         }
 
         if (tipo === 'pix') {
-          const g = await ixc(e, 'get_pix', { id_areceber: faturaId }, 'listar');
-          const pix = acharPix(g);
-          if (!pix) return res.status(200).json({ ok: false, error: 'Não consegui gerar o Pix desta fatura no IXC.' });
+          const gp = await cobrancaDoIxc(e, 'pix', faturaId, resta(10e3));
+          if (!gp.ok) {
+            await tentativa(gp.motivo, gp.erro, { resultado: `${gp.motivo} · IXC ${Math.round(gp.ms / 1000)} s` });
+            return res.status(200).json({ ok: false, error: textoFalhaCobranca('pix', gp) });
+          }
+          const pix = gp.pix;
           // se o IXC devolver a imagem do QR junto, manda também
-          const qr = acharBase64(g);
+          const qr = gp.qr;
           if (qr) {
             try {
               await waEnviarMidia(e, c.contato_fone, {
@@ -10663,7 +10722,8 @@ async function handler(req, res) {
               body: { conversa_id: id, direcao: 'out', conteudo: s.texto, autor_id: user.id, wa_id: s.wa, status: 'enviado' },
             });
           }
-          if (!r.ok) throw r.erro;
+          if (!r.ok) { await tentativa('whatsapp', 'WhatsApp: ' + String((r.erro && r.erro.message) || r.erro), { resultado: `whatsapp · IXC ${Math.round(gp.ms / 1000)} s` }); throw r.erro; }
+          await tentativa('ok', null, { resultado: `ok · IXC ${Math.round(gp.ms / 1000)} s` });
         }
 
         if (tipo === 'barras') {
@@ -10677,11 +10737,21 @@ async function handler(req, res) {
           });
         }
 
+        // a nota fiscal junto da cobrança (com_nota): depois do item principal, se ainda houver tempo;
+        // falha ao achar a nota nunca segura a cobrança que já foi
+        if (tipo !== 'nota' && body.com_nota === true) {
+          if (resta() < 15e3) nfDaFatura = { notas: [], erro: 'faltou tempo para buscar a nota agora: envie pelo botão "Só a nota fiscal"' };
+          else {
+            try { nfDaFatura = await notasDaFatura(e, faturaId, c.cliente_ixc_id); }
+            catch (err) { nfDaFatura = { notas: [], erro: String(err.message || err).slice(0, 200) }; }
+          }
+        }
         let nota = null;
         if (nfDaFatura) {
-          nota = nfDaFatura.notas.length
+          const semTempo = tipo !== 'nota' && nfDaFatura.notas.length && resta() < 12e3;
+          nota = nfDaFatura.notas.length && !semTempo
             ? await enviarNotasFiscais(e, id, c.contato_fone, nfDaFatura.notas, user.id)
-            : { enviadas: [], falhas: [], motivo: nfDaFatura.erro || 'sem nota emitida' };
+            : { enviadas: [], falhas: [], motivo: semTempo ? 'faltou tempo para mandar a nota agora: envie pelo botão "Só a nota fiscal"' : (nfDaFatura.erro || 'sem nota emitida') };
           if (tipo === 'nota' && !nota.enviadas.length) {
             return res.status(200).json({ ok: false, error: 'A nota fiscal não saiu: ' + nota.falhas.join(' | ') });
           }
