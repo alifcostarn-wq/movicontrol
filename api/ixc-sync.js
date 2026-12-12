@@ -628,7 +628,7 @@ async function acaoOnu(acao, b, req, res) {
   const registrar = (resultado, mensagem = null, dados = null) => noMaximo(sb('ixc_onu_eventos', { method: 'POST', prefer: 'return=minimal',
     body: { acao, os_id: idValido(b.os_id), tecnico_id: idValido(tec.id), resultado, mensagem: mensagem ? String(mensagem).slice(0, 600) : null, dados } }).catch(() => null), 3e3);
   const pedido = () => (['onu.autorizar', 'onu.desautorizar'].includes(acao)
-    ? { login: idValido(b.login), olt: idValido(b.olt), serial: serialLimpo(b.serial) || null, caixa: idValido(b.caixa), porta: Number.parseInt(b.porta, 10) || null, perfil: idValido(b.perfil) }
+    ? { login: idValido(b.login), olt: idValido(b.olt), serial: serialLimpo(b.serial) || null, fibra: idValido(b.fibra), caixa: idValido(b.caixa), porta: Number.parseInt(b.porta, 10) || null, perfil: idValido(b.perfil) }
     : acao === 'onu.continuar' ? { autorizacao: idValido(b.id) } : null);
   try {
     if (acao === 'onu.inicio') {
@@ -644,7 +644,7 @@ async function acaoOnu(acao, b, req, res) {
     if (acao === 'onu.portas') return res.status(200).json(await portasDaCaixa(io, { tec, osId: b.os_id, caixa: b.caixa, cfg }));
     if (acao === 'onu.autorizar') return res.status(200).json(await autorizarOnu(io, { tec, osId: b.os_id, cfg, loginId: b.login, olt: b.olt, serial: b.serial, caixaId: b.caixa, porta: b.porta, perfilId: b.perfil }));
     if (acao === 'onu.continuar') return res.status(200).json(await continuarOnu(io, { tec, id: b.id, repetir: b.repetir === true }));
-    if (acao === 'onu.desautorizar') return res.status(200).json(await desautorizarOnu(io, { tec, osId: b.os_id, cfg, loginId: b.login, serial: b.serial }));
+    if (acao === 'onu.desautorizar') return res.status(200).json(await desautorizarOnu(io, { tec, osId: b.os_id, cfg, loginId: b.login, serial: b.serial, fibraId: b.fibra }));
     return res.status(400).json({ erro: 'ação desconhecida' });
   } catch (err) {
     if (err instanceof ErroOnu) {

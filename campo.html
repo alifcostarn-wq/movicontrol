@@ -3025,7 +3025,7 @@ async function abrirOnu(osId, modo){
     $('onu-sub').textContent = `${ini.cliente}${ini.os_numero?` · OS ${ini.os_numero}`:''}`;
     if(_onu.modo==='trocar'){
       // na troca, começa pelo login que tem ONU (o da OS, se ele tiver)
-      const comOnu = ini.logins.filter(l=>l.onu);
+      const comOnu = ini.logins.filter(l=>l.onu || (l.sem_onu||[]).length);
       const alvo = comOnu.find(l=>l.da_os) || comOnu[0];
       if(alvo) _onu.login = alvo.id;
       onuPintarTroca();
@@ -3071,7 +3071,7 @@ function _onuOp(h, destaque){
 function _onuHist(){
   const o = _onu, i = o && o.ini; if(!i) return '';
   const l = (i.logins||[]).find(x => x.id===o.login) || (i.logins||[])[0];
-  const agora = l ? `<div class="onu-hist-agora">Agora no IXC: login <b>${_oe(l.login)}</b> ${l.onu ? `com a ONU <b>${_oe(l.onu)}</b> cadastrada` : '<b>sem ONU</b> cadastrada'}.</div>` : '';
+  const agora = l ? `<div class="onu-hist-agora">Agora no IXC: login <b>${_oe(l.login)}</b> ${l.onu ? `com a ONU <b>${_oe(l.onu)}</b> cadastrada` : (l.sem_onu||[]).length ? `sem ONU, mas ainda com o <b>cadastro de fibra ${l.sem_onu.map(_oe).join(', ')}</b> vazio (precisa excluir)` : '<b>sem ONU</b> cadastrada'}.</div>` : '';
   const h = i.historico || [];
   if(!h.length) return agora ? `<div class="onu-hist">${agora}</div>` : '';
   return `<div class="onu-hist"><div class="onu-hist-tit">📋 Últimas operações de ONU deste cliente</div>
@@ -3130,7 +3130,8 @@ function onuPintarForm(){
   $('onu-body').innerHTML = `${_onuAviso()}
     <div class="row-sec"><div class="drow"><span class="dlab">ONU</span><span class="dval mono">${_oe(x.serial)}</span></div>
       <div class="drow"><span class="dlab">OLT</span><span class="dval">${_oe(x.olt_nome || ('OLT '+x.olt))} · placa ${_oe(x.slot)} · PON ${_oe(x.pon)}</span></div></div>
-    ${login && login.onu ? `<div class="alert warn">Este login já tem a ONU <b>${_oe(login.onu)}</b> cadastrada no IXC. Para trocar, desautorize a antiga primeiro.<button class="btn-full btn-amb" style="margin-top:8px;min-height:44px;padding:10px" onclick="onuIrTroca()">🔁 Trocar: desautorizar a ONU antiga</button></div>`:''}
+    ${login && login.onu ? `<div class="alert warn">Este login já tem a ONU <b>${_oe(login.onu)}</b> cadastrada no IXC. Para trocar, desautorize a antiga primeiro.<button class="btn-full btn-amb" style="margin-top:8px;min-height:44px;padding:10px" onclick="onuIrTroca()">🔁 Trocar: desautorizar a ONU antiga</button></div>`
+      : login && (login.sem_onu||[]).length ? `<div class="alert warn">Este login ainda tem o <b>cadastro de fibra ${login.sem_onu.map(_oe).join(', ')}</b> sem ONU (sobrou de uma desautorização). O IXC não deixa autorizar outra ONU enquanto ele existir.<button class="btn-full btn-amb" style="margin-top:8px;min-height:44px;padding:10px" onclick="onuIrTroca()">🗑 Excluir o cadastro sem ONU</button></div>`:''}
     <label class="flabel" for="onu-login">Login do cliente</label>
     <select class="finput" id="onu-login" onchange="_onu.login=this.value;onuPintarForm()">${i.logins.map(l=>`<option value="${_oe(l.id)}" ${l.id===o.login?'selected':''}>${_oe(l.login)}${l.ativo?'':' (inativo)'}${l.onu?' — já tem ONU':''}</option>`).join('')}</select>
     <label class="flabel" for="onu-cx">Caixa (CTO)</label>
@@ -3146,7 +3147,7 @@ function onuPintarForm(){
       ${i.perfis.map(p=>`<option value="${_oe(p.id)}" ${p.id===o.perfil?'selected':''}>${_oe(p.nome)}</option>`).join('')}
     </select>
     <div style="font-size:11.5px;color:var(--tx3);margin-top:6px">Já vem o perfil que o escritório mais usa nesta OLT. Só troque se souber que é outro.</div>
-    <button class="btn-full btn-green" onclick="onuAutorizar()" ${login && login.onu ? 'disabled':''}>${i.simulacao?'Simular autorização':'✅ Autorizar esta ONU'}</button>
+    <button class="btn-full btn-green" onclick="onuAutorizar()" ${login && (login.onu || (login.sem_onu||[]).length) ? 'disabled':''}>${i.simulacao?'Simular autorização':'✅ Autorizar esta ONU'}</button>
     <button class="btn-full btn-ghost" onclick="onuPintarLista()" style="margin-top:6px">‹ Escolher outra ONU</button>`;
 }
 async function onuCaixa(id, manterPorta){
@@ -3167,7 +3168,7 @@ function onuPintarAndamento(extra){
   const fechar = `<button class="btn-full btn-ghost" onclick="_onu.rodando=false;fecharOnu()" style="margin-top:6px">Fechar</button>`;
   let fim = '';
   if(a.status==='concluida') fim = troca
-    ? `<div class="alert" role="status" style="margin-top:12px">✅ ONU <b>${_oe(a.serial)}</b> desautorizada na OLT e excluída do login do cliente.${a.erro?`<br>${_oe(a.erro)}`:''}<br>Agora ligue a ONU nova na fibra e autorize.</div>
+    ? `<div class="alert" role="status" style="margin-top:12px">✅ ${a.sem_onu ? `Cadastro de fibra <b>${_oe(a.fibra_id)}</b> (sem ONU) excluído do login do cliente.` : `ONU <b>${_oe(a.serial)}</b> desautorizada na OLT e excluída do login do cliente.`}${a.erro?`<br>${_oe(a.erro)}`:''}<br>Agora ligue a ONU nova na fibra e autorize.</div>
        <button class="btn-full btn-green" onclick="onuDepoisDaTroca()">📡 Autorizar a ONU nova</button>${fechar}`
     : `<div class="alert" role="status" style="margin-top:12px">✅ ONU <b>${_oe(a.serial)}</b> autorizada no IXC.${a.erro?`<br>${_oe(a.erro)}`:''} Confira o sinal e a navegação do cliente.</div><button class="btn-full btn-green" onclick="_onu.rodando=false;fecharOnu()">Concluir</button>`;
   else if(a.status==='incerta') fim = troca
@@ -3179,9 +3180,10 @@ function onuPintarAndamento(extra){
       ${fechar}`;
   else if(a.status==='falhou' || a.status==='nao_confirmada') fim = `<div class="alert red" role="alert" style="margin-top:12px">${_oe(a.erro||(troca?'Não foi possível trocar a ONU.':'Não foi possível autorizar.'))}</div>`
       // recomeçar a troca só se a 1ª etapa não andou (com a ONU já fora da OLT, o escritório exclui o cadastro)
-      + (troca && a.status==='falhou' && a.etapa==='validado' ? `<button class="btn-full btn-amb" onclick="_onu.rodando=false;onuDesautorizar()">🔁 Tentar a troca de novo</button>${fechar}` : `<button class="btn-full btn-ghost" onclick="_onu.rodando=false;fecharOnu()">Fechar</button>`);
-  else fim = `<div style="font-size:12.5px;color:var(--tx3);margin-top:12px;line-height:1.5" role="status">${troca?'Desautorizando a ONU antiga na OLT e excluindo do login':'Gravando na OLT'}. Cada etapa pode levar até 1 minuto — <b>não feche o app</b>.</div>`;
-  $('onu-body').innerHTML = `<div class="row-sec"><div class="drow"><span class="dlab">${troca?'ONU que sai':'ONU'}</span><span class="dval mono">${_oe(a.serial)}</span></div></div>${passos}${fim}`;
+      + (troca && a.status==='falhou' && a.sem_onu ? `<button class="btn-full btn-amb" onclick="_onu.rodando=false;onuExcluirCadastro('${_oe(a.fibra_id)}')">🔁 Tentar excluir de novo</button>${fechar}`
+        : troca && a.status==='falhou' && a.etapa==='validado' ? `<button class="btn-full btn-amb" onclick="_onu.rodando=false;onuDesautorizar()">🔁 Tentar a troca de novo</button>${fechar}` : `<button class="btn-full btn-ghost" onclick="_onu.rodando=false;fecharOnu()">Fechar</button>`);
+  else fim = `<div style="font-size:12.5px;color:var(--tx3);margin-top:12px;line-height:1.5" role="status">${a.sem_onu?'Excluindo o cadastro sem ONU do login':troca?'Desautorizando a ONU antiga na OLT e excluindo do login':'Gravando na OLT'}. Cada etapa pode levar até 1 minuto — <b>não feche o app</b>.</div>`;
+  $('onu-body').innerHTML = `<div class="row-sec"><div class="drow"><span class="dlab">${a.sem_onu?'Cadastro que sai':troca?'ONU que sai':'ONU'}</span><span class="dval mono">${_oe(a.serial)}</span></div></div>${passos}${fim}`;
 }
 function onuPintarSimulacao(){
   const e = _onu.aut.enviado || {};
@@ -3263,6 +3265,16 @@ function onuPintarTroca(){
   const l = i.logins.find(x=>x.id===o.login) || i.logins[0];
   const sel = i.logins.length>1 ? `<label class="flabel" for="onu-login-t">Login do cliente</label>
     <select class="finput" id="onu-login-t" onchange="_onu.login=this.value;onuPintarTroca()">${i.logins.map(x=>`<option value="${_oe(x.id)}" ${x.id===l.id?'selected':''}>${_oe(x.login)}${x.ativo?'':' (inativo)'}${x.onu?' — ONU '+_oe(x.onu):' — sem ONU'}</option>`).join('')}</select>` : '';
+  if(!l.onu && (l.sem_onu||[]).length){
+    // desautorizada pelo IXC, a ONU sai do cadastro, mas o cadastro fica preso ao login
+    // e o IXC recusa a ONU nova ("Login já está vinculado no Cliente Fibra ID")
+    const sem = l.sem_onu;
+    $('onu-body').innerHTML = `${_onuAviso()}${_onuHist()}${sel}
+      <div class="alert warn" style="margin-top:${sel?'10px':'0'}">Este login não tem ONU, mas ainda tem o <b>cadastro de fibra ${sem.map(_oe).join(', ')}</b> vazio, que sobrou de uma desautorização. Enquanto ele existir, o IXC não deixa autorizar outra ONU neste login.</div>
+      ${sem.map(id=>`<button class="btn-full btn-red" onclick="onuExcluirCadastro('${_oe(id)}')">🗑 Excluir o cadastro ${_oe(id)} do login</button>`).join('')}
+      <button class="btn-full btn-ghost" onclick="fecharOnu()" style="margin-top:6px">Cancelar</button>`;
+    return;
+  }
   if(!l.onu){
     $('onu-body').innerHTML = `${_onuAviso()}${_onuHist()}${sel}
       <div style="padding:16px 4px;text-align:center;color:var(--tx3);font-size:13.5px;line-height:1.5">${i.logins.length>1?'Este login':'O login do cliente'} não tem ONU cadastrada no IXC: não há o que desautorizar.</div>
@@ -3293,6 +3305,22 @@ async function onuDesautorizar(){
   $('onu-body').innerHTML = _onuEspera('Conferindo a ONU no IXC…');
   try{
     o.aut = await onuApi('onu.desautorizar', { os_id:o.osId, login:o.login, serial:l.onu });
+  }catch(e){
+    o.rodando = false;
+    if(_onu===o) $('onu-body').innerHTML = `<div class="alert red" role="alert">${_oe(e.message)}</div><button class="btn-full btn-ghost" onclick="onuPintarTroca()">‹ Voltar</button>`;
+    return;
+  }
+  if(o.aut.simulacao){ o.rodando = false; onuPintarSimulacaoTroca(); return; }
+  await onuSeguir();
+}
+async function onuExcluirCadastro(fibra){
+  const o = _onu; if(!o || o.rodando) return;
+  const l = o.ini.logins.find(x=>x.id===o.login); if(!l) return;
+  if(!o.ini.simulacao && !confirm(`Excluir do login ${l.login} o cadastro de fibra ${fibra}, que está sem ONU?\n\nDepois disso dá para autorizar a ONU nova.`)) return;
+  o.rodando = true; o.aut = null;
+  $('onu-body').innerHTML = _onuEspera('Conferindo o cadastro no IXC…');
+  try{
+    o.aut = await onuApi('onu.desautorizar', { os_id:o.osId, login:o.login, fibra });
   }catch(e){
     o.rodando = false;
     if(_onu===o) $('onu-body').innerHTML = `<div class="alert red" role="alert">${_oe(e.message)}</div><button class="btn-full btn-ghost" onclick="onuPintarTroca()">‹ Voltar</button>`;

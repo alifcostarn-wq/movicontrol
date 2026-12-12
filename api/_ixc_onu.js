@@ -36,6 +36,12 @@
 // Erro inesperado numa etapa (ex.: o banco recusou gravar) solta a trava na hora.
 // A tela inicial traz as últimas operações do cliente (inicioOnu.historico): o
 // técnico vê o que foi autorizado, desautorizado e excluído, e o que faltou.
+//
+// CADASTRO SEM ONU: desautorizada pelo IXC, a ONU sai do cadastro de fibra (sem
+// serial, placa/PON 0), mas o cadastro continua preso ao login — e o IXC recusa
+// outra ONU no login ("Login já está vinculado no Cliente Fibra ID: N"). O app
+// mostra esse cadastro e o exclui pela troca, começando direto na exclusão (não
+// há ONU na OLT para desautorizar); autorizar com ele no login é recusado antes.
 // ============================================================================
 import { idValido } from './_ixc_espelho.js';
 
@@ -226,7 +232,9 @@ export async function inicioOnu(io, { tec, osId, cfg }) {
       const tem = doLogin[0];                                       // o mais novo
       const cx = tem ? caixas.find(c => c.id === tem.id_caixa_ftth) : null;
       // de onde a ONU atual está ligada: para mostrar na troca e reaproveitar caixa e porta na ONU nova
-      return { ...l, onu: tem ? tem.mac : null, onus_no_login: doLogin.length,
+      // cadastro de fibra sem ONU (sobrou de uma desautorização): precisa sair antes da ONU nova
+      const semOnu = fibras.filter(f => f.id_login === l.id && !f.mac).map(f => f.id);
+      return { ...l, onu: tem ? tem.mac : null, onus_no_login: doLogin.length, sem_onu: semOnu,
         onu_local: tem ? { olt: tem.id_transmissor || null, slot: tem.slotno, pon: tem.ponno, caixa_id: cx ? cx.id : null, caixa: cx ? cx.nome : null, porta: inteiro(tem.porta_ftth) } : null };
     }),
     olts: olts.map(o => ({ id: o, perfil: perfilPadrao(fibras, o) })),
@@ -363,8 +371,11 @@ export function paraOApp(a) {
   if (a.tipo === 'desautorizar') {
     const feitas = ['desautorizado', 'excluido', 'conferido'];
     const ate = feitas.indexOf(a.etapa), e = a.enviado || {};
-    return { ok: true, tipo: 'desautorizar', id: a.id, status: a.status, etapa: a.etapa, simulacao: !!a.simulacao, serial: a.serial, fibra_id: a.fibra_id || null, quando: a.atualizado_em || a.criado_em || null,
-      passos: feitas.map((et, i) => ({ etapa: et, texto: ETAPAS_TROCA[et], feito: i <= ate })),
+    const semOnu = e.acao === 'excluir_cadastro_sem_onu';
+    const textos = semOnu ? { desautorizado: 'Sem ONU na OLT (o cadastro já estava desautorizado)', excluido: `Cadastro de fibra ${a.fibra_id} excluído do login do cliente no IXC`, conferido: 'Conferido: o login ficou livre para a ONU nova' } : ETAPAS_TROCA;
+    return { ok: true, tipo: 'desautorizar', id: a.id, status: a.status, etapa: a.etapa, simulacao: !!a.simulacao, sem_onu: semOnu,
+      serial: semOnu ? `cadastro ${a.fibra_id} (sem ONU)` : a.serial, fibra_id: a.fibra_id || null, quando: a.atualizado_em || a.criado_em || null,
+      passos: feitas.map((et, i) => ({ etapa: et, texto: textos[et], feito: i <= ate })),
       continuar: a.status === 'andamento', erro: a.erro || null, enviado: a.enviado || null, pode_repetir: a.status === 'incerta',
       // onde a ONU antiga estava: a ONU nova pode ir na mesma caixa e porta
       antiga: { olt: e.id_transmissor || a.olt_id || null, caixa_id: e.id_caixa_ftth || null, caixa_nome: e.caixa_nome || null, porta: inteiro(e.porta_ftth) } };
@@ -451,6 +462,9 @@ export async function autorizarOnu(io, { tec, osId, cfg, loginId, olt, serial, c
   if (foraDoLogin.length) throw erroDeOutroCadastro(foraDoLogin, ctx.logins);
   if (doLogin.length) throw new ErroOnu(`Esse login já tem a ONU ${doLogin[0].mac} cadastrada no IXC. Para trocar, desautorize a ONU antiga primeiro (botão "Trocar ONU").`, 400,
     { regra: 'login_ja_tem_onu', cadastros: doLogin.slice(0, 3).map(resumoDoCadastro) });
+  const semOnuNoLogin = fibras.filter(f => f.id_login === login.id && !f.mac);
+  if (semOnuNoLogin.length) throw new ErroOnu(`Esse login ainda tem o cadastro de fibra ${semOnuNoLogin.map(f => f.id).join(', ')} sem ONU (sobrou de uma desautorização) e o IXC não deixa autorizar outra ONU enquanto ele existir. Toque em "Excluir cadastro sem ONU" e depois autorize.`, 400,
+    { regra: 'login_com_cadastro_sem_onu', cadastros: semOnuNoLogin.slice(0, 3).map(resumoDoCadastro) });
   const jaCriado = doSerial.find(f => f.id_login === login.id) || null;
 
   const m = montarCadastro({ pendente, fibras, login, nome: ctx.nome, caixa, porta: portaN, perfil });
@@ -502,17 +516,35 @@ export async function autorizarOnu(io, { tec, osId, cfg, loginId, olt, serial, c
 
 /* TROCA DE ONU, começo: confere que a ONU escolhida está mesmo no login do
    cliente desta OS e registra a troca. As etapas no IXC vão pelo continuarOnu. */
-export async function desautorizarOnu(io, { tec, osId, cfg, loginId, serial, agora = new Date() }) {
+export async function desautorizarOnu(io, { tec, osId, cfg, loginId, serial, fibraId = null, agora = new Date() }) {
   if ((cfg.onu_modo || 'desligado') === 'desligado') throw new ErroOnu('A troca de ONU pelo app está desligada.', 403);
   const ctx = await contextoDaOs(io, tec, osId);
   const login = ctx.logins.find(l => l.id === String(loginId));
   if (!login) throw new ErroOnu('Esse login não é do cliente desta OS.');
-  if (!serialLimpo(serial)) throw new ErroOnu('Escolha a ONU que vai sair.');
+  const idCad = idValido(fibraId);
+  if (!serialLimpo(serial) && !idCad) throw new ErroOnu('Escolha a ONU que vai sair.');
   const simulacao = ehSimulacao(cfg, ctx.cliIxc);
   const [doLogin, caixas] = await Promise.all([
     lerFibras(io, { qtype: 'radpop_radio_cliente_fibra.id_login', query: login.id, oper: '=' }),
     lerCaixas(io).catch(() => []),
   ]);
+  // cadastro sem ONU (pedido pelo id): só pode ser deste login e sem serial
+  if (idCad && !serialLimpo(serial)) {
+    const v = doLogin.find(x => x.id === String(idCad) && x.id_login === login.id);
+    if (!v) throw new ErroOnu(`O cadastro de fibra ${idCad} não está mais neste login no IXC. Feche e abra de novo para atualizar.`);
+    if (v.mac) throw new ErroOnu(`O cadastro de fibra ${idCad} tem a ONU ${v.mac}: use a troca dessa ONU.`);
+    const enviado = { acao: 'excluir_cadastro_sem_onu', fibra_id: v.id, mac: null, id_transmissor: v.id_transmissor || null, slotno: v.slotno, ponno: v.ponno,
+      id_caixa_ftth: v.id_caixa_ftth || null, porta_ftth: v.porta_ftth || null, outros_cadastros_no_login: doLogin.filter(x => x.id !== v.id).length };
+    const a = await inserirAutorizacao(io, {
+      tipo: 'desautorizar', os_id: ctx.os.id, tecnico_id: tec.id, tecnico_nome: tec.nome || null, ixc_cliente_id: ctx.cliIxc, ixc_login_id: login.id, ixc_contrato_id: login.contrato,
+      olt_id: v.id_transmissor || '0', serial: `CADASTRO${v.id}`, fibra_id: v.id,
+      // sem ONU não há o que desautorizar na OLT: começa na exclusão do cadastro
+      etapa: simulacao ? 'validado' : 'desautorizado', status: simulacao ? 'simulada' : 'andamento',
+      simulacao, enviado, respostas: { desautorizar: { pulado: 'cadastro sem ONU: nada a desautorizar na OLT' } }, rodando_desde: null },
+      tec, agora, 'Esse cadastro já está sendo excluído agora. Aguarde um instante.');
+    if (!a) throw new Error('não consegui registrar a exclusão');
+    return paraOApp(a);
+  }
   const f = doLogin.find(x => x.id_login === login.id && mesmoSerial(x.mac, serial));
   if (!f || !idValido(f.id)) throw new ErroOnu('Essa ONU não está mais cadastrada neste login no IXC. Feche e abra de novo para atualizar.');
   const cx = caixas.find(c => c.id === f.id_caixa_ftth) || null;
