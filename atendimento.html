@@ -12727,7 +12727,7 @@ O WhatsApp só permite isso por cerca de dois dias depois do envio.`)) return;
     try{
       const {token}=await chamar('vendas.link',{conversa_id:c.id});
       if(!token)throw Error('Não foi possível gerar o link.');
-      await chamar('mensagens.enviar',{conversa_id:c.id,texto:'Escolha seu plano MoviOn e solicite a instalação aqui. Seu link é individual e vale por 7 dias. '+location.origin+'/planos.html#'+token});
+      await chamar('mensagens.enviar',{conversa_id:c.id,texto:'Escolha seu plano MoviOn e solicite a instalação aqui. Seu link é individual e vale por 7 dias. '+location.origin+'/cadastro.html#'+token});
       toast('Link enviado.');
     }catch(err){toast(err.message)}finally{btn.disabled=false}
   };
@@ -12735,7 +12735,28 @@ O WhatsApp só permite isso por cerca de dois dias depois do envio.`)) return;
     const out=$('#vendaResultado');
     try{
       const {venda}=await chamar('vendas.pedido',{conversa_id:c.id});
-      out.textContent=venda?[venda.situacao, ...Object.entries(venda.pedido).filter(([k])=>k!=='promocoes').map(([k,v])=>k+' · '+v),...venda.pedido.promocoes.map(p=>p.titulo)].join('\n'):'Nenhum pedido recebido.';
+      if(!venda){out.textContent='Nenhum pedido recebido.';return}
+      const nomes={cpf:'CPF',rg:'RG',nomeMae:'Nome da mãe',orgaoEmissor:'Órgão expedidor',estadoCivil:'Estado civil',telefoneAlternativo:'Telefone alternativo',referencia:'Referência',tipoImovel:'Tipo de imóvel',moradia:'Moradia',pagamento:'Pagamento preferido',responsavel:'Responsável pela visita',observacoes:'Observações',localizacao:'GPS'};
+      const linhas=Object.entries(venda.pedido).filter(([k,v])=>v&&k!=='promocoes'&&k!=='documentos').map(([k,v])=>
+        (nomes[k]||k)+' · '+(k==='localizacao'?v.latitude+', '+v.longitude:v));
+      out.textContent=[venda.situacao,...linhas,...venda.pedido.promocoes.map(p=>p.titulo)].join('\n');
+      for(const tipo of venda.pedido.documentos||[]){
+        const btn=document.createElement('button');
+        btn.className='vinc-btn';
+        btn.textContent=tipo==='documento'?'Baixar documento':'Baixar comprovante de residência';
+        btn.onclick=async()=>{
+          btn.disabled=true;
+          try{
+            const {arquivo}=await chamar('vendas.anexo',{conversa_id:c.id,tipo,recebido:venda.recebido_em});
+            const bytes=Uint8Array.from(atob(arquivo.base64),ch=>ch.charCodeAt(0));
+            const a=document.createElement('a');
+            a.href=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}));
+            a.download=tipo+'.'+(arquivo.tipo==='pdf'?'pdf':'jpg');a.click();
+            setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+          }catch(err){toast(err.message)}finally{btn.disabled=false}
+        };
+        out.append(document.createElement('br'),btn);
+      }
     }catch(err){out.textContent=err.message}
   };
   $('#mColuna').onchange=e=>{

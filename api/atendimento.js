@@ -9762,7 +9762,7 @@ async function handler(req, res) {
 
     switch (acao) {
 
-      case 'vendas.link': case 'vendas.pedido': return vendas({user,e,body,res,sbUm,lerPromocoesNoAr,motivoSemAcesso,ixc,fetchComPrazo});
+      case 'vendas.link': case 'vendas.anexo': case 'vendas.pedido': return vendas({user,e,body,res,sbUm,lerPromocoesNoAr,motivoSemAcesso,ixc,fetchComPrazo});
       case 'me':
         return res.status(200).json({ ok: true, user });
 

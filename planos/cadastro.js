@@ -24,8 +24,118 @@ const controls={
  bairro:['Bairro','Nome do bairro'],complemento:['Complemento (opcional)','Bloco, apartamento ou referência'],
  vencimento:['Vencimento da fatura'],data:['Data de instalação'],hora:['Horário preferido']
 };
+const choices={
+ estadoCivil:['Solteiro(a)','Casado(a)','Divorciado(a)','Viúvo(a)','União estável'],
+ moradia:['Próprio','Alugado','Cedido','Outro'],
+ tipoImovel:['Casa','Apartamento','Outro'],
+ pagamento:['Pix','Boleto','Cartão de crédito','Outro']
+};
+const additional={
+ estadoCivil:['Estado civil'],rg:['RG','Número do documento'],orgaoEmissor:['Órgão expedidor','Ex. SSP/RN'],
+ nomeMae:['Nome da mãe','Nome completo da mãe'],telefoneAlternativo:['Telefone alternativo','(00) 00000-0000','phone'],
+ documento:['Foto do documento'],referencia:['Ponto de referência','Ex. Ao lado da praça'],
+ moradia:['Situação do imóvel'],tipoImovel:['Tipo de imóvel'],localizacao:['Localização da instalação'],
+ comprovante:['Comprovante de residência'],pagamento:['Forma de pagamento preferida'],
+ responsavel:['Quem vai receber a equipe?','Nome do responsável pela instalação'],
+ observacoes:['Observações','Ex. Avisar na portaria ao chegar']
+};
+Object.assign(controls,additional);
+const additions=[['estadoCivil','rg','orgaoEmissor','nomeMae','telefoneAlternativo','documento'],
+ ['referencia','moradia','tipoImovel','localizacao','comprovante'],['pagamento','responsavel','observacoes']];
+additions.forEach((keys,i)=>groups[i].push(...keys));
+const arquivosCadastro=['documento','comprovante'];
+function extra(k){
+ const title=controls[k][0];
+ if(k===additions[0][0]||k===additions[1][0]||k===additions[2][0]){
+  const section=['Documentos e contato','Sobre o imóvel','Pagamento e visita'][additions.findIndex(keys=>keys[0]===k)];
+  return '<div class="optional"><h3>'+section+'</h3><small>Opcional</small></div>'+optionalField(k,title);
+ }
+ return optionalField(k,title);
+}
+function optionalField(k,title){
+ if(choices[k])return `<label class="field ${k}">${title}<select name="${k}"><option value="">Selecione</option>${choices[k].map(v=>'<option>'+v+'</option>').join('')}</select></label>`;
+ if(arquivosCadastro.includes(k))return `<section class="upload" data-file="${k}"><h4>${title}</h4>
+ <label>${icon(k==='documento'?'card':'pin')}<span>Selecionar arquivo</span><input type="file" aria-label="${title}" accept="image/jpeg,image/png,image/webp,application/pdf"></label>
+ <button type="button" hidden>Remover</button><small role="status">Foto JPG, PNG ou WebP, ou PDF de até 1,5 MB.</small></section>`;
+ if(k==='localizacao')return `<section class="gps"><h4>${title}</h4><button type="button">${icon('pin')} Usar minha localização</button><button hidden type="button">Remover</button><small role="status">Use o GPS somente se estiver no local da instalação.</small></section>`;
+ if(k==='observacoes')return `<label class="field">${title}<textarea name="observacoes" maxlength="500" rows="3" placeholder="${controls[k][1]}"></textarea></label>`;
+ return field(k);
+}
+async function prepararArquivo(file){
+ let data=file;
+ if(file.type!=='application/pdf'){
+  if(!['image/jpeg','image/webp','image/png'].includes(file.type)||file.size>20000000)throw Error('Selecione uma foto JPG, PNG ou WebP de até 20 MB.');
+  const img=await createImageBitmap(file);
+  const canvas=document.createElement('canvas'),scale=Math.min(1,2000/Math.max(img.width,img.height));
+  canvas.width=Math.round(img.width*scale);canvas.height=Math.round(img.height*scale);
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.drawImage(img,0,0,canvas.width,canvas.height);img.close();
+  for(const quality of [.9,.8,.68]){
+   data=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',quality));
+   if(data&&data.size<=1500000)break;
+  }
+ }
+ if(!data||data.size>1500000||data.size<32)throw Error('Escolha um documento válido de até 1,5 MB.');
+ if(data.type==='application/pdf'&&((await data.slice(0,5).text())!=='%PDF-'||!(await data.slice(-1024).text()).includes('%%EOF')))throw Error('Confira o arquivo PDF.');
+ return new Promise((resolve,reject)=>{
+  const reader=new FileReader();
+  reader.onerror=()=>reject(Error('Não foi possível ler o arquivo.'));
+  reader.onload=()=>resolve(reader.result.split(',')[1]);
+  reader.readAsDataURL(data);
+ });
+}
+function ativarExtras(f){
+ function atualizarBotoes(){
+  const pendente=!!f.querySelector('.upload input:disabled,.gps button:disabled');
+  f.querySelectorAll('.buttons button').forEach(btn=>btn.disabled=pendente);
+ }
+ for(const el of f.querySelectorAll('select,textarea'))el.value=dados[el.name]||'';
+ for(const box of f.querySelectorAll('.upload')){
+  const k=box.dataset.file,input=box.querySelector('input'),status=box.querySelector('small'),clear=box.querySelector('button');
+  const note=status.textContent;
+  function render(){
+   box.querySelector('span').textContent=dados[k]?'Substituir arquivo':'Selecionar arquivo';
+   status.textContent=dados[k]?mostrar(k):note;
+   clear.hidden=!dados[k];
+  }
+  clear.onclick=()=>{delete dados[k];input.value='';input.setCustomValidity('');render()};
+  input.onchange=async()=>{
+   const file=input.files[0];if(!file)return;
+   clear.onclick();input.disabled=true;status.textContent='Preparando arquivo…';
+   atualizarBotoes();
+   try{dados[k]=await prepararArquivo(file);render()}
+   catch(err){status.textContent=err.name==='InvalidStateError'?'Não foi possível abrir a foto. Tente outra.':err.message;input.setCustomValidity('Escolha outro arquivo ou remova este.');clear.hidden=false}
+   finally{input.disabled=false;atualizarBotoes()}
+  };
+  render();
+ }
+ const gps=f.querySelector('.gps');
+ if(!gps)return;
+ const [locate,clear]=gps.querySelectorAll('button'),status=gps.querySelector('small'),note=status.textContent;
+ function updateGPS(){
+  clear.hidden=!dados.localizacao;
+  status.textContent=dados.localizacao?mostrar('localizacao'):note;
+ }
+ clear.onclick=()=>{delete dados.localizacao;updateGPS()};
+ locate.onclick=()=>{
+  if(!navigator.geolocation){status.textContent='GPS indisponível. Você pode continuar sem localização.';return}
+  locate.disabled=true;atualizarBotoes();clear.hidden=true;status.textContent='Aguardando o GPS…';
+  navigator.geolocation.getCurrentPosition(({coords})=>{
+   if(!gps.isConnected)return;
+   dados.localizacao={latitude:+coords.latitude.toFixed(6),longitude:+coords.longitude.toFixed(6)};
+   locate.disabled=false;atualizarBotoes();updateGPS();
+  },()=>{
+   locate.disabled=false;atualizarBotoes();updateGPS();
+   if(!dados.localizacao)status.textContent='Localização indisponível. Você pode continuar sem GPS.';
+  },{enableHighAccuracy:true,timeout:12000});
+ };
+ updateGPS();
+}
+
 const digits=s=>s.replace(/\D/g,'');
 function formatar(k,s){
+ if(k==='telefoneAlternativo')k='telefone';
  if(!['cpf','telefone','nascimento','cep'].includes(k))return s;
  let v=digits(s);
  if(k==='telefone'&&v.startsWith('55')&&v.length>11)v=v.slice(2);
@@ -37,26 +147,28 @@ function formatar(k,s){
 function nomeData(s){return s.split('-').reverse().join('/')}
 function mostrar(k){
  const v=dados[k]||'';
+ if(k==='localizacao'&&v)return v.latitude+', '+v.longitude;
+ if(arquivosCadastro.includes(k)&&v)return v.startsWith('JVBER')?'PDF anexado':'Foto anexada';
  if(k==='data'||k==='nascimento')return nomeData(v);
  return k==='vencimento'?'Dia '+v:formatar(k,v);
 }
 function field(k){
  const [label,placeholder,symbol,complete]=controls[k];
- const tipo=k==='email'?'email':k==='telefone'?'tel':'text';
- const numerico=['cpf','nascimento','telefone','cep'].includes(k);
+ const tipo=k==='email'?'email':k.startsWith('telefone')?'tel':'text';
+ const numerico=['cpf','nascimento','telefone','telefoneAlternativo','cep'].includes(k);
  return `<label class="field ${k}">${label}<span class="entry">${symbol?icon(symbol):''}
- <input type="${tipo}" name="${k}" ${k==='complemento'?'':'required'} maxlength="${k==='uf'?2:150}" placeholder="${placeholder}" autocomplete="${complete||'off'}" ${numerico?'inputmode="numeric"':''}></span></label>`;
+ <input type="${tipo}" name="${k}" ${k==='complemento'||additional[k]?'':'required'} maxlength="${k==='uf'?2:150}" placeholder="${placeholder}" autocomplete="${complete||'off'}" ${numerico?'inputmode="numeric"':''}></span></label>`;
 }
 function radios(k,items){
  return `<fieldset><legend>${controls[k][0]}</legend><div class="opts">${items.map(v=>`<label><input type="radio" name="${k}" required value="${v}" ${String(v)===dados[k]?'checked':''}><span>${v}</span></label>`).join('')}</div></fieldset>`;
 }
 function agenda(){
  return radios('vencimento',op.vencimento)+`<label class="field data">Data de instalação<span class="entry">${icon('calendar')}<input type="date" name="data" min="${cat.min}" required></span>
- <small>A partir de ${nomeData(cat.min)}, com 3 dias corridos de antecedência.</small></label>`+radios('hora',op.hora);
+ <small>A partir de ${nomeData(cat.min)}, com 3 dias corridos de antecedência.</small></label>`+radios('hora',op.hora)+additions[2].map(extra).join('');
 }
 function revisar(){
  return groups.map((keys,i)=>`<section class="summary"><div><h3>${steps[i]}</h3><button type="button" data-edit="${i}">Editar</button></div>${keys.filter(k=>dados[k]).map(k=>`<p><span>${controls[k][0]}</span><b data-field="${k}"></b></p>`).join('')}</section>`).join('')+
- '<p class="terms">Ao enviar, você solicita a contratação e autoriza o uso dos dados pela MoviOn para o cadastro e a instalação. A equipe vai confirmar a cobertura e o horário.</p>'+
+ '<p class="terms">Ao enviar, você solicita a contratação e autoriza a MoviOn a usar os dados, documentos e localização que você informou para o cadastro e a instalação. A equipe vai confirmar a cobertura e o horário.</p>'+
  (cat.valido?'':'<p class="notice">Para concluir, abra o link individual enviado pela MoviOn no WhatsApp.</p>');
 }
 function painel(){
@@ -96,6 +208,7 @@ function conferir(k,c){
  const value=c.value.trim();
  if(!value)return;
  const n=digits(value);
+ if(k==='telefoneAlternativo')k='telefone';
  const erros={nome:!/^\S+\s+\S+/.test(value)&&'Informe o nome e o sobrenome.',cpf:!cpfValido(n)&&'Confira os números do CPF.',telefone:!/^\d{10,11}$/.test(n)&&'Informe o número com DDD.',cep:n.length!==8&&'Informe os 8 números do CEP.',uf:!/^[a-z]{2}$/i.test(value)&&'Use duas letras para o estado.'};
  if(k==='nascimento'){
   const s=value.split('/').reverse().join('-');
@@ -111,19 +224,20 @@ function novoCadastro(i){
  <div class="topline"><span>Etapa ${i+1} de 4</span><button type="button" id="ajuda">${icon('info')}Dúvidas</button></div>
  <ol class="steps">${steps.map((s,j)=>`<li ${i===j?'aria-current="step"':''} class="${j<=i?'active':''}">${s}</li>`).join('')}</ol>
  <h1 tabindex="-1">${headings[i]}</h1><p class="intro">${intro[i]}</p>
- <form><div class="inputs phase${i}">${i===3?revisar():i===2?agenda():groups[i].map(field).join('')}</div>
+ <form><div class="inputs phase${i}">${i===3?revisar():i===2?agenda():groups[i].map(k=>additional[k]?extra(k):field(k)).join('')}</div>
  <div class="warning" role="alert"></div>
  <div class="buttons">${i?'<button type="button" class="anterior">Voltar</button>':''}<button class="next" ${i===3&&!cat.valido?'disabled':''}>${i===3?'Enviar pedido':'Continuar'}${icon('arrow')}</button></div>
  </form>
  <div class="privacy">${icon('lock')}<a href="/privacidade.html" target="_blank" rel="noopener">Política de privacidade</a></div>
  </div></section></div>`;
  const f=view.querySelector('form');
+ ativarExtras(f);
  view.querySelector('#trocar').onclick=alterarPlano;
  view.querySelector('#ajuda').onclick=()=>document.querySelector('#help').click();
  if(cat.promos.length)view.querySelector('#oferta').onclick=condicoes;
  for(const b of view.querySelectorAll('[data-field]'))b.textContent=mostrar(b.dataset.field);
  for(const b of view.querySelectorAll('[data-edit]'))b.onclick=()=>novoCadastro(Number(b.dataset.edit));
- for(const input of f.querySelectorAll('input:not([type=radio])')){
+ for(const input of f.querySelectorAll('input:not([type=radio]):not([type=file])')){
   const k=input.name;
   input.value=k==='data'?(dados.data||''):mostrar(k);
   input.oninput=()=>{
@@ -138,14 +252,14 @@ function novoCadastro(i){
  }
  function salvar(){
   for(const [k,raw] of new FormData(f)){
-   const v=raw.trim();
-   dados[k]=k==='nascimento'?v.split('/').reverse().join('-'):['telefone','cpf','cep'].includes(k)?digits(v):v;
+   const v=raw.trim().replace(/[\r\n\t]+/g,' ');
+   dados[k]=k==='nascimento'?v.split('/').reverse().join('-'):['telefone','telefoneAlternativo','cpf','cep'].includes(k)?digits(v):v;
   }
  }
  if(i)f.querySelector('.anterior').onclick=()=>{salvar();novoCadastro(i-1)};
  f.onsubmit=async e=>{
   e.preventDefault();
-  for(const input of f.querySelectorAll('input:not([type=radio])')){
+  for(const input of f.querySelectorAll('input:not([type=radio]):not([type=file])')){
    input.setCustomValidity(conferir(input.name,input)||'');
    if(!input.reportValidity())return;
   }
