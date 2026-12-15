@@ -3,7 +3,8 @@
 // ----------------------------------------------------------------------------
 // Para a integração MoviFiber ↔ IXC: as caixas FTTH (rad_caixa_ftth), os
 // projetos (df_projeto) e, de cada cadastro de fibra (radpop_radio_cliente_
-// fibra), só o vínculo — login, contrato, OLT, caixa, porta, projeto e serial.
+// fibra), só o vínculo — login, contrato, OLT, caixa, porta, projeto, serial
+// e os números técnicos da ONU (slot, PON, número, GEM port e VLAN).
 // Nome, endereço e a senha da ONU ficam no IXC: são descartados na leitura.
 // ============================================================================
 import { idValido } from './_ixc_espelho.js';
@@ -17,7 +18,8 @@ export const linhaCaixa = (c, em) => ({ id: String(c.id), nome: texto(c.descrica
 export const linhaProjeto = (p, em) => ({ id: String(p.id), nome: texto(p.descricao || p.nome || p.projeto || p.titulo).slice(0, 120) || null, lido_em: em });
 export const linhaFibra = (f, em) => ({ id: String(f.id), id_login: idValido(f.id_login), id_contrato: idValido(f.id_contrato), id_transmissor: idValido(f.id_transmissor),
   id_caixa_ftth: idValido(f.id_caixa_ftth), porta_ftth: inteiro(f.porta_ftth), id_projeto: idValido(f.id_projeto), serial: texto(f.mac).slice(0, 32) || null,
-  slotno: texto(f.slotno).slice(0, 8) || null, ponno: texto(f.ponno).slice(0, 8) || null, onu_numero: inteiro(f.onu_numero), lido_em: em });
+  slotno: texto(f.slotno).slice(0, 8) || null, ponno: texto(f.ponno).slice(0, 8) || null, onu_numero: inteiro(f.onu_numero),
+  gemport: inteiro(f.gemport), vlan: inteiro(f.vlan), lido_em: em });
 
 // do login (radusuarios) só a caixa, a porta e o projeto: o IXC confere a porta do cadastro de fibra com a do login
 export const linhaLoginFtth = (l, em) => ({ id: String(l.id), id_caixa_ftth: idValido(l.id_caixa_ftth), ftth_porta: inteiro(l.ftth_porta), id_projeto: idValido(l.id_df_projeto), lido_em: em });
