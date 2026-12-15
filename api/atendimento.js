@@ -8768,7 +8768,9 @@ async function membrosValidos(e, ids) {
 //
 // Com o expediente fechado não posta. Quem escreveu de madrugada aparece na
 // abertura, e várias conversas que passam do tempo na mesma varredura viram
-// uma mensagem só por canal, para não lotar o chat.
+// uma mensagem só por setor, para não lotar o chat. Desde 12/2026 o chat
+// interno não tem mais canal por setor: tudo vai para o #Geral, com o setor
+// escrito no aviso.
 //
 // Mensagem do sistema: sem autor (o painel mostra "MoviTalk") e com a
 // conversa, para o botão "Abrir conversa".
@@ -8791,7 +8793,7 @@ async function avisarFilaNoChat(e, cfg) {
     `atend_conversas?coluna=eq.fila&deleted_at=is.null&fila_desde=lte.${encodeURIComponent(corte)}` +
     `&select=id,contato_nome,contato_fone,setor,fila_desde&order=fila_desde.asc&limit=100`);
   if (!fila || !fila.length) return { postadas: 0 };
-  // setor apagado ou desativado não tem canal na barra do chat: vai para o Geral
+  // o nome do setor só entra no aviso se ele existe e está ativo
   const setores = new Set(((await sb(e, 'atend_setores?ativo=is.true&select=nome')) || []).map(x => x.nome));
 
   const grupos = new Map();
@@ -8804,9 +8806,9 @@ async function avisarFilaNoChat(e, cfg) {
       body: { conversa_id: c.id, fila_desde: c.fila_desde, nivel },
     }).catch(err => { console.error('[fila] reivindicar:', err.message); return null; });
     if (!meu || !meu.length) continue;
-    const canal = c.setor && setores.has(c.setor) ? c.setor : 'Geral';
-    const k = canal + '|' + nivel;
-    if (!grupos.has(k)) grupos.set(k, { canal, nivel, itens: [] });
+    const setor = c.setor && setores.has(c.setor) ? c.setor : null;
+    const k = (setor || '') + '|' + nivel;
+    if (!grupos.has(k)) grupos.set(k, { setor, nivel, itens: [] });
     grupos.get(k).itens.push({ c, minutos });
   }
 
@@ -8814,23 +8816,24 @@ async function avisarFilaNoChat(e, cfg) {
   for (const g of grupos.values()) {
     const sup = g.nivel === 'super';
     const nome = c => String(c.contato_nome || '').trim() || c.contato_fone || 'Cliente sem nome';
+    const de = g.setor ? `${g.setor}: ` : '';
     let texto;
     if (g.itens.length === 1) {
       const { c, minutos } = g.itens[0];
-      texto = `${sup ? '🚨' : '⏱'} ${nome(c)} está esperando na fila há ${esperaLegivel(minutos)}.`;
+      texto = `${sup ? '🚨' : '⏱'} ${de}${nome(c)} está esperando na fila há ${esperaLegivel(minutos)}.`;
     } else {
       const lista = g.itens.slice(0, 6).map(({ c, minutos }) => `${nome(c)} (${esperaLegivel(minutos)})`);
       const resto = g.itens.length - lista.length;
       const juntos = resto > 0 ? lista.join(', ') + ` e mais ${resto}`
         : lista.slice(0, -1).join(', ') + ' e ' + lista[lista.length - 1];
-      texto = `${sup ? '🚨' : '⏱'} ${g.itens.length} clientes esperando na fila há mais de ${sup ? superMin : min} min: ${juntos}.`;
+      texto = `${sup ? '🚨' : '⏱'} ${de}${g.itens.length} clientes esperando na fila há mais de ${sup ? superMin : min} min: ${juntos}.`;
     }
     if (sup) texto += ' Supervisão avisada.';
     try {
       await sb(e, 'atend_chat_interno', {
         method: 'POST', prefer: 'return=minimal',
         body: {
-          canal: g.canal, dm_para: null, autor_id: null, tipo: sup ? 'fila_super' : 'fila',
+          canal: 'Geral', dm_para: null, autor_id: null, tipo: sup ? 'fila_super' : 'fila',
           conversa_id: g.itens.length === 1 ? g.itens[0].c.id : null, texto,
         },
       });

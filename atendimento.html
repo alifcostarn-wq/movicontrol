@@ -14828,6 +14828,11 @@ function cqChaveDaLinha(l){
   if(!l.autor_id || !l.dm_para) return null;
   return 'dm:'+(l.autor_id===euId() ? l.dm_para : l.autor_id);
 }
+/* O chat interno é só conversa da equipe: diretas, grupos e o #Geral. Os canais
+   por setor (Suporte, Vendas…) saíram da tela em 12/2026 — o histórico deles
+   continua no banco, mas não aparece, não conta como não lida e não avisa. Os
+   avisos de fila que caíam neles passaram a ir para o #Geral (servidor). */
+const cqCanalOculto = ch => typeof ch==='string' && ch.startsWith('canal:') && ch!=='canal:Geral';
 function cqInfo(ch){
   const i=ch.indexOf(':'), tipo=ch.slice(0,i), id=ch.slice(i+1);
   if(tipo==='canal'){
@@ -14976,7 +14981,7 @@ async function chatAtualizarResumo(){
   }
 }
 
-function chatTotalNaoLidas(){ let n=0; CHAT.resumo.forEach(r=>{ n+=r.nao_lidas||0; }); return n; }
+function chatTotalNaoLidas(){ let n=0; CHAT.resumo.forEach((r,ch)=>{ if(!cqCanalOculto(ch)) n+=r.nao_lidas||0; }); return n; }
 function cqPintarContadores(){
   const n=chatTotalNaoLidas();
   const b=$('#navChatBadge'), p=$('#navChatPonto'), nav=document.querySelector('.nav-destaque');
@@ -15043,7 +15048,7 @@ const TOQUE_CHAT = { nome:'Chat', nivel:.8, notas:[[988,0,.08],[1319,.09,.16]] }
 let _cqSomEm=0;
 function chatChegou(l){
   if(!l) return;
-  if(zumbidoParaMim(l)){
+  if(zumbidoParaMim(l) && !cqCanalOculto(cqChaveDaLinha(l))){
     const de=(EQUIPE.find(x=>x.id===l.autor_id)||{}).nome;
     receberZumbido(de, l.canal ? '#'+l.canal : (l.grupo_id ? cqInfo('grupo:'+l.grupo_id).nome : null));
   }
@@ -15059,7 +15064,7 @@ function chatChegou(l){
     }
     const dg=CHAT.digitando.get(ch); if(dg && l.autor_id) dg.delete(l.autor_id);
     const naTela = cqConversaVisivel()===ch;
-    if(l.autor_id && l.autor_id!==euId() && cqHumana(l) && !naTela) chatAvisar(l, ch);
+    if(l.autor_id && l.autor_id!==euId() && cqHumana(l) && !naTela && !cqCanalOculto(ch)) chatAvisar(l, ch);
     if(view==='chatinterno' && ciAtivo===ch){ cqRenderMensagens(); cqPintarDigitando(); }
     if(naTela) chatMarcarLido(ch);
   }
@@ -15103,6 +15108,7 @@ function chatAvisar(l, ch){
 
 // vai para a tela do chat já na conversa (aviso do canto, notificação)
 function chatIrPara(ch){
+  if(cqCanalOculto(ch)) ch='canal:Geral';
   if(view!=='chatinterno'){
     view='chatinterno';
     document.querySelectorAll('.nav-item[data-view]').forEach(x=>x.classList.toggle('active', x.dataset.view==='chatinterno'));
@@ -15348,6 +15354,7 @@ function renderChatInterno(a){
 
 // abrir uma conversa: carrega da memória na hora e confere com o banco atrás
 function chatAbrirConversa(ch, entrar){
+  if(cqCanalOculto(ch)) ch='canal:Geral';
   const ta=$('#ciInput');
   if(ta && ciAtivo!=='tarefas') CHAT.rascunhos.set(ciAtivo, ta.value);
   ciAtivo=ch;
@@ -15420,7 +15427,7 @@ function cqRenderTopo(){
   if(fb){ fb.classList.toggle('ativo', !!CHAT.naoLidas || !CHAT.som); }
   const fl=$('#cqFiltros');
   if(fl){
-    let n=0; CHAT.resumo.forEach(r=>{ n+=(r.nao_lidas||0); });
+    const n=chatTotalNaoLidas();
     const f=CHAT.filtro||'todas';
     const h=CQ_FILTROS.map(([id,nome])=>`<button class="cq-aba${f===id?' on':''}" type="button" role="tab" aria-selected="${f===id}" data-fil="${id}">${nome}${id==='todas'&&n?`<span class="n" aria-label="${n} não lidas">${n>99?'99+':n}</span>`:''}</button>`).join('');
     if(fl._html!==h){
@@ -15488,7 +15495,7 @@ function cqMontarMain(){
             ${item('cqMArroba', CQ_ICO.arroba, 'vd', 'Mencionar alguém', '', ' data-estreito')}
             ${item('cqMZumbido', CQ_ICO.atencao, 'am', 'Chamar atenção', 'Sacode a tela do outro lado', ' data-estreito')}
             ${admin ? item('cqMTarefa', CQ_ICO.tarefa, 'lv', 'Nova tarefa', 'Com o texto que está escrito') : ''}
-            ${admin ? item('cqMLembrete', CQ_ICO.lembrete, 'lv', 'Criar lembrete', 'Uma tarefa para você, com prazo') : ''}
+            ${admin ? item('cqMLembrete', CQ_ICO.calendario, 'lv', 'Tarefa para mim', 'Fica nas suas tarefas, com prazo') : ''}
             ${item('cqMTarefas', CQ_ICO.tarefas, 'lv', 'Abrir tarefas', '', ' data-estreito')}
             ${CHAT.novo===true ? item('cqMGrupo', CQ_ICO.equipe, 'vd', 'Criar grupo', '') : ''}
           </div>
@@ -15556,7 +15563,7 @@ function cqMontarMain(){
     const t=ta.value.trim().replace(/\s+/g,' ');
     const outro = inf.tipo==='dm' ? inf.id : euId();
     abrirNovaTarefa(auxA(), lembrete
-      ? { lembrete:true, titulo: t ? 'Lembrete: '+t.slice(0,185) : '', responsavel_id: euId(), prazo:new Date(Date.now()+3600000), depois:cqDepoisDaTarefa }
+      ? { paraMim:true, titulo: t.slice(0,200), responsavel_id: euId(), prazo:new Date(Date.now()+3600000), depois:cqDepoisDaTarefa }
       : { titulo: t.slice(0,200), responsavel_id: outro, depois:cqDepoisDaTarefa });
   };
   // "+": o que é de vez em quando; no celular também o que não coube na barra
@@ -15705,7 +15712,8 @@ function cqAvatar(ch, tam){
 // avatar de uma pessoa (painel, janela de nova conversa)
 function cqAvatarPessoa(id, tam){
   const st = cqTemPresenca() ? `<i class="cq-st ${cqEstado(id).estado}"></i>` : '';
-  return `<span class="cq-av ${tam||''}" style="--c:${cqCor(id)}" aria-hidden="true">${esc(cqIni(cqNome(id)))}${st}</span>`;
+  const nome = id===euId() ? ((USUARIO&&USUARIO.nome) || cqNome(id)) : cqNome(id);   // eu: as minhas iniciais, não as de "Você"
+  return `<span class="cq-av ${tam||''}" style="--c:${cqCor(id)}" aria-hidden="true">${esc(cqIni(nome))}${st}</span>`;
 }
 
 function cqRenderCabecalho(){
@@ -15843,7 +15851,7 @@ function cqCartaoEquipe(ch, inf){
   const on=ids.filter(id=>cqEstado(id).estado==='online').length;
   const max=5, mostra=ord.slice(0,max), resto=ord.length-mostra.length;
   const total=ids.length+(euDentro?1:0);
-  const titulo = inf.tipo==='grupo' ? 'Equipe na conversa' : (inf.nome==='Geral' ? 'Equipe' : 'Equipe do setor');
+  const titulo = inf.tipo==='grupo' ? 'Equipe na conversa' : 'Equipe';
   const meta = inf.tipo==='grupo'
     ? `${total} participante${total===1?'':'s'}${cqTemPresenca()?` · ${on} online`:''}`
     : (inf.nome==='Geral' ? `${total} na equipe · todos veem este canal` : `${total} no setor · toda a equipe vê`) + (cqTemPresenca() && ids.length ? ` · ${on} online` : '');
@@ -16084,7 +16092,7 @@ function cqMenuMensagem(alvo, id){
   const admin=cqAdmin(), inf=cqInfo(ch);
   const it=(ac, ico, cor, txt)=>`<button type="button" role="menuitem" data-ac="${ac}"><span class="mi ${cor}">${ico}</span><span class="mt">${txt}</span></button>`;
   ctx.innerHTML = it('resp', CQ_ICO.resp, 'vd', 'Responder') + it('copiar', CQ_ICO.copiar, '', 'Copiar texto')
-    + (admin ? it('tarefa', CQ_ICO.tarefa, 'lv', 'Transformar em tarefa') + it('lembrete', CQ_ICO.lembrete, 'lv', 'Criar lembrete') : '');
+    + (admin ? it('tarefa', CQ_ICO.tarefa, 'lv', 'Transformar em tarefa') + it('lembrete', CQ_ICO.calendario, 'lv', 'Tarefa para mim') : '');
   ctx.dataset.id=String(id);
   ctx.hidden=false;
   // posição: abaixo do botão (ou do clique), sem sair da área da conversa
@@ -16117,7 +16125,7 @@ function cqMenuMensagem(alvo, id){
       abrirNovaTarefa($('#auxview'), { titulo:String(m.texto).replace(/\s+/g,' ').slice(0,200), descricao:origem, responsavel_id:resp, depois:cqDepoisDaTarefa });
     }
     else if(ac==='lembrete'){
-      abrirNovaTarefa($('#auxview'), { lembrete:true, titulo:'Lembrete: '+String(m.texto).replace(/\s+/g,' ').slice(0,185), descricao:origem, responsavel_id:euId(), prazo:new Date(Date.now()+3600000), depois:cqDepoisDaTarefa });
+      abrirNovaTarefa($('#auxview'), { paraMim:true, titulo:String(m.texto).replace(/\s+/g,' ').slice(0,200), descricao:origem, responsavel_id:euId(), prazo:new Date(Date.now()+3600000), depois:cqDepoisDaTarefa });
     }
   });
   const pri=ctx.querySelector('button'); if(pri) pri.focus({ preventScroll:true });
@@ -16284,7 +16292,8 @@ function cqRenderLista(){
   const itens=[];
   if(CHAT.novo!==false) CHAT.grupos.forEach(g=>itens.push({ ch:'grupo:'+g.id, nome:g.nome, tipo:'grupo', extra:`${g.membros.length} participantes` }));
   EQUIPE.filter(p=>p.id && p.id!==euId()).forEach(p=>itens.push({ ch:'dm:'+p.id, nome:p.nome||'Colega', tipo:'dm', extra: cqMaiuscula(cqTextoPresenca(p.id)) || p.atend_setor || '', id:p.id }));
-  ['Geral', ...SETORES.map(s=>s.id).filter(x=>x!=='Geral')].forEach(nm=>itens.push({ ch:'canal:'+nm, nome:'#'+nm, tipo:'canal', extra: nm==='Geral'?'Toda a equipe':'Setor '+nm }));
+  // o chat é só da equipe: diretas, grupos e o #Geral (os canais por setor saíram em 12/2026)
+  itens.push({ ch:'canal:Geral', nome:'#Geral', tipo:'canal', extra:'Toda a equipe' });
   let vis=itens.filter(i=>passa(i.nome) || (i.tipo==='canal' && passa(i.nome.slice(1))));
   if(f==='diretas') vis=vis.filter(i=>i.tipo==='dm');
   else if(f==='grupos') vis=vis.filter(i=>i.tipo==='grupo' || i.tipo==='canal');
@@ -16637,13 +16646,13 @@ function renderTarefas(a){
 }
 
 function abrirNovaTarefa(a, pre){
-  // pre (opcional, vindo do chat): { titulo, descricao, responsavel_id, prazo, lembrete, depois }
+  // pre (opcional, vindo do chat): { titulo, descricao, responsavel_id, prazo, paraMim, depois }
   pre = pre || {};
   const eq = (TAREFAS_EQUIPE.length?TAREFAS_EQUIPE:EQUIPE).filter(p=>p.nome);
   const ov=document.createElement('div');
   ov.className='tr-overlay';
   ov.innerHTML=`<div class="pn-modal" style="width:min(520px,100%)">
-    <div class="pn-head"><h3>${pre.lembrete?'⏰ Novo lembrete':'📋 Nova tarefa'}</h3><button class="pn-x" id="tnX">✕</button></div>
+    <div class="pn-head"><h3>${pre.paraMim?'📋 Tarefa para mim':'📋 Nova tarefa'}</h3><button class="pn-x" id="tnX">✕</button></div>
     <div class="pn-body">
       <div class="cp-lab">O que precisa ser feito</div>
       <input class="transf" id="tnTit" maxlength="200" placeholder="Ex: Retornar ligação do cliente do Centro" value="${esc(pre.titulo||'')}">
@@ -16651,12 +16660,12 @@ function abrirNovaTarefa(a, pre){
       <textarea class="cp-txt" id="tnDesc" style="min-height:70px">${esc(pre.descricao||'')}</textarea>
       <div class="cp-lab" style="margin-top:11px">Responsável</div>
       <select class="transf" id="tnResp">${eq.map(p=>`<option value="${esc(p.id)}"${p.id===pre.responsavel_id?' selected':''}>${esc(p.nome)}</option>`).join('')}</select>
-      <div class="cp-lab" style="margin-top:11px">${pre.lembrete?'Lembrar em':'Prazo (opcional)'}</div>
+      <div class="cp-lab" style="margin-top:11px">Prazo (opcional)</div>
       <input type="datetime-local" class="transf" id="tnPrazo" value="${pre.prazo?paraInputLocal(new Date(pre.prazo)):''}">
       <div class="tp-nota" style="margin-top:8px">
         O responsável recebe um aviso no chat interno na hora, e outro se o prazo chegar com a tarefa aberta.
       </div>
-      <button class="btn primary" id="tnOk" style="width:100%;margin-top:14px">${pre.lembrete?'Criar lembrete':'Criar tarefa'}</button>
+      <button class="btn primary" id="tnOk" style="width:100%;margin-top:14px">Criar tarefa</button>
     </div></div>`;
   document.body.appendChild(ov);
   const fechar=()=>ov.remove();
@@ -16666,7 +16675,6 @@ function abrirNovaTarefa(a, pre){
   $('#tnOk').onclick=async()=>{
     const titulo=$('#tnTit').value.trim();
     if(!titulo){ toast('Escreva o que precisa ser feito'); return; }
-    if(pre.lembrete && !$('#tnPrazo').value){ toast('Escolha quando lembrar'); return; }
     const b=$('#tnOk'); b.disabled=true; b.textContent='Criando…';
     try{
       const pz=$('#tnPrazo').value;
@@ -16678,8 +16686,8 @@ function abrirNovaTarefa(a, pre){
       await Promise.all([carregarTarefas(), recarregarChat().catch(()=>{})]);
       fechar();
       if(pre.depois) pre.depois(); else renderTarefas(a);
-      toast(pre.lembrete?'Lembrete criado':'Tarefa criada');
-    }catch(err){ toast('Falha: '+err.message); b.disabled=false; b.textContent=pre.lembrete?'Criar lembrete':'Criar tarefa'; }
+      toast('Tarefa criada');
+    }catch(err){ toast('Falha: '+err.message); b.disabled=false; b.textContent='Criar tarefa'; }
   };
 }
 
