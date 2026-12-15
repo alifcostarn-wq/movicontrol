@@ -1960,6 +1960,7 @@ table.tp td{padding:8px;border-bottom:1px solid var(--surface2)}
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/inatividade.js"></script>
 <script>
 // Carrega o Leaflet com fallback automático entre CDNs (se uma estiver bloqueada/fora).
 (function(){
@@ -9552,6 +9553,18 @@ function abrirAcessosMF(){
     token:async()=>{const sb=_sbAuth();return sb?((await sb.auth.getSession()).data?.session?.access_token||''):''},
     escuro:()=>!document.body.classList.contains('tema-claro')});
 }
+/* Saída por inatividade (/inatividade.js): 2 horas sem uso no MoviFiber.
+   Antes de sair, o projeto aberto vai para a nuvem (como no "Sair"). Encerra só
+   a sessão deste navegador. */
+const INATIV_MF_MS = 2 * 60 * 60 * 1000;
+function inatividadeMF(){
+  return { sistema:'MoviFiber', limiteMs: INATIV_MF_MS, avisoMs: 10 * 60 * 1000,
+    aoSair: async()=>{
+      try{ await nuvemFlush(); }catch(e){}
+      await registrarAcesso('inatividade', true);
+      try{ const sb=_sbAuth(); if(sb) await sb.auth.signOut({ scope:'local' }); }catch(e){}
+    } };
+}
 async function mfSair(){
   if(!confirm('Sair do MoviFiber?'))return;
   try{await nuvemFlush()}catch(e){}
@@ -9577,6 +9590,8 @@ async function mfEntrar(u,comAnimacao){
     document.getElementById('shell').style.display='';
     mfRenderUsuario();
     iniciarApp();
+    // saída por inatividade: 2 h sem uso, como no MoviOne (a sessão é a mesma)
+    if(window.MoviInatividade) MoviInatividade.iniciar(inatividadeMF());
   };
   const reduz=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if(comAnimacao&&!reduz){
@@ -9610,6 +9625,9 @@ function iniciarApp(){
   try{
     const {data}=await sb.auth.getSession();
     const us=data&&data.session&&data.session.user;
+    // ficou parado além do limite (navegador fechado, computador dormindo): sai antes de abrir
+    if(us&&window.MoviInatividade&&MoviInatividade.venceu(INATIV_MF_MS)){await MoviInatividade.sairAgora(inatividadeMF());return}
+    if(!us){const m=window.MoviInatividade&&MoviInatividade.mensagemDeSaida();if(m)_lgErro(m)}
     if(us&&await mfTemAcesso(us.id)){
       const {data:perf}=await sb.from('perfis').select('nome,perfil').eq('id',us.id).maybeSingle();
       registrarAcessoSessao();
@@ -10568,14 +10586,5 @@ function abrirIncidenteDoMapa(){
 <!-- o aviso encosta na direita: o rodapé do meio já é do #hint do mapa -->
 <script src="/acessos-tela.js" defer></script>
 <script src="/versao.js" data-app="MoviFiber" data-canto="direita" defer></script>
-<!-- a sessão é a mesma do MoviOne: quem trabalha aqui não pode cair pela
-     inatividade de lá. O MoviOne confere esta última atividade antes de encerrar. -->
-<script>
-(function(){
-  var CHAVE='movi_ultima_atividade', ultima=0;
-  function marcar(){ var t=Date.now(); if(t-ultima<15000) return; ultima=t; try{ localStorage.setItem(CHAVE,String(t)); }catch(e){} }
-  ['mousemove','mousedown','keydown','wheel','touchstart'].forEach(function(ev){ document.addEventListener(ev,marcar,{passive:true,capture:true}); });
-})();
-</script>
 </body>
 </html>

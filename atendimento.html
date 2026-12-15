@@ -4024,6 +4024,7 @@ try{var _t=localStorage.getItem('movitalk_tema');if(_t==='dark'||(!_t&&window.ma
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/inatividade.js"></script>
 <!-- geração do PDF do contrato no navegador: o jsPDF desenha a partir do HTML,
      e para isso ele depende do html2canvas — sem os dois, o "Gerar" falha -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
@@ -5537,6 +5538,8 @@ async function entrar(session){
     checarConfigVistos().catch(()=>{});
     ligarSaudeWA();
     ligarCicloInatividade();
+    // saída por inatividade: 4 h sem uso (a sessão é a mesma do MoviOne, que tem 2 h)
+    if(window.MoviInatividade) MoviInatividade.iniciar(inatividadeMT());
     // tarefas e programadas: a barra lateral mostra o contador de pendentes,
     // então precisam estar carregadas antes de alguém abrir o Chat Interno
     Promise.all([carregarTarefas(), carregarAgendadosChat()])
@@ -5736,6 +5739,18 @@ function renderAcessosTalk(el){
   AcessosTela.montar(el,{sistema:'movitalk',cartao:true,
     token:async()=>{ const sb=_sb(); return sb?((await sb.auth.getSession()).data?.session?.access_token||''):''; },
     escuro:()=>document.body.classList.contains('dark-mode')});
+}
+
+/* Saída por inatividade (/inatividade.js): 4 horas sem uso no MoviTalk.
+   Encerra só a sessão deste navegador (o celular e os outros computadores seguem). */
+const INATIV_MT_MS = 4 * 60 * 60 * 1000;
+function inatividadeMT(){
+  return { sistema:'MoviTalk', limiteMs: INATIV_MT_MS, avisoMs: 10 * 60 * 1000,
+    aoSair: async()=>{
+      await registrarAcesso('inatividade', true);
+      await chatPulso('offline').catch(()=>{});
+      try{ const sb=_sb(); if(sb) await sb.auth.signOut({ scope:'local' }); }catch(e){}
+    } };
 }
 
 async function sair(){
@@ -16468,11 +16483,14 @@ $('#lg-form').addEventListener('submit', fazerLogin);
   try{
     const { data:{ session } } = await sb.auth.getSession();
     if(session){
+      // ficou parado além do limite (navegador fechado, computador dormindo): sai antes de abrir
+      if(window.MoviInatividade && MoviInatividade.venceu(INATIV_MT_MS)){ await MoviInatividade.sairAgora(inatividadeMT()); return; }
       const { data:ok } = await sb.rpc('tem_atendimento', { p_id: session.user.id });
       if(ok===true){ registrarAcessoSessao(); await entrar(session); return; }
       await sb.auth.signOut();
     }
   }catch(e){ /* cai na tela de login */ }
+  { const m = window.MoviInatividade && MoviInatividade.mensagemDeSaida(); if(m) _lgErro(m); }
   $('#lg-email').focus();
 })();
 
@@ -16882,14 +16900,5 @@ const VERSAO_INTERVALO = 2*60*1000, VERSAO_FOLGA = 60*1000;
 /* o render inicial acontece depois do login, em entrar() */
 </script>
 <script src="/acessos-tela.js" defer></script>
-<!-- a sessão é a mesma do MoviOne: quem trabalha aqui não pode cair pela
-     inatividade de lá. O MoviOne confere esta última atividade antes de encerrar. -->
-<script>
-(function(){
-  var CHAVE='movi_ultima_atividade', ultima=0;
-  function marcar(){ var t=Date.now(); if(t-ultima<15000) return; ultima=t; try{ localStorage.setItem(CHAVE,String(t)); }catch(e){} }
-  ['mousemove','mousedown','keydown','wheel','touchstart'].forEach(function(ev){ document.addEventListener(ev,marcar,{passive:true,capture:true}); });
-})();
-</script>
 </body>
 </html>

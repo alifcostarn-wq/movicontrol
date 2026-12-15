@@ -21183,6 +21183,16 @@ async function renderUsuarios(){
   let saiu=false;
   try{ saiu=sessionStorage.getItem(INATIV_SAIU)==='1'; sessionStorage.removeItem(INATIV_SAIU); }catch(e){}
   if(saiu) authMsg('login-error',INATIV_MSG,'aviso');
+  else{
+    // a sessão acabou por inatividade em outro sistema (MoviTalk 4 h, MoviFiber 2 h, moviTec 1 dia)
+    try{
+      const s=JSON.parse(localStorage.getItem('movi_inatividade_saida')||'null');
+      if(s && s.t && Date.now()-s.t<=10*60000 && s.sistema && s.sistema!=='MoviOne'){
+        const h=Math.round((+s.limite||0)/3600000), tempo=h>=24?(h/24===1?'1 dia':(h/24)+' dias'):(h===1?'1 hora':h+' horas');
+        authMsg('login-error',`Sua sessão foi encerrada por inatividade (${tempo} sem uso no ${s.sistema}). Entre de novo para continuar.`,'aviso');
+      }
+    }catch(e){}
+  }
 })();
 
 // (fim do bloco de auth)
@@ -21406,6 +21416,8 @@ async function fazerLogoutInatividade(){
   document.body.style.visibility='hidden';
   try{ if(_rtChannel){ sbClient.removeChannel(_rtChannel); _rtChannel=null; } }catch(e){}
   try{ sessionStorage.removeItem(HUB_VISTO_KEY); sessionStorage.setItem(INATIV_SAIU,'1'); }catch(e){}
+  // as abas dos outros sistemas (MoviTalk, MoviFiber, moviTec) mostram o motivo no login delas
+  try{ localStorage.setItem('movi_inatividade_saida', JSON.stringify({ t:Date.now(), sistema:'MoviOne', limite:INATIV_LIMITE })); }catch(e){}
   await registrarAcesso('inatividade',true);
   await inativEncerrarSessao();
   location.reload();
@@ -21431,6 +21443,15 @@ function pararMonitorInatividade(){
   window.removeEventListener('focus', verificarInatividade);
   window.removeEventListener('pageshow', verificarInatividade);
 }
+// outra aba (MoviTalk, MoviFiber, moviTec ou outro MoviOne) encerrou a sessão — por
+// inatividade ou no "Sair": esta vai para o login também, em vez de seguir mostrando os dados
+window.addEventListener('storage', ev=>{
+  if(!_inativVerif || _inativSaindo || !ev.key || ev.newValue!==null || !/^sb-.+-auth-token$/.test(ev.key)) return;
+  _inativSaindo = true;
+  pararMonitorInatividade();
+  document.body.style.visibility='hidden';
+  location.reload();
+});
 // ============================================================
 function toggleSidebar(){
   const sb=document.getElementById('sidebar');

@@ -15,6 +15,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/inatividade.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -1173,6 +1174,7 @@ async function logout(){
   await registrarAcesso('saida',true);
   trjParar(false); TRJ.os = null; trjPintar();
   pararTempoReal();
+  if(window.MoviInatividade) MoviInatividade.parar();
   await sb.auth.signOut(); _tec=null; _os=[];
   $('ls').classList.remove('hide');
 }
@@ -1192,17 +1194,35 @@ async function entrar(){
   _ixcUser   = cfgMap['ixc_user']      || '';
   await atualizar(false, false);
   iniciarTempoReal();
+  // saída por inatividade: 1 dia sem usar o app
+  if(window.MoviInatividade) MoviInatividade.iniciar(inatividadeTec());
   // Sempre abre na Rota
   trocarView('rota');
+}
+
+/* Saída por inatividade (/inatividade.js): 1 dia sem usar o moviTec. Para o
+   registro do trajeto e encerra só a sessão deste aparelho. */
+const INATIV_TEC_MS = 24 * 60 * 60 * 1000;
+function inatividadeTec(){
+  return { sistema:'moviTec', limiteMs: INATIV_TEC_MS, avisoMs: 10 * 60 * 1000,
+    aoSair: async()=>{
+      await registrarAcesso('inatividade', true);
+      try{ trjParar(false); TRJ.os = null; }catch(e){}
+      try{ pararTempoReal(); }catch(e){}
+      try{ await sb.auth.signOut({ scope:'local' }); }catch(e){}
+    } };
 }
 
 // Verifica sessão ao carregar
 (async ()=>{
   const { data: { session } } = await sb.auth.getSession();
   if(session){
+    // ficou parado além do limite (app fechado por mais de 1 dia): sai antes de abrir
+    if(window.MoviInatividade && MoviInatividade.venceu(INATIV_TEC_MS)){ await MoviInatividade.sairAgora(inatividadeTec()); return; }
     const { data: tec } = await sb.from('campo_tecnicos').select('*').eq('user_id', session.user.id).maybeSingle();
     if(tec){ _tec=tec; registrarAcessoSessao(); await entrar(); return; }
   }
+  { const m = window.MoviInatividade && MoviInatividade.mensagemDeSaida(); if(m){ const er=$('l-err'); if(er){ er.textContent=m; er.classList.add('show'); } } }
 })();
 
 /* ---- DADOS ---- */
