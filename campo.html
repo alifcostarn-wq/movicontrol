@@ -3133,9 +3133,14 @@ function onuEscolher(i){
   }
   onuPintarForm();
 }
+// o mesmo serial, escrito de jeitos diferentes (maiúsculas, separadores)
+const _onuSerial = s => String(s||'').replace(/[^0-9a-z]/gi,'').toUpperCase();
 function onuPintarForm(){
   const o = _onu, i = o.ini, x = o.sel;
   const login = i.logins.find(l => l.id===o.login);
+  // a ONU escolhida é a mesma que já está no login: sobrou de uma autorização que não terminou
+  // (ex.: a OLT recusou). Autorizar de novo é o caminho: o servidor reaproveita ou refaz o cadastro.
+  const mesma = !!(login && login.onu && _onuSerial(login.onu)===_onuSerial(x.serial));
   const caixas = i.caixas.filter(c => c.olt===String(x.olt));
   const b = (o.buscaCaixa||'').trim().toLowerCase();
   const achadas = b ? caixas.filter(c => c.nome.toLowerCase().includes(b)).slice(0,8) : [];
@@ -3150,7 +3155,8 @@ function onuPintarForm(){
   $('onu-body').innerHTML = `${_onuAviso()}
     <div class="row-sec"><div class="drow"><span class="dlab">ONU</span><span class="dval mono">${_oe(x.serial)}</span></div>
       <div class="drow"><span class="dlab">OLT</span><span class="dval">${_oe(x.olt_nome || ('OLT '+x.olt))} · placa ${_oe(x.slot)} · PON ${_oe(x.pon)}</span></div></div>
-    ${login && login.onu ? `<div class="alert warn">Este login já tem a ONU <b>${_oe(login.onu)}</b> cadastrada no IXC. Para trocar, desautorize a antiga primeiro.<button class="btn-full btn-amb" style="margin-top:8px;min-height:44px;padding:10px" onclick="onuIrTroca()">🔁 Trocar: desautorizar a ONU antiga</button></div>`
+    ${mesma ? `<div class="alert">Esta ONU já tem cadastro neste login, de uma autorização que não terminou. Toque em Autorizar de novo: o sistema confere o cadastro e, se precisar, refaz.</div>`
+      : login && login.onu ? `<div class="alert warn">Este login já tem a ONU <b>${_oe(login.onu)}</b> cadastrada no IXC. Para trocar, desautorize a antiga primeiro.<button class="btn-full btn-amb" style="margin-top:8px;min-height:44px;padding:10px" onclick="onuIrTroca()">🔁 Trocar: desautorizar a ONU antiga</button></div>`
       : login && (login.sem_onu||[]).length ? `<div class="alert warn">Este login ainda tem o <b>cadastro de fibra ${login.sem_onu.map(_oe).join(', ')}</b> sem ONU (sobrou de uma desautorização). O IXC não deixa autorizar outra ONU enquanto ele existir.<button class="btn-full btn-amb" style="margin-top:8px;min-height:44px;padding:10px" onclick="onuIrTroca()">🗑 Excluir o cadastro sem ONU</button></div>`:''}
     <label class="flabel" for="onu-login">Login do cliente</label>
     <select class="finput" id="onu-login" onchange="_onu.login=this.value;onuPintarForm()">${i.logins.map(l=>`<option value="${_oe(l.id)}" ${l.id===o.login?'selected':''}>${_oe(l.login)}${l.ativo?'':' (inativo)'}${l.onu?' — já tem ONU':''}</option>`).join('')}</select>
@@ -3167,7 +3173,7 @@ function onuPintarForm(){
       ${i.perfis.map(p=>`<option value="${_oe(p.id)}" ${p.id===o.perfil?'selected':''}>${_oe(p.nome)}</option>`).join('')}
     </select>
     <div style="font-size:11.5px;color:var(--tx3);margin-top:6px">Já vem o perfil que o escritório mais usa nesta OLT. Só troque se souber que é outro.</div>
-    <button class="btn-full btn-green" onclick="onuAutorizar()" ${login && (login.onu || (login.sem_onu||[]).length) ? 'disabled':''}>${i.simulacao?'Simular autorização':'✅ Autorizar esta ONU'}</button>
+    <button class="btn-full btn-green" onclick="onuAutorizar()" ${login && ((login.onu && !mesma) || (login.sem_onu||[]).length) ? 'disabled':''}>${i.simulacao?'Simular autorização':'✅ Autorizar esta ONU'}</button>
     <button class="btn-full btn-ghost" onclick="onuPintarLista()" style="margin-top:6px">‹ Escolher outra ONU</button>`;
 }
 async function onuCaixa(id, manterPorta){

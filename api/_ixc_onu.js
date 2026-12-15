@@ -294,12 +294,17 @@ export function montarCadastro({ pendente, fibras, login, nome, caixa = null, po
   let numero = pedido && !usados.has(pedido) ? pedido : null;
   if (!numero) for (let n = 1; n <= MAX_ONU_NA_PON; n++) if (!usados.has(n)) { numero = n; break; }
   if (!numero) return { erro: `Não há número de ONU livre na PON ${pendente.slot}/${pendente.pon}.` };
-  // GEM port: pela regra que a PON segue (na Digistar, 500 + número da ONU). Há cadastros
-  // antigos fora da regra, então vale a distância mais comum, se for de pelo menos 70% deles.
-  const difs = (daPon.length >= 3 ? daPon : daOlt).filter(f => inteiro(f.gemport) && inteiro(f.onu_numero)).slice(0, 60).map(f => inteiro(f.gemport) - inteiro(f.onu_numero));
-  const dif = moda(difs.map(String));
-  const gemport = difs.length >= 3 && dif !== '' && difs.filter(d => String(d) === dif).length >= difs.length * 0.7 ? String(numero + Number(dif)) : '';
-  if (difs.length >= 3 && !gemport) notas.push('GEM port sem regra clara nesta PON: foi vazio');
+  // GEM port: pela regra que a PON segue (na Digistar, 500 + número da ONU). Há cadastros antigos
+  // fora da regra — na PON 1/3 da OLT 9 quase metade é de uma numeração antiga, a regra "da PON
+  // inteira" não fechava, o GEM port ia vazio, o IXC mandava "gem #gemport#" e a OLT recusava
+  // (15/12). Agora vale, nesta ordem: os cadastros mais novos da PON, a PON inteira, os mais novos
+  // da OLT e a OLT inteira — a primeira com 3 ou mais cadastros em que a mesma distância apareça
+  // em pelo menos 70% deles e que não dê um GEM port que outro cadastro da PON já usa.
+  const { gemport, fonte: gemFonte, precisa: precisaGem } = gemportDaRegra({ daPon, daOlt, numero, perfil });
+  if (!gemport && precisaGem) {
+    return { erro: `Não consegui descobrir o GEM port desta ONU: os cadastros da PON ${texto(pendente.slot) || '?'}/${texto(pendente.pon) || '?'} não seguem uma regra única. Nada foi criado. Peça ao escritório para autorizar esta ONU pelo IXC.`, regra: 'gemport_sem_regra' };
+  }
+  if (gemFonte && gemFonte !== 'pon_recentes' && gemFonte !== 'pon') notas.push(`GEM port pela regra ${gemFonte === 'olt' ? 'da OLT' : 'dos cadastros mais novos da OLT'} (a PON não tem regra clara)`);
   const padrao = c => moda(daOlt.slice(0, 60).map(f => f[c]));
   const corpo = {
     radpop_estrutura: padrao('radpop_estrutura') || 'N',
@@ -329,7 +334,25 @@ export function montarCadastro({ pendente, fibras, login, nome, caixa = null, po
   };
   if (!vlan) notas.push('sem VLAN (a OLT não usa VLAN no cadastro)');
   if (!daPon.length) notas.push('primeira ONU cadastrada nesta PON');
-  return { corpo, notas };
+  return { corpo, notas, precisaGem };
+}
+/* A regra do GEM port (distância entre o GEM port e o número da ONU) que os cadastros seguem.
+   `precisa`: o script do perfil usa #gemport#, ou a OLT tem cadastros com GEM port — aí, sem
+   ele, a OLT recusa o comando; numa OLT que não usa GEM port, vazio é o certo. */
+export function gemportDaRegra({ daPon, daOlt, numero, perfil = null }) {
+  const comGem = l => l.filter(f => inteiro(f.gemport) && inteiro(f.onu_numero));
+  const gemPon = comGem(daPon), gemOlt = comGem(daOlt);
+  const usados = new Set(gemPon.map(f => inteiro(f.gemport)));
+  const precisa = /#gemport#/i.test(texto(perfil && perfil.comando)) || gemOlt.length >= 3;
+  for (const [fonte, lista] of [['pon_recentes', gemPon.slice(0, 8)], ['pon', gemPon.slice(0, 60)], ['olt_recentes', gemOlt.slice(0, 15)], ['olt', gemOlt.slice(0, 60)]]) {
+    if (lista.length < 3) continue;
+    const difs = lista.map(f => String(inteiro(f.gemport) - inteiro(f.onu_numero)));
+    const dif = moda(difs);
+    if (dif === '' || difs.filter(d => d === dif).length < difs.length * 0.7) continue;
+    const g = numero + Number(dif);
+    if (g > 0 && !usados.has(g)) return { gemport: String(g), fonte, precisa };
+  }
+  return { gemport: '', fonte: null, precisa };
 }
 // o que fica guardado e aparece na tela: sem o nome do cliente e sem o script do perfil
 export const cadastroSemPessoal = corpo => {
@@ -467,8 +490,16 @@ export async function autorizarOnu(io, { tec, osId, cfg, loginId, olt, serial, c
     { regra: 'login_com_cadastro_sem_onu', cadastros: semOnuNoLogin.slice(0, 3).map(resumoDoCadastro) });
   const jaCriado = doSerial.find(f => f.id_login === login.id) || null;
 
-  const m = montarCadastro({ pendente, fibras, login, nome: ctx.nome, caixa, porta: portaN, perfil });
-  if (m.erro) throw new ErroOnu(m.erro);
+  let m = montarCadastro({ pendente, fibras, login, nome: ctx.nome, caixa, porta: portaN, perfil });
+  if (m.erro) throw new ErroOnu(m.erro, 400, m.regra ? { regra: m.regra } : null);
+  // a tentativa anterior criou o cadastro desta ONU neste login sem GEM port (a OLT recusou o
+  // comando): reaproveitado, ele falharia de novo. Como a ONU está na lista de pendentes, não há
+  // nada dela gravado na OLT: o cadastro é excluído e criado de novo, já com o GEM port.
+  const refazer = jaCriado && m.precisaGem && !inteiro(jaCriado.gemport) ? jaCriado : null;
+  if (refazer) {
+    m = montarCadastro({ pendente, fibras: fibras.filter(f => f.id !== refazer.id), login, nome: ctx.nome, caixa, porta: portaN, perfil });
+    if (m.erro) throw new ErroOnu(m.erro, 400, m.regra ? { regra: m.regra } : null);
+  }
   const enviado = { ...cadastroSemPessoal(m.corpo), notas: m.notas, caixa_nome: caixa ? caixa.nome : null, perfil_nome: perfil ? perfil.nome : null, olt_nome: pendente.olt_nome || null };
 
   // uma autorização por ONU de cada vez (índice único em serial enquanto 'andamento')
@@ -490,7 +521,18 @@ export async function autorizarOnu(io, { tec, osId, cfg, loginId, olt, serial, c
   } catch (err) {
     return paraOApp(await gravarEtapa(io, a, { status: 'falhou', respostas, erro: `O IXC não respondeu antes de começar (${textoDaResposta(err.message)}). Nada foi criado: pode tentar de novo.` }));
   }
-  let fibraId = jaCriado ? jaCriado.id : null;
+  let fibraId = jaCriado && !refazer ? jaCriado.id : null;
+  if (refazer) {
+    let d = null, falha = null;
+    try { d = await io.ixcExcluirFibra(String(refazer.id)); }
+    catch (err) { if ((await existeFibra(io, refazer.id)) !== false) falha = textoDaResposta(err.message); }
+    if (!falha && d != null && !respostaSemDispositivo(d) && (respostaIndisponivel(d) || respostaComErro(d))) falha = textoDaResposta(d) || 'sem mensagem';
+    respostas.refeito = { cadastro_sem_gemport: refazer.id, excluido: !falha };
+    if (falha) {
+      return paraOApp(await gravarEtapa(io, a, { status: 'falhou', respostas,
+        erro: `O cadastro de fibra ${refazer.id} desta ONU ficou sem GEM port e não consegui excluí-lo para refazer: ${falha}. Tente de novo ou peça ao escritório para excluí-lo no IXC.` }));
+    }
+  }
   if (!fibraId) {
     let d = null;
     try { d = await io.ixcInserirFibra(m.corpo); }
@@ -559,6 +601,14 @@ export async function desautorizarOnu(io, { tec, osId, cfg, loginId, serial, fib
   if (!a) throw new Error('não consegui registrar a troca');
   return paraOApp(a);
 }
+// a OLT disse que a ONU não está configurada (já saiu dela)
+export const onuNaoConfigurada = d => /\bonu\b[^.\n]{0,40}?\bnot\s+(configured|registered)\b|\bonu\b[^.\n]{0,40}?\bn[aã]o\s+(est[aá]\s+)?(configurad|registrad)/i.test(textoDaResposta(d));
+// a ONU está na lista de pendentes (não autorizadas) da OLT? false se não deu para consultar
+async function onuPendenteNaOlt(io, a) {
+  if (!idValido(a.olt_id) || !serialLimpo(a.serial)) return false;
+  try { return (await pendentesDaOlt(io, a.olt_id)).some(p => mesmoSerial(p.serial, a.serial)); }
+  catch { return false; }
+}
 // o cadastro de fibra ainda existe? true / false / null (não consegui ler)
 async function existeFibra(io, id) {
   try { return (await lerFibras(io, { qtype: 'radpop_radio_cliente_fibra.id', query: String(id), oper: '=' })).some(f => f.id === String(id)); }
@@ -581,7 +631,16 @@ async function passoDaTroca(io, a, respostas) {
     respostas.desautorizar = resumo(d);
     if (respostaIndisponivel(d)) return falhou('O IXC não libera o "Excluir do dispositivo" pela API para este usuário. Nada foi feito: avise o escritório.');
     if (respostaSemDispositivo(d)) respostas.desautorizar.ja_fora_da_olt = true;        // já não estava na OLT: segue para excluir do login
-    else if (respostaComErro(d)) return falhou(`A OLT recusou desautorizar: ${textoDaResposta(d) || 'sem mensagem'}. Nada foi excluído do login.`);
+    else if (respostaComErro(d)) {
+      // A OLT pode recusar só parte do script (o "bridge delete" de um cadastro que ficou sem GEM
+      // port) e mesmo assim tirar a ONU — e aí toda nova tentativa respondia "This ONU is not
+      // configured" e o técnico ficava preso (15/12). Se a OLT diz que a ONU não está configurada,
+      // ou se ela aparece na lista de pendentes (não autorizadas), não há mais nada dela na OLT:
+      // segue para excluir o cadastro do login.
+      const fora = onuNaoConfigurada(d) ? 'olt_respondeu' : (await onuPendenteNaOlt(io, a)) ? 'na_lista_de_pendentes' : null;
+      if (!fora) return falhou(`A OLT recusou desautorizar: ${textoDaResposta(d) || 'sem mensagem'}. Nada foi excluído do login.`);
+      respostas.desautorizar.ja_fora_da_olt = fora;
+    }
     return segue('desautorizado');
   }
   if (a.etapa === 'desautorizado') {
