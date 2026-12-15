@@ -38,6 +38,10 @@
   --radius:14px;
   --shadow:0 1px 3px rgba(16,24,40,.06),0 1px 2px rgba(16,24,40,.04);
   --shadow-lg:0 12px 32px rgba(16,24,40,.14);
+  /* layout moderno (12/2026): cantos e sombra dos painéis, pontinhos da conversa */
+  --mt-r-lg:18px;--mt-r-md:14px;
+  --mt-sombra:0 1px 2px rgba(16,24,40,.05),0 8px 24px rgba(16,24,40,.06);
+  --mt-pontos:rgba(15,23,42,.05);
   /* Cores de TEXTO e de PREENCHIMENTO são tons diferentes. Os tons puros
      (verde #00a859, laranja #f59e0b, vermelho #ef4444, azul #3b82f6, roxo
      #8b5cf6) ficavam entre 2,2 e 4,2:1 com texto branco por cima e entre 2,2
@@ -79,6 +83,8 @@ body.dark-mode{
   --red:#f87171;--red-soft:#3b1a22;
   --shadow:0 1px 3px rgba(0,0,0,.4),0 1px 2px rgba(0,0,0,.3);
   --shadow-lg:0 12px 32px rgba(0,0,0,.55);
+  --mt-sombra:0 1px 2px rgba(0,0,0,.35),0 8px 24px rgba(0,0,0,.30);
+  --mt-pontos:rgba(255,255,255,.045);
   --green-fill:#00804a;--green-fill-deep:#006b3e;--red-fill:#dc2626;
   --blue-fill:#2563eb;--orange-fill:#b45309;--purple-fill:#7c3aed;
   --card-2:#172235;--card-3:#1a2538;--chip:#2a374d;--chip-2:#243045;
@@ -313,6 +319,24 @@ body.dark-mode .tema-item .ico-lua{fill:currentColor;transform:rotate(360deg);}
 .btn.primary:hover{background:var(--green-dark);}
 .btn svg{width:15px;height:15px;}
 .btn .badge-n{background:var(--green-fill);color:#fff;font-size:10px;font-weight:800;border-radius:9px;padding:1px 6px;}
+/* ===== LAYOUT MODERNO — cabeçalho =====
+   Busca em pílula e botões do cabeçalho sem moldura. No computador ele se funde
+   ao fundo e os painéis brancos ficam "flutuando"; no celular o cabeçalho tem
+   medidas próprias (precisa caber numa linha só) e só os botões mudam de cara. */
+.search-box{border-radius:999px;transition:background .15s,border-color .15s,box-shadow .15s;}
+.search-box:focus-within{background:var(--card);border-color:var(--green);box-shadow:0 0 0 4px var(--green-soft);}
+.header .btn{border-radius:999px;border-color:transparent;background:transparent;color:var(--text-mid);}
+.header .btn:hover{background:var(--hover);border-color:transparent;color:var(--text);}
+.header .btn.primary{background:var(--green-fill);border-color:var(--green-fill);color:#fff;box-shadow:0 6px 16px rgba(0,134,74,.28);}
+.header .btn.primary:hover{background:var(--green-fill-deep);color:#fff;}
+@media (min-width:861px){
+  .header{background:transparent;border-bottom-color:transparent;padding:14px 24px 6px;gap:10px;}
+  .wa-badge{width:40px;height:40px;border-radius:12px;box-shadow:0 6px 16px rgba(0,168,89,.25);}
+  .h-title h1{font-size:18px;}
+  .h-title p{font-size:12px;color:var(--text-low);}
+  .search-box{background:var(--card);border-color:var(--line);box-shadow:0 1px 2px rgba(16,24,40,.04);padding:10px 16px;width:300px;}
+  .header .btn.primary{padding:10px 20px;}
+}
 
 .content{flex:1;overflow:auto;padding:20px 26px;}
 .oculto{display:none !important;}
@@ -402,6 +426,7 @@ body.dark-mode .tema-item .ico-lua{fill:currentColor;transform:rotate(360deg);}
 .cc-tag{font-size:10px;font-weight:700;padding:2.5px 8px;border-radius:6px;background:var(--chip);color:var(--text-mid);}
 .cc-tag.risk{background:var(--red-soft);color:var(--red);}
 .cc-tag.warn{background:var(--orange-soft);color:var(--amber-txt);}
+.cc-tag{border-radius:999px;padding:2px 9px;}
 .cc-foot{display:flex;align-items:center;gap:7px;}
 .cc-wa{width:17px;height:17px;fill:var(--green);flex-shrink:0;}
 .cc-att{font-size:10.5px;color:var(--text-low);font-weight:600;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
@@ -409,6 +434,10 @@ body.dark-mode .tema-item .ico-lua{fill:currentColor;transform:rotate(360deg);}
   background:var(--card-2);border:1px solid var(--line);margin-bottom:8px;}
 .cc-espera .ce-l{font-size:10px;font-weight:700;color:var(--text-low);text-transform:uppercase;letter-spacing:.03em;}
 .cc-espera .ce-v{font-size:12.5px;font-weight:800;color:var(--text);margin-left:auto;}
+/* layout moderno: "esperando há" vira uma pílula ao lado do nome do tempo */
+.cc-espera{display:inline-flex;width:auto;border:0;border-radius:999px;padding:3px 11px;gap:6px;}
+.cc-espera .ce-l{text-transform:none;letter-spacing:0;font-size:11px;}
+.cc-espera .ce-v{font-size:11.5px;}
 .cc-espera.alerta{background:var(--orange-soft);border-color:var(--amber-line);}
 .cc-espera.alerta .ce-v{color:var(--amber-txt);}
 .cc-espera.critico{background:var(--red-soft);border-color:var(--red-line);}
@@ -425,12 +454,14 @@ body.dark-mode .tema-item .ico-lua{fill:currentColor;transform:rotate(360deg);}
 .cc-status.atend{background:var(--blue-soft);color:var(--blue-txt);}
 .cc-status.aguard{background:var(--orange-soft);color:var(--amber-txt);}
 .cc-status.resolv{background:var(--green-soft);color:var(--green-deep);}
+.cc-status{border-radius:999px;padding:2px 9px;font-size:10.5px;}
 .cc-check{width:19px;height:19px;border-radius:50%;background:var(--green-fill);display:flex;align-items:center;justify-content:center;flex-shrink:0;}
 .cc-check svg{width:11px;height:11px;stroke:#fff;stroke-width:3;fill:none;}
 .cc-unread{
   min-width:19px;height:19px;border-radius:10px;background:var(--green-fill);color:#fff;
   font-size:10px;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 5px;flex-shrink:0;
 }
+.cc-unread{border-radius:999px;min-width:20px;height:20px;box-shadow:0 2px 6px rgba(0,134,74,.35);}
 
 /* ============ MODAL (conversa + 360) ============ */
 /* O atendimento deixou de ser um balão sobre a tela: ocupa o painel à direita
@@ -540,6 +571,13 @@ body.dark-mode .tema-item .ico-lua{fill:currentColor;transform:rotate(360deg);}
   width:32px;height:32px;border-radius:9px;border:1px solid var(--line);background:var(--card);
   display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:15px;color:var(--text-mid);
 }
+@media (min-width:861px){
+  /* layout moderno: nome maior e ícones redondos, sem moldura */
+  .m-head{padding:12px 20px;}
+  .m-hname{font-size:16px;}
+  .m-head .m-close{border-radius:50%;border-color:transparent;background:transparent;width:36px;height:36px;}
+  .m-head .m-close:hover{background:var(--hover);}
+}
 /* Busca dentro da conversa: numa thread longa com PIX, valores e comprovantes,
    achar algo antes disso só rolando até o topo. */
 .busca-thread{
@@ -569,6 +607,7 @@ mark.achou.atual{background:var(--orange-fill);color:#fff;}
 .dia-sep{align-self:center;font-size:10px;font-weight:800;color:var(--text-mid);
   background:#e8edf3;border-radius:20px;padding:3px 12px;margin:4px 0;
   text-transform:uppercase;letter-spacing:.05em;}
+.dia-sep{background:var(--card);box-shadow:0 1px 3px rgba(16,24,40,.10);border-radius:999px;}
 
 .m-thread{flex:1;min-height:0;overflow-y:auto;padding:18px;display:flex;flex-direction:column;gap:9px;background:var(--card-2);}
 .mb{max-width:70%;padding:9px 13px;border-radius:12px;font-size:13px;line-height:1.5;box-shadow:var(--shadow);}
@@ -580,6 +619,16 @@ mark.achou.atual{background:var(--orange-fill);color:#fff;}
 /* o horário anda junto do visto: a 9.5px ele virava um borrão ao lado do
    risquinho novo, de 18px */
 .mb .tm{display:block;font-size:11px;color:var(--text-low);text-align:right;margin-top:4px;}
+/* ===== LAYOUT MODERNO — conversa =====
+   Fundo com pontinhos leves (separa a conversa do resto sem pesar) e bolhas mais
+   arredondadas, com o canto do lado de quem falou mais fechado. */
+.m-thread{padding:20px 22px;gap:6px;background-image:radial-gradient(var(--mt-pontos) 1px,transparent 1.4px);background-size:20px 20px;}
+.mb{border-radius:16px;padding:8px 12px 6px;font-size:13.5px;max-width:min(70%,600px);
+  box-shadow:0 1px 1px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.05);}
+.mb.in{border-bottom-left-radius:6px;}
+.mb.out,.mb.bot{border-bottom-right-radius:6px;}
+.mb.bot{border:1px dashed var(--green-line-2);}
+.mb .tm{font-size:10.5px;}
 .m-antigas{align-self:center;flex-shrink:0;min-height:32px;font:inherit;font-size:12px;font-weight:700;color:var(--green-deep);
   background:var(--card);border:1px solid var(--line-2);border-radius:20px;padding:7px 16px;cursor:pointer;}
 .m-antigas:hover:not(:disabled){border-color:var(--green-fill);}
@@ -590,6 +639,7 @@ mark.achou.atual{background:var(--orange-fill);color:#fff;}
 .m-novas:hover{background:var(--green-fill-deep);}
 .busca-thread .bt-cont.parcial{white-space:nowrap;}
 .m-sys{align-self:center;font-size:10.5px;font-weight:600;color:var(--text-mid);background:var(--chip);padding:4px 12px;border-radius:12px;}
+.m-sys{border-radius:999px;padding:4px 12px;font-size:11px;box-shadow:0 1px 2px rgba(16,24,40,.06);}
 /* o recado deixado por quem transferiu: fica no meio da conversa, com cara de
    bilhete preso na porta — é para ser lido, não para se misturar aos avisos */
 .m-recado{
@@ -621,6 +671,13 @@ mark.achou.atual{background:var(--orange-fill);color:#fff;}
 }
 .m-composer textarea:focus{border-color:var(--green);}
 .m-composer{align-items:flex-end;}
+/* layout moderno: a caixa de digitar vira uma pílula */
+.m-composer{padding:12px 18px 16px;gap:10px;}
+.m-composer textarea{border-radius:22px;background:var(--chip-2);border-color:transparent;padding:11px 18px;font-size:13.5px;
+  transition:background .15s,border-color .15s,box-shadow .15s;}
+.m-composer textarea:focus{background:var(--card);border-color:var(--green);box-shadow:0 0 0 4px var(--green-soft);}
+.m-composer .emo-btn{border-radius:50%;border-color:transparent;background:var(--chip-2);width:42px;height:42px;}
+.m-composer .emo-btn:hover{background:var(--green-soft);}
 /* ---- botão único que abre os recursos em leque ---- */
 .mais-wrap{position:relative;flex-shrink:0;}
 .mais-btn svg{width:17px;height:17px;transition:transform .2s;}
@@ -645,6 +702,10 @@ mark.achou.atual{background:var(--orange-fill);color:#fff;}
   display:flex;align-items:center;justify-content:center;flex-shrink:0;
 }
 .m-send svg{width:17px;height:17px;fill:#fff;}
+/* layout moderno: botão de enviar redondo (o do Chat Interno também) */
+.m-send{border-radius:50%;width:44px;height:44px;box-shadow:0 6px 16px rgba(0,134,74,.30);transition:transform .15s,box-shadow .15s;}
+.m-send:hover{transform:scale(1.05);}
+@media (prefers-reduced-motion:reduce){ .m-send{transition:none;} .m-send:hover{transform:none;} }
 
 /* ============ PAINEL FINANCEIRO + CONEXÃO (dados ao vivo do IXC) ============ */
 .ms-sec h3 .ms-tag{
@@ -754,6 +815,30 @@ mark.achou.atual{background:var(--orange-fill);color:#fff;}
 .mb-acoes button:hover{background:var(--green-soft);}
 .mb-acoes button.x:hover{background:var(--red-soft);}
 .mb-acoes button[disabled]{opacity:.5;cursor:default;background:transparent;}
+/* ===== LAYOUT MODERNO — botões da mensagem =====
+   No computador, reagir · responder · apagar aparecem só ao passar o mouse (ou
+   com o foco do teclado), numa barrinha no lado livre da bolha. Ela ENCOSTA na
+   bolha (entra 8px nela): sem vão, o mouse não perde o "hover" no caminho — foi
+   por um vão de 6px que a versão antiga, de fora da bolha, sumia. No toque não
+   há "passar o mouse": no celular eles continuam dentro da bolha.
+   A barrinha (~140px) precisa caber do lado livre da bolha: a bolha vai a 70%
+   da largura útil da conversa, então isso pede 375px úteis. Abaixo disso (num
+   notebook de 1280 com o painel do cliente aberto são 333px; em 1024, 95px) os
+   botões ficam dentro da bolha, como antes. */
+@media (hover:hover) and (min-width:861px){
+  .m-thread{overflow-x:hidden;container-type:inline-size;}
+  @container (min-width:375px){
+    .mb-foot{gap:6px;margin-top:2px;}
+    .mb-acoes{position:absolute;top:6px;z-index:2;opacity:0;pointer-events:none;transform:translateY(3px);
+      background:var(--card);border-color:var(--line);border-radius:999px;box-shadow:0 6px 16px rgba(16,24,40,.16);
+      transition:opacity .14s ease,transform .14s ease;}
+    .mb.out .mb-acoes,.mb.bot .mb-acoes{right:calc(100% - 8px);}
+    .mb.in .mb-acoes{left:calc(100% - 8px);}
+    .mb:hover .mb-acoes,.mb:focus-within .mb-acoes{opacity:1;pointer-events:auto;transform:none;}
+    .mb-acoes button{width:28px;height:28px;border-right:0;}
+  }
+}
+@media (prefers-reduced-motion:reduce){ .mb-acoes{transition:none;} }
 .mb-edit{font-style:italic;cursor:help;}
 /* mensagem apagada: fica o lugar dela, sem o conteúdo — como no WhatsApp */
 .mb.apagada{background:var(--chip-2) !important;border:1px dashed var(--line) !important;color:var(--text-low);}
@@ -1629,6 +1714,35 @@ mark.achou.atual{background:var(--orange-fill);color:#fff;}
 .lista-conv .card-c{margin-bottom:8px;cursor:pointer;}
 .lista-conv .card-c.sel{border-color:var(--green);box-shadow:0 0 0 3px var(--green-soft);}
 .lista-vazia{padding:26px 14px;text-align:center;font-size:12.5px;color:var(--text-low);}
+/* ===== LAYOUT MODERNO — etapas e lista =====
+   Etapas em chips (a borda fica transparente, não some: o "pisca" de mensagem
+   nova e o vermelho da fila continuam usando ela). A lista deixa de ser uma
+   pilha de caixas: linhas leves, o texto alinhado ao nome, a conversa aberta
+   com fundo verde-claro e uma barrinha à esquerda. */
+.etapas{padding:12px 12px 6px;gap:6px;border-bottom:0;}
+.etapa{border-color:transparent;background:var(--chip-2);border-radius:12px;padding:8px 6px;transition:background .15s,box-shadow .15s;}
+.etapa:hover{background:var(--hover);border-color:transparent;}
+.etapa.on{box-shadow:0 6px 14px rgba(16,24,40,.18);}
+.etapa.destaque{border-color:var(--line);background:var(--card);padding:9px;}
+.regua-lista{background:transparent;border-bottom:0;padding:8px 16px 6px;font-size:10px;letter-spacing:.07em;}
+.lista-conv{padding:2px 8px 12px;}
+.lista-conv .card-c{background:transparent;border-color:transparent;border-radius:var(--mt-r-md);
+  padding:11px 12px 10px;margin-bottom:2px;transition:background .15s,box-shadow .15s;}
+.lista-conv .card-c:hover{background:var(--hover);box-shadow:none;transform:none;}
+.lista-conv .card-c.sel{background:var(--green-soft);border-color:transparent;box-shadow:inset 3px 0 0 var(--green);}
+.lista-conv .cc-top{margin-bottom:3px;align-items:flex-start;}
+.lista-conv .cc-av{width:40px;height:40px;font-size:13px;}
+.lista-conv .cc-name{font-size:13.5px;line-height:20px;}
+.lista-conv .cc-time{line-height:20px;}
+.lista-conv .cc-top .sec-dot{margin-top:6.5px;}
+/* o texto fica na coluna do nome (40px do avatar + 9px de espaço) */
+.lista-conv .cc-msg,.lista-conv .cc-tags,.lista-conv .cc-foot,.lista-conv .cc-espera,.lista-conv .cc-assumir{margin-left:49px;}
+.lista-conv .cc-msg{margin-top:-22px;margin-bottom:7px;font-size:12.5px;}
+.lista-conv .cc-tags{margin-bottom:7px;}
+.lista-conv .cc-foot{gap:6px;}
+.lista-conv .cc-wa{width:14px;height:14px;}
+.lista-conv .cc-espera{margin-bottom:8px;}
+.lista-conv .cc-assumir{width:calc(100% - 49px);border-radius:10px;padding:8px 10px;font-size:12px;margin-bottom:8px;}
 
 /* área à direita quando nenhuma conversa está aberta */
 .painel-espera{
@@ -1640,6 +1754,19 @@ mark.achou.atual{background:var(--orange-fill);color:#fff;}
 .painel-espera svg{width:52px;height:52px;stroke:var(--text-low);fill:none;stroke-width:1.5;margin-bottom:14px;}
 .painel-espera h3{font-size:16px;font-weight:800;color:var(--text-mid);}
 .painel-espera p{font-size:12.5px;color:var(--text-low);margin-top:7px;line-height:1.6;}
+/* ===== LAYOUT MODERNO — painéis =====
+   Cartões "flutuando" sobre o fundo: cantos maiores, sombra suave, sem moldura
+   (no escuro a moldura fica, para o cartão não sumir no fundo). A altura
+   acompanha o cabeçalho novo, com 16px de folga embaixo como nas laterais. */
+@media (min-width:861px){
+  .content{padding:16px 20px;}
+  .painel-lista{gap:16px;height:calc(100vh - 97px);}
+  .col-etapas,.painel-espera,.modal{border-radius:var(--mt-r-lg);border-color:transparent;box-shadow:var(--mt-sombra);}
+  body.dark-mode .col-etapas,body.dark-mode .painel-espera,body.dark-mode .modal{border-color:var(--line);}
+}
+.painel-espera svg{width:30px;height:30px;padding:18px;box-sizing:content-box;border-radius:50%;
+  background:var(--green-soft);stroke:var(--green-deep);margin-bottom:16px;}
+.painel-espera h3{font-size:17px;color:var(--text);}
 @media(max-width:900px){
   .painel-lista{grid-template-columns:1fr;height:auto;}
   .painel-espera{display:none;}
@@ -1826,6 +1953,7 @@ mark.achou.atual{background:var(--orange-fill);color:#fff;}
 .grav-previa{display:flex;align-items:center;gap:10px;margin:0 16px;padding:10px 13px;
   border-left:3px solid var(--green);background:var(--green-soft);border-radius:9px;flex-shrink:0;}
 .grav-previa audio{flex:1;height:34px;}
+.reply-bar,.grav-bar,.grav-previa{border-radius:12px;margin:0 18px;}
 
 
 /* ---- equipe e setores ---- */
@@ -2101,6 +2229,7 @@ body.dark-mode{--meter-ok:#4ade80;--meter-ok-track:#12382a;--meter-warn:#fbbf24;
 }
 .fila-off.grave{background:var(--red-fill);}
 .fila-off:hover{filter:brightness(1.08);}
+.wa-off,.ws-off,.vt-off,.fila-off{border-radius:999px;padding:7px 14px;box-shadow:0 4px 12px rgba(16,24,40,.12);}
 @keyframes avisoEntra{from{opacity:0;transform:translateX(28px);}to{opacity:1;transform:none;}}
 @keyframes avisoSai{to{opacity:0;transform:translateX(28px);}}
 .am-av{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;
@@ -2151,6 +2280,9 @@ body.dark-mode{--meter-ok:#4ade80;--meter-ok-track:#12382a;--meter-warn:#fbbf24;
 .ms-tr.on{background:var(--green-soft);color:var(--green-deep);}
 .ms-tr.on::before{content:'';position:absolute;right:-4px;top:9px;bottom:9px;width:3px;border-radius:2px;background:var(--green-fill);}
 .ms-tr:focus-visible{outline:2px solid var(--green);outline-offset:1px;}
+.ms-trilho{background:var(--card);}
+.ms-tr{border-radius:12px;}
+.ms-tr.on{box-shadow:0 2px 8px rgba(0,134,74,.12);}
 .ms-cnt{position:absolute;top:1px;right:4px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;border:2px solid var(--card-2);
   font-size:8.5px;font-weight:800;color:#fff;display:inline-flex;align-items:center;justify-content:center;line-height:1;}
 .ms-cnt.r{background:var(--red-fill);} .ms-cnt.o{background:var(--orange-fill);} .ms-cnt.b{background:var(--blue-fill);}
@@ -2201,6 +2333,7 @@ body.dark-mode{--meter-ok:#4ade80;--meter-ok-track:#12382a;--meter-warn:#fbbf24;
 .pill.ok{background:var(--green-soft);color:var(--green-deep);}
 .pill.warn{background:var(--orange-soft);color:var(--amber-txt);}
 .pill.bad{background:var(--red-soft);color:var(--red);}
+.pill{border-radius:14px;padding:10px 4px;}
 .igrid{display:grid;grid-template-columns:1fr 1fr;gap:7px;}
 .icell{background:var(--card-2);border:1px solid var(--line);border-radius:9px;padding:8px 10px;}
 .icell .il{font-size:9.5px;font-weight:700;color:var(--text-low);text-transform:uppercase;}
@@ -2686,6 +2819,10 @@ body.flow-full .flow-field textarea{min-height:200px;}
 .vinc-btn.solid:hover{background:var(--green-fill-deep);color:#fff;}
 .vinc-btn.desf{color:var(--red);border-color:var(--red-line);}
 .vinc-btn.desf:hover{background:var(--red-soft-2);color:var(--red);}
+/* layout moderno: o cadastro vira um cartão sem moldura; o vazio mantém o tracejado */
+.vinc-box{border:0;background:var(--card-2);border-radius:16px;padding:16px;}
+.vinc-box.vazio{border:1px dashed var(--line-2);background:transparent;}
+.vinc-btn{border-radius:999px;}
 .vinc-sug{background:var(--amber-tint);border:1px solid var(--amber-line-2);border-radius:10px;padding:10px;margin-top:9px;text-align:left;}
 .vinc-sug .vs-t{font-size:10px;font-weight:800;color:var(--brown-txt);letter-spacing:.03em;margin-bottom:4px;}
 .vinc-sug .vs-n{font-size:12.5px;font-weight:700;color:var(--text);}
@@ -3085,6 +3222,7 @@ body.flow-full .flow-field textarea{min-height:200px;}
 .m-acao.solid{background:var(--green-fill);color:#fff;border-color:var(--green-fill);}
 .m-acao.fim{background:var(--card);color:var(--green-deep);border-color:var(--green-line-2);}
 .m-acao:hover{filter:brightness(.97);}
+.m-acao{border-radius:999px;}
 /* o menu ancora no cabeçalho, que é position:relative por causa dele */
 .m-head{position:relative;}
 .mac-pop{
@@ -3699,6 +3837,14 @@ body.dark-mode .asn-selo{animation-name:asnPiscaEscuro;}
   /* --- login --- */
   .lg-card{width:100%;max-width:380px;margin:16px;padding:26px 22px;}
   .lg-f input{font-size:16px;min-height:46px;}
+}
+
+/* layout moderno no celular: a lista com o mesmo respiro do computador e os
+   botões da mensagem (sem "passar o mouse" no toque) mais discretos na bolha */
+@media (max-width:860px){
+  .lista-conv .card-c{padding:12px;margin-bottom:2px;}
+  .mb-acoes{border-color:transparent;background:transparent;opacity:.7;}
+  .mb-acoes button{border-right:0;width:30px;}
 }
 
 /* celular pequeno (SE, Androids de 360px): com cinco ícones mais o menu, o
