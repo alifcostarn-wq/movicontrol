@@ -1164,7 +1164,7 @@ async function login(){
   if(error){ ld(false); err.textContent=error.message; err.classList.add('show'); return; }
   const { data: tec } = await sb.from('campo_tecnicos').select('*').eq('user_id', data.user.id).maybeSingle();
   ld(false);
-  if(!tec){ err.textContent='Técnico não cadastrado. Fale com o administrador.'; err.classList.add('show'); await sb.auth.signOut(); return; }
+  if(!tec){ err.textContent='Técnico não cadastrado. Fale com o administrador.'; err.classList.add('show'); await sb.auth.signOut({ scope:'local' }); return; }
   _tec = tec;
   registrarAcesso('login');
   entrar();
@@ -1175,7 +1175,7 @@ async function logout(){
   trjParar(false); TRJ.os = null; trjPintar();
   pararTempoReal();
   if(window.MoviInatividade) MoviInatividade.parar();
-  await sb.auth.signOut(); _tec=null; _os=[];
+  await sb.auth.signOut({ scope:'local' }); _tec=null; _os=[];
   $('ls').classList.remove('hide');
 }
 

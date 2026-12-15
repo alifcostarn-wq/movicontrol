@@ -9512,7 +9512,7 @@ async function mfLogin(){
     const {data,error}=await sb.auth.signInWithPassword({email,password:senha});
     if(error||!data.user){_lgErro('E-mail ou senha incorretos.');return}
     if(!await mfTemAcesso(data.user.id)){
-      await sb.auth.signOut();
+      await sb.auth.signOut({ scope:'local' });
       _lgErro('Seu usuário <b>não tem acesso liberado</b> ao MoviFiber.<br>Peça a um administrador para marcar <b>“Liberado no MoviFiber”</b> no cadastro de usuários do MoviOne.');
       return;
     }
@@ -9569,7 +9569,7 @@ async function mfSair(){
   if(!confirm('Sair do MoviFiber?'))return;
   try{await nuvemFlush()}catch(e){}
   await registrarAcesso('saida',true);
-  try{const sb=_sbAuth();if(sb)await sb.auth.signOut()}catch(e){}
+  try{const sb=_sbAuth();if(sb)await sb.auth.signOut({ scope:'local' })}catch(e){}
   location.reload();
 }
 function mfRenderUsuario(){
@@ -9633,7 +9633,7 @@ function iniciarApp(){
       registrarAcessoSessao();
       await mfEntrar({id:us.id,email:us.email,nome:(perf&&perf.nome)||us.email,perfil:(perf&&perf.perfil)||'user'});
     }else if(us){
-      await sb.auth.signOut();
+      await sb.auth.signOut({ scope:'local' });
     }
   }catch(e){console.warn('[login] sessão:',e.message)}
 })();

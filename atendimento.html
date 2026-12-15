@@ -5428,7 +5428,7 @@ async function fazerLogin(ev){
     if(error||!data.user){ _lgErro('E-mail ou senha incorretos.'); return; }
     const { data:ok } = await sb.rpc('tem_atendimento', { p_id:data.user.id });
     if(ok!==true){
-      await sb.auth.signOut();
+      await sb.auth.signOut({ scope:'local' });
       _lgErro('Seu usuário <b>não tem acesso liberado</b> ao Centro de Atendimento.<br>Peça a um administrador para marcar <b>“Atendimento”</b> no cadastro de usuários do MoviOn.');
       return;
     }
@@ -5757,7 +5757,8 @@ async function sair(){
   if(!confirm('Sair do MoviTalk?')) return;
   await registrarAcesso('saida',true);
   await chatPulso('offline').catch(()=>{});   // some da lista de online na hora
-  try{ const sb=_sb(); if(sb) await sb.auth.signOut(); }catch(e){}
+  // sai só deste navegador, como no MoviOne (o padrão do Supabase saía de todos os aparelhos)
+  try{ const sb=_sb(); if(sb) await sb.auth.signOut({ scope:'local' }); }catch(e){}
   location.reload();
 }
 
@@ -16487,7 +16488,7 @@ $('#lg-form').addEventListener('submit', fazerLogin);
       if(window.MoviInatividade && MoviInatividade.venceu(INATIV_MT_MS)){ await MoviInatividade.sairAgora(inatividadeMT()); return; }
       const { data:ok } = await sb.rpc('tem_atendimento', { p_id: session.user.id });
       if(ok===true){ registrarAcessoSessao(); await entrar(session); return; }
-      await sb.auth.signOut();
+      await sb.auth.signOut({ scope:'local' });
     }
   }catch(e){ /* cai na tela de login */ }
   { const m = window.MoviInatividade && MoviInatividade.mensagemDeSaida(); if(m) _lgErro(m); }

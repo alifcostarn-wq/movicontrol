@@ -19878,7 +19878,7 @@ async function authEntrarCom(authUser,msgId){
 
   // BLOQUEIO DE SEGURANÇA: técnicos não podem acessar o sistema financeiro
   if(perfil?.perfil === 'tecnico'){
-    await sbClient.auth.signOut();
+    await sbClient.auth.signOut({ scope:'local' });
     authMostrarTela();
     authPagina('login');
     authMsg(msgId||'login-error','Técnicos de campo entram pelo moviTec (campo.html), não por aqui.');
@@ -20870,7 +20870,9 @@ async function fazerLogout(semConfirm){
   try{ if(_rtChannel){ sbClient.removeChannel(_rtChannel); _rtChannel=null; } }catch(e){}
   pararMonitorInatividade();
   await registrarAcesso('saida',true);
-  await sbClient.auth.signOut();
+  // sai só deste navegador: o celular e os outros computadores seguem conectados
+  // (o padrão do Supabase encerrava a sessão em todos os aparelhos da pessoa)
+  await sbClient.auth.signOut({ scope:'local' });
   sessionStorage.removeItem(HUB_VISTO_KEY);
   location.reload();
 }
