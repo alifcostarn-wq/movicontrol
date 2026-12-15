@@ -14,6 +14,8 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<link rel="stylesheet" href="/planos/pedidos.css">
+<script src="/planos/pedidos.js" defer></script>
 <script src="/visor-pdf.js" defer></script>
 <link rel="stylesheet" href="/frota.css">
 <link rel="stylesheet" href="/frota-charts.css">
@@ -6023,6 +6025,7 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
         <select id="cli-f-ordem" class="cl-sel" onchange="cliFiltroMudou()" aria-label="Ordenar">
           <option value="nome">Ordenar: nome</option><option value="recentes">Mais recentes no IXC</option>
           <option value="cidade">Cidade e bairro</option><option value="online">Online primeiro</option></select>
+        <button class="btn" id="abrir-pedidos-online">Pedidos online</button>
         <button class="btn" onclick="exportarCadastroCSV('clientes')">↓ CSV</button>
       </div>
       <div class="cl-wrap" id="cli-wrap">
@@ -26236,6 +26239,7 @@ async function syncIXC(silent){
       const docNorm = normDoc(cnpjcpf);
       let idx = byIxcId.get(ixcId);
       if(idx===undefined && docNorm) idx = byDoc.get(docNorm);
+      const pedidoOnline = /^MoviOn [0-9a-f-]{36} \| /.test(r.obs || '');
       const dados = {
         ixcId, origem: 'ixc',
         ixcStatus: mapStatusIXC(r.ativo),
@@ -26244,11 +26248,11 @@ async function syncIXC(silent){
         razao: r.razao || '',
         nomeSocial: r.fantasia || '',
         cnpj: cnpjcpf,
-        ie: r.ie || '',
+        ie: r.ie || (pedidoOnline && r.ie_identidade) || '',
         tipoPessoa: r.tipo_pessoa || '',
         contato: r.contato || '',
         tel1: r.telefone_celular || r.telefone || '',
-        tel2: r.telefone || '',
+        tel2: r.telefone || (pedidoOnline && r.fone) || '',
         whatsapp: r.whatsapp || r.telefone_celular || '',
         telResidencial: r.fone1 || r.telefone || '',
         telComercial: r.fone2 || r.telefone_comercial || '',
@@ -26271,9 +26275,9 @@ async function syncIXC(silent){
         nacionalidade: r.nacionalidade || '',
         naturalidade: r.naturalidade || '',
         profissao: r.profissao || '',
-        rgEmissor: r.orgao_emissor || '',
+        rgEmissor: r.orgao_emissor || (pedidoOnline && r.rg_orgao_emissor) || '',
         ativo: r.ativo === 'S',
-        moradia: r.tipo_moradia || '',
+        moradia: r.tipo_moradia || (pedidoOnline && r.moradia) || '',
         obs: r.obs || '',
         dataCadastroIxc: _ixcDataOk(r.data_cadastro || r.data_cad || r.data_criacao),
       };

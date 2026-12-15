@@ -8898,6 +8898,7 @@ async function autenticar(e, req) {
     // Administrador sempre vê tudo.
     soProprias: !!p.atend_so_proprias && !(!!p.atend_admin || p.perfil === 'admin'),
     // administrador do MoviOne: o único que mexe na conta (e-mail/senha) de quem também usa o MoviOne
+    verClientes: p.perfil === 'admin' || !Array.isArray(p.modulos) || p.modulos.includes('clientes'),
     adminMoviOne: p.perfil === 'admin',
     // Editar e apagar mensagem enviada: o admin sempre pode; os demais só com
     // a permissão liberada na tela Equipe e setores. Nasce desligado — era o
@@ -9689,7 +9690,7 @@ async function handler(req, res) {
   const acao = body.acao || (body.event || body.data ? 'webhook' : '');
 
   try {
-    if(['vendas.catalogo','vendas.enviar'].includes(acao)) return vendas({e,body,res,sbUm,lerPromocoesNoAr,motivoSemAcesso,ixc,fetchComPrazo});
+    if(['vendas.catalogo','vendas.enviar'].includes(acao)) return vendas({e,body,res,sb,sbUm,lerPromocoesNoAr,motivoSemAcesso,ixc,fetchComPrazo});
     // ---- rotas sem login de usuário -------------------------------------
     if (acao === 'webhook') {
       const rx = raioXWebhook(body);
@@ -9776,7 +9777,8 @@ async function handler(req, res) {
 
     switch (acao) {
 
-      case 'vendas.link': case 'vendas.anexo': case 'vendas.pedido': return vendas({user,e,body,res,sbUm,lerPromocoesNoAr,motivoSemAcesso,ixc,fetchComPrazo});
+      case 'vendas.fila': case 'vendas.detalhe': case 'vendas.integrar': case 'vendas.config': case 'vendas.configurar':
+      case 'vendas.link': case 'vendas.anexo': case 'vendas.pedido': return vendas({user,e,body,res,sb,sbUm,lerPromocoesNoAr,motivoSemAcesso,ixc,fetchComPrazo});
       case 'me':
         return res.status(200).json({ ok: true, user });
 

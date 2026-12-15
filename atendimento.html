@@ -13194,7 +13194,7 @@ O WhatsApp só permite isso por cerca de dois dias depois do envio.`)) return;
       const nomes={cpf:'CPF',rg:'RG',nomeMae:'Nome da mãe',orgaoEmissor:'Órgão expedidor',estadoCivil:'Estado civil',telefoneAlternativo:'Telefone alternativo',referencia:'Referência',tipoImovel:'Tipo de imóvel',moradia:'Moradia',pagamento:'Pagamento preferido',responsavel:'Responsável pela visita',observacoes:'Observações',localizacao:'GPS'};
       const linhas=Object.entries(venda.pedido).filter(([k,v])=>v&&k!=='promocoes'&&k!=='documentos').map(([k,v])=>
         (nomes[k]||k)+' · '+(k==='localizacao'?v.latitude+', '+v.longitude:v));
-      out.textContent=[venda.situacao,...linhas,...venda.pedido.promocoes.map(p=>p.titulo)].join('\n');
+      out.textContent=[venda.situacao+(venda.ixc_id?' · IXC '+venda.ixc_id:''),venda.detalhe||'',...linhas,...venda.pedido.promocoes.map(p=>p.titulo)].join('\n');
       for(const tipo of venda.pedido.documentos||[]){
         const btn=document.createElement('button');
         btn.className='vinc-btn';

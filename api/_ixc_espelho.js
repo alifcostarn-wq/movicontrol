@@ -128,6 +128,7 @@ export function planosDoIxc(regs) {
 }
 
 export function linhaClienteDoIxc(r) {
+  const pedidoOnline = /^MoviOn [0-9a-f-]{36} \| /.test(r.obs || '');
   const nome = r.fantasia || r.razao || '';
   return {
     ixc_id: String(r.id || ''),
@@ -139,11 +140,11 @@ export function linhaClienteDoIxc(r) {
     razao: r.razao || null,
     nome_social: r.fantasia || null,
     cnpj: r.cnpj_cpf || null,
-    ie: r.ie || null,
+    ie: r.ie || (pedidoOnline && r.ie_identidade) || null,
     tipo_pessoa: r.tipo_pessoa || null,
     contato: r.contato || null,
     tel1: r.telefone_celular || r.telefone || null,
-    tel2: r.telefone || null,
+    tel2: r.telefone || (pedidoOnline && r.fone) || null,
     whatsapp: r.whatsapp || r.telefone_celular || null,
     tel_residencial: r.fone1 || r.telefone || null,
     tel_comercial: r.fone2 || r.telefone_comercial || null,
@@ -164,8 +165,8 @@ export function linhaClienteDoIxc(r) {
     nacionalidade: r.nacionalidade || null,
     naturalidade: r.naturalidade || null,
     profissao: r.profissao || null,
-    rg_emissor: r.orgao_emissor || null,
-    moradia: r.tipo_moradia || null,
+    rg_emissor: r.orgao_emissor || (pedidoOnline && r.rg_orgao_emissor) || null,
+    moradia: r.tipo_moradia || (pedidoOnline && r.moradia) || null,
     obs: r.obs || null,
     ativo: r.ativo === 'S',
     data_cadastro_ixc: ixcData(r.data_cadastro || r.data_cad || r.data_criacao),
