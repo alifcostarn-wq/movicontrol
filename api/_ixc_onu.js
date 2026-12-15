@@ -299,7 +299,8 @@ export function montarCadastro({ pendente, fibras, login, nome, caixa = null, po
   // inteira" não fechava, o GEM port ia vazio, o IXC mandava "gem #gemport#" e a OLT recusava
   // (15/12). Agora vale, nesta ordem: os cadastros mais novos da PON, a PON inteira, os mais novos
   // da OLT e a OLT inteira — a primeira com 3 ou mais cadastros em que a mesma distância apareça
-  // em pelo menos 70% deles e que não dê um GEM port que outro cadastro da PON já usa.
+  // em pelo menos 70% deles. (Não dá para recusar um GEM port "já usado" por cadastro antigo: na
+  // mesma PON há cadastros parados, de VLAN 71, com 509 — e 509 é o certo para a ONU 9.)
   const { gemport, fonte: gemFonte, precisa: precisaGem } = gemportDaRegra({ daPon, daOlt, numero, perfil });
   if (!gemport && precisaGem) {
     return { erro: `Não consegui descobrir o GEM port desta ONU: os cadastros da PON ${texto(pendente.slot) || '?'}/${texto(pendente.pon) || '?'} não seguem uma regra única. Nada foi criado. Peça ao escritório para autorizar esta ONU pelo IXC.`, regra: 'gemport_sem_regra' };
@@ -342,7 +343,6 @@ export function montarCadastro({ pendente, fibras, login, nome, caixa = null, po
 export function gemportDaRegra({ daPon, daOlt, numero, perfil = null }) {
   const comGem = l => l.filter(f => inteiro(f.gemport) && inteiro(f.onu_numero));
   const gemPon = comGem(daPon), gemOlt = comGem(daOlt);
-  const usados = new Set(gemPon.map(f => inteiro(f.gemport)));
   const precisa = /#gemport#/i.test(texto(perfil && perfil.comando)) || gemOlt.length >= 3;
   for (const [fonte, lista] of [['pon_recentes', gemPon.slice(0, 8)], ['pon', gemPon.slice(0, 60)], ['olt_recentes', gemOlt.slice(0, 15)], ['olt', gemOlt.slice(0, 60)]]) {
     if (lista.length < 3) continue;
@@ -350,7 +350,7 @@ export function gemportDaRegra({ daPon, daOlt, numero, perfil = null }) {
     const dif = moda(difs);
     if (dif === '' || difs.filter(d => d === dif).length < difs.length * 0.7) continue;
     const g = numero + Number(dif);
-    if (g > 0 && !usados.has(g)) return { gemport: String(g), fonte, precisa };
+    if (g > 0) return { gemport: String(g), fonte, precisa };
   }
   return { gemport: '', fonte: null, precisa };
 }
