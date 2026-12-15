@@ -275,3 +275,11 @@ begin
   end loop;
 end
 $$;
+
+-- RESPONDER CITANDO (12/2026) -------------------------------------------------
+-- A mensagem pode citar outra da mesma conversa (o servidor confere). Se a
+-- citada some, a resposta fica, só sem a citação. Já aplicado no Supabase.
+alter table public.atend_chat_interno
+  add column if not exists responde_a bigint references public.atend_chat_interno(id) on delete set null;
+comment on column public.atend_chat_interno.responde_a is
+  'Mensagem citada ao responder (mesma conversa; conferido em /api/atendimento chat.enviar).';
