@@ -1,3 +1,4 @@
+import { vendas } from './_vendas.js';
 // ============================================================================
 // api/atendimento.js — PROXY ISOLADO DO CENTRO DE ATENDIMENTO (Vercel)
 // ----------------------------------------------------------------------------
@@ -9674,6 +9675,7 @@ async function handler(req, res) {
   const acao = body.acao || (body.event || body.data ? 'webhook' : '');
 
   try {
+    if(['vendas.catalogo','vendas.enviar'].includes(acao)) return vendas({e,body,res,sbUm,lerPromocoesNoAr,motivoSemAcesso,ixc,fetchComPrazo});
     // ---- rotas sem login de usuário -------------------------------------
     if (acao === 'webhook') {
       const rx = raioXWebhook(body);
@@ -9760,6 +9762,7 @@ async function handler(req, res) {
 
     switch (acao) {
 
+      case 'vendas.link': case 'vendas.pedido': return vendas({user,e,body,res,sbUm,lerPromocoesNoAr,motivoSemAcesso,ixc,fetchComPrazo});
       case 'me':
         return res.status(200).json({ ok: true, user });
 

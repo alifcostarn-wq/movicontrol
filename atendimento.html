@@ -12072,6 +12072,11 @@ function openModal(id){
     </div>`}
     <div class="ms-aba" data-aba="atendimento">
     <div class="ms-sec">
+      <h3>Planos MoviOn</h3>
+      <button class="vinc-btn solid" id="vendaLink">Enviar link de contratação</button>
+      <button class="vinc-btn" id="vendaPedido">Consultar último pedido</button>
+      <div id="vendaResultado" style="white-space:pre-line;overflow-wrap:anywhere"></div>
+    </div><div class="ms-sec">
       <h3>Situação do atendimento</h3>
       <select class="transf" id="mColuna">${COLS.map(k=>`<option value="${k.id}" ${k.id===c.col?'selected':''}>${k.nome}</option>`).join('')}</select>
     </div>
@@ -12716,6 +12721,23 @@ O WhatsApp só permite isso por cerca de dois dias depois do envio.`)) return;
     $('#modal').querySelector('.m-side').classList.toggle('visivel',alvo==='cliente');
   });
   // mover de coluna (no celular substitui o arrastar)
+  $('#vendaLink').onclick=async({currentTarget:btn})=>{
+    if(!confirm('Enviar a '+c.nome+' um link individual de contratação válido por 7 dias?'))return;
+    btn.disabled=true;
+    try{
+      const {token}=await chamar('vendas.link',{conversa_id:c.id});
+      if(!token)throw Error('Não foi possível gerar o link.');
+      await chamar('mensagens.enviar',{conversa_id:c.id,texto:'Escolha seu plano MoviOn e solicite a instalação aqui. Seu link é individual e vale por 7 dias. '+location.origin+'/planos.html#'+token});
+      toast('Link enviado.');
+    }catch(err){toast(err.message)}finally{btn.disabled=false}
+  };
+  $('#vendaPedido').onclick=async()=>{
+    const out=$('#vendaResultado');
+    try{
+      const {venda}=await chamar('vendas.pedido',{conversa_id:c.id});
+      out.textContent=venda?[venda.situacao, ...Object.entries(venda.pedido).filter(([k])=>k!=='promocoes').map(([k,v])=>k+' · '+v),...venda.pedido.promocoes.map(p=>p.titulo)].join('\n'):'Nenhum pedido recebido.';
+    }catch(err){out.textContent=err.message}
+  };
   $('#mColuna').onchange=e=>{
     c.col=e.target.value;
     // indo para Resolvidos o servidor grava a nota de fim: a thread recarrega
