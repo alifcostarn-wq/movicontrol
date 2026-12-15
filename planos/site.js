@@ -91,7 +91,7 @@ function inicio(){
  <li>${natal?icon('gift')+'Instalação grátis com a doação':icon('bolt')+'Fibra até sua casa'}</li></ul>
  ${price(n)}<button class="action" data-plano="${n}" aria-label="Escolher plano de ${n} Mega">Escolher plano ${icon('arrow')}</button></article>`).join('')}</div></div>`;
  if(cat.promos.length)view.querySelector('.promo-btn').onclick=condicoes;
- for(const btn of view.querySelectorAll('[data-plano]'))btn.onclick=()=>{dados.plano=btn.dataset.plano;passo(1)};
+ for(const btn of view.querySelectorAll('[data-plano]'))btn.onclick=()=>{dados.plano=btn.dataset.plano;abrirCadastro()};
 }
 const campos={
  nome:['Nome completo','autocomplete="name" pattern=".* .+"'],
@@ -156,4 +156,7 @@ async function carregar(){
  try{cat=await api('catalogo');cat.recebido?fim():inicio()}
  catch{view.innerHTML='<section class="received"><p>Não foi possível carregar as ofertas.</p><button class="action" style="margin:16px auto">Tentar novamente</button></section>';view.querySelector('button').onclick=carregar}
 }
-carregar();
+function abrirCadastro(){
+ if(document.body.hasAttribute("data-cadastro"))novoCadastro(0);else passo(1);
+}
+if(!document.body.hasAttribute("data-cadastro"))carregar();
