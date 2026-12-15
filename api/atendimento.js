@@ -8706,6 +8706,17 @@ function destinoDoChat(body) {
   return null;
 }
 
+// a mensagem citada numa resposta é da mesma conversa em que a resposta vai?
+// (sem isto daria para "citar" a mensagem de uma conversa que a pessoa nem vê)
+export function mesmaConversaDoChat(o, d, eu) {
+  if (!o || !d) return false;
+  if (d.canal != null) return o.canal === d.canal && o.grupo_id == null;
+  if (d.grupo_id != null) return o.grupo_id != null && Number(o.grupo_id) === Number(d.grupo_id);
+  if (d.dm_para != null) return !o.canal && o.grupo_id == null &&
+    ((o.autor_id === eu && o.dm_para === d.dm_para) || (o.autor_id === d.dm_para && o.dm_para === eu));
+  return false;
+}
+
 // devolve o motivo da recusa, ou null quando a pessoa pode mandar ali
 async function destinoRecusado(e, user, d) {
   if (!d) return 'Escolha para quem vai a mensagem.';
@@ -10060,6 +10071,14 @@ async function handler(req, res) {
         const d = destinoDoChat(body);
         const recusa = await destinoRecusado(e, user, d);
         if (recusa) return res.status(400).json({ ok: false, error: recusa });
+        // responder citando: só vale uma mensagem desta mesma conversa; se não
+        // for (ou não der para conferir), a resposta vai sem a citação
+        let respondeA = null;
+        const rid = Number(body.responde_a);
+        if (Number.isInteger(rid) && rid > 0) {
+          const o = await sbUm(e, `atend_chat_interno?id=eq.${rid}&select=id,canal,dm_para,autor_id,grupo_id`).catch(() => null);
+          if (mesmaConversaDoChat(o, d, user.id)) respondeA = rid;
+        }
         // volta a linha gravada: o painel troca a bolha "enviando" pela de
         // verdade (com o id), sem esperar o tempo real
         const msg = await sbUm(e, 'atend_chat_interno', {
@@ -10068,6 +10087,7 @@ async function handler(req, res) {
             canal: d.canal ?? null, dm_para: d.dm_para ?? null,
             ...(d.grupo_id != null ? { grupo_id: d.grupo_id } : {}),
             autor_id: user.id, texto,
+            ...(respondeA ? { responde_a: respondeA } : {}),
           },
         });
         return res.status(200).json({ ok: true, msg });
