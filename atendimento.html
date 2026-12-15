@@ -4522,7 +4522,7 @@ body.dark-mode #board.painel-lista{
 #board.painel-lista .etapa.destaque.alerta.on{border-color:transparent;color:#fff;}
 #board.painel-lista .regua-lista{padding:8px 18px 4px;color:var(--av-tx2);}
 #board.painel-lista .lista-conv{padding:4px 12px 14px;display:flex;flex-direction:column;gap:8px;}
-#board.painel-lista .lista-conv .card-c{margin:0;padding:12px 12px 10px;border-radius:18px;background:var(--av-sup2);border:1px solid var(--av-borda);
+#board.painel-lista .lista-conv .card-c{flex:none;margin:0;padding:12px 12px 10px;border-radius:18px;background:var(--av-sup2);border:1px solid var(--av-borda);
   box-shadow:0 3px 10px -8px rgba(17,24,39,.25);transition:transform .18s ease,box-shadow .18s ease,background .18s ease;}
 #board.painel-lista .lista-conv .card-c:hover{transform:translateY(-1px);background:var(--av-sup-h);box-shadow:0 12px 24px -16px rgba(17,24,39,.35);}
 #board.painel-lista .lista-conv .card-c.sel{background:var(--av-sel);border-color:rgba(0,143,80,.5);box-shadow:0 0 0 3px rgba(0,216,120,.12),0 14px 26px -16px rgba(0,143,80,.6);}
@@ -4568,6 +4568,8 @@ body.dark-mode #board.painel-lista{
 #board.painel-lista .m-thread{background:transparent;background-image:none;padding:16px 18px 20px;gap:8px;
   -webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 16px,#000 calc(100% - 12px),transparent 100%);
   mask-image:linear-gradient(to bottom,transparent 0,#000 16px,#000 calc(100% - 12px),transparent 100%);}
+/* o "↓ Nova mensagem" fica acima do esmaecido da borda de baixo */
+#board.painel-lista .m-novas{bottom:16px;}
 #board.painel-lista .mb{border-radius:18px;padding:10px 14px 7px;font-size:14.5px;line-height:1.5;box-shadow:var(--av-sombra-p);border:1px solid var(--av-linha);max-width:min(70%,640px);}
 #board.painel-lista .mb.in{background:#fff;border-top-left-radius:6px;border-bottom-left-radius:18px;}
 #board.painel-lista .mb.out{background:var(--av-bolha-eu);border-color:rgba(0,143,80,.14);border-top-right-radius:6px;border-bottom-right-radius:18px;}
@@ -4596,7 +4598,7 @@ body.dark-mode #board.painel-lista .m-sys{color:#ddd6fe;background:rgba(76,60,14
 #board.painel-lista .vinc-box{border-radius:18px;background:linear-gradient(160deg,rgba(168,245,223,.55),rgba(255,255,255,.7));padding:16px;}
 body.dark-mode #board.painel-lista .vinc-box{background:linear-gradient(160deg,rgba(0,143,80,.28),rgba(22,32,39,.7));}
 /* sem cliente vinculado: continua o quadro tracejado e vazio */
-#board.painel-lista .vinc-box.vazio{background:transparent;}
+#board.painel-lista .vinc-box.vazio,body.dark-mode #board.painel-lista .vinc-box.vazio{background:transparent;}
 #board.painel-lista .vinc-nome{font-size:16px;}
 #board.painel-lista .vinc-btn{background:var(--av-sup-h);border:1px solid var(--av-linha);}
 #board.painel-lista .vinc-btn:hover{border-color:var(--av-v);}
@@ -4618,23 +4620,6 @@ body.dark-mode #board.painel-lista .pill.bad{background:linear-gradient(160deg,r
 #board.painel-lista .act{border-radius:14px;}
 #board.painel-lista .act.hi{background:var(--av-grad);border:0;box-shadow:0 10px 18px -10px rgba(0,143,80,.85);}
 #board.painel-lista .act.hi:hover{filter:brightness(.93);}
-/* celular: a lista vira o cartão de vidro e a conversa abre por cima */
-@media (max-width:900px){
-  #board.painel-lista{padding:8px;border-radius:20px;}
-  #board.painel-lista .modal{background:#F4F5FC;border-radius:22px;}
-  body.dark-mode #board.painel-lista .modal{background:#0b1316;}
-}
-@media (max-width:860px){
-  /* aqui o atendimento ocupa a tela inteira: canto arredondado mostraria o fundo escurecido */
-  #board.painel-lista .modal{border-radius:0;}
-  #board.painel-lista .m-thread{padding:14px 14px 18px;}
-  #board.painel-lista .mb{max-width:84%;}
-  /* o trilho de abas do cadastro continua deitado em cima, como antes */
-  #board.painel-lista .ms-trilho{align-self:stretch;width:auto;max-height:none;margin:0 10px;padding:5px;border-radius:20px;}
-  #board.painel-lista .ms-tr{width:auto;}
-  #board.painel-lista .ms-topo{padding:2px 10px 8px 16px;}
-  #board.painel-lista .fc-corpo{padding:0 10px calc(14px + env(safe-area-inset-bottom));}
-}
 /* ---- abas do cadastro: o que está dentro de cada uma ---- */
 #board.painel-lista .ms-topo{border-bottom:0;padding:6px 4px 12px 8px;}
 #board.painel-lista .ms-tn{font-size:18px;letter-spacing:-.2px;color:var(--av-tx);}
@@ -4717,13 +4702,27 @@ body.dark-mode #board.painel-lista .fin-tot{background:linear-gradient(160deg,rg
   #board.painel-lista .icell .iv{font-size:13px;}
   #board.painel-lista .fin-item .fi-v{font-size:13.5px;}
 }
+/* computador estreito (com o cadastro aberto a conversa fica com ~300px):
+   margens e cabeçalho mais compactos, para o nome do cliente continuar aparecendo */
+@media (min-width:1021px) and (max-width:1365px){
+  #board.painel-lista{padding:10px;gap:10px;}
+  #board.painel-lista .modal{gap:10px;}
+  #board.painel-lista .m-head{min-height:64px;padding:8px 8px 8px 10px;gap:8px;}
+  #board.painel-lista .m-head .cc-av{width:40px;height:40px;font-size:13px;}
+  #board.painel-lista .m-hname{font-size:16px;}
+  #board.painel-lista .m-close{width:36px;height:36px;border-radius:12px;}
+  #board.painel-lista .m-acao.solid{padding:8px 12px;}
+}
 /* o cadastro em tela cheia: o mesmo fundo aurora e as seções viram cartões de vidro */
 #board.painel-lista .modal.ficha-cheia .m-side{background-color:#F4F5FC;
   background-image:radial-gradient(38% 32% at 54% 0%,rgba(0,216,120,.30),transparent 72%),radial-gradient(34% 42% at 0% 100%,rgba(0,216,120,.22),transparent 70%),
     radial-gradient(36% 48% at 100% 36%,rgba(214,200,250,.95),transparent 70%),radial-gradient(30% 34% at 88% 100%,rgba(254,243,199,.95),transparent 70%);}
 body.dark-mode #board.painel-lista .modal.ficha-cheia .m-side{background-color:#0b1316;
   background-image:radial-gradient(38% 32% at 54% 0%,rgba(0,143,80,.30),transparent 72%),radial-gradient(36% 48% at 100% 36%,rgba(91,70,170,.22),transparent 70%);}
-#board.painel-lista .modal.ficha-cheia .fc-head{margin:14px 24px 0;border-radius:22px;border:1px solid var(--av-borda);background:var(--av-vidro-f);
+/* o painel fixo é quem rola nessa tela (o resto da página não rola) */
+#board.painel-lista .modal.ficha-cheia .m-side{overflow-y:auto;}
+#board.painel-lista .modal.ficha-cheia .fc-corpo{padding:18px 24px 32px;}
+#board.painel-lista .modal.ficha-cheia .fc-head{top:14px;margin:14px 24px 0;border-radius:22px;border:1px solid var(--av-borda);background:var(--av-vidro-f);
   -webkit-backdrop-filter:blur(20px) saturate(160%);backdrop-filter:blur(20px) saturate(160%);box-shadow:var(--av-sombra);}
 #board.painel-lista .modal.ficha-cheia .fc-ico{background:var(--av-grad);color:#fff;border-radius:14px;}
 #board.painel-lista .modal.ficha-cheia .fc-sair{border-radius:999px;background:var(--av-sup-h);}
@@ -4738,6 +4737,31 @@ body.dark-mode #board.painel-lista .modal.ficha-cheia .m-side{background-color:#
   /* sem piscar, os alertas ficam fixos, como antes */
   #board.painel-lista .etapa.destaque.alerta{background:var(--red-soft);}
   #board.painel-lista .etapa.novo-alerta{border-color:var(--green);}
+}
+/* celular: a lista vira o cartão de vidro e a conversa abre por cima */
+@media (max-width:900px){
+  #board.painel-lista{padding:8px;border-radius:20px;}
+  #board.painel-lista .modal{background:#F4F5FC;border-radius:22px;}
+  body.dark-mode #board.painel-lista .modal{background:#0b1316;}
+}
+@media (max-width:860px){
+  /* aqui o atendimento ocupa a tela inteira: canto arredondado mostraria o fundo escurecido */
+  #board.painel-lista .modal{border-radius:0;}
+  #board.painel-lista .m-thread{padding:14px 14px 18px;}
+  #board.painel-lista .mb{max-width:84%;}
+  #board.painel-lista .m-head{min-height:0;margin:0 8px;padding:9px 10px 9px 12px;gap:9px;}
+  #board.painel-lista .m-head .cc-av{width:40px;height:40px;font-size:13px;}
+  #board.painel-lista .m-hname{font-size:15.5px;}
+  /* a barra de escrever fica acima da barrinha do iPhone, e com letra de 16px
+     (abaixo disso o iOS dá zoom na tela ao tocar no campo) */
+  #board.painel-lista .m-composer{margin:0 8px calc(8px + env(safe-area-inset-bottom));padding:8px;}
+  #board.painel-lista .m-composer textarea{font-size:16px;min-height:44px;}
+  #board.painel-lista .act{padding:13px 10px;}
+  /* o trilho de abas do cadastro continua deitado em cima, como antes */
+  #board.painel-lista .ms-trilho{align-self:stretch;width:auto;max-height:none;margin:0 10px;padding:5px;border-radius:20px;}
+  #board.painel-lista .ms-tr{width:auto;}
+  #board.painel-lista .ms-topo{padding:2px 10px 8px 16px;}
+  #board.painel-lista .fc-corpo{padding:0 10px calc(14px + env(safe-area-inset-bottom));}
 }
 </style>
 </head>
