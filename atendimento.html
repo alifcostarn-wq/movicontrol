@@ -4461,6 +4461,284 @@ body.dark-mode .wa-qr-box{color-scheme:light;}
   .ci-wrap.cq .cq-digit{left:8px;}
   .ci-wrap.cq .cq-desce{right:8px;}
 }
+/* ═══════ ATENDIMENTO AO CLIENTE — vidro fosco e aurora, o mesmo visual do Chat Interno ═══════
+   Tudo aqui é preso ao quadro de atendimento (#board.painel-lista): o menu
+   lateral, o cabeçalho global e os outros módulos continuam como estão.
+   A lista vira um cartão de vidro com o título do módulo; a conversa flutua
+   sobre o fundo aurora, com o cabeçalho e a barra de escrever em cartões; o
+   cadastro do cliente vira uma coluna de cartões com o trilho de abas ao lado.
+   As cores vêm das variáveis --av-*, redefinidas no modo escuro. Os avisos de
+   sempre mantêm a cor deles: fila esperando (vermelho), mensagem nova (verde),
+   etiquetas de atraso e de busca, cadastro vazio tracejado. */
+#board.painel-lista{
+  --av-v:#008F50;--av-vv:#00D878;--av-tx:#111827;--av-tx2:#64748B;--av-tx3:#94a3b8;
+  --av-vidro:rgba(255,255,255,.58);--av-vidro-f:rgba(255,255,255,.82);--av-borda:rgba(255,255,255,.78);--av-linha:rgba(17,24,39,.07);
+  --av-sup:rgba(255,255,255,.78);--av-sup2:rgba(255,255,255,.60);--av-sup-h:rgba(255,255,255,.95);
+  --av-sombra:0 14px 34px -16px rgba(17,24,39,.20),0 2px 6px rgba(17,24,39,.04);--av-sombra-p:0 5px 14px -8px rgba(17,24,39,.22);
+  --av-grad:linear-gradient(135deg,#00c46b 0%,#008F50 100%);
+  --av-sel:linear-gradient(135deg,rgba(168,245,223,.70) 0%,rgba(226,252,238,.92) 100%);
+  --av-bolha-eu:linear-gradient(135deg,#e3fbee 0%,#c8f3de 100%);--av-anel:#fff;
+  position:relative;padding:14px;gap:14px;border-radius:24px;color:var(--av-tx);
+  background-color:#F4F5FC;
+  background-image:
+    radial-gradient(38% 32% at 54% 0%,rgba(0,216,120,.30),transparent 72%),
+    radial-gradient(34% 42% at 0% 100%,rgba(0,216,120,.22),transparent 70%),
+    radial-gradient(36% 48% at 100% 36%,rgba(214,200,250,.95),transparent 70%),
+    radial-gradient(30% 34% at 88% 100%,rgba(254,243,199,.95),transparent 70%),
+    radial-gradient(34% 38% at 32% 60%,rgba(219,234,254,.70),transparent 70%);
+}
+body.dark-mode #board.painel-lista{
+  --av-tx:#e6ebf0;--av-tx2:#9aa8b6;--av-tx3:#6b7785;
+  --av-vidro:rgba(20,29,35,.62);--av-vidro-f:rgba(22,32,39,.86);--av-borda:rgba(255,255,255,.07);--av-linha:rgba(255,255,255,.08);
+  --av-sup:rgba(32,44,53,.78);--av-sup2:rgba(26,37,45,.58);--av-sup-h:rgba(38,52,62,.9);
+  --av-sombra:0 16px 36px -18px rgba(0,0,0,.7);--av-sombra-p:0 5px 14px -8px rgba(0,0,0,.6);
+  --av-sel:linear-gradient(135deg,rgba(0,143,80,.34) 0%,rgba(0,143,80,.16) 100%);
+  --av-bolha-eu:linear-gradient(135deg,#0f5a3a 0%,#0c4a31 100%);--av-anel:#1b2730;
+  background-color:#0b1316;
+  background-image:
+    radial-gradient(38% 32% at 54% 0%,rgba(0,143,80,.30),transparent 72%),
+    radial-gradient(34% 42% at 0% 100%,rgba(0,143,80,.20),transparent 70%),
+    radial-gradient(36% 48% at 100% 36%,rgba(91,70,170,.22),transparent 70%),
+    radial-gradient(30% 34% at 88% 100%,rgba(161,120,20,.12),transparent 70%);
+}
+/* ---- coluna da esquerda: título, etapas e conversas ---- */
+#board.painel-lista .col-etapas{background:var(--av-vidro);-webkit-backdrop-filter:blur(18px) saturate(150%);backdrop-filter:blur(18px) saturate(150%);
+  border:1px solid var(--av-borda);border-radius:22px;box-shadow:var(--av-sombra);}
+#board.painel-lista .col-topo{display:flex;align-items:center;gap:13px;flex:none;padding:16px 16px 14px;}
+#board.painel-lista .ct-ico{display:flex;width:46px;height:46px;flex:none;border-radius:15px;background:var(--av-grad);box-shadow:0 10px 18px -10px rgba(0,143,80,.85);}
+#board.painel-lista .ct-ico svg{width:46px;height:46px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
+#board.painel-lista .ct-txt{min-width:0;}
+#board.painel-lista .col-topo h2{font-size:19.5px;font-weight:800;letter-spacing:-.3px;line-height:1.2;color:var(--av-tx);}
+#board.painel-lista .col-topo p{margin-top:2px;font-size:12.5px;color:var(--av-tx2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+#board.painel-lista .etapas{padding:4px 14px 6px;gap:6px;}
+#board.painel-lista .etapa{border-radius:14px;background:var(--av-sup2);border:1px solid var(--av-borda);color:var(--av-tx2);padding:8px 6px;
+  box-shadow:0 3px 10px -8px rgba(17,24,39,.3);transition:background .18s,transform .18s,box-shadow .18s;}
+#board.painel-lista .etapa:hover{background:var(--av-sup-h);transform:translateY(-1px);}
+#board.painel-lista .etapa.on{color:#fff;border-color:transparent;box-shadow:0 10px 18px -10px rgba(17,24,39,.55);
+  background-image:linear-gradient(140deg,rgba(255,255,255,.26),rgba(255,255,255,0) 65%) !important;}
+#board.painel-lista .etapa.destaque{border-radius:999px;background:var(--av-vidro-f);border:1px solid rgba(239,68,68,.45);padding:9px;}
+/* gente esperando na fila: continua vermelho e piscando */
+#board.painel-lista .etapa.destaque.alerta{border-color:var(--red);color:var(--red);}
+#board.painel-lista .etapa.destaque.alerta.on{border-color:transparent;color:#fff;}
+#board.painel-lista .regua-lista{padding:8px 18px 4px;color:var(--av-tx2);}
+#board.painel-lista .lista-conv{padding:4px 12px 14px;display:flex;flex-direction:column;gap:8px;}
+#board.painel-lista .lista-conv .card-c{margin:0;padding:12px 12px 10px;border-radius:18px;background:var(--av-sup2);border:1px solid var(--av-borda);
+  box-shadow:0 3px 10px -8px rgba(17,24,39,.25);transition:transform .18s ease,box-shadow .18s ease,background .18s ease;}
+#board.painel-lista .lista-conv .card-c:hover{transform:translateY(-1px);background:var(--av-sup-h);box-shadow:0 12px 24px -16px rgba(17,24,39,.35);}
+#board.painel-lista .lista-conv .card-c.sel{background:var(--av-sel);border-color:rgba(0,143,80,.5);box-shadow:0 0 0 3px rgba(0,216,120,.12),0 14px 26px -16px rgba(0,143,80,.6);}
+/* mensagem nova: a borda verde de sempre (o brilho vem da animação) */
+#board.painel-lista .lista-conv .card-c.novo-alerta{border-color:var(--green);}
+#board.painel-lista .cc-av{position:relative;overflow:hidden;box-shadow:0 8px 16px -10px rgba(17,24,39,.55);
+  background-image:linear-gradient(140deg,rgba(255,255,255,.34),rgba(255,255,255,0) 62%) !important;}
+#board.painel-lista .lista-conv .cc-av{width:46px;height:46px;font-size:15px;}
+#board.painel-lista .lista-conv .cc-msg,#board.painel-lista .lista-conv .cc-tags,#board.painel-lista .lista-conv .cc-foot,
+#board.painel-lista .lista-conv .cc-espera,#board.painel-lista .lista-conv .cc-assumir{margin-left:55px;}
+#board.painel-lista .lista-conv .cc-name{font-size:14.5px;}
+#board.painel-lista .cc-status{border-radius:999px;}
+#board.painel-lista .cc-assumir{border-radius:999px;background:var(--av-grad);box-shadow:0 10px 18px -10px rgba(0,143,80,.85);}
+#board.painel-lista .cc-assumir:hover{filter:brightness(.93);}
+#board.painel-lista .lista-conv .cc-assumir{width:calc(100% - 55px);}
+/* nenhuma conversa aberta */
+#board.painel-lista .painel-espera{background:var(--av-vidro);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border:1px solid var(--av-borda);border-radius:22px;box-shadow:var(--av-sombra);}
+#board.painel-lista .painel-espera svg{background:var(--av-grad);stroke:#fff;box-shadow:0 14px 26px -14px rgba(0,143,80,.9);}
+/* ---- conversa: transparente sobre a aurora, cabeçalho e barra flutuando ---- */
+#board.painel-lista .modal{background:transparent;border:0;box-shadow:none;overflow:visible;gap:14px;}
+/* cadastro recolhido: sem o vão da coluna que sumiu */
+#board.painel-lista .modal.sem-ficha{column-gap:0;}
+/* o cadastro fica um pouco mais estreito só em notebook (341px em 1366, eram
+   382px; de 1440 para cima continua com 400px): com as margens do vidro, a
+   conversa precisa desse espaço para os botões da mensagem continuarem ao
+   lado da bolha (pedem 375px úteis), como hoje, em vez de entrar nela */
+@media (min-width:1021px){
+  #board.painel-lista .modal{grid-template-columns:1fr clamp(320px,calc(80vw - 752px),400px);}
+  #board.painel-lista .modal.sem-ficha{grid-template-columns:1fr 0;}
+}
+#board.painel-lista .m-chat{border-right:0;}
+#board.painel-lista .m-head{position:relative;z-index:3;min-height:72px;padding:10px 12px 10px 14px;border:1px solid var(--av-borda);border-radius:22px;
+  background:var(--av-vidro-f);-webkit-backdrop-filter:blur(20px) saturate(160%);backdrop-filter:blur(20px) saturate(160%);box-shadow:var(--av-sombra);gap:12px;}
+#board.painel-lista .m-head .cc-av{width:46px;height:46px;font-size:15px;}
+#board.painel-lista .m-head .cc-av.com-foto:hover{box-shadow:0 0 0 2px var(--av-v);}
+#board.painel-lista .m-hname{font-size:17px;letter-spacing:-.2px;}
+#board.painel-lista .m-hsub{font-size:13px;margin-top:3px;}
+#board.painel-lista .m-close{width:40px;height:40px;border-radius:13px;flex:none;border:1px solid var(--av-linha);background:var(--av-sup);color:var(--av-tx);
+  box-shadow:0 6px 14px -10px rgba(17,24,39,.4);transition:transform .15s,background .15s,color .15s;}
+#board.painel-lista .m-close:hover{transform:translateY(-1px);background:var(--av-sup-h);color:var(--av-v);}
+#board.painel-lista .m-acao.solid{border-radius:999px;background:var(--av-grad);border:0;padding:9px 16px;box-shadow:0 10px 18px -10px rgba(0,143,80,.9);}
+#board.painel-lista .busca-thread{margin-top:10px;border-radius:999px;background:var(--av-vidro-f);border:1px solid var(--av-borda);box-shadow:var(--av-sombra-p);}
+#board.painel-lista .m-thread{background:transparent;background-image:none;padding:16px 18px 20px;gap:8px;
+  -webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 16px,#000 calc(100% - 12px),transparent 100%);
+  mask-image:linear-gradient(to bottom,transparent 0,#000 16px,#000 calc(100% - 12px),transparent 100%);}
+#board.painel-lista .mb{border-radius:18px;padding:10px 14px 7px;font-size:14.5px;line-height:1.5;box-shadow:var(--av-sombra-p);border:1px solid var(--av-linha);max-width:min(70%,640px);}
+#board.painel-lista .mb.in{background:#fff;border-top-left-radius:6px;border-bottom-left-radius:18px;}
+#board.painel-lista .mb.out{background:var(--av-bolha-eu);border-color:rgba(0,143,80,.14);border-top-right-radius:6px;border-bottom-right-radius:18px;}
+#board.painel-lista .mb.bot{background:linear-gradient(160deg,rgba(236,230,253,.95),rgba(255,255,255,.92));border:1px solid rgba(124,58,237,.22);border-top-right-radius:6px;border-bottom-right-radius:18px;}
+body.dark-mode #board.painel-lista .mb.in{background:#1b2730;}
+body.dark-mode #board.painel-lista .mb.bot{background:linear-gradient(160deg,rgba(76,60,140,.45),rgba(27,39,48,.9));}
+#board.painel-lista .mb .tm{color:#4b5563;}
+body.dark-mode #board.painel-lista .mb .tm{color:#a9b6c3;}
+#board.painel-lista .m-sys{border-radius:999px;padding:6px 14px;font-size:12.5px;color:#5b21b6;background:rgba(223,213,250,.85);border:1px solid rgba(124,58,237,.18);box-shadow:none;}
+body.dark-mode #board.painel-lista .m-sys{color:#ddd6fe;background:rgba(76,60,140,.45);}
+#board.painel-lista .dia-sep{font-size:12px;font-weight:700;padding:5px 15px;border-radius:999px;background:var(--av-vidro-f);border:1px solid var(--av-borda);box-shadow:var(--av-sombra-p);text-transform:none;letter-spacing:0;}
+@media (hover:hover){ #board.painel-lista .mb-acoes{border-radius:999px;background:var(--av-vidro-f);border:1px solid var(--av-borda);box-shadow:var(--av-sombra-p);} }
+#board.painel-lista .m-composer{margin:0;padding:9px;gap:8px;border-radius:28px;background:var(--av-vidro-f);-webkit-backdrop-filter:blur(20px) saturate(160%);backdrop-filter:blur(20px) saturate(160%);
+  border:1px solid var(--av-borda);box-shadow:var(--av-sombra);}
+#board.painel-lista .m-composer textarea{border-radius:24px;background:var(--av-sup-h);border:1px solid var(--av-linha);font-size:14.5px;padding:12px 18px;min-height:46px;}
+#board.painel-lista .m-composer .mais-btn{width:46px;height:46px;border:0;background:var(--av-grad);color:#fff;box-shadow:0 12px 22px -10px rgba(0,143,80,.85);}
+#board.painel-lista .m-composer .mais-btn svg{stroke:#fff;}
+#board.painel-lista .m-send{width:48px;height:48px;border-radius:16px;background:linear-gradient(135deg,#00D878 0%,#00a85c 100%);box-shadow:0 12px 22px -10px rgba(0,216,120,.85);}
+/* ---- cadastro do cliente: cartões (bento) e trilho de abas flutuante ---- */
+#board.painel-lista .m-side{background:transparent;overflow:visible;}
+#board.painel-lista .ms-wrap{gap:12px;}
+#board.painel-lista .fc-corpo{padding:0 2px 8px;scrollbar-width:thin;}
+#board.painel-lista .ms-sec{margin:0 0 12px;padding:16px;border-radius:22px;background:var(--av-vidro);-webkit-backdrop-filter:blur(18px) saturate(150%);backdrop-filter:blur(18px) saturate(150%);
+  border:1px solid var(--av-borda);box-shadow:var(--av-sombra);}
+#board.painel-lista .ms-sec h3{font-size:14.5px;font-weight:800;text-transform:none;letter-spacing:0;color:var(--av-tx);margin-bottom:12px;}
+#board.painel-lista .vinc-box{border-radius:18px;background:linear-gradient(160deg,rgba(168,245,223,.55),rgba(255,255,255,.7));padding:16px;}
+body.dark-mode #board.painel-lista .vinc-box{background:linear-gradient(160deg,rgba(0,143,80,.28),rgba(22,32,39,.7));}
+/* sem cliente vinculado: continua o quadro tracejado e vazio */
+#board.painel-lista .vinc-box.vazio{background:transparent;}
+#board.painel-lista .vinc-nome{font-size:16px;}
+#board.painel-lista .vinc-btn{background:var(--av-sup-h);border:1px solid var(--av-linha);}
+#board.painel-lista .vinc-btn:hover{border-color:var(--av-v);}
+#board.painel-lista .pills{gap:8px;}
+#board.painel-lista .pill{border-radius:16px;padding:12px 4px;border:1px solid rgba(255,255,255,.7);box-shadow:0 6px 14px -10px rgba(17,24,39,.35);}
+#board.painel-lista .pill.ok{background:linear-gradient(160deg,#d9fbe9,#bff0d9);}
+#board.painel-lista .pill.warn{background:linear-gradient(160deg,#fef3c7,#fde68a);}
+#board.painel-lista .pill.bad{background:linear-gradient(160deg,#fee2e2,#fecaca);}
+body.dark-mode #board.painel-lista .pill{border-color:var(--av-borda);}
+body.dark-mode #board.painel-lista .pill.ok{background:linear-gradient(160deg,rgba(0,143,80,.35),rgba(0,143,80,.18));}
+body.dark-mode #board.painel-lista .pill.warn{background:linear-gradient(160deg,rgba(120,80,10,.45),rgba(120,80,10,.2));}
+body.dark-mode #board.painel-lista .pill.bad{background:linear-gradient(160deg,rgba(127,29,29,.45),rgba(127,29,29,.2));}
+#board.painel-lista .ms-trilho{align-self:flex-start;max-height:100%;width:66px;padding:8px 5px;gap:4px;border:1px solid var(--av-borda);border-radius:22px;background:var(--av-vidro-f);
+  -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);box-shadow:var(--av-sombra);}
+#board.painel-lista .ms-tr{width:56px;border-radius:16px;color:var(--av-tx2);}
+#board.painel-lista .ms-tr:hover{color:var(--av-tx);}
+#board.painel-lista .ms-tr.on{background:var(--av-grad);color:#fff;box-shadow:0 10px 18px -10px rgba(0,143,80,.9);}
+#board.painel-lista .ms-tr.on::before{display:none;}
+#board.painel-lista .act{border-radius:14px;}
+#board.painel-lista .act.hi{background:var(--av-grad);border:0;box-shadow:0 10px 18px -10px rgba(0,143,80,.85);}
+#board.painel-lista .act.hi:hover{filter:brightness(.93);}
+/* celular: a lista vira o cartão de vidro e a conversa abre por cima */
+@media (max-width:900px){
+  #board.painel-lista{padding:8px;border-radius:20px;}
+  #board.painel-lista .modal{background:#F4F5FC;border-radius:22px;}
+  body.dark-mode #board.painel-lista .modal{background:#0b1316;}
+}
+@media (max-width:860px){
+  /* aqui o atendimento ocupa a tela inteira: canto arredondado mostraria o fundo escurecido */
+  #board.painel-lista .modal{border-radius:0;}
+  #board.painel-lista .m-thread{padding:14px 14px 18px;}
+  #board.painel-lista .mb{max-width:84%;}
+  /* o trilho de abas do cadastro continua deitado em cima, como antes */
+  #board.painel-lista .ms-trilho{align-self:stretch;width:auto;max-height:none;margin:0 10px;padding:5px;border-radius:20px;}
+  #board.painel-lista .ms-tr{width:auto;}
+  #board.painel-lista .ms-topo{padding:2px 10px 8px 16px;}
+  #board.painel-lista .fc-corpo{padding:0 10px calc(14px + env(safe-area-inset-bottom));}
+}
+/* ---- abas do cadastro: o que está dentro de cada uma ---- */
+#board.painel-lista .ms-topo{border-bottom:0;padding:6px 4px 12px 8px;}
+#board.painel-lista .ms-tn{font-size:18px;letter-spacing:-.2px;color:var(--av-tx);}
+#board.painel-lista .ms-ts{font-size:12.5px;}
+#board.painel-lista .ms-cnt{border-color:var(--av-anel);}
+#board.painel-lista .ms-pend{margin-top:8px;padding:11px 12px;border-radius:16px;background:var(--av-sup);border:1px solid var(--av-borda);
+  box-shadow:0 5px 14px -10px rgba(17,24,39,.35);transition:transform .15s ease,box-shadow .15s ease;}
+#board.painel-lista .ms-pend:hover{transform:translateY(-1px);box-shadow:0 12px 22px -14px rgba(17,24,39,.4);}
+#board.painel-lista .ms-pend .pi{width:34px;height:34px;border-radius:11px;}
+#board.painel-lista .ms-pend .pt{font-size:13.5px;}
+#board.painel-lista .ms-pend .pd{font-size:12px;}
+/* o que pede atenção não pode sair cortado ("Fatura vencida há …"): quebra em até duas linhas */
+#board.painel-lista .ms-pend .pt,#board.painel-lista .ms-pend .pd{white-space:normal;line-height:1.3;
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;}
+#board.painel-lista .ms-pend.r{background:linear-gradient(160deg,rgba(254,226,226,.92),rgba(255,255,255,.78));border-color:rgba(239,68,68,.28);}
+#board.painel-lista .ms-pend.o{background:linear-gradient(160deg,rgba(254,243,199,.95),rgba(255,255,255,.78));border-color:rgba(245,158,11,.32);}
+#board.painel-lista .ms-pend.b{background:linear-gradient(160deg,rgba(219,234,254,.95),rgba(255,255,255,.78));border-color:rgba(37,99,235,.25);}
+#board.painel-lista .acts{gap:8px;}
+#board.painel-lista .act{padding:11px 10px;border-radius:14px;background:var(--av-sup);border:1px solid var(--av-borda);font-weight:700;box-shadow:0 4px 12px -10px rgba(17,24,39,.35);}
+#board.painel-lista .act:hover{border-color:var(--av-v);}
+#board.painel-lista .act.hi{border:0;}
+#board.painel-lista .igrid{gap:8px;}
+#board.painel-lista .icell{padding:11px 12px;border-radius:16px;background:var(--av-sup);border:1px solid var(--av-borda);box-shadow:0 4px 12px -10px rgba(17,24,39,.35);}
+#board.painel-lista .icell .il{font-size:10.5px;letter-spacing:.03em;}
+#board.painel-lista .icell .iv{font-size:14px;}
+#board.painel-lista .fin-list{gap:8px;margin-top:10px;}
+#board.painel-lista .fin-item{padding:11px 12px;border-radius:16px;background:var(--av-sup);border:1px solid var(--av-borda);box-shadow:0 4px 12px -10px rgba(17,24,39,.35);}
+#board.painel-lista .fin-item.vencida{background:linear-gradient(160deg,rgba(254,226,226,.92),rgba(255,255,255,.78));border-color:rgba(239,68,68,.28);}
+#board.painel-lista .fin-item .fi-v{font-size:14px;}
+#board.painel-lista .fin-item .fi-d{font-size:11.5px;}
+/* fatura: valor, situação e copiar na primeira linha; vencimento e documento
+   embaixo, com a largura toda (espremido ao lado dos botões, quebrava em 5 linhas).
+   Se nem a primeira linha couber, o copiar desce em vez de cortar o valor. */
+#board.painel-lista .fin-item{flex-wrap:wrap;column-gap:8px;row-gap:3px;}
+#board.painel-lista .fin-item .fi-l{display:contents;}
+#board.painel-lista .fin-item .fi-v{order:1;flex:1 0 auto;white-space:nowrap;}
+#board.painel-lista .fin-item .fin-badge{order:2;}
+#board.painel-lista .fin-item .fin-copy{order:3;margin-left:auto;}
+#board.painel-lista .fin-item .fi-d{order:4;flex:1 1 100%;margin-top:0;}
+#board.painel-lista .fin-badge{border-radius:999px;padding:4px 10px;font-size:10px;}
+#board.painel-lista .fin-copy{border-radius:999px;padding:5px 11px;background:var(--av-sup-h);border:1px solid var(--av-linha);font-size:10.5px;}
+#board.painel-lista .fin-copy:hover{border-color:var(--av-v);}
+#board.painel-lista .fin-tot{margin-top:10px;padding:12px 14px;border-radius:16px;background:linear-gradient(160deg,rgba(223,213,250,.85),rgba(255,255,255,.75));border:1px solid rgba(124,58,237,.18);}
+#board.painel-lista .fin-tot .ft-v{font-size:17px;}
+#board.painel-lista .con-card{padding:14px;border-radius:18px;background:var(--av-sup);border:1px solid var(--av-borda);box-shadow:0 6px 16px -12px rgba(17,24,39,.4);}
+#board.painel-lista .con-login{font-size:13px;}
+#board.painel-lista .con-st{border-radius:999px;padding:4px 10px;}
+#board.painel-lista .con-grid{gap:8px;}
+#board.painel-lista .con-cell{padding:9px 11px;border-radius:14px;background:var(--av-sup-h);border:1px solid var(--av-linha);}
+#board.painel-lista .con-cell.wide[style]{background:none;}
+#board.painel-lista .mq-box{border-radius:14px;padding:10px 12px;}
+#board.painel-lista .con-alerta{border-radius:14px;}
+#board.painel-lista .sup-sum{padding:12px 14px;border-radius:16px;background:var(--av-sup);border:1px solid var(--av-borda);margin-bottom:10px;}
+#board.painel-lista .ch-item{padding:12px 13px;margin-bottom:8px;border-radius:16px;background:var(--av-sup);border:1px solid var(--av-borda);box-shadow:0 4px 12px -10px rgba(17,24,39,.35);}
+#board.painel-lista .ch-item.aberto{background:linear-gradient(160deg,rgba(219,234,254,.95),rgba(255,255,255,.78));border-color:rgba(37,99,235,.25);}
+#board.painel-lista .ch-tipo,#board.painel-lista .os-st{border-radius:999px;padding:3px 9px;}
+#board.painel-lista .ch-tit{font-size:13.5px;}
+#board.painel-lista .ch-meta{font-size:11.5px;}
+#board.painel-lista .ch-sol{border-radius:12px;padding:7px 10px;font-size:11.5px;}
+#board.painel-lista .asn-box{padding:13px;border-radius:18px;background:var(--av-sup);border:1px solid var(--av-borda);box-shadow:0 5px 14px -10px rgba(17,24,39,.35);}
+#board.painel-lista .asn-box.pend{background:linear-gradient(160deg,rgba(254,243,199,.95),rgba(255,255,255,.78));border-color:rgba(245,158,11,.32);}
+#board.painel-lista .asn-st{border-radius:999px;padding:4px 10px;}
+/* contrato: o nome do documento fica com a linha toda e os botões (ver, PDF,
+   enviar) descem para a de baixo — lado a lado o nome virava "Co…" */
+#board.painel-lista .asn-doc-linha{flex-wrap:wrap;gap:6px 5px;font-size:12.5px;}
+#board.painel-lista .asn-doc-linha a{flex:1 1 calc(100% - 32px);}
+#board.painel-lista .asn-doc-linha .fin-copy{flex:1 1 auto;padding:5px 8px;}
+#board.painel-lista .transf,#board.painel-lista .notas{border-radius:14px;background:var(--av-sup-h);border:1px solid var(--av-linha);}
+body.dark-mode #board.painel-lista .ms-pend.r,body.dark-mode #board.painel-lista .fin-item.vencida{background:linear-gradient(160deg,rgba(127,29,29,.45),rgba(22,32,39,.7));}
+body.dark-mode #board.painel-lista .ms-pend.o,body.dark-mode #board.painel-lista .asn-box.pend{background:linear-gradient(160deg,rgba(120,80,10,.45),rgba(22,32,39,.7));}
+body.dark-mode #board.painel-lista .ms-pend.b,body.dark-mode #board.painel-lista .ch-item.aberto{background:linear-gradient(160deg,rgba(30,64,140,.45),rgba(22,32,39,.7));}
+body.dark-mode #board.painel-lista .fin-tot{background:linear-gradient(160deg,rgba(76,60,140,.45),rgba(22,32,39,.7));}
+/* notebook (cadastro com menos de 400px): menos margem por dentro do vidro,
+   para o conteúdo das abas não espremer */
+@media (min-width:1021px) and (max-width:1439px){
+  #board.painel-lista .ms-wrap{gap:8px;}
+  #board.painel-lista .ms-sec{padding:14px 12px;}
+  #board.painel-lista .fin-item,#board.painel-lista .icell,#board.painel-lista .ms-pend,#board.painel-lista .ch-item,
+  #board.painel-lista .con-card,#board.painel-lista .asn-box,#board.painel-lista .sup-sum{padding-left:10px;padding-right:10px;}
+  #board.painel-lista .icell .iv{font-size:13px;}
+  #board.painel-lista .fin-item .fi-v{font-size:13.5px;}
+}
+/* o cadastro em tela cheia: o mesmo fundo aurora e as seções viram cartões de vidro */
+#board.painel-lista .modal.ficha-cheia .m-side{background-color:#F4F5FC;
+  background-image:radial-gradient(38% 32% at 54% 0%,rgba(0,216,120,.30),transparent 72%),radial-gradient(34% 42% at 0% 100%,rgba(0,216,120,.22),transparent 70%),
+    radial-gradient(36% 48% at 100% 36%,rgba(214,200,250,.95),transparent 70%),radial-gradient(30% 34% at 88% 100%,rgba(254,243,199,.95),transparent 70%);}
+body.dark-mode #board.painel-lista .modal.ficha-cheia .m-side{background-color:#0b1316;
+  background-image:radial-gradient(38% 32% at 54% 0%,rgba(0,143,80,.30),transparent 72%),radial-gradient(36% 48% at 100% 36%,rgba(91,70,170,.22),transparent 70%);}
+#board.painel-lista .modal.ficha-cheia .fc-head{margin:14px 24px 0;border-radius:22px;border:1px solid var(--av-borda);background:var(--av-vidro-f);
+  -webkit-backdrop-filter:blur(20px) saturate(160%);backdrop-filter:blur(20px) saturate(160%);box-shadow:var(--av-sombra);}
+#board.painel-lista .modal.ficha-cheia .fc-ico{background:var(--av-grad);color:#fff;border-radius:14px;}
+#board.painel-lista .modal.ficha-cheia .fc-sair{border-radius:999px;background:var(--av-sup-h);}
+#board.painel-lista .modal.ficha-cheia .ms-sec{padding:18px;border-radius:22px;background:var(--av-vidro);border:1px solid var(--av-borda);box-shadow:var(--av-sombra);}
+/* botão principal (verde) continua verde: "Mandar link para assinar", "Enviar documentos" etc. */
+#board.painel-lista .vinc-btn.solid{background:var(--av-grad);color:#fff;border:0;box-shadow:0 10px 18px -10px rgba(0,143,80,.85);}
+#board.painel-lista .vinc-btn.solid:hover{filter:brightness(.93);}
+#board.painel-lista .vinc-btn.desf{color:var(--red);border-color:var(--red-line);}
+#board.painel-lista .vinc-btn.desf:hover{background:var(--red-soft-2);}
+@media (prefers-reduced-motion:reduce){
+  #board.painel-lista .lista-conv .card-c,#board.painel-lista .etapa,#board.painel-lista .m-close,#board.painel-lista .ms-pend{transition:none;}
+  /* sem piscar, os alertas ficam fixos, como antes */
+  #board.painel-lista .etapa.destaque.alerta{background:var(--red-soft);}
+  #board.painel-lista .etapa.novo-alerta{border-color:var(--green);}
+}
 </style>
 </head>
 <body>
@@ -4698,6 +4976,11 @@ try{var _t=localStorage.getItem('movitalk_tema');if(_t==='dark'||(!_t&&window.ma
       <!-- KANBAN -->
       <div class="painel-lista" id="board">
         <aside class="col-etapas">
+          <!-- título do módulo, como o do Chat Interno -->
+          <div class="col-topo">
+            <span class="ct-ico" aria-hidden="true"><svg viewBox="0 0 46 46"><path d="M33 22.5a9.5 9.5 0 0 1-13.9 8.4L13 32.5l1.7-5.6A9.5 9.5 0 1 1 33 22.5z"/><path d="M19.5 21h7M19.5 24.5h4.5"/></svg></span>
+            <div class="ct-txt"><h2>Atendimento</h2><p>Conversas com os clientes</p></div>
+          </div>
           <div class="etapas" id="etapas"></div>
           <div class="regua-lista"><span id="reguaTxt"></span><span id="reguaQtd"></span></div>
           <div class="lista-conv" id="listaConv"></div>
