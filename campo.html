@@ -837,6 +837,10 @@ body.dk .ms-sw::after{transform:translateX(20px)}
 .btn-full{border-radius:14px}
 
 /* ---- SEM SINAL ---- */
+.versao-aviso{display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--ac2);color:var(--ac);border-bottom:1px solid var(--bd);font-size:12.5px;font-weight:600;flex-shrink:0}
+.versao-aviso[hidden]{display:none}
+.versao-aviso span{flex:1}
+.versao-aviso button{border:0;border-radius:999px;padding:6px 12px;background:var(--ac);color:#fff;font:inherit;font-weight:800;cursor:pointer}
 .off-aviso{display:block;padding:8px 14px;background:var(--amb-bg);color:var(--amb);border-bottom:1px solid var(--bd);font-size:12.5px;line-height:1.4;flex-shrink:0}
 .off-aviso[hidden]{display:none}
 .off-aviso b{font-weight:800}
@@ -1089,6 +1093,7 @@ body:has(#ov-fin.open) .toast{top:calc(var(--safe-top) + 74px);bottom:auto}   /*
 </div>
 <div class="trj-aviso" id="trj-aviso" role="status" hidden></div>
 <div class="off-aviso" id="off-aviso" role="status" hidden></div>
+<div class="versao-aviso" id="versao-aviso" role="status" hidden><span>✨ Versão nova do moviTec pronta.</span><button type="button" onclick="atualizarApp()">Atualizar</button></div>
 
 <div id="main-scroll">
   <div class="content">
@@ -1121,7 +1126,7 @@ body:has(#ov-fin.open) .toast{top:calc(var(--safe-top) + 74px);bottom:auto}   /*
       <div id="rota-map" class="mp-mapa" style="display:none">
         <button id="btn-satelite" onclick="toggleSatelite()" style="position:absolute;top:8px;right:8px;z-index:999;padding:6px 11px;border-radius:9px;border:none;background:rgba(0,0,0,.62);color:#fff;font-size:12px;font-weight:600;cursor:pointer;backdrop-filter:blur(4px)">🛰️ Satélite</button>
       </div>
-      <div class="mp-off" id="mp-off" hidden>📴 Sem sinal: o mapa fica cinza até a internet voltar. As paradas, o Maps e o Waze continuam na tela Hoje.</div>
+      <div class="mp-off" id="mp-off" hidden>📴 Sem sinal: o mapa mostra só as áreas que você já viu com sinal. As paradas, o Maps e o Waze continuam na tela Hoje.</div>
       <div id="mp-vazio"></div>
       <div id="mp-prox"></div>
       <div id="rota-acoes" style="display:none;gap:8px;margin-bottom:10px">
@@ -1202,7 +1207,7 @@ body:has(#ov-fin.open) .toast{top:calc(var(--safe-top) + 74px);bottom:auto}   /*
       <div class="ms-grupo">
         <button class="ms-it" onclick="toggleTema();renderMais()"><span class="ms-ic"><svg class="ic"><use href="#i-lua"/></svg></span><div><b>Modo escuro</b><small>Para usar à noite</small></div><span class="ms-sw" aria-hidden="true"></span></button>
         <button class="ms-it" id="ms-instalar" onclick="instalarApp()" hidden><span class="ms-ic verde"><svg class="ic"><use href="#i-baixar"/></svg></span><div><b>Instalar o moviTec</b><small id="ms-instalar-sub">Ícone na tela inicial, abre como aplicativo</small></div></button>
-        <button class="ms-it" onclick="location.reload()"><span class="ms-ic"><svg class="ic"><use href="#i-recarregar"/></svg></span><div><b>Recarregar o app</b><small>Busca a versão mais nova</small></div></button>
+        <button class="ms-it" onclick="recarregarApp()"><span class="ms-ic"><svg class="ic"><use href="#i-recarregar"/></svg></span><div><b>Recarregar o app</b><small>Busca a versão mais nova</small></div></button>
         <button class="ms-it sair" onclick="logout()"><span class="ms-ic verm"><svg class="ic"><use href="#i-sair"/></svg></span><div><b>Sair da conta</b></div></button>
       </div>
       <p class="ms-versao">moviTec</p>
@@ -1710,7 +1715,7 @@ async function login(){
     if(outros.length && !confirm(`Este aparelho tem ${outros.length} ${outros.length === 1 ? 'envio' : 'envios'} de outro técnico que ainda não ${outros.length === 1 ? 'subiu' : 'subiram'}${outros.some(i => i.tipo === 'final') ? ' (com finalização de OS)' : ''}. Se você entrar, isso se perde. Entrar mesmo assim?`)){
       await sb.auth.signOut({ scope:'local' }); return;
     }
-    await MTDB.limpar();
+    await MTDB.limpar(); _mapaApagar();
   }
   _tec = tec;
   registrarAcesso('login');
@@ -1728,7 +1733,7 @@ async function logout(){
   pararTempoReal();
   if(window.MoviInatividade) MoviInatividade.parar();
   await sb.auth.signOut({ scope:'local' }); _tec=null; _os=[];
-  await MTDB.limpar(); _fila = [];               // as OS e as etapas guardadas no aparelho saem junto
+  await MTDB.limpar(); _fila = []; _mapaApagar(); // as OS, as etapas e o mapa guardados no aparelho saem junto
   _offFalhou = false; _offAviso();
   $('ls').classList.remove('hide');
 }
@@ -1772,6 +1777,8 @@ async function _carregarConfig(){
 
 /* Saída por inatividade (/inatividade.js): 1 dia sem usar o moviTec. Para o
    registro do trajeto e encerra só a sessão deste aparelho. */
+// o mapa guardado (os pedaços vistos com sinal) sai junto com os outros dados do aparelho
+function _mapaApagar(){ try{ if(window.caches) caches.delete('mapa-movitec').catch(() => {}); }catch(e){} }
 const INATIV_TEC_MS = 24 * 60 * 60 * 1000;
 function inatividadeTec(){
   return { sistema:'moviTec', limiteMs: INATIV_TEC_MS, avisoMs: 10 * 60 * 1000,
@@ -1780,6 +1787,7 @@ function inatividadeTec(){
       await _filaAntesDeSair(null);                    // com sinal, sobe antes o que ficou guardado
       // os dados guardados no aparelho saem; as finalizações que não subiram ficam (até 7 dias) para o mesmo técnico
       try{ await MTDB.limpar(FILA_INATIVIDADE === 'guardar' ? { manterFinais: true } : undefined); _fila = []; }catch(e){}
+      _mapaApagar();
       try{ trjParar(false); TRJ.os = null; }catch(e){}
       try{ pararTempoReal(); }catch(e){}
       try{ await sb.auth.signOut({ scope:'local' }); }catch(e){}
@@ -1944,7 +1952,7 @@ function _offAviso(){
     if(aten) el.innerHTML = `<b>⚠️ ${aten} ${aten === 1 ? 'envio precisa' : 'envios precisam'} de atenção.</b> <button type="button" class="off-ver" onclick="filaAbrir()">Ver</button>`;
     else if(sem){
       const em = _offDados && _offDados.em ? new Date(_offDados.em).toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' }) : '';
-      el.innerHTML = `<b>📴 Sem sinal.</b> ${em ? `OS guardadas às ${em}.` : ''} A caminho, Cheguei e Finalizar ficam guardados no aparelho e sobem sozinhos quando o sinal voltar, com o moviTec aberto.${esperando}`;
+      el.innerHTML = `<b>📴 Sem sinal.</b> ${em ? `OS guardadas às ${em}.` : ''} A caminho, Cheguei, Finalizar e Reagendar ficam guardados no aparelho e sobem sozinhos quando o sinal voltar, com o moviTec aberto.${esperando}`;
     } else if(pend) el.innerHTML = `<b>⏳ Enviando ${_filaResumoTxt(pendL)} no aparelho…</b>`;
   }
   const mp = $('mp-off'); if(mp) mp.hidden = !sem;
@@ -2032,11 +2040,13 @@ const _serialLivre = s => { const u = _filaUsado().seriais;
   return !((s.serial && u.has('s:' + String(s.serial).trim().toUpperCase())) || (s.mac && u.has('m:' + normMac(s.mac).toUpperCase()))); };
 // "1 etapa guardada", "1 etapa e 1 finalização guardadas"
 function _filaResumoTxt(lista){
-  const et = lista.filter(i => i.tipo === 'etapa').length, fi = lista.filter(i => i.tipo === 'final').length;
+  const et = lista.filter(i => i.tipo === 'etapa').length, fi = lista.filter(i => i.tipo === 'final').length, rg = lista.filter(i => i.tipo === 'reag').length;
   const partes = [];
   if(et) partes.push(`${et} ${et === 1 ? 'etapa' : 'etapas'}`);
   if(fi) partes.push(`${fi} ${fi === 1 ? 'finalização' : 'finalizações'}`);
-  return partes.join(' e ') + ' ' + (et + fi === 1 ? 'guardada' : 'guardadas');
+  if(rg) partes.push(`${rg} ${rg === 1 ? 'reagendamento' : 'reagendamentos'}`);
+  const n = et + fi + rg, ult = partes.pop();
+  return (partes.length ? partes.join(', ') + ' e ' + ult : ult) + ' ' + (n === 1 ? (rg ? 'guardado' : 'guardada') : (rg ? 'guardados' : 'guardadas'));
 }
 async function _filaLimparDoTec(){ for(const i of _filaDoTec()) await MTFILA.tirar(i.id); await _filaRecarregar(); }
 // a OS continua como o técnico viu ao tocar: mesmo status, mesmo dia, sem reagendamento novo
@@ -2050,7 +2060,7 @@ function _filaCasa(o, it){
 function _filaSobrepor(){
   for(const it of _filaPendentes()){
     const o = (_os || []).find(x => x.id === it.os_id);
-    if(it.tipo === 'etapa' && _filaCasa(o, it)) Object.assign(o, it.campos);
+    if((it.tipo === 'etapa' || it.tipo === 'reag') && _filaCasa(o, it)) Object.assign(o, it.campos);
     // finalização guardada: a OS aparece finalizada (se no servidor ainda está aberta)
     if(it.tipo === 'final' && o && OS_ABERTAS.includes(o.status)) Object.assign(o, it.campos);
   }
@@ -2151,6 +2161,7 @@ async function _filaFalhou(it, r){
 }
 async function _filaProcessar(it){
   if(it.tipo === 'final') return _filaFinal(it);
+  if(it.tipo === 'reag') return _filaReag(it);
   if(it.tipo !== 'etapa') return 'ok';
   let q = sb.from('campo_os').update(it.campos).eq('id', it.os_id).eq('status', it.de);
   if(it.visto){                                   // nem reagendada (outro dia ou novo reagendamento) desde o toque
@@ -2285,6 +2296,19 @@ async function _filaFotos(it){
   if(keys.length) toast(`📸 ${keys.length} ${keys.length === 1 ? 'foto salva' : 'fotos salvas'} (OS #${String((it.resumo && it.resumo.numero) || it.os_id).padStart(4, '0')})`, 3000);
   return 'ok';
 }
+// reagendamento guardado: só vale se a OS continua como o técnico viu; a chave evita contar duas vezes
+async function _filaReag(it){
+  const r = await _comPrazo(sb.rpc('campo_reagendar_os', { p_os_id: it.os_id, ...it.args, p_chave: it.chave, p_status_visto: it.de, p_quando: new Date(it.criado).toISOString() }), 15000);
+  if(r.error) return _filaFalhou(it, r);
+  const d = r.data || {};
+  if(d.ok === false){ await _filaParar(it, d.status ? `A OS mudou no escritório: agora está ${_stNome(d.status)}.` : (d.erro || 'O servidor recusou o reagendamento.')); return 'atencao'; }
+  await MTFILA.tirar(it.id); _filaVer++;                         // saiu da fila antes do aviso: uma tentativa só
+  if(it.avisar && Date.now() - it.criado < FILA_AVISO_FIN_MS){
+    const o = (_os || []).find(x => x.id === it.os_id);
+    _avisarReagendamento({ ...it.os, ...(o || {}) }, it.motivoCod, it.args.p_motivo, it.args.p_nova_data, { semPlanoB: true });
+  }
+  return 'ok';
+}
 // antes da saída por inatividade: com sinal, sobe o que ficou guardado (até 30 s)
 async function _filaAntesDeSair(session){
   try{
@@ -2311,7 +2335,7 @@ setInterval(() => { if(_tec && _filaPendentes().length && navigator.onLine !== f
 /* envios que precisam de atenção: o técnico vê o motivo e decide */
 function filaAbrir(){
   const lista = _filaAtencao();
-  const nomeEt = it => it.tipo === 'etapa' ? (it.para === 'assumida' ? 'A caminho' : 'Cheguei') : (it.feito && it.feito.os ? 'Fotos do finalizar' : 'Finalizar');
+  const nomeEt = it => it.tipo === 'etapa' ? (it.para === 'assumida' ? 'A caminho' : 'Cheguei') : it.tipo === 'reag' ? 'Reagendar' : (it.feito && it.feito.os ? 'Fotos do finalizar' : 'Finalizar');
   $('fila-lista').innerHTML = lista.length ? lista.map(it => `<div class="fila-it">
       <b>OS #${String((it.os && it.os.numero) || 0).padStart(4, '0')} — ${_escR((it.os && it.os.cliente) || 'Cliente')}</b>
       <span>${nomeEt(it)} · tocado às ${new Date(it.criado).toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' })}</span>
@@ -2363,7 +2387,7 @@ async function _filaAntes(id, acao){
 // o que continua precisando de internet avisa em vez de falhar no meio
 function _precisaRede(nome){
   if(navigator.onLine !== false) return false;
-  toast(`📴 Sem sinal: ${nome} precisa de internet. A caminho, Cheguei e Finalizar funcionam sem sinal.`, 4000);
+  toast(`📴 Sem sinal: ${nome} precisa de internet. A caminho, Cheguei, Finalizar e Reagendar funcionam sem sinal.`, 4000);
   return true;
 }
 
@@ -3927,7 +3951,7 @@ function _renderMapaRota(){
 
   // Camadas de mapa
   const _layerRua = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
-    maxZoom:19, attribution:'© OpenStreetMap'
+    maxZoom:19, attribution:'© OpenStreetMap', crossOrigin:true
   });
   const _layerSat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{
     maxZoom:19, attribution:'© Esri, Maxar, Earthstar Geographics'
@@ -4161,7 +4185,7 @@ async function _autoWaStatus(os, etapa){
 /* Aviso de reagendamento. Se a API do WhatsApp falhar, abre o wa.me com a
    mensagem pronta para o técnico enviar do próprio aparelho — o cliente nunca
    fica sem ser avisado por causa de indisponibilidade do gateway. */
-async function _avisarReagendamento(os, motivoCod, motivoTexto, dataISO){
+async function _avisarReagendamento(os, motivoCod, motivoTexto, dataISO, opcoes){
   const telDigits = (os.telefone||'').replace(/\D/g,'');
   if(telDigits.length < 10) return;
   const recipient = _telBR(telDigits);
@@ -4183,6 +4207,7 @@ async function _avisarReagendamento(os, motivoCod, motivoTexto, dataISO){
   }catch(_){}
 
   if(ok){ toast('💬 Cliente avisado do reagendamento'); return; }
+  if(opcoes && opcoes.semPlanoB){ toast(`⚠️ Não consegui avisar o cliente do reagendamento (OS #${String(os.numero || os.id).padStart(4, '0')}).`, 5000); return; }
   // plano B: manda pelo WhatsApp do próprio técnico
   toast('Gateway indisponível — abrindo o WhatsApp para você enviar', 3800);
   setTimeout(()=>{ window.open('https://wa.me/'+recipient+'?text='+encodeURIComponent(msg), '_blank'); }, 700);
@@ -5091,8 +5116,7 @@ const DIA_SEM=['dom','seg','ter','qua','qui','sex','sáb'];
 function _ymd(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 
 async function abrirReagendar(id){
-  if(_precisaRede('Reagendar')) return;
-  if(!(await _filaAntes(id, 'reagendar'))) return;
+  if(_filaParadaNa(id)) return;                        // envio parado desta OS: o técnico decide antes
   const os = _os.find(x=>x.id==id);
   if(!os){ toast('OS não encontrada.'); return; }
   _reagOs = os;
@@ -5203,18 +5227,20 @@ async function confirmarReagendar(){
 
   const os = _reagOs, motivoCod = _reagMotivo, dataISO = _reagData;
   const avisar = $('reag-avisar') && $('reag-avisar').checked;
+  // o pedido leva uma chave (repetido, não conta dois reagendamentos) e o status que o técnico viu
+  const item = { tipo: 'reag', tec_id: _tec.id, os_id: os.id, de: os.status, visto: _filaVisto(os), criado: Date.now(), estado: 'pendente', erro: null,
+    os: _offSo(os, ['id','numero','cliente','cliente_id','telefone','sem_aviso','ixc_os_id','tecnico_nome']),
+    chave: _abUuid(), avisar: !!avisar && !os.sem_aviso, motivoCod,
+    args: { p_motivo: motivoTexto, p_nova_data: dataISO || null, p_turno: _reagTurno, p_tecnico_nome: (_tec && _tec.nome) || null },
+    campos: { status: 'reagendada', reagendado_para: dataISO || null, reagendado_turno: _reagTurno, reagendado_motivo: motivoTexto, reagendado_em: new Date().toISOString() } };
   try {
+    // sem sinal (ou com etapa desta OS ainda guardada): vai para a fila do aparelho, atrás das etapas
+    if(navigator.onLine === false || _filaTemPendente(os.id)){ await _reagGuardar(item); return; }
     // uma chamada só: atualiza a OS e grava o histórico — sem risco de ficar pela
     // metade; a OS que veio do IXC leva o reagendamento para lá (gatilho do banco)
-    const { data, error } = await sb.rpc('campo_reagendar_os', {
-      p_os_id: os.id,
-      p_motivo: motivoTexto,
-      p_nova_data: dataISO || null,
-      p_turno: _reagTurno,
-      p_tecnico_nome: (_tec && _tec.nome) || null
-    });
-    if(error) throw new Error(error.message);
-    if(data && data.ok === false) throw new Error(data.erro || 'não foi possível reagendar');
+    const { data, error } = await _comPrazo(sb.rpc('campo_reagendar_os', { p_os_id: os.id, ...item.args, p_chave: item.chave, p_status_visto: item.de }), 15000);
+    if(error){ if(_ehErroDeRede(error)){ await _reagGuardar(item); return; } throw new Error(error.message); }
+    if(data && data.ok === false) throw new Error(data.status ? `a OS mudou no escritório: agora está ${_stNome(data.status)}` : (data.erro || 'não foi possível reagendar'));
 
     if(avisar) await _avisarReagendamento(os, motivoCod, motivoTexto, dataISO);
 
@@ -5228,6 +5254,19 @@ async function confirmarReagendar(){
   } finally {
     btn.disabled = false; btn.textContent = '📅 Confirmar Reagendamento';
   }
+}
+// sem sinal: o reagendamento fica guardado no aparelho e sobe sozinho (o cliente é avisado quando subir)
+async function _reagGuardar(item){
+  try{ item.id = await MTFILA.por(item); }
+  catch(e){ toast('⚠️ Não consegui guardar no aparelho. Tente de novo.', 4000); return; }
+  _pedirPersistencia();
+  _fila.push(item); _filaVer++;
+  const o = (_os || []).find(x => x.id === item.os_id); if(o) Object.assign(o, item.campos);
+  _rotaState.paradas = (_rotaState.paradas || []).filter(p => p.id !== item.os_id);
+  fecharReagendar();
+  kpis(); render(); if(_view === 'rota') _renderRota(); trjAvaliar(); _offGuardar(); _offAviso();
+  toast(`📴 Reagendamento guardado no aparelho. Sobe sozinho quando o sinal voltar${item.avisar ? ', e aí o cliente é avisado' : ''}.`, 4500);
+  _filaEnviar();
 }
 
 /* ---- AÇÃO RÁPIDA (mantida para compatibilidade interna) ---- */
@@ -7387,6 +7426,26 @@ async function confirmarFin(){
   finally { btn.disabled=false; btn.innerHTML='✅ Confirmar Finalização'; }
 }
 
+/* versão nova: o app abre com a versão guardada e a nova chega por trás. O técnico atualiza
+   quando quiser; no meio de um atendimento, espera ele terminar. */
+function _avisoVersaoNova(){ const el = $('versao-aviso'); if(el) el.hidden = false; }
+function atualizarApp(){
+  if($('ov-fin') && $('ov-fin').classList.contains('open')){ toast('Termine o atendimento e depois toque em Atualizar.', 3500); return; }
+  location.reload();
+}
+// "Recarregar o app": pede a versão mais nova ao service worker e só então recarrega
+function recarregarApp(){
+  const sw = navigator.serviceWorker && navigator.serviceWorker.controller;
+  if(!sw || navigator.onLine === false){ location.reload(); return; }
+  toast('Buscando a versão mais nova…', 3000);
+  const t = setTimeout(() => location.reload(), 6000);
+  navigator.serviceWorker.addEventListener('message', e => { if(e.data && e.data.tipo === 'movitec-atualizado'){ clearTimeout(t); location.reload(); } });
+  sw.postMessage({ tipo: 'movitec-atualizar' });
+}
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.addEventListener('message', e => { if(e.data && e.data.tipo === 'movitec-versao') _avisoVersaoNova(); });
+  try{ navigator.serviceWorker.startMessages(); }catch(e){}
+}
 /* abrir sem sinal: o service worker do moviTec guarda o app (escopo só /campo.html;
    o /sw.js da raiz é o das notificações do MoviApp e fica como está) */
 if('serviceWorker' in navigator && window.isSecureContext){

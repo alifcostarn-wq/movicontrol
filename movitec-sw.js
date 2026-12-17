@@ -11,9 +11,14 @@
    dados das OS e o que o técnico faz sem sinal ficam guardados pela própria
    página (IndexedDB), não aqui.
 
-   A página vem da rede primeiro, com até 4 s de espera; sem resposta, abre a
-   guardada. Assim uma versão nova chega assim que houver sinal. */
-const VERSAO = 'movitec-v2';
+   A página abre na hora com a guardada e a nova é buscada por trás; se mudou,
+   a página recebe "versão nova" e o técnico atualiza quando quiser (nunca no
+   meio de um atendimento). Só na primeira vez (nada guardado) ela vem da rede.
+
+   Mapa: os pedaços que o técnico VIU com sinal ficam guardados (até 600) e
+   aparecem quando falta sinal. Nada é baixado antes (as regras do
+   OpenStreetMap proíbem baixar áreas inteiras); com sinal, o pedido é o normal. */
+const VERSAO = 'movitec-v3';
 const PAGINA = '/campo.html';
 const LOCAIS = ['/campo.html', '/inatividade.js', '/movitec-favicon.svg', '/movitec-icon.svg', '/movitec-icon-32.png', '/movitec-icon-180.png',
   '/movitec.webmanifest', '/movitec-icon-192.png', '/movitec-icon-512.png', '/movitec-icon-maskable-512.png'];
@@ -53,19 +58,78 @@ self.addEventListener('activate', e => {
 
 const comPrazo = (p, ms) => Promise.race([p, new Promise((_, nao) => setTimeout(() => nao(new Error('sem resposta')), ms))]);
 
-// a página: rede primeiro (até 4 s), senão a guardada
+// a página: abre na hora com a guardada; a nova vem por trás e, se mudou, a página é avisada
 async function pagina(e) {
   const c = await caches.open(VERSAO);
-  const rede = fetch(e.request).then(r => { if (r && r.ok && r.type === 'basic') c.put(PAGINA, r.clone()); return r; });
-  e.waitUntil(rede.catch(() => {}));
+  const guardada = await c.match(PAGINA);
+  const rede = fetch(e.request.url, { cache: 'no-cache', credentials: 'same-origin' });
+  if (guardada) {
+    const velhaP = guardada.clone().text();            // copia antes: a guardada vai para a tela e não pode ser lida de novo
+    e.waitUntil((async () => {
+      try {
+        const r = await rede;
+        if (!r || !r.ok || r.type !== 'basic') return;
+        const [nova, velha] = await Promise.all([r.clone().text(), velhaP]);
+        await c.put(PAGINA, r);
+        if (nova !== velha) await avisarVersao();
+      } catch (err) {}
+    })());
+    return guardada;
+  }
+  // primeira vez (nada guardado): da rede, com até 8 s
   try {
-    const r = await comPrazo(rede, 4000);
-    if (r && r.ok) return r;
-    return (await c.match(PAGINA)) || r;
+    const r = await comPrazo(rede, 8000);
+    if (r && r.ok && r.type === 'basic') e.waitUntil(c.put(PAGINA, r.clone()));
+    return r;
   } catch (err) {
-    const guardada = await c.match(PAGINA);
-    if (guardada) return guardada;
+    const g = await c.match(PAGINA);
+    if (g) return g;
     throw err;
+  }
+}
+// a página pode ainda estar abrindo: tenta por alguns segundos
+async function avisarVersao() {
+  for (let i = 0; i < 15; i++) {
+    const cs = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).filter(x => new URL(x.url).pathname === PAGINA);
+    if (cs.length) { cs.forEach(x => x.postMessage({ tipo: 'movitec-versao' })); return; }
+    await new Promise(ok => setTimeout(ok, 1000));
+  }
+}
+// "Recarregar o app" em Mais: busca a página nova agora e só então a tela recarrega
+self.addEventListener('message', e => {
+  if (!e.data || e.data.tipo !== 'movitec-atualizar') return;
+  e.waitUntil((async () => {
+    try {
+      const r = await comPrazo(fetch(PAGINA, { cache: 'reload', credentials: 'same-origin' }), 10000);
+      if (r && r.ok) await (await caches.open(VERSAO)).put(PAGINA, r);
+    } catch (err) {}
+    if (e.source) e.source.postMessage({ tipo: 'movitec-atualizado' });
+  })());
+});
+
+// mapa: o pedido normal (o navegador respeita o cache do OpenStreetMap); guarda o que foi visto e usa só sem sinal
+const MAPA = 'mapa-movitec', MAPA_MAX = 600;
+let _mapaNovos = 0;
+async function tile(e) {
+  const rede = fetch(e.request);
+  rede.catch(() => {});
+  try {
+    const r = await comPrazo(rede, 8000);                // sinal fraco: depois de 8 s, mostra o guardado (se tiver)
+    if (r && r.ok && r.type === 'cors') {
+      const copia = r.clone();                         // copia já: a resposta vai para a tela e não pode ser lida de novo
+      e.waitUntil((async () => {
+        try {
+          const c = await caches.open(MAPA);
+          await c.put(e.request.url, copia);
+          if (++_mapaNovos % 40 === 0) { const ks = await c.keys(); for (const k of ks.slice(0, Math.max(0, ks.length - MAPA_MAX))) await c.delete(k); }
+        } catch (err) {}
+      })());
+    }
+    return r;
+  } catch (err) {
+    const g = await caches.match(e.request.url, { cacheName: MAPA });
+    if (g) return g;
+    return rede;                                       // nada guardado: espera a rede (ou falha como antes)
   }
 }
 
@@ -100,5 +164,6 @@ self.addEventListener('fetch', e => {
   if (u.hostname === 'cdn.jsdelivr.net' && CDN_OK.some(p => u.pathname.startsWith(p))) { e.respondWith(guardadoEAtualiza(e)); return; }
   if (u.hostname === 'fonts.googleapis.com') { e.respondWith(guardadoEAtualiza(e)); return; }
   if (u.hostname === 'fonts.gstatic.com') { e.respondWith(guardadoPrimeiro(e)); return; }
-  // Supabase, mapas, IXC e qualquer outro: direto, sem guardar
+  if (/(^|\.)tile\.openstreetmap\.org$/.test(u.hostname)) { e.respondWith(tile(e)); return; }
+  // Supabase, satélite, IXC e qualquer outro: direto, sem guardar
 });
