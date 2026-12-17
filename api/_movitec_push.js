@@ -89,9 +89,18 @@ function mensagem(itens, horasLembrete) {
   return { titulo: `${reais.length} mudanças nas suas OS`, texto: partes.join(' · '), tag: `movitec-lote-${Date.now()}` };
 }
 
+// a chave privada de envio é mesmo o par da pública? (só sim/não; nada da chave sai daqui)
+function chavesCombinam(pub, priv) {
+  try {
+    const e = crypto.createECDH('prime256v1');
+    e.setPrivateKey(wp.deB64u(priv));
+    return e.getPublicKey().equals(wp.deB64u(pub));
+  } catch { return false; }
+}
+
 module.exports = async function movitecPush(req, res, { action, SUPA_URL, srvH, VAPID_PUB, VAPID_PRIV, VAPID_MAIL }) {
   res.setHeader('Cache-Control', 'no-store');
-  if (action === 'tec_config') return res.status(200).json({ ok: true, key: VAPID_PUB, envio: !!(VAPID_PUB && VAPID_PRIV) });
+  if (action === 'tec_config') return res.status(200).json({ ok: true, key: VAPID_PUB, envio: !!(VAPID_PUB && VAPID_PRIV) && chavesCombinam(VAPID_PUB, VAPID_PRIV) });
 
   // ---- tec_enviar: só o banco (token da tabela) ----
   const sb = async (caminho, op = {}) => {
@@ -161,4 +170,4 @@ module.exports = async function movitecPush(req, res, { action, SUPA_URL, srvH, 
   return res.status(200).json({ ok: true, avisos: pegos.length, enviados, aparelhos_removidos: mortos.length });
 };
 
-module.exports._teste = { aindaVale, porOs, mensagem, tokenConfere };
+module.exports._teste = { aindaVale, porOs, mensagem, tokenConfere, chavesCombinam };
