@@ -636,6 +636,201 @@ body.dk .btn-red{background:#C42B27}  /* o vermelho do tema escuro é claro dema
 .geo-status.ok{color:var(--ac);font-weight:600}
 .geo-status.err{color:var(--amb)}
 .geo-retry{flex-shrink:0;padding:7px 12px;border-radius:9px;border:1px solid var(--ac);background:var(--ac2);color:var(--ac);font-weight:600;font-size:12px;cursor:pointer;font-family:inherit}
+
+/* ============================================================
+   VISUAL NOVO — abas embaixo, tela Hoje, Mapa e Mais
+   Usa as mesmas variáveis do app (--sf, --bd, --tx...), então o
+   modo escuro e as janelas antigas continuam valendo. Fundo quase
+   parado e luz nas fibras só com OS em andamento: poupa bateria.
+   ============================================================ */
+:root{--nv-h:66px;--vidro:rgba(255,255,255,.88);--vidro-bd:rgba(11,15,18,.08);
+  --sombra-c:0 1px 0 rgba(255,255,255,.75) inset,0 12px 28px -18px rgba(16,44,30,.45);
+  --ac-anel:rgba(14,138,84,.38);--ac-sombra:rgba(14,138,84,.55)}
+body.dk{--vidro:rgba(19,26,30,.9);--vidro-bd:rgba(255,255,255,.08);
+  --sombra-c:0 1px 0 rgba(255,255,255,.04) inset,0 14px 30px -16px rgba(0,0,0,.8);
+  --ac-anel:rgba(23,178,106,.42);--ac-sombra:rgba(0,0,0,.85)}
+body{background:radial-gradient(70% 36% at 6% 0%,rgba(0,166,81,.13),transparent 70%),
+  radial-gradient(60% 32% at 100% 16%,rgba(0,114,206,.09),transparent 70%),
+  radial-gradient(60% 40% at 92% 100%,rgba(245,130,32,.07),transparent 70%),var(--bg)}
+body.dk{background:radial-gradient(70% 36% at 6% 0%,rgba(0,166,81,.16),transparent 70%),
+  radial-gradient(60% 32% at 100% 16%,rgba(0,114,206,.12),transparent 70%),var(--bg)}
+svg.ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+
+/* topo em vidro, com as 12 fibras embaixo; a luz corre só com OS em andamento */
+.topbar{background:var(--vidro);-webkit-backdrop-filter:blur(14px) saturate(1.3);backdrop-filter:blur(14px) saturate(1.3);border-bottom:0}
+.tb-fibras{position:absolute;left:0;right:0;bottom:-3px;height:3px;overflow:hidden;pointer-events:none;
+  background:linear-gradient(90deg,var(--f1) 0 8.33%,var(--f2) 0 16.66%,#D5DAD6 0 25%,var(--f4) 0 33.33%,var(--f5) 0 41.66%,var(--f6) 0 50%,
+    var(--f7) 0 58.33%,var(--f8) 0 66.66%,#2A2A2A 0 75%,var(--f10) 0 83.33%,var(--f11) 0 91.66%,var(--f12) 0)}
+body.dk .tb-fibras{opacity:.85}
+.tb-fibras b{position:absolute;top:0;bottom:0;left:0;width:22%;opacity:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.95),transparent)}
+body[data-andamento="1"] .tb-fibras b{opacity:1}
+@media (prefers-reduced-motion:no-preference){ body[data-andamento="1"] .tb-fibras b{animation:tbLuz 1.9s linear infinite} }
+@keyframes tbLuz{from{transform:translateX(-100%)}to{transform:translateX(460%)}}
+
+/* espaço para a barra de abas */
+#main-scroll{padding-bottom:calc(var(--safe-bot) + var(--nv-h) + 34px)}
+.refresh-fab{bottom:calc(var(--safe-bot) + var(--nv-h) + 22px);box-shadow:0 10px 22px -8px rgba(14,138,84,.7)}
+.toast{bottom:calc(var(--safe-bot) + var(--nv-h) + 24px);z-index:450}
+
+/* barra de abas embaixo, no alcance do polegar */
+.nv-barra{position:fixed;left:12px;right:12px;bottom:calc(var(--safe-bot) + 10px);height:var(--nv-h);z-index:60;max-width:560px;margin:0 auto;
+  display:grid;grid-template-columns:repeat(4,1fr);padding:6px;border-radius:22px;background:var(--vidro);
+  -webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);
+  box-shadow:0 0 0 1px var(--vidro-bd),0 18px 36px -18px rgba(0,0,0,.45)}
+.nv-it{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:0;background:none;
+  font-family:inherit;font-size:11.5px;font-weight:700;color:var(--tx3);border-radius:16px;cursor:pointer;transition:color .25s}
+.nv-it svg.ic{width:23px;height:23px}
+.nv-it.on{color:var(--ac)}
+.nv-ind{position:absolute;top:6px;bottom:6px;left:6px;width:calc((100% - 12px) / 4);border-radius:16px;background:var(--ac2);
+  transition:transform .45s cubic-bezier(.3,1.35,.5,1)}
+.nv-bd{position:absolute;top:3px;left:calc(50% + 5px);min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:var(--red);color:#fff;
+  font:800 10px/17px 'JetBrains Mono',monospace;text-align:center}
+@media (prefers-reduced-motion:reduce){ .nv-ind{transition:none} }
+
+/* ---- HOJE ---- */
+.hj-cab{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin:2px 2px 12px}
+.hj-data{font-size:13px;font-weight:600;color:var(--tx3)}
+.hj-data::first-letter{text-transform:uppercase}
+.hj-ola{font-family:'Archivo',sans-serif;font-weight:800;font-size:25px;letter-spacing:-.035em;line-height:1.1;margin-top:2px;color:var(--tx)}
+.hj-resumo{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+.hj-atualizar{width:44px;height:44px;border-radius:15px;border:1px solid var(--bd);background:var(--sf);color:var(--tx2);display:grid;place-items:center;
+  cursor:pointer;flex-shrink:0;box-shadow:var(--sombra-c)}
+.hj-atualizar svg.ic{width:21px;height:21px}
+/* na tela Hoje e no Mapa o atualizar fica no topo (o botão redondo cobria a fila) */
+body[data-view="rota"] .refresh-fab,body[data-view="mapa"] .refresh-fab{display:none}
+.hj-rs{background:var(--vidro);border-radius:16px;padding:10px 12px;box-shadow:var(--sombra-c),0 0 0 1px var(--vidro-bd);min-width:0}
+.hj-rs b{display:block;font-family:'JetBrains Mono',monospace;font-weight:700;font-size:21px;letter-spacing:-.04em;line-height:1.15;color:var(--tx)}
+.hj-rs span{display:block;font-size:11.5px;font-weight:600;color:var(--tx3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hj-lista{gap:0}
+.hj-refazer{display:block;margin:14px auto 4px;padding:9px 14px;border-radius:12px;border:1px dashed var(--bd);background:transparent;color:var(--tx2);
+  font-family:inherit;font-size:12.5px;font-weight:700;cursor:pointer}
+.hj-refazer:disabled{opacity:.6}
+.hj-vazio{background:var(--sf);border-radius:22px;padding:26px 18px;text-align:center;box-shadow:var(--sombra-c),0 0 0 1px var(--vidro-bd);color:var(--tx2);font-size:14px;line-height:1.5}
+.hj-vazio b{display:block;font-family:'Archivo',sans-serif;font-size:19px;letter-spacing:-.03em;color:var(--tx);margin:6px 0 4px}
+.hj-vazio .hj-vz-ic{font-size:34px}
+.hj-vazio .btn-full{margin-top:14px}
+.hj-girando{display:inline-block;width:22px;height:22px;border-radius:50%;border:3px solid var(--ac2);border-top-color:var(--ac);animation:hjGira .8s linear infinite}
+@keyframes hjGira{to{transform:rotate(360deg)}}
+
+/* cartão AGORA: a OS da vez, com um botão principal que muda pela etapa */
+.ag-card{position:relative;background:var(--sf);border-radius:24px;padding:15px 16px 14px;box-shadow:0 0 0 1.5px var(--ac-anel),0 22px 44px -24px var(--ac-sombra)}
+.ag-topo{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.ag-rot{display:inline-flex;align-items:center;gap:7px;font-size:11.5px;font-weight:800;letter-spacing:.09em;color:var(--ac);margin-right:auto}
+.ag-rot i{width:8px;height:8px;border-radius:50%;background:var(--ac);box-shadow:0 0 0 3px var(--ac2)}
+.ag-chip{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 9px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap;background:var(--sf2);color:var(--tx2)}
+.ag-chip.pr3,.ag-chip.pr2{background:var(--red-bg);color:var(--red)}
+.ag-chip.pr1{background:var(--amb-bg);color:var(--amb)}
+.ag-chip.tp-rep{background:var(--blu-bg);color:var(--blu)}
+.ag-chip.tp-inst{background:var(--ac2);color:var(--ac)}
+.ag-chip.tp-ret,.ag-chip.tp-transf{background:var(--pur-bg);color:var(--pur)}
+.ag-chip.tp-rede{background:var(--amb-bg);color:var(--amb)}
+.ag-nome{font-family:'Archivo',sans-serif;font-weight:800;font-size:22px;letter-spacing:-.035em;margin-top:10px;line-height:1.15;color:var(--tx);overflow-wrap:anywhere}
+.ag-num{font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--tx3);margin-top:2px}
+.ag-end{font-size:14px;color:var(--tx2);margin-top:5px;line-height:1.4}
+.ag-ref{display:block;font-size:12.5px;color:var(--tx3);margin-top:1px}
+.ag-desc{margin-top:10px;padding:9px 11px;border-radius:14px;background:var(--sf2);font-size:13.5px;font-weight:600;color:var(--tx);line-height:1.35;
+  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.ag-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;font-size:13px;font-weight:600;color:var(--tx2)}
+.ag-meta>span{display:inline-flex;align-items:center;gap:6px;min-width:0}
+.ag-est{color:var(--tx3);text-align:right}
+.ag-est.vivo{color:var(--ac)}
+.ag-raps{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.ag-raps.dois{grid-template-columns:1fr}
+.ag-rap{height:42px;border-radius:14px;background:var(--sf2);border:1px solid var(--bd);display:flex;align-items:center;justify-content:center;gap:6px;
+  font-family:inherit;font-size:13.5px;font-weight:700;color:var(--tx2);text-decoration:none;cursor:pointer;min-width:0}
+.ag-rap svg.ic{width:18px;height:18px}
+.ag-btn{position:relative;width:100%;min-height:58px;margin-top:12px;border:0;border-radius:18px;display:flex;align-items:center;justify-content:center;gap:10px;
+  font-family:inherit;font-size:17.5px;font-weight:800;letter-spacing:-.01em;color:#fff;cursor:pointer;
+  background:linear-gradient(180deg,#17AC69,#0E8A54);box-shadow:0 14px 26px -12px rgba(14,138,84,.85),inset 0 1px 0 rgba(255,255,255,.25)}
+.ag-btn svg.ic{width:23px;height:23px;stroke-width:2.3}
+.ag-btn.azul{background:linear-gradient(180deg,#2282E6,#0B63C4);box-shadow:0 14px 26px -12px rgba(11,99,196,.85),inset 0 1px 0 rgba(255,255,255,.25)}
+.ag-btn.tinta{background:linear-gradient(180deg,#22342B,#0D1712);box-shadow:0 14px 26px -12px rgba(13,23,18,.8),inset 0 1px 0 rgba(255,255,255,.12)}
+body.dk .ag-btn.tinta{background:linear-gradient(180deg,#F2F7F4,#D5E2DA);color:#0D1712}
+.ag-btn:active{transform:scale(.985)}
+.ag-reag{display:block;width:100%;margin-top:8px;padding:11px;border-radius:14px;border:1px solid var(--pur);background:var(--pur-bg);color:var(--pur);
+  font-family:inherit;font-weight:700;font-size:13.5px;cursor:pointer}
+.ag-card .rota-lock{margin-top:10px;font-style:normal;font-size:12.5px;font-weight:600;padding:10px;border-radius:12px;background:var(--sf2)}
+.ag-fim{text-align:center}
+.ag-fim .ag-nome{margin-top:4px}
+
+/* fila do dia em linha do tempo */
+.fl-tit{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:20px 2px 6px}
+.fl-tit h3{font-family:'Archivo',sans-serif;font-weight:800;font-size:18px;letter-spacing:-.03em;color:var(--tx)}
+.fl-tit span{font-size:12px;font-weight:600;color:var(--tx3);text-align:right}
+.fl-lista{list-style:none;position:relative;margin:0;padding:0}
+.fl-lista::before{content:'';position:absolute;left:59px;top:26px;bottom:26px;width:2px;border-radius:2px;background:var(--bd)}
+.fl-it{display:grid;grid-template-columns:46px 28px minmax(0,1fr);align-items:center;min-height:60px}
+.fl-h{font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--tx3);text-align:right;line-height:1.15}
+.fl-pt{position:relative;z-index:1;width:16px;height:16px;border-radius:50%;justify-self:center;background:var(--bg);border:2.5px solid var(--bd);
+  display:grid;place-items:center;color:#fff;font-size:9px;font-weight:900;line-height:1}
+.fl-it.feita .fl-pt{background:var(--ac);border-color:var(--ac)}
+.fl-it.fora .fl-pt{background:var(--amb);border-color:var(--amb)}
+.fl-it.vez .fl-pt{border-color:var(--ac);box-shadow:0 0 0 4px var(--ac2)}
+.fl-c{display:flex;align-items:center;gap:10px;background:var(--sf);border-radius:16px;padding:9px 12px;border:1px solid var(--bd);margin:4px 0;min-width:0;
+  cursor:pointer;text-align:left;font-family:inherit;color:inherit;width:100%}
+.fl-c>div{flex:1;min-width:0}
+.fl-c b{display:block;font-size:14.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--tx)}
+.fl-c small{display:block;font-size:12.5px;color:var(--tx3);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fl-it.feita .fl-c{background:transparent}
+.fl-it.feita .fl-c b{color:var(--tx2)}
+.fl-it.vez .fl-c{border-color:var(--ac);box-shadow:0 0 0 1px var(--ac) inset}
+
+/* OS fora da rota (sem localização): os cartões de sempre, no visual novo */
+.hj-lista .rota-card{border-radius:18px;box-shadow:var(--sombra-c);margin-top:10px}
+.hj-lista .alert{margin-top:16px}
+
+/* ---- MAPA ---- */
+.mp-topo{background:var(--vidro);border-radius:20px;padding:12px 14px;box-shadow:var(--sombra-c),0 0 0 1px var(--vidro-bd);margin-bottom:10px}
+.mp-tt b{display:block;font-family:'Archivo',sans-serif;font-weight:800;font-size:19px;letter-spacing:-.03em;color:var(--tx)}
+.mp-tt span{font-size:12.5px;font-weight:600;color:var(--tx3)}
+.mp-topo .rota-dash{margin-top:10px}
+.mp-mapa{position:relative;z-index:0;height:calc(100vh - 360px);height:calc(100dvh - 360px);min-height:300px;border-radius:20px;overflow:hidden;
+  border:1px solid var(--bd);margin-bottom:10px;box-shadow:var(--sombra-c)}
+.mp-cto{width:28px;height:28px;border-radius:9px;background:var(--sf);border:2.5px solid var(--f4);display:grid;place-items:center;
+  font:800 8.5px/1 'JetBrains Mono',monospace;color:var(--f4);box-shadow:0 6px 12px -6px rgba(0,0,0,.6)}
+.mp-cto.cheia{border-color:var(--f5);color:var(--f5)}
+.mp-cto.quase{border-color:var(--f11);color:var(--f11)}
+.mp-prox{background:var(--sf);border-radius:20px;padding:13px 14px;box-shadow:var(--sombra-c),0 0 0 1px var(--vidro-bd);margin-bottom:10px}
+.mp-prox .pp-rot{font-size:11.5px;font-weight:800;letter-spacing:.08em;color:var(--ac)}
+.mp-prox b{display:block;font-family:'Archivo',sans-serif;font-weight:800;font-size:18px;letter-spacing:-.03em;margin-top:2px;color:var(--tx)}
+.mp-prox span{display:block;font-size:13px;font-weight:600;color:var(--tx3);margin-top:1px}
+.mp-prox .ag-raps{grid-template-columns:1fr 1fr;margin-top:10px}
+
+/* ---- MAIS ---- */
+.ms-perfil{display:flex;align-items:center;gap:14px;background:var(--sf);border-radius:22px;padding:14px;box-shadow:var(--sombra-c),0 0 0 1px var(--vidro-bd)}
+.ms-av{width:52px;height:52px;border-radius:17px;display:grid;place-items:center;flex-shrink:0;font-family:'Archivo',sans-serif;font-weight:800;font-size:18px;
+  color:#fff;background:linear-gradient(140deg,#16A866,#0B6B9E)}
+.ms-perfil b{display:block;font-family:'Archivo',sans-serif;font-weight:800;font-size:19px;letter-spacing:-.03em;color:var(--tx)}
+.ms-perfil span{font-size:13px;font-weight:600;color:var(--tx3)}
+.ms-grupo{background:var(--sf);border-radius:22px;margin-top:12px;box-shadow:var(--sombra-c),0 0 0 1px var(--vidro-bd);overflow:hidden}
+.ms-it{width:100%;display:flex;align-items:center;gap:13px;padding:13px 14px;text-align:left;border:0;border-bottom:1px solid var(--bd);background:none;
+  font-family:inherit;color:var(--tx);cursor:pointer}
+.ms-it:last-child{border-bottom:0}
+.ms-ic{width:40px;height:40px;border-radius:13px;display:grid;place-items:center;flex-shrink:0;background:var(--sf2);color:var(--tx2)}
+.ms-ic svg.ic{width:21px;height:21px}
+.ms-ic.verde{background:var(--ac2);color:var(--ac)} .ms-ic.azul{background:var(--blu-bg);color:var(--blu)}
+.ms-ic.amb{background:var(--amb-bg);color:var(--amb)} .ms-ic.verm{background:var(--red-bg);color:var(--red)}
+.ms-it>div{flex:1;min-width:0}
+.ms-it b{display:block;font-size:15px;font-weight:700}
+.ms-it small{display:block;font-size:12.5px;font-weight:600;color:var(--tx3);margin-top:1px}
+.ms-it>svg.ic{color:var(--tx3);width:18px;height:18px}
+.ms-it.sair b{color:var(--red)}
+.ms-sw{width:50px;height:30px;border-radius:999px;background:var(--bd);position:relative;flex-shrink:0;transition:background .3s}
+.ms-sw::after{content:'';position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.3);transition:transform .3s}
+body.dk .ms-sw{background:var(--ac)}
+body.dk .ms-sw::after{transform:translateX(20px)}
+.ms-bd{min-width:24px;height:24px;padding:0 7px;border-radius:12px;background:var(--ac2);color:var(--ac);font:800 12px/24px 'JetBrains Mono',monospace;text-align:center}
+.ms-volta{display:flex;align-items:center;gap:10px;margin:0 0 12px}
+.ms-volta button{display:inline-flex;align-items:center;gap:4px;height:36px;padding:0 12px 0 8px;border-radius:12px;border:1px solid var(--bd);background:var(--sf);
+  color:var(--tx2);font-family:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.ms-volta b{font-family:'Archivo',sans-serif;font-size:19px;font-weight:800;letter-spacing:-.03em;color:var(--tx)}
+.ms-versao{text-align:center;font-size:11.5px;color:var(--tx3);font-weight:600;margin-top:14px}
+
+/* cartões e janelas de sempre: mesmos dados, cantos e sombras do visual novo */
+.card,.kpi,.rota-kpi,.cx-card{border-radius:18px;box-shadow:var(--sombra-c)}
+.rota-kpi{background:var(--sf2);border-color:transparent;box-shadow:none}
+.sheet{border-radius:24px 24px 0 0}
+.btn-full{border-radius:14px}
 </style>
 </head>
 <body>
@@ -676,6 +871,7 @@ body.dk .btn-red{background:#C42B27}  /* o vermelho do tema escuro é claro dema
       <button class="sair" onclick="fecharMenuTopo();logout()">↩ Sair da conta</button>
     </div>
   </div>
+  <div class="tb-fibras" aria-hidden="true"><b></b></div>
 </div>
 <div class="trj-aviso" id="trj-aviso" role="status" hidden></div>
 
@@ -683,37 +879,45 @@ body.dk .btn-red{background:#C42B27}  /* o vermelho do tema escuro é claro dema
   <div class="content">
     <div class="ptr" id="ptr">↻ Atualizando...</div>
 
-    <!-- TABS -->
-    <div class="vtabs">
-      <button class="vtab on" id="tab-rota" style="--aba:var(--f1)" onclick="trocarView('rota')"><span class="vt-ic">🗺️</span><span class="vt-lb">Rota</span></button>
-      <button class="vtab" id="tab-os" style="--aba:var(--f2)" onclick="trocarView('os')"><span class="vt-ic">🗂</span><span class="vt-lb">Minhas OS</span><span class="vt-bd" id="tab-os-bd" style="display:none">0</span></button>
-      <button class="vtab" id="tab-est" style="--aba:var(--f11)" onclick="trocarView('estoque')"><span class="vt-ic">📦</span><span class="vt-lb">Estoque</span></button>
-      <button class="vtab" id="tab-rede" style="--aba:var(--f4)" onclick="trocarView('rede')"><span class="vt-ic">📡</span><span class="vt-lb">CTOs</span></button>
-      <button class="vtab" id="tab-vei" style="--aba:var(--f5)" onclick="trocarView('veiculo')"><span class="vt-ic">⛽</span><span class="vt-lb">Veículo</span></button>
-    </div>
-
+    <!-- HOJE: a OS da vez e a fila do dia, na ordem da rota -->
     <div id="view-rota">
-      <div class="rota-dash" id="rota-dash">
-        <div class="rota-kpi"><div class="rota-kpi-n" id="rk-km">—</div><div class="rota-kpi-l">Km previstos</div></div>
-        <div class="rota-kpi"><div class="rota-kpi-n" id="rk-os">—</div><div class="rota-kpi-l">Paradas</div></div>
-        <div class="rota-kpi"><div class="rota-kpi-n" id="rk-tempo">—</div><div class="rota-kpi-l">Tempo estim.</div></div>
+      <div class="hj-cab"><div><p class="hj-data" id="hj-data">&nbsp;</p><h1 class="hj-ola" id="hj-ola">Olá</h1></div>
+        <button class="hj-atualizar" onclick="atualizar(true)" aria-label="Atualizar as OS" title="Atualizar as OS"><svg class="ic"><use href="#i-recarregar"/></svg></button></div>
+      <div class="hj-resumo">
+        <div class="hj-rs"><b id="hj-n-hoje">—</b><span>OS hoje</span></div>
+        <div class="hj-rs"><b id="hj-n-feitas">—</b><span id="hj-l-feitas">concluídas</span></div>
+        <div class="hj-rs"><b id="hj-n-km">—</b><span>km de rota</span></div>
       </div>
-      <div style="display:flex;gap:8px;margin:10px 0">
-        <button class="btn-full" id="btn-calc-rota" onclick="calcularRota()" style="margin-top:0;background:var(--ac);color:#fff;border:none;border-radius:11px;padding:13px;font-weight:700;flex:1">🗺️ Otimizar rota do dia</button>
+      <div class="list hj-lista" id="rota-lista"></div>
+      <button class="hj-refazer" id="btn-calc-rota" onclick="calcularRota()">↻ Refazer a rota do dia</button>
+    </div>
+    <!-- /HOJE -->
+
+    <!-- MAPA: a rota do dia e as CTOs por perto -->
+    <div id="view-mapa" style="display:none">
+      <div class="mp-topo">
+        <div class="mp-tt"><b>Rota de hoje</b><span>Prioridade primeiro; a distância desempata</span></div>
+        <div class="rota-dash" id="rota-dash" style="display:none">
+          <div class="rota-kpi"><div class="rota-kpi-n" id="rk-km">—</div><div class="rota-kpi-l">Km previstos</div></div>
+          <div class="rota-kpi"><div class="rota-kpi-n" id="rk-os">—</div><div class="rota-kpi-l">Paradas</div></div>
+          <div class="rota-kpi"><div class="rota-kpi-n" id="rk-tempo">—</div><div class="rota-kpi-l">Tempo estim.</div></div>
+        </div>
       </div>
-      <div id="rota-map" style="height:300px;border-radius:14px;overflow:hidden;border:1px solid var(--bd);display:none;margin-bottom:10px;z-index:0;position:relative">
+      <div id="rota-map" class="mp-mapa" style="display:none">
         <button id="btn-satelite" onclick="toggleSatelite()" style="position:absolute;top:8px;right:8px;z-index:999;padding:6px 11px;border-radius:9px;border:none;background:rgba(0,0,0,.62);color:#fff;font-size:12px;font-weight:600;cursor:pointer;backdrop-filter:blur(4px)">🛰️ Satélite</button>
       </div>
+      <div id="mp-vazio"></div>
+      <div id="mp-prox"></div>
       <div id="rota-acoes" style="display:none;gap:8px;margin-bottom:10px">
         <button class="btn-full" onclick="iniciarRotaNav()" style="margin-top:0;background:var(--blu);color:#fff;border:none;border-radius:11px;padding:12px;font-weight:600;flex:1">▶ Iniciar no Google Maps</button>
       </div>
-      <div class="list" id="rota-lista"></div>
     </div>
-    <!-- /ROTA -->
+    <!-- /MAPA -->
 
     <div id="view-os" style="display:none">
+    <div class="ms-volta"><button onclick="trocarView('mais')">‹ Mais</button><b>Minhas OS</b></div>
     <!-- Banner somente leitura -->
-    <div class="os-readonly-banner">👁️ Consulta apenas — ações disponíveis somente na aba <b>Rota do Dia</b></div>
+    <div class="os-readonly-banner">👁️ Consulta apenas — as etapas da OS ficam na tela <b>Hoje</b></div>
     <!-- KPIs -->
     <div class="kpis">
       <div class="kpi">
@@ -746,6 +950,7 @@ body.dk .btn-red{background:#C42B27}  /* o vermelho do tema escuro é claro dema
 
     <!-- MEU ESTOQUE -->
     <div id="view-rede" style="display:none">
+      <div class="ms-volta"><button onclick="trocarView('mais')">‹ Mais</button><b>CTOs por perto</b></div>
       <div class="rede-bar">
         <div id="rede-info" style="flex:1;font-size:12px;color:var(--tx2)">Toque em 📍 para localizar</div>
         <button class="ico-btn" onclick="redeLocalizar()" title="Atualizar localização">📍</button>
@@ -755,6 +960,7 @@ body.dk .btn-red{background:#C42B27}  /* o vermelho do tema escuro é claro dema
     </div>
 
     <div id="view-estoque" style="display:none">
+      <div class="hj-cab"><div><p class="hj-data">No seu carro</p><h1 class="hj-ola">Meu estoque</h1></div></div>
       <div class="alert">📦 Peças sob sua responsabilidade. O que vai para o cliente baixa ao finalizar a OS. Material com defeito ou usado fora de OS: use <b>Dar baixa</b>. Para receber mais peças, fale com o administrador.</div>
       <button class="bx-cta" id="bx-cta" onclick="abrirBaixa()" style="display:none"><span aria-hidden="true">🗑️</span><span>Dar baixa<small>Material com defeito ou consumo sem OS</small></span></button>
       <div class="list" id="lista-est"></div>
@@ -763,13 +969,59 @@ body.dk .btn-red{background:#C42B27}  /* o vermelho do tema escuro é claro dema
 
     <!-- VEÍCULO: abastecimento -->
     <div id="view-veiculo" style="display:none">
+      <div class="ms-volta"><button onclick="trocarView('mais')">‹ Mais</button><b>Veículo</b></div>
       <button class="bx-cta ab-cta" id="ab-cta" onclick="abrirAbastecer()" style="display:none"><span aria-hidden="true">⛽</span><span>Lançar abastecimento<small>Foto do cupom, odômetro e valores</small></span></button>
       <div class="list" id="ab-veiculos"><div class="empty"><div class="empty-ico">⛽</div>Carregando veículos…</div></div>
       <div id="ab-recentes"></div>
     </div>
 
+    <!-- MAIS: o que não é do dia a dia -->
+    <div id="view-mais" style="display:none">
+      <div class="ms-perfil"><span class="ms-av" id="ms-av">–</span><div><b id="ms-nome">—</b><span>Técnico de campo</span></div></div>
+      <div class="ms-grupo">
+        <button class="ms-it" onclick="trocarView('os')"><span class="ms-ic verde"><svg class="ic"><use href="#i-lista"/></svg></span><div><b>Minhas OS</b><small>Abertas, reagendadas e finalizadas</small></div><span class="ms-bd" id="ms-bd-os" style="display:none"></span><svg class="ic"><use href="#i-seta"/></svg></button>
+        <button class="ms-it" onclick="trocarView('rede')"><span class="ms-ic azul"><svg class="ic"><use href="#i-cto"/></svg></span><div><b>CTOs por perto</b><small>Portas livres, sinal e clientes</small></div><svg class="ic"><use href="#i-seta"/></svg></button>
+        <button class="ms-it" onclick="trocarView('veiculo')"><span class="ms-ic amb"><svg class="ic"><use href="#i-veiculo"/></svg></span><div><b>Veículo</b><small>Abastecimento do carro</small></div><svg class="ic"><use href="#i-seta"/></svg></button>
+      </div>
+      <div class="ms-grupo">
+        <button class="ms-it" onclick="toggleTema();renderMais()"><span class="ms-ic"><svg class="ic"><use href="#i-lua"/></svg></span><div><b>Modo escuro</b><small>Para usar à noite</small></div><span class="ms-sw" aria-hidden="true"></span></button>
+        <button class="ms-it" onclick="location.reload()"><span class="ms-ic"><svg class="ic"><use href="#i-recarregar"/></svg></span><div><b>Recarregar o app</b><small>Busca a versão mais nova</small></div></button>
+        <button class="ms-it sair" onclick="logout()"><span class="ms-ic verm"><svg class="ic"><use href="#i-sair"/></svg></span><div><b>Sair da conta</b></div></button>
+      </div>
+      <p class="ms-versao">moviTec</p>
+    </div>
+
   </div>
 </div>
+
+
+<!-- ABAS EMBAIXO -->
+<nav class="nv-barra" id="nv-barra" aria-label="Telas do moviTec">
+  <span class="nv-ind" id="nv-ind" aria-hidden="true"></span>
+  <button class="nv-it on" id="nv-hoje" onclick="trocarView('rota')"><svg class="ic"><use href="#i-casa"/></svg><span>Hoje</span><span class="nv-bd" id="tab-os-bd" style="display:none">0</span></button>
+  <button class="nv-it" id="nv-mapa" onclick="trocarView('mapa')"><svg class="ic"><use href="#i-mapa"/></svg><span>Mapa</span></button>
+  <button class="nv-it" id="nv-estoque" onclick="trocarView('estoque')"><svg class="ic"><use href="#i-caixa"/></svg><span>Estoque</span></button>
+  <button class="nv-it" id="nv-mais" onclick="trocarView('mais')"><svg class="ic"><use href="#i-grade"/></svg><span>Mais</span></button>
+</nav>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-casa" viewBox="0 0 24 24"><path d="M4 10.5L12 4l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-mapa" viewBox="0 0 24 24"><path d="M9 4L3 6.5V20l6-2.5 6 2.5 6-2.5V4l-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/></symbol>
+  <symbol id="i-caixa" viewBox="0 0 24 24"><path d="M3.5 7.5L12 3l8.5 4.5v9L12 21l-8.5-4.5z"/><path d="M3.5 7.5L12 12l8.5-4.5M12 12v9"/></symbol>
+  <symbol id="i-grade" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="2"/></symbol>
+  <symbol id="i-carro" viewBox="0 0 24 24"><path d="M3 13l2-5.2A2 2 0 0 1 6.9 6.5h10.2a2 2 0 0 1 1.9 1.3L21 13v4a1 1 0 0 1-1 1h-1.5a1 1 0 0 1-1-1v-1h-11v1a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M3 13h18"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-rota" viewBox="0 0 24 24"><path d="M12 2.8l7.2 18.4-7.2-4.1-7.2 4.1z"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></symbol>
+  <symbol id="i-lista" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.01M4 12h.01M4 18h.01" stroke-width="3"/></symbol>
+  <symbol id="i-cto" viewBox="0 0 24 24"><rect x="5" y="3.5" width="14" height="17" rx="3"/><path d="M9 8h6M9 12h6M9 16h3"/></symbol>
+  <symbol id="i-veiculo" viewBox="0 0 24 24"><path d="M2.5 6.5h11.5v9.5H2.5zM14 9.5h3.6l3.9 3.8V16H14z"/><circle cx="6.5" cy="17.5" r="1.9"/><circle cx="17" cy="17.5" r="1.9"/></symbol>
+  <symbol id="i-lua" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></symbol>
+  <symbol id="i-recarregar" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4.5V11h-6.5"/></symbol>
+  <symbol id="i-sair" viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H4"/></symbol>
+  <symbol id="i-seta" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+</svg>
 
 <!-- FAB REFRESH -->
 <button class="refresh-fab" onclick="atualizar(true)">↻</button>
@@ -1192,6 +1444,7 @@ async function entrar(){
   _ixcUrl    = cfgMap['ixc_url']       || '';
   _ixcToken  = cfgMap['ixc_token']     || '';
   _ixcUser   = cfgMap['ixc_user']      || '';
+  await _carregarAssuntos();
   await atualizar(false, false);
   iniciarTempoReal();
   // saída por inatividade: 1 dia sem usar o app
@@ -1240,8 +1493,9 @@ async function atualizar(manual=false, smart=false){
   render();
   renderMeuEstoque();
   if(_view==='veiculo') carregarFrotaCampo(true);
-  // Se estiver na aba rota, re-renderiza a lista (sem recalcular, só atualiza status)
-  if(_view==='rota' && (_rotaState.paradas.length || (_rotaState.semCoord || []).length)) _renderRota();
+  // Na tela Hoje, re-renderiza (sem recalcular, só atualiza status); sem rota, monta uma
+  if(_view==='rota'){ _renderRota(); _hjAutoRota(); } else _hjCabecalho();
+  if(_view==='mais') renderMais();
   const mud = _rotaMudancas(antes);
   if(mud) _rotaRefazer(mud);
   trjAvaliar();
@@ -1549,21 +1803,26 @@ function attEstadoRede(){
 }
 window.addEventListener('online',attEstadoRede);
 window.addEventListener('offline',attEstadoRede);
+/* Quatro abas embaixo: Hoje (a rota), Mapa, Estoque e Mais. Minhas OS, CTOs e
+   Veículo continuam iguais, agora dentro de Mais. */
+const VIEWS = ['rota','mapa','os','estoque','rede','veiculo','mais'];
+const ABA_DA_VIEW = { rota:'hoje', mapa:'mapa', estoque:'estoque' };   // o resto fica em "Mais"
 function trocarView(v){
+  const antes = _view;
   _view = v;
-  $('tab-rota').classList.toggle('on', v==='rota');
-  $('tab-os').classList.toggle('on', v==='os');
-  $('tab-est').classList.toggle('on', v==='estoque');
-  $('tab-rede').classList.toggle('on', v==='rede');
-  $('tab-vei').classList.toggle('on', v==='veiculo');
-  $('view-veiculo').style.display  = v==='veiculo' ? '' : 'none';
-  $('view-rota').style.display     = v==='rota' ? '' : 'none';
-  $('view-os').style.display       = v==='os' ? '' : 'none';
-  $('view-estoque').style.display  = v==='estoque' ? '' : 'none';
-  $('view-rede').style.display     = v==='rede' ? '' : 'none';
+  document.body.dataset.view = v;
+  VIEWS.forEach(n=>{ const el = $('view-'+n); if(el) el.style.display = n===v ? '' : 'none'; });
+  const aba = ABA_DA_VIEW[v] || 'mais';
+  ['hoje','mapa','estoque','mais'].forEach((a,i)=>{
+    const b = $('nv-'+a); if(b){ b.classList.toggle('on', a===aba); if(a===aba) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current'); }
+    if(a===aba && $('nv-ind')) $('nv-ind').style.transform = `translateX(${i*100}%)`;
+  });
+  if(antes !== v){ const ms = $('main-scroll'); if(ms) ms.scrollTop = 0; }
   if(v==='rota') iniciarTelaRota();
+  if(v==='mapa') iniciarTelaMapa();
   if(v==='rede') iniciarTelaRede();
   if(v==='veiculo') carregarFrotaCampo();
+  if(v==='mais') renderMais();
 }
 
 
@@ -2327,15 +2586,28 @@ function gpsCampos(prefixo, g){
 
 function iniciarTelaRota(){
   // Se já há rota calculada nesta sessão, re-renderiza com status atualizado
-  if(_rotaState.paradas.length){ _renderRota(); _renderMapaRota(); return; }
-  // Sem rota: _renderRota exibe o banner automaticamente
+  if(_rotaState.paradas.length){ _renderRota(); return; }
   _renderRota();
   $('rk-km').textContent='—'; $('rk-os').textContent='—'; $('rk-tempo').textContent='—';
+  _hjAutoRota();
+}
+/* A tela Hoje monta a rota sozinha quando há OS ativa e ainda não há rota
+   (antes era preciso tocar em "Otimizar rota do dia"). Tenta de novo só se
+   a lista de OS ativas mudar, para não ficar recalculando à toa. */
+let _rotaCalculando = false, _rotaAutoIds = null;
+function _hjAutoRota(){
+  if(_rotaCalculando || (_rotaState.paradas||[]).length) return;
+  const ids = (_os||[]).filter(o=>ST_ATIVAS.includes(o.status)).map(o=>o.id).sort((a,b)=>a-b).join(',');
+  if(!ids || ids === _rotaAutoIds) return;
+  _rotaAutoIds = ids;
+  calcularRota();
 }
 
 async function calcularRota(opts = {}){
   const btn=$('btn-calc-rota'); const orig=btn.innerHTML;
   btn.disabled=true; btn.innerHTML='⏳ Calculando...';
+  _rotaCalculando = true;
+  if(_view==='rota' && !(_rotaState.paradas||[]).length) _renderRota();
   try{
     // 1) Separa OS por estado:
     //    TRAVADAS  = assumida/executando/andamento (posição não muda — técnico já iniciou)
@@ -2465,133 +2737,238 @@ async function calcularRota(opts = {}){
     $('rota-lista').innerHTML=`<div class="empty"><div class="empty-ico">⚠️</div>Erro ao calcular: ${e.message}</div>`;
   }finally{
     btn.disabled=false; btn.innerHTML=orig;
+    _rotaCalculando = false;
+    _hjCabecalho(); _mapaVazio();
   }
 }
 
 function _renderRota(){
   const { paradas, semCoord, distTotal, tempoTotal } = _rotaState;
+  _hjCabecalho();
 
-  // Sem rota calculada: banner de instrução
-  if(!paradas || paradas.length === 0){
+  // números da rota (ficam no alto do Mapa)
+  if(paradas && paradas.length){
+    $('rota-dash').style.display = '';
+    $('rk-km').textContent = distTotal!=null ? distTotal.toFixed(1) : '—';
+    $('rk-os').textContent = paradas.length;
+    const hMin=Math.round(tempoTotal||0);
+    $('rk-tempo').textContent = hMin>=60 ? Math.floor(hMin/60)+'h'+(hMin%60?(hMin%60)+'m':'') : hMin+'m';
+    $('rota-acoes').style.display = 'flex';
+  } else {
     $('rota-dash').style.display = 'none';
     $('rota-acoes').style.display = 'none';
     $('rota-map').style.display = 'none';
-    // nenhuma OS com localização, mas há OS fora da rota (ex.: estrutura): as etapas delas
-    const fora = htmlSemRota(semCoord);
-    if(fora){
-      $('rota-lista').innerHTML = _rotaAvisoHtml() + fora + `<div class="empty"><div class="empty-ico">📍</div>Nenhuma OS tem coordenada GPS cadastrada ainda.<br><small>A localização é preenchida ao finalizar uma OS no local ou no cadastro do cliente.</small></div>`;
-      return;
-    }
-    $('rota-lista').innerHTML = `
-      <div class="rota-empty-banner">
-        <div class="rota-empty-icon">🗺️</div>
-        <div class="rota-empty-title">Planeje sua rota do dia</div>
-        <div class="rota-empty-sub">Toque em <b>Otimizar rota do dia</b> para o sistema organizar automaticamente a sequência das suas OS abertas no menor trajeto possível.</div>
-      </div>`;
-    return;
   }
 
-  $('rota-dash').style.display = '';
-  $('rk-km').textContent = distTotal!=null ? distTotal.toFixed(1) : '—';
-  $('rk-os').textContent = paradas.length;
-  const hMin=Math.round(tempoTotal||0);
-  $('rk-tempo').textContent = hMin>=60 ? Math.floor(hMin/60)+'h'+(hMin%60?(hMin%60)+'m':'') : hMin+'m';
-  $('rota-acoes').style.display = paradas.length ? 'flex' : 'none';
-
-  // Descobre o índice da primeira OS não finalizada/reagendada (= OS ativa)
+  // A OS da vez = a primeira da rota que não foi finalizada/reagendada
   const ST_CONCLUIDOS = ['finalizada','concluida','cancelada','reagendada'];
+  const stDe = p => { const o = _os.find(x=>x.id===p.id); return (o && o.status) || p.status || 'aberta'; };
   let idxAtiva = -1;
-  for(let i=0;i<paradas.length;i++){
-    const osAtual = _os.find(o=>o.id===paradas[i].id);
-    const stAtual = osAtual?.status || paradas[i].status || 'aberta';
-    if(!ST_CONCLUIDOS.includes(stAtual)){ idxAtiva = i; break; }
+  for(let i=0;i<(paradas||[]).length;i++){ if(!ST_CONCLUIDOS.includes(stDe(paradas[i]))){ idxAtiva = i; break; } }
+  // OS sem localização ficam fora da rota (cada uma com as etapas dela, como antes)
+  const fora = (semCoord || []).map(o => (_os || []).find(x => x.id === o.id) || o).filter(o => ST_ATIVAS.includes(o.status));
+
+  let html = _rotaAvisoHtml();
+  let agoraFora = null;
+  if(paradas.length && idxAtiva >= 0){
+    const p = paradas[idxAtiva];
+    html += _hjAgora({ ...p, ...(_os.find(o=>o.id===p.id) || {}) }, p, 'rota');
+  } else if(paradas.length){
+    html += `<div class="ag-card ag-fim"><div style="font-size:34px">🎉</div><div class="ag-nome">Rota concluída!</div>
+      <div class="ag-end">Todas as OS do dia foram finalizadas ou reagendadas.</div></div>`;
+  } else if(fora.length){
+    agoraFora = _hjEscolherFora(fora);
+    html += _hjAgora(agoraFora, null, 'semrota');
+  } else {
+    const ativas = (_os || []).filter(o => ST_ATIVAS.includes(o.status));
+    if(ativas.length && _rotaCalculando)
+      html += `<div class="hj-vazio"><span class="hj-girando" aria-hidden="true"></span><b>Montando a rota do dia…</b>Prioridade primeiro; a distância desempata.</div>`;
+    else if(ativas.length)
+      html += `<div class="hj-vazio"><div class="hj-vz-ic">🗺️</div><b>Rota do dia</b>Toque para organizar as suas OS pela prioridade e pela distância.
+        <button class="btn-full btn-green" onclick="calcularRota()">🗺️ Montar a rota do dia</button></div>`;
+    else
+      html += `<div class="hj-vazio"><div class="hj-vz-ic">✅</div><b>Nenhuma OS para agora</b>Quando o escritório mandar uma OS, ela aparece aqui sozinha.</div>`;
   }
 
-  let html = paradas.map((p,i)=>{
-    const osAtual = _os.find(o=>o.id===p.id);
-    const stAtual = osAtual?.status || p.status || 'aberta';
-    const foiConcluida = ST_CONCLUIDOS.includes(stAtual);
-    const ehAtiva = i === idxAtiva;
-    const ehBloqueada = !foiConcluida && !ehAtiva;
-
-    // a prioridade de agora (a da rota é de quando ela foi calculada)
-    const prioAgora = osAtual ? osAtual.prioridade : p.prioridade, nvP = _prioNivel(prioAgora);
-    const urg = nvP >= 2 && !foiConcluida;
-    const prioTag = `<span class="rota-tag prio-${nvP>=3?'urgente':nvP===2?'alta':nvP===0?'baixa':'media'}">${_PRIO_TXT[nvP]}</span>`;
-    const tMin=Math.round(p._tempoAcc);
-    const tStr=tMin>=60?Math.floor(tMin/60)+'h'+(tMin%60?(tMin%60)+'m':''):tMin+'m';
-    const wazeU=`https://waze.com/ul?ll=${p.lat},${p.lng}&navigate=yes`;
-    const mapsU=`https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}&travelmode=driving`;
-
-    // Status visual do card
-    const stLbCard = ST_LB[stAtual]||stAtual;
-    const stClCard = ST_CL[stAtual]||'s-aberta';
-
-    // Badge da OS ativa
-    const ativaBadge = ehAtiva && !foiConcluida
-      ? `<div class="rota-ativa-badge">▶ Atendimento atual</div>` : '';
-
-    // Ícone do número: verde se concluída, cinza se bloqueada, colorido se ativa
-    const numStyle = foiConcluida ? 'background:var(--tx3)' : ehBloqueada ? 'background:var(--tx3)' : '';
-
-    // Botões de navegação — sempre visíveis, mas ações bloqueadas em OS não-ativas
-    const navLinks = `
-      <a class="maps" href="${mapsU}" target="_blank" rel="noopener">🗺️ Maps</a>
-      <a href="${wazeU}" target="_blank" rel="noopener">🚗 Waze</a>
-      <a onclick="abrirDetOS(${p.id});return false;" href="#">📋 Detalhe</a>`;
-
-    // Botões de ação — só aparecem na OS ativa
-    let acoesHtml = '';
-    if(ehAtiva && !foiConcluida){
-      if(stAtual==='aberta')
-        acoesHtml = `<button class="btn-full btn-blu" onclick="rapidoRota(${p.id},'assumida')" style="margin-top:8px;padding:12px;font-size:13px">✋ Assumir OS</button>`;
-      else if(stAtual==='assumida')
-        acoesHtml = `<button class="btn-full btn-amb" style="margin-top:8px;padding:12px;font-size:13px;background:var(--amb)" onclick="rapidoRota(${p.id},'executando')">🔧 Iniciar execução</button>`;
-      else if(['executando','andamento'].includes(stAtual))
-        acoesHtml = `<button class="btn-full btn-green" onclick="abrirFinRota(${p.id})" style="margin-top:8px;padding:12px;font-size:13px">✅ Finalizar OS</button>`;
-
-      // Botão Reagendar sempre presente na OS ativa (a menos que já esteja concluída)
-      acoesHtml += `<button class="btn-full" onclick="abrirReagendar(${p.id})" style="margin-top:6px;padding:11px;font-size:13px;background:var(--pur-bg);border:1px solid var(--pur);color:var(--pur);border-radius:10px;width:100%;cursor:pointer;font-weight:600">📅 Reagendar</button>`;
-    }
-
-    // Aviso de bloqueio
-    const lockHtml = ehBloqueada
-      ? `<div class="rota-lock">🔒 Finalize ou reagende a OS #${String(paradas[idxAtiva<0?i:idxAtiva].numero||0).padStart(4,'0')} primeiro</div>`
-      : '';
-
-    return `<div class="rota-card${urg?' urg':''}${foiConcluida?' done':''}${ehAtiva?' ativa':''}${ehBloqueada?' bloqueada':''}">
-      <div class="rota-num" style="${numStyle}">${foiConcluida?'✓':i+1}</div>
-      <div class="rota-card-body">
-        ${ativaBadge}
-        <div class="rota-cli">${_escR(p.cliente||'Cliente')}</div>
-        <div class="rota-end">${_escR(p.endereco||'—')}${_refOs(p)?`<br><span class="rota-ref">📌 ${_escR(_refOs(p))}</span>`:''}</div>
-        <div class="rota-meta">
-          <span class="st ${stClCard}" style="font-size:10.5px;padding:2px 8px"><span class="st-dot"></span>${stLbCard}</span>
-          <span class="rota-tag dist">🚗 ${p._distAnt.toFixed(1)} km</span>
-          <span class="rota-tag tempo">⏱ ~${tStr}</span>
-          ${prioTag}
-        </div>
-        <div class="rota-motivo">🎯 ${p._motivo}</div>
-        <div class="rota-nav">${navLinks}</div>
-        ${lockHtml}
-        ${acoesHtml}
-      </div>
-    </div>`;
-  }).join('');
-
-  if(semCoord && semCoord.length) html += htmlSemRota(semCoord);
-  html = _rotaAvisoHtml() + html;
-
-  // Se todas concluídas, mensagem de parabéns
-  if(idxAtiva === -1 && paradas.length > 0){
-    html = `<div class="alert" style="text-align:center;font-size:14px;padding:18px">🎉 <b>Rota concluída!</b><br>Todas as OS do dia foram finalizadas ou reagendadas.</div>` + html;
+  if(paradas.length){
+    html += `<div class="fl-tit"><h3>Fila do dia</h3><span>pela rota · prioridade primeiro</span></div><ol class="fl-lista">`
+      + paradas.map((p,i)=>_hjItemFila(p, i, idxAtiva, stDe(p))).join('') + `</ol>`;
   }
+  const restoFora = agoraFora ? fora.filter(o => o.id !== agoraFora.id) : fora;
+  if(restoFora.length) html += htmlSemRota(restoFora);
 
   $('rota-lista').innerHTML = html;
+  _mapaProxima(paradas.length && idxAtiva >= 0 ? paradas[idxAtiva] : null);
+  _mapaVazio();
+}
+
+/* ---- peças da tela Hoje ---- */
+const _ic = n => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const _hm = iso => { if(!iso) return ''; const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}); };
+const _km = v => v==null || isNaN(v) ? '' : v.toFixed(1).replace('.',',') + ' km';
+function _hjCabecalho(){
+  const agora = new Date(), h = agora.getHours();
+  const nome = String((_tec && _tec.nome) || '').trim().split(/\s+/)[0] || '';
+  if($('hj-ola')) $('hj-ola').textContent = (h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite') + (nome ? ', ' + nome : '');
+  if($('hj-data')) $('hj-data').textContent = agora.toLocaleDateString('pt-BR',{weekday:'long', day:'numeric', month:'long'});
+  // mesmos critérios dos números de Minhas OS
+  const hj = hoje();
+  const ativas = (_os||[]).filter(o=>ST_ATIVAS.includes(o.status)).length;
+  const feitas = (_os||[]).filter(o=>['finalizada','concluida'].includes(o.status) && o.data===hj).length;
+  if($('hj-n-hoje')) $('hj-n-hoje').textContent = ativas + feitas;
+  if($('hj-n-feitas')) $('hj-n-feitas').textContent = feitas;
+  if($('hj-l-feitas')) $('hj-l-feitas').textContent = feitas === 1 ? 'concluída' : 'concluídas';
+  const d = _rotaState.paradas && _rotaState.paradas.length ? _rotaState.distTotal : null;
+  if($('hj-n-km')) $('hj-n-km').textContent = d==null ? '—' : d.toFixed(1).replace('.',',');
+  document.body.dataset.andamento = (_os||[]).some(o=>['assumida','executando','andamento'].includes(o.status)) ? '1' : '0';
+}
+/* Tipo da OS pelo assunto do IXC (o nome vem do banco; o técnico não lê a tabela do IXC) */
+let _assuntosNomes = {};
+async function _carregarAssuntos(){
+  try{
+    const { data, error } = await sb.rpc('campo_assuntos_nomes');
+    if(!error && data) _assuntosNomes = Object.fromEntries(data.map(a=>[String(a.id), String(a.assunto||'')]));
+  }catch(e){}
+}
+function _tipoOS(os){
+  if(!os) return null;
+  if(osDeEstrutura(os)) return { chave:'rede', rotulo:'Rede', cl:'tp-rede' };
+  const nome = _assuntosNomes[String(os.ixc_assunto_id||'')] || '';
+  if(!nome) return null;
+  const t = nome.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();
+  const radio = /RADIO/.test(t);
+  if(/RETIRAD|RECOLH/.test(t)) return { chave:'retirada', rotulo:'Retirada', cl:'tp-ret' };
+  if(/ROTEADOR/.test(t)) return { chave:'roteador', rotulo:'Roteador', cl:'tp-inst' };
+  if(/INSTALA/.test(t)) return { chave: radio ? 'instalacao_radio' : 'instalacao', rotulo: radio ? 'Instalação rádio' : 'Instalação', cl:'tp-inst' };
+  if(/TRANSFER|MUDANCA DE END/.test(t)) return { chave:'transferencia', rotulo:'Transferência', cl:'tp-transf' };
+  if(/ASSIST|REPARO|SUPORTE|SEM CONEX|LENTID/.test(t)) return { chave: radio ? 'reparo_radio' : 'reparo', rotulo: radio ? 'Reparo rádio' : 'Reparo', cl:'tp-rep' };
+  if(/MANUTEN|REDE|ESTRUTURA/.test(t)) return { chave:'rede', rotulo:'Rede', cl:'tp-rede' };
+  const r = nome.trim().toLowerCase(); return { chave:'outro', rotulo: r.charAt(0).toUpperCase() + r.slice(1), cl:'' };
+}
+// sem rota (todas sem localização): a da vez é a em execução, depois a assumida, depois a mais urgente
+function _hjEscolherFora(lista){
+  const peso = o => ['executando','andamento'].includes(o.status) ? 3 : o.status==='assumida' ? 2 : 1;
+  return [...lista].sort((a,b)=> peso(b)-peso(a) || _prioNivel(b.prioridade)-_prioNivel(a.prioridade) || a.id-b.id)[0];
+}
+function _hjAgora(os, p, modo){
+  const st = os.status, nv = _prioNivel(os.prioridade), tp = _tipoOS(os);
+  const nome = os.cliente || (osDeEstrutura(os) ? 'Estrutura' : 'Cliente');
+  const ref = _refOs(os), desc = String(os.descricao||'').trim();
+  const estado = ['executando','andamento'].includes(st) ? `No cliente desde ${_hm(os.executando_em)}`
+    : st==='assumida' ? `A caminho desde ${_hm(os.assumido_em)}` : 'Aguardando você';
+  const vivo = st !== 'aberta';
+  const temLocal = p && p.lat != null && p.lng != null;
+  const minutos = temLocal && p._distAnt != null ? Math.max(1, Math.round(p._distAnt/_ROTA_VEL_KMH*60)) : null;
+  const meta = temLocal && p._distAnt != null ? `${_ic('carro')}${_km(p._distAnt)} · ~${minutos} min` : (modo==='semrota' ? '📍 Sem localização no cadastro' : '');
+  // atalhos: navegação (só com localização) e o detalhe da OS
+  const raps = temLocal
+    ? `<div class="ag-raps"><a class="ag-rap" href="https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}&travelmode=driving" target="_blank" rel="noopener">${_ic('rota')}Maps</a>
+        <a class="ag-rap" href="https://waze.com/ul?ll=${p.lat},${p.lng}&navigate=yes" target="_blank" rel="noopener">${_ic('carro')}Waze</a>
+        <button class="ag-rap" onclick="abrirDetOS(${os.id})">${_ic('doc')}Detalhes</button></div>`
+    : `<div class="ag-raps dois"><button class="ag-rap" onclick="abrirDetOS(${os.id})">${_ic('doc')}Detalhes</button></div>`;
+  // um botão por vez, com as mesmas funções de antes (GPS e aviso ao cliente incluídos)
+  const botao = (ic, txt, fn, cor) => `<button class="ag-btn ${cor||''}" onclick="${fn}">${_ic(ic)}<span>${txt}</span></button>`;
+  let principal = '';
+  if(st==='aberta') principal = botao('carro', 'A caminho', `rapidoRota(${os.id},'assumida')`);
+  else if(st==='assumida'){
+    const outraExec = modo==='semrota' ? (_os || []).find(o => o.id !== os.id && ['executando','andamento'].includes(o.status)) : null;
+    principal = outraExec
+      ? `<div class="rota-lock">🔒 Finalize ou reagende a OS #${String(outraExec.numero||0).padStart(4,'0')} antes de iniciar esta</div>`
+      : botao('pin', 'Cheguei', `rapidoRota(${os.id},'executando')`, 'azul');
+  }
+  else if(['executando','andamento'].includes(st) || modo==='semrota') principal = botao('check', 'Finalizar OS', `abrirFinRota(${os.id})`, 'tinta');
+  const chips = `<span class="ag-chip pr${nv}">${_PRIO_TXT[nv].replace(/^\S+\s/,'')}</span>`
+    + (tp ? `<span class="ag-chip ${tp.cl}">${_escR(tp.rotulo)}</span>` : '')
+    + (os.sem_aviso ? `<span class="ag-chip" title="O cliente não é avisado nesta OS">🔕 sem aviso</span>` : '');
+  return `<article class="ag-card" id="ag-card" data-os="${os.id}" data-status="${_escR(st)}">
+    <div class="ag-topo"><span class="ag-rot"><i></i>AGORA</span>${chips}</div>
+    <div class="ag-nome">${_escR(nome)}</div>
+    <div class="ag-num">OS #${String(os.numero||0).padStart(4,'0')}</div>
+    <div class="ag-end">${_escR(os.endereco || '—')}${ref ? `<span class="ag-ref">📌 ${_escR(ref)}</span>` : ''}</div>
+    ${desc ? `<div class="ag-desc">${_escR(desc)}</div>` : ''}
+    <div class="ag-meta"><span>${meta}</span><span class="ag-est ${vivo?'vivo':''}">${estado}</span></div>
+    ${raps}
+    ${principal}
+    <button class="ag-reag" onclick="abrirReagendar(${os.id})">📅 Reagendar</button>
+  </article>`;
+}
+function _hjItemFila(p, i, idxAtiva, st){
+  const os = { ...p, ...(_os.find(o=>o.id===p.id) || {}) };
+  const feita = ['finalizada','concluida','cancelada','reagendada'].includes(st);
+  const vez = i === idxAtiva, nv = _prioNivel(os.prioridade), tp = _tipoOS(os);
+  let h = '';
+  if(feita) h = st==='reagendada' ? '↷' : st==='cancelada' ? '✕' : (_hm(os.finalizado_em) || '✓');
+  else if(vez) h = 'agora';
+  else if(idxAtiva >= 0 && p._tempoAcc != null){
+    // previsão: daqui a (tempo acumulado até ela − tempo acumulado até a da vez), de 5 em 5 min
+    const base = (_rotaState.paradas[idxAtiva] || {})._tempoAcc || 0;
+    const t = new Date(Date.now() + Math.max(0, p._tempoAcc - base) * 60000);
+    t.setMinutes(Math.round(t.getMinutes()/5)*5, 0, 0);
+    h = '~' + t.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+  }
+  const sub = feita ? ({reagendada:'reagendada', cancelada:'cancelada'}[st] || 'concluída') + (tp ? ' · ' + tp.rotulo : '')
+    : [tp && tp.rotulo, _km(p._distAnt)].filter(Boolean).join(' · ');
+  const chip = feita ? `<span class="ag-chip ${st==='reagendada'?'pr1':'tp-inst'}">${st==='reagendada'?'reagendada':st==='cancelada'?'cancelada':'feita'}</span>`
+    : `<span class="ag-chip pr${nv}">${_PRIO_TXT[nv].replace(/^\S+\s/,'')}</span>`;
+  const nome = os.cliente || (osDeEstrutura(os) ? 'Estrutura' : 'Cliente');
+  return `<li class="fl-it ${feita?'feita':''} ${vez?'vez':''}"><span class="fl-h">${h}</span><span class="fl-pt">${feita&&st!=='reagendada'&&st!=='cancelada'?'✓':''}</span>
+    <button class="fl-c" onclick="abrirDetOS(${os.id})"><div><b>${_escR(nome)}</b><small>${_escR(sub)}</small></div>${chip}</button></li>`;
+}
+
+/* ---- Mapa ---- */
+function iniciarTelaMapa(){
+  if(_rotaState.paradas.length){ _renderMapaRota(); }
+  else if((_os||[]).some(o=>ST_ATIVAS.includes(o.status)) && !_rotaCalculando){ calcularRota(); }
+  _mapaVazio();
+}
+function _mapaVazio(){
+  const v = $('mp-vazio'); if(!v) return;
+  if((_rotaState.paradas||[]).length){ v.innerHTML = ''; return; }
+  const ativas = (_os||[]).some(o=>ST_ATIVAS.includes(o.status));
+  v.innerHTML = _rotaCalculando
+    ? `<div class="hj-vazio"><span class="hj-girando" aria-hidden="true"></span><b>Montando a rota do dia…</b></div>`
+    : ativas ? `<div class="hj-vazio"><div class="hj-vz-ic">📍</div><b>Sem pontos no mapa</b>As OS de agora não têm localização no cadastro. Elas ficam na tela Hoje.</div>`
+    : `<div class="hj-vazio"><div class="hj-vz-ic">🗺️</div><b>Sem rota hoje</b>Quando houver OS, a rota aparece aqui.</div>`;
+}
+function _mapaProxima(p){
+  const el = $('mp-prox'); if(!el) return;
+  if(!p){ el.innerHTML = ''; return; }
+  const os = { ...p, ...(_os.find(o=>o.id===p.id) || {}) };
+  el.innerHTML = `<div class="mp-prox"><span class="pp-rot">PRÓXIMA PARADA</span><b>${_escR(os.cliente || 'Cliente')}</b>
+    <span>${_escR(os.endereco || '—')}${p._distAnt!=null ? ' · ' + _km(p._distAnt) : ''}</span>
+    <div class="ag-raps"><a class="ag-rap" href="https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}&travelmode=driving" target="_blank" rel="noopener">${_ic('rota')}Google Maps</a>
+      <a class="ag-rap" href="https://waze.com/ul?ll=${p.lat},${p.lng}&navigate=yes" target="_blank" rel="noopener">${_ic('carro')}Waze</a></div></div>`;
+}
+/* CTOs perto do começo da rota, no mesmo mapa (as mesmas da tela CTOs por perto) */
+async function _mapaCtos(){
+  const m = _rotaState.map; if(!m || typeof L==='undefined') return;
+  if(!_redeCaixas.length){
+    const s = _rotaState.start;
+    if(!_redePos && s && !s._aprox) _redePos = { lat:s.lat, lng:s.lng, origem:'GPS' };
+    if(_redePos) await carregarRede();
+  }
+  if(_rotaState.map !== m) return;
+  (_redeCaixas || []).forEach(cx=>{
+    const la = _n(cx.lat), lo = _n(cx.lng); if(la==null || lo==null) return;
+    const livres = _livresCx(cx), cl = livres===0 ? 'cheia' : livres<=1 ? 'quase' : '';
+    try{
+      L.marker([la,lo],{icon:L.divIcon({className:'',html:`<div class="mp-cto ${cl}" title="${_escR(cx.nome||'CTO')}">CTO</div>`,iconSize:[28,28],iconAnchor:[14,14]})})
+        .addTo(m).on('click',()=>abrirCTO(cx.caixa_id));
+    }catch(e){}
+  });
+}
+
+/* ---- Mais ---- */
+function renderMais(){
+  if($('ms-nome')) $('ms-nome').textContent = (_tec && _tec.nome) || 'Técnico';
+  if($('ms-av') && $('tb-av')) $('ms-av').textContent = $('tb-av').textContent || '–';
+  const n = (_os||[]).filter(o=>ST_ATIVAS.includes(o.status)).length, bd = $('ms-bd-os');
+  if(bd){ bd.textContent = n; bd.style.display = n ? '' : 'none'; }
 }
 
 function _renderMapaRota(){
   if(typeof L==='undefined'){ return; }
+  if(_view!=='mapa') return;          // o mapa é montado quando a aba Mapa aparece (escondido ele nasce torto)
   const el=$('rota-map'); el.style.display='block';
   if(_rotaState.map){ try{_rotaState.map.remove();}catch(e){} _rotaState.map=null; }
   const s=_rotaState.start;
@@ -2620,6 +2997,8 @@ function _renderMapaRota(){
   try{ map.fitBounds(L.latLngBounds(all).pad(0.18)); }catch(e){ map.setView([s.lat,s.lng],13); }
   _rotaState.map=map;
   setTimeout(()=>{ try{map.invalidateSize();}catch(e){} }, 250);
+  _mapaVazio();
+  _mapaCtos();
 }
 
 function toggleSatelite(){
@@ -2655,10 +3034,10 @@ function iniciarRotaNav(){
   window.open(url,'_blank');
 }
 
-// Abre o detalhe da OS a partir da rota
+// Abre o detalhe da OS por cima da tela em que o técnico está (antes trocava para Minhas OS)
 function abrirDetOS(osId){
   const os=_os.find(o=>o.id===osId);
-  if(os){ trocarView('os'); setTimeout(()=>abrirDet(osId),120); }
+  if(os) abrirDet(osId);
 }
 
 /* ============================================================
@@ -3571,11 +3950,11 @@ async function abrirDet(id){
   }
 
   // Ações de status — removidas do detalhe (somente leitura)
-  // O técnico age apenas pela aba Rota do Dia
+  // O técnico age apenas pela tela Hoje
   const fim = ['finalizada','concluida','cancelada','reagendada'];
   if(!fim.includes(os.status) && !_etapasAqui){
     html += `<div class="alert warn" style="margin-top:8px;text-align:center">
-      🔒 Use a aba <b>Rota do Dia</b> para assumir, executar ou finalizar esta OS.
+      🔒 Use a tela <b>Hoje</b> para assumir, executar ou finalizar esta OS.
     </div>`;
   }
 
