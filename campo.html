@@ -949,6 +949,7 @@ body:has(#ov-fin.open) .toast{top:calc(var(--safe-top) + 74px);bottom:auto}   /*
 .fin-ok{position:fixed;inset:0;z-index:420;display:grid;place-items:center;padding:24px;color:#fff;opacity:0;visibility:hidden;transition:opacity .35s,visibility 0s .35s;
   background:radial-gradient(70% 46% at 50% 34%,#19B06C 0%,#0C7246 52%,#06402A 100%)}
 .fin-ok.on{opacity:1;visibility:visible;transition:opacity .3s,visibility 0s}
+.fin-ok.guardado{background:radial-gradient(70% 46% at 50% 34%,#C98A12 0%,#8A5A00 52%,#4A3000 100%)}
 .fin-ok-cx{text-align:center;max-width:360px}
 .fin-ok-check{width:118px;height:118px;display:block;margin:0 auto}
 .fin-ok-check circle{fill:rgba(255,255,255,.1);stroke:#fff;stroke-width:6}
@@ -1521,7 +1522,7 @@ body:has(#ov-fin.open) .toast{top:calc(var(--safe-top) + 74px);bottom:auto}   /*
 <!-- OS CONCLUÍDA -->
 <div class="fin-ok" id="fin-ok" role="status" aria-live="polite" onclick="finOkFechar()">
   <div class="fin-ok-cx"><svg class="fin-ok-check" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="50"/><path d="M37 62l15 15 31-33"/></svg>
-    <h2>OS concluída</h2><p id="fin-ok-os"></p><ul id="fin-ok-lista"></ul><button type="button" class="fin-ok-bt">Ver a próxima</button></div>
+    <h2 id="fin-ok-tit">OS concluída</h2><p id="fin-ok-os"></p><ul id="fin-ok-lista"></ul><button type="button" class="fin-ok-bt">Ver a próxima</button></div>
 </div>
 
 <!-- SCANNER FULLSCREEN -->
@@ -1614,16 +1615,25 @@ async function login(){
   const { data: tec } = await sb.from('campo_tecnicos').select('*').eq('user_id', data.user.id).maybeSingle();
   ld(false);
   if(!tec){ err.textContent='Técnico não cadastrado. Fale com o administrador.'; err.classList.add('show'); await sb.auth.signOut({ scope:'local' }); return; }
+  // o aparelho tem coisa de outro técnico que ainda não subiu: avisa antes de apagar
+  const outros = (await MTFILA.todos()).filter(i => i.tec_id !== tec.id);
   const tecAntes = await MTDB.ler('tec');
-  if(tecAntes && tecAntes.id !== tec.id) await MTDB.limpar();
+  if(outros.length || (tecAntes && tecAntes.id !== tec.id)){
+    if(outros.length && !confirm(`Este aparelho tem ${outros.length} ${outros.length === 1 ? 'envio' : 'envios'} de outro técnico que ainda não ${outros.length === 1 ? 'subiu' : 'subiram'}${outros.some(i => i.tipo === 'final') ? ' (com finalização de OS)' : ''}. Se você entrar, isso se perde. Entrar mesmo assim?`)){
+      await sb.auth.signOut({ scope:'local' }); return;
+    }
+    await MTDB.limpar();
+  }
   _tec = tec;
   registrarAcesso('login');
   entrar();
 }
 
 async function logout(){
-  const meus = _filaDoTec();
-  if(meus.length && !confirm(`Há ${meus.length} ${meus.length === 1 ? 'envio guardado' : 'envios guardados'} no aparelho que ainda não ${meus.length === 1 ? 'subiu' : 'subiram'}. Se sair agora, ${meus.length === 1 ? 'ele se perde' : 'eles se perdem'}. Sair mesmo assim?`)) return;
+  const meus = _filaDoTec(), finais = meus.filter(i => i.tipo === 'final').length;
+  const oQue = finais ? `${finais} ${finais === 1 ? 'finalização de OS' : 'finalizações de OS'} (assinatura, fotos e material)` + (meus.length > finais ? ` e ${meus.length - finais} ${meus.length - finais === 1 ? 'etapa' : 'etapas'}` : '')
+    : `${meus.length} ${meus.length === 1 ? 'envio' : 'envios'}`;
+  if(meus.length && !confirm(`O aparelho ainda tem ${oQue} sem subir. Se sair agora, isso se perde. Sair mesmo assim?`)) return;
   if(meus.length) await _filaLimparDoTec();
   await registrarAcesso('saida',true);
   trjParar(false); TRJ.os = null; trjPintar();
@@ -1679,7 +1689,9 @@ function inatividadeTec(){
   return { sistema:'moviTec', limiteMs: INATIV_TEC_MS, avisoMs: 10 * 60 * 1000,
     aoSair: async()=>{
       await registrarAcesso('inatividade', true);
-      try{ await MTDB.limpar(); _fila = []; }catch(e){}   // os dados e as etapas guardadas no aparelho saem junto
+      await _filaAntesDeSair(null);                    // com sinal, sobe antes o que ficou guardado
+      // os dados guardados no aparelho saem; as finalizações que não subiram ficam (até 7 dias) para o mesmo técnico
+      try{ await MTDB.limpar(FILA_INATIVIDADE === 'guardar' ? { manterFinais: true } : undefined); _fila = []; }catch(e){}
       try{ trjParar(false); TRJ.os = null; }catch(e){}
       try{ pararTempoReal(); }catch(e){}
       try{ await sb.auth.signOut({ scope:'local' }); }catch(e){}
@@ -1695,7 +1707,10 @@ function inatividadeTec(){
   const session = r && r.data && r.data.session;
   if(session){
     // ficou parado além do limite (app fechado por mais de 1 dia): sai antes de abrir
-    if(window.MoviInatividade && MoviInatividade.venceu(INATIV_TEC_MS)){ await MoviInatividade.sairAgora(inatividadeTec()); return; }
+    if(window.MoviInatividade && MoviInatividade.venceu(INATIV_TEC_MS)){
+      await _filaAntesDeSair(session); _tec = null;       // com sinal, sobe antes o que ficou guardado
+      await MoviInatividade.sairAgora(inatividadeTec()); return;
+    }
     const { data: tec, error: eTec } = await sb.from('campo_tecnicos').select('*').eq('user_id', session.user.id).maybeSingle();
     if(tec){ _tec=tec; registrarAcessoSessao(); await entrar(); return; }
     if(_ehErroDeRede(eTec) && await _entrarSemRede({ user_id: session.user.id })) return;
@@ -1716,7 +1731,9 @@ function inatividadeTec(){
    aparelho (IndexedDB) os dados do dia: as OS ativas e as de hoje, o estoque,
    a rota e os nomes dos assuntos. Só os campos que as telas usam: nada de
    senha do cliente, login do cliente, token do IXC nem coordenadas das
-   etapas. Tudo é apagado ao sair da conta (e na saída por inatividade).
+   etapas. Tudo é apagado ao sair da conta. Na saída por inatividade também,
+   menos as finalizações que ainda não subiram: ficam até 7 dias e sobem
+   quando o mesmo técnico entrar de novo.
    ============================================================ */
 const MTDB = (() => {
   let p = null;
@@ -1733,16 +1750,41 @@ const MTDB = (() => {
     const t = db.transaction(loja, modo), req = fn(t.objectStore(loja));
     t.oncomplete = () => ok(req ? req.result : undefined); t.onerror = () => falha(t.error); t.onabort = () => falha(t.error);
   }));
+  // várias lojas numa transação só: ou grava tudo, ou nada
+  const trans = (lojas, fn) => abrir().then(db => new Promise((ok, falha) => {
+    const t = db.transaction(lojas, 'readwrite'); let res;
+    try{ res = fn(t); }catch(e){ try{ t.abort(); }catch(_){} falha(e); return; }
+    t.oncomplete = () => ok(res && 'result' in res ? res.result : res); t.onerror = () => falha(t.error); t.onabort = () => falha(t.error);
+  }));
   return {
     ler: k => fazer('kv', 'readonly', st => st.get(k)).catch(() => undefined),
     gravar: (k, v) => fazer('kv', 'readwrite', st => st.put(v, k)).catch(() => {}),
-    // apaga tudo o que ficou no aparelho: OS guardadas e etapas que ainda não subiram
-    limpar: () => abrir().then(db => new Promise((ok, falha) => {
-      const t = db.transaction(['kv', 'fila'], 'readwrite');
-      t.objectStore('kv').clear(); t.objectStore('fila').clear();
-      t.oncomplete = () => ok(); t.onerror = () => falha(t.error); t.onabort = () => falha(t.error);
-    })).catch(() => {}),
-    fazer,
+    // apaga o que ficou no aparelho. { manterFinais:true } guarda as finalizações que ainda não
+    // subiram (com a assinatura e as fotos) e as etapas da mesma OS, que sobem antes delas
+    limpar: opcoes => trans(['kv', 'fila'], t => {
+      const kv = t.objectStore('kv'), fila = t.objectStore('fila');
+      if(!(opcoes && opcoes.manterFinais)){ kv.clear(); fila.clear(); return; }
+      const r = fila.getAll();
+      r.onsuccess = () => {
+        const itens = r.result || [];
+        const osFinal = new Set(itens.filter(i => i.tipo === 'final').map(i => i.os_id));
+        const fica = new Set(itens.filter(i => osFinal.has(i.os_id)).map(i => i.id));
+        itens.forEach(i => { if(!fica.has(i.id)) fila.delete(i.id); });
+        const c = kv.openCursor();
+        c.onsuccess = () => { const cur = c.result; if(!cur) return;
+          const m = /^fj:(\d+):/.exec(String(cur.key));
+          if(!m || !fica.has(+m[1])) cur.delete();
+          cur.continue(); };
+      };
+    }).catch(() => {}),
+    // finalização: o registro (pequeno) entra na fila e a assinatura e as fotos no kv, juntos
+    porFinal: (item, blobs) => trans(['fila', 'kv'], t => {
+      const r = t.objectStore('fila').add(item);
+      r.onsuccess = () => { const kv = t.objectStore('kv');
+        Object.entries(blobs).forEach(([k, v]) => { if(v) kv.put(v, 'fj:' + r.result + ':' + k); }); };
+      return r;
+    }),
+    fazer, trans,
   };
 })();
 // só os campos da OS que as telas usam (o select('*') traz mais, como a senha do cliente)
@@ -1781,7 +1823,7 @@ async function _offCarregar(){
   if(!d || !_tec || d.tec_id !== _tec.id) return false;
   _os = d.os || [];
   _filaSobrepor();
-  _meuEstoque = d.estoque || []; _meusSeriais = d.seriais || []; _subEstoqueId = d.subEstoque || null;
+  _meuEstoque = d.estoque || []; _meusSeriais = d.seriais || []; _subEstoqueId = d.subEstoque || null; _estBaseEm = d.em || 0;
   if(!Object.keys(_assuntosNomes || {}).length) _assuntosNomes = d.assuntos || {};
   if(d.rota && !(_rotaState.paradas || []).length)
     _rotaState = { ..._rotaState, paradas: d.rota.paradas || [], semCoord: d.rota.semCoord || [], start: d.rota.start, distTotal: d.rota.distTotal, tempoTotal: d.rota.tempoTotal, aviso: null };
@@ -1805,22 +1847,22 @@ async function _offVoltou(){
 }
 function _offAviso(){
   const sem = !!_tec && (_offFalhou || navigator.onLine === false);
-  const pend = _filaPendentes().length, aten = _filaAtencao().length;
+  const pendL = _filaPendentes(), pend = pendL.length, aten = _filaAtencao().length;
   const el = $('off-aviso');
   if(el){
     el.hidden = !sem && !pend && !aten;
     el.classList.toggle('atencao', !!aten);
-    const esperando = pend ? ` <b>⏳ ${pend} ${pend === 1 ? 'etapa guardada' : 'etapas guardadas'} no aparelho</b>, esperando internet.` : '';
+    const esperando = pend ? ` <b>⏳ ${_filaResumoTxt(pendL)} no aparelho</b>, esperando internet.` : '';
     if(aten) el.innerHTML = `<b>⚠️ ${aten} ${aten === 1 ? 'envio precisa' : 'envios precisam'} de atenção.</b> <button type="button" class="off-ver" onclick="filaAbrir()">Ver</button>`;
     else if(sem){
       const em = _offDados && _offDados.em ? new Date(_offDados.em).toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' }) : '';
-      el.innerHTML = `<b>📴 Sem sinal.</b> ${em ? `OS guardadas às ${em}.` : ''} A caminho e Cheguei ficam guardados no aparelho e sobem sozinhos quando o sinal voltar. Finalizar ainda precisa de internet.${esperando}`;
-    } else if(pend) el.innerHTML = `<b>⏳ Enviando ${pend} ${pend === 1 ? 'etapa guardada' : 'etapas guardadas'} no aparelho…</b>`;
+      el.innerHTML = `<b>📴 Sem sinal.</b> ${em ? `OS guardadas às ${em}.` : ''} A caminho, Cheguei e Finalizar ficam guardados no aparelho e sobem sozinhos quando o sinal voltar, com o moviTec aberto.${esperando}`;
+    } else if(pend) el.innerHTML = `<b>⏳ Enviando ${_filaResumoTxt(pendL)} no aparelho…</b>`;
   }
   const mp = $('mp-off'); if(mp) mp.hidden = !sem;
   document.body.classList.toggle('sem-sinal', sem);
 }
-window.addEventListener('online', async () => { _offAviso(); if(!_tec) return; await _filaEnviar(); (_offFalhou ? _offVoltou() : atualizar(false, true)); });
+window.addEventListener('online', () => { _offAviso(); if(!_tec) return; _filaEnviar(); (_offFalhou ? _offVoltou() : atualizar(false, true)); });
 window.addEventListener('offline', _offAviso);
 
 /* ============================================================
@@ -1842,17 +1884,65 @@ const MTFILA = {
   todos: () => MTDB.fazer('fila', 'readonly', st => st.getAll()).catch(() => []),
   por: item => MTDB.fazer('fila', 'readwrite', st => st.add(item)),
   gravar: item => MTDB.fazer('fila', 'readwrite', st => st.put(item)).catch(() => {}),
-  tirar: id => MTDB.fazer('fila', 'readwrite', st => st.delete(id)).catch(() => {}),
+  // sai da fila junto com a assinatura e as fotos guardadas para ele
+  tirar: id => MTDB.trans(['fila', 'kv'], t => { t.objectStore('fila').delete(id);
+    t.objectStore('kv').delete(IDBKeyRange.bound('fj:' + id + ':', 'fj:' + id + ':\uffff')); }).catch(() => {}),
+  blob: (id, k) => MTDB.fazer('kv', 'readonly', st => st.get('fj:' + id + ':' + k)).catch(() => undefined),
+  // a parte subiu: grava o andamento e apaga do aparelho a foto (ou a assinatura) que já está no servidor
+  gravarSemBlob: (item, k) => MTDB.trans(['fila', 'kv'], t => { t.objectStore('fila').put(item);
+    t.objectStore('kv').delete('fj:' + item.id + ':' + k); }).catch(() => {}),
 };
 const FILA_AVISO_MAX_MS = 20 * 60e3;
-let _fila = [], _filaEnviando = false;
+// Saída por inatividade (1 dia sem usar): 'guardar' = as finalizações que ainda não subiram ficam
+// no aparelho e sobem quando o mesmo técnico entrar de novo; 'apagar' = saem junto com o resto
+const FILA_INATIVIDADE = 'guardar';
+const FILA_GUARDA_MS = 7 * 86400e3;            // o que ficou guardado no aparelho some depois de 7 dias
+const FILA_AVISO_FIN_MS = 12 * 3600e3;         // "atendimento concluído" com mais de 12 h de atraso não é enviado
+const OS_ABERTAS = ['aberta', 'assumida', 'executando', 'andamento'];
+let _fila = [], _filaEnviando = false, _filaDeNovo = false, _filaRodando = null, _filaVer = 0, _filaUsoCache = null;
+let _estBaseEm = 0, _filaBaixou = false;     // quando o estoque mostrado foi lido; se uma baixa subiu nesta rodada
 const _comPrazo = (p, ms) => Promise.race([Promise.resolve(p), new Promise(ok => setTimeout(() => ok({ data: null, error: { message: 'sem resposta (tempo esgotado)' } }), ms))]);
 const _rankSt = st => ({ aberta: 0, assumida: 1, executando: 2, andamento: 2, finalizada: 3, concluida: 3 })[st] ?? -1;
 const _filaDoTec = () => (_fila || []).filter(i => _tec && i.tec_id === _tec.id);
 const _filaPendentes = () => _filaDoTec().filter(i => i.estado === 'pendente');
 const _filaAtencao = () => _filaDoTec().filter(i => i.estado === 'atencao');
 const _filaTemPendente = id => _filaPendentes().some(i => i.os_id === id);
-async function _filaRecarregar(){ _fila = (await MTFILA.todos()).sort((a, b) => a.id - b.id); }
+async function _filaRecarregar(){
+  let todos = await MTFILA.todos();
+  const velhos = todos.filter(i => i.criado && Date.now() - i.criado > FILA_GUARDA_MS);
+  for(const i of velhos) await MTFILA.tirar(i.id);
+  if(velhos.length) todos = todos.filter(i => !velhos.includes(i));
+  _fila = todos.sort((a, b) => a.id - b.id); _filaVer++;
+}
+const _filaSalvar = it => { _filaVer++; return MTFILA.gravar(it); };
+const _stNome = st => String(ST_LB[st] || st).replace(/^\S+\s/, '').toLowerCase();
+// o que as finalizações guardadas no aparelho (que ainda não baixaram o estoque) já usaram:
+// sai do estoque mostrado na hora de ler, nunca do que fica guardado (senão uma recarga desconta duas vezes)
+function _filaUsado(){
+  if(_filaUsoCache && _filaUsoCache.ver === _filaVer && _filaUsoCache.tec === (_tec && _tec.id) && _filaUsoCache.base === _estBaseEm) return _filaUsoCache;
+  const qtd = new Map(), seriais = new Set();
+  // conta enquanto a baixa não subiu, ou subiu depois que o estoque mostrado foi lido
+  for(const it of _filaDoTec()) if(it.tipo === 'final' && (!(it.feito && it.feito.estoque) || (it.feito.estoqueEm || 0) > _estBaseEm)){
+    for(const p of (it.est && it.est.pecas) || []) qtd.set(p.peca_id, (qtd.get(p.peca_id) || 0) + p.qtd);
+    for(const e of (it.est && it.est.equip) || []) if(e.peca_id){
+      qtd.set(e.peca_id, (qtd.get(e.peca_id) || 0) + 1);
+      if(e.serial) seriais.add('s:' + String(e.serial).trim().toUpperCase());
+      if(e.mac) seriais.add('m:' + normMac(e.mac).toUpperCase());
+    }
+  }
+  return (_filaUsoCache = { ver: _filaVer, tec: _tec && _tec.id, base: _estBaseEm, qtd, seriais });
+}
+const _estQtd = p => Math.max(0, (p.qtd || 0) - (_filaUsado().qtd.get(p.peca_id) || 0));
+const _serialLivre = s => { const u = _filaUsado().seriais;
+  return !((s.serial && u.has('s:' + String(s.serial).trim().toUpperCase())) || (s.mac && u.has('m:' + normMac(s.mac).toUpperCase()))); };
+// "1 etapa guardada", "1 etapa e 1 finalização guardadas"
+function _filaResumoTxt(lista){
+  const et = lista.filter(i => i.tipo === 'etapa').length, fi = lista.filter(i => i.tipo === 'final').length;
+  const partes = [];
+  if(et) partes.push(`${et} ${et === 1 ? 'etapa' : 'etapas'}`);
+  if(fi) partes.push(`${fi} ${fi === 1 ? 'finalização' : 'finalizações'}`);
+  return partes.join(' e ') + ' ' + (et + fi === 1 ? 'guardada' : 'guardadas');
+}
 async function _filaLimparDoTec(){ for(const i of _filaDoTec()) await MTFILA.tirar(i.id); await _filaRecarregar(); }
 // a OS continua como o técnico viu ao tocar: mesmo status, mesmo dia, sem reagendamento novo
 const _filaVisto = os => ({ data: os.data ?? null, reagendado_em: os.reagendado_em ?? null });
@@ -1866,6 +1956,8 @@ function _filaSobrepor(){
   for(const it of _filaPendentes()){
     const o = (_os || []).find(x => x.id === it.os_id);
     if(it.tipo === 'etapa' && _filaCasa(o, it)) Object.assign(o, it.campos);
+    // finalização guardada: a OS aparece finalizada (se no servidor ainda está aberta)
+    if(it.tipo === 'final' && o && OS_ABERTAS.includes(o.status)) Object.assign(o, it.campos);
   }
 }
 async function _filaEtapa(os, status, campos, g){
@@ -1875,7 +1967,7 @@ async function _filaEtapa(os, status, campos, g){
     criado: Date.now(), estado: 'pendente', erro: null };
   try{ item.id = await MTFILA.por(item); }
   catch(e){ toast('⚠️ Não consegui guardar no aparelho. Tente de novo.', 4000); return false; }
-  _fila.push(item);
+  _fila.push(item); _filaVer++;
   Object.assign(os, campos);                                   // a tela anda junto
   if(g && g.lat != null) trjMarco(os.id, status === 'assumida' ? 'assumiu' : 'chegou', g);
   kpis(); render(); if(_view === 'rota') _renderRota(); trjAvaliar(); _offGuardar(); _offAviso();
@@ -1883,42 +1975,86 @@ async function _filaEtapa(os, status, campos, g){
   _filaEnviar();
   return true;
 }
-async function _filaEnviar(){
-  if(_filaEnviando || !_tec) return;
+// a tela do finalizar espera a OS gravar (ou parar) antes de sair; as fotos sobem depois que ela atualiza a lista
+const _filaEsperas = new Map();
+function _filaEsperar(id){
+  let ok, liberar;
+  const w = { fase: new Promise(r => ok = r), seguirP: new Promise(r => liberar = r), ok, sinalizado: false };
+  w.seguir = () => { liberar(); _filaEsperas.delete(id); };
+  _filaEsperas.set(id, w);
+  setTimeout(() => w.seguir(), 60e3);                               // nunca prende as fotos para sempre
+  return w;
+}
+function _filaSinal(id, r){ const w = _filaEsperas.get(id); if(w && !w.sinalizado){ w.sinalizado = true; w.ok(r); } }
+// sobe o que está guardado. Devolve a rodada em andamento (quem chama junto só marca "de novo")
+function _filaEnviar(){
+  if(!_tec) return Promise.resolve();
+  if(_filaEnviando){ _filaDeNovo = true; return _filaRodando || Promise.resolve(); }
   _filaEnviando = true;
   const rodar = async () => {
-    await _filaRecarregar();
-    const paradas = new Set(_filaAtencao().map(i => i.os_id));      // OS com envio parado: as seguintes dela esperam
-    for(const it of _filaPendentes()){
-      if(paradas.has(it.os_id)) continue;
-      const r = await _filaProcessar(it);
-      if(r === 'rede') break;                                        // sem sinal: tenta tudo de novo depois
-      if(r === 'atencao') paradas.add(it.os_id);
-    }
+    do{
+      _filaDeNovo = false;
+      await _filaRecarregar();
+      // 1ª passada: etapas e finalizações até a OS gravar, na ordem dos toques
+      const paradas = new Set(_filaAtencao().map(i => i.os_id));    // OS com envio parado: as seguintes dela esperam
+      let rede = false;
+      for(const it of _filaPendentes()){
+        if(paradas.has(it.os_id)) continue;
+        if(it.tipo === 'final' && it.feito && it.feito.os) continue;
+        const r = await _filaProcessar(it);
+        if(r !== 'ok') _filaSinal(it.id, r);
+        if(r === 'rede'){ rede = true; break; }                      // sem sinal: tenta tudo de novo depois
+        if(r === 'atencao') paradas.add(it.os_id);
+      }
+      if(rede) break;
+      if(_filaDeNovo) continue;
+      // 2ª passada: as fotos das finalizações já gravadas
+      for(const it of _filaPendentes()){
+        if(it.tipo !== 'final' || !(it.feito && it.feito.os)) continue;
+        const w = _filaEsperas.get(it.id); if(w) await w.seguirP;
+        const r = await _filaFotos(it);
+        if(r === 'rede'){ rede = true; break; }
+        if(r === 'pausa') break;                                     // chegou coisa nova: ela sobe antes das fotos
+      }
+      if(rede) break;
+    } while(_filaDeNovo);
   };
-  try{
-    // outra aba do moviTec já está subindo: esta não sobe junto
-    if(navigator.locks && navigator.locks.request) await navigator.locks.request('movitec-fila', { ifAvailable: true }, l => l ? rodar() : null);
-    else await rodar();
-  } finally {
-    _filaEnviando = false;
-    await _filaRecarregar();
-    _offAviso(); if(_view === 'rota') _renderRota();
-  }
+  _filaRodando = (async () => {
+    try{
+      // outra aba do moviTec já está subindo: esta não sobe junto
+      if(navigator.locks && navigator.locks.request) await navigator.locks.request('movitec-fila', { ifAvailable: true }, l => l ? rodar() : null);
+      else await rodar();
+    } catch(e){ /* o que não subiu fica guardado para a próxima */ }
+    finally {
+      _filaEnviando = false; _filaDeNovo = false;
+      await _filaRecarregar();
+      // uma baixa subiu: o estoque mostrado passa a ser o do servidor
+      if(_filaBaixou && _tec){ _filaBaixou = false; try{ await carregarMeuEstoque(); }catch(e){} if(_view === 'estoque') renderMeuEstoque(); }
+      for(const id of [..._filaEsperas.keys()]) _filaSinal(id, 'parado');
+      _offAviso(); if(_view === 'rota') _renderRota(); else if(_view === 'estoque') renderMeuEstoque();
+    }
+  })();
+  return _filaRodando;
 }
-async function _filaParar(it, motivo){ it.estado = 'atencao'; it.erro = motivo; await MTFILA.gravar(it); }
+async function _filaParar(it, motivo){
+  if(it.tipo === 'final' && !(it.feito && it.feito.os))
+    motivo += (it.feito && it.feito.estoque ? ' O material já foi baixado do seu estoque.' : '') + ' O atendimento continua guardado no aparelho.';
+  it.estado = 'atencao'; it.erro = motivo; await _filaSalvar(it);
+}
 // o servidor não gravou: sem sinal ou servidor fora do ar → tenta de novo depois; recusa → para e explica
 async function _filaFalhou(it, r){
   const st = r.status, e = r.error || {};
   if(_ehErroDeRede(e) || st === 0) return 'rede';
   if((st === 401 || st === 408 || st === 429 || st >= 500) && (it.falhas = (it.falhas || 0) + 1) < 6){ await MTFILA.gravar(it); return 'rede'; }
   const motivo = st === 401 ? 'A sessão venceu. Feche e abra o moviTec (entre de novo se pedir) e toque em "Tentar de novo".'
+    : (e.code === 'P0001' && e.message) ? String(e.message).slice(0, 240)      // recusa explicada pelo próprio banco (ex.: saldo insuficiente)
     : (st === 403 || e.code === '42501') ? 'O servidor recusou: sem permissão para mexer nesta OS.'
     : (st === 408 || st === 429 || st >= 500) ? 'O servidor não está respondendo. Toque em "Tentar de novo" daqui a pouco.'
     : `O servidor recusou a gravação${e.code ? ' (código ' + e.code + ')' : st ? ' (erro ' + st + ')' : ''}.`;
   await _filaParar(it, motivo); return 'atencao';
 }
 async function _filaProcessar(it){
+  if(it.tipo === 'final') return _filaFinal(it);
   if(it.tipo !== 'etapa') return 'ok';
   let q = sb.from('campo_os').update(it.campos).eq('id', it.os_id).eq('status', it.de);
   if(it.visto){                                   // nem reagendada (outro dia ou novo reagendamento) desde o toque
@@ -1941,13 +2077,131 @@ async function _filaProcessar(it){
     }
     const motivo = !atual ? 'A OS não está mais com você.'
       : atual.status === it.de ? `A OS foi reagendada no escritório${atual.data && it.visto && atual.data !== it.visto.data ? ' para ' + _dataBR(atual.data) : ''}.`
-      : `A OS mudou no escritório: agora está ${String(ST_LB[atual.status] || atual.status).replace(/^\S+\s/, '').toLowerCase()}.`;
+      : `A OS mudou no escritório: agora está ${_stNome(atual.status)}.`;
     await _filaParar(it, motivo);
     return 'atencao';
   }
   await MTFILA.tirar(it.id);                                         // gravou: sai da fila antes do aviso (uma tentativa só)
   _filaAvisar(it);
   return 'ok';
+}
+/* ---- finalização guardada: sobe em partes, cada uma marcada como feita (nunca repete) ----
+   1) confere a OS antes de gravar qualquer coisa; 2) assinatura (caminho fixo); 3) estoque (a chave
+   da finalização); 4) a OS, só se continuar aberta; depois trajeto, aviso ao cliente e local do
+   cliente, uma tentativa só; 5) fotos, uma por vez, e as chaves delas na OS. */
+const _finEhNossa = (a, it) => !!a && ['finalizada','concluida'].includes(a.status)
+  && (it.assin ? a.assinatura_path === it.assin : !!a.finalizado_em && Date.parse(a.finalizado_em) === Date.parse(it.campos.finalizado_em));
+function _dataUrlBlob(u){
+  const [cab, b64] = String(u).split(','); const tipo = (/data:([^;]+)/.exec(cab) || [])[1] || 'application/octet-stream';
+  const bin = atob(b64 || ''); const a = new Uint8Array(bin.length);
+  for(let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
+  return new Blob([a], { type: tipo });
+}
+async function _filaFinal(it){
+  const f = it.feito || (it.feito = {});
+  const parar = async motivo => { await _filaParar(it, motivo); return 'atencao'; };
+  if(!f.os){
+    // 1) antes de gravar qualquer coisa: a OS ainda está aberta e com este técnico?
+    const r0 = await _comPrazo(sb.from('campo_os').select('id,status,fin_chave,finalizado_em,assinatura_path').eq('id', it.os_id).maybeSingle(), 15000);
+    if(r0.error) return _filaFalhou(it, r0);
+    const a = r0.data;
+    if(!a) return parar('A OS não está mais com você.');
+    if(_finEhNossa(a, it)){ f.assin = f.estoque = true; }              // gravou antes, mas a resposta se perdeu
+    else if(!OS_ABERTAS.includes(a.status))
+      return parar(['finalizada','concluida'].includes(a.status) ? 'A OS já foi finalizada (por outro aparelho ou pelo escritório).' : `A OS mudou no escritório: agora está ${_stNome(a.status)}.`);
+    else if(a.fin_chave && a.fin_chave === it.chave && !f.estoque){ f.estoque = true; await _filaSalvar(it); }   // o estoque desta finalização já tinha entrado
+  }
+  // 2) assinatura: o caminho é fixo, então um reenvio encontra o arquivo já lá
+  if(it.assin && !f.assin){
+    const dataUrl = await MTFILA.blob(it.id, 'a');
+    if(!dataUrl) return parar('A assinatura guardada no aparelho se perdeu. Descarte e finalize de novo.');
+    const r = await _comPrazo(sb.storage.from('assinaturas').upload(it.assin, _dataUrlBlob(dataUrl), { contentType:'image/png', upsert:false }), 30000);
+    const e = r.error;
+    if(e && !/already exists|duplicate|409/i.test(String(e.message || '') + ' ' + String(e.error || '') + ' ' + String(e.statusCode || ''))){
+      if(_ehErroDeRede(e)) return 'rede';
+      return _filaFalhou(it, { error: { message: e.message, code: '' }, status: +(e.statusCode || e.status) || undefined });
+    }
+    f.assin = true; _filaVer++; await MTFILA.gravarSemBlob(it, 'a');
+  }
+  // 3) estoque: a chave identifica esta finalização; repetir não baixa de novo
+  if(!f.estoque){
+    const r = await _comPrazo(sb.rpc('finalizar_os_estoque', { p_os_id: it.os_id, p_pecas: it.est.pecas, p_equip: it.est.equip, p_chave: it.chave }), 20000);
+    if(r.error) return _filaFalhou(it, r);
+    f.estoque = true; f.estoqueEm = Date.now(); _filaBaixou = true; await _filaSalvar(it);
+  }
+  // 4) a OS, só se continuar aberta
+  if(!f.os){
+    const r = await _comPrazo(sb.from('campo_os').update(it.campos).eq('id', it.os_id).in('status', OS_ABERTAS).select('id,status'), 15000);
+    if(r.error) return _filaFalhou(it, r);
+    if(!r.data || !r.data.length){
+      const r2 = await _comPrazo(sb.from('campo_os').select('id,status,finalizado_em,assinatura_path').eq('id', it.os_id).maybeSingle(), 15000);
+      if(r2.error) return _filaFalhou(it, r2);
+      if(!_finEhNossa(r2.data, it)) return parar(!r2.data ? 'A OS não está mais com você.' : `A OS mudou no escritório: agora está ${_stNome(r2.data.status)}.`);
+    }
+    // gravou: trajeto, aviso ao cliente e local do cliente, uma tentativa só (marcados antes de chamar)
+    f.os = f.trj = f.wa = f.coord = true; await _filaSalvar(it);
+    try{ sessionStorage.removeItem('fin_chave_' + it.os_id); }catch(e){}
+    const o = (_os || []).find(x => x.id === it.os_id);
+    if(it.trjGeo) trjMarco(it.os_id, 'finalizou', it.trjGeo, it.criado);
+    else if(Date.now() - it.criado < 120e3) trjMarco(it.os_id, 'finalizou', null);
+    if(Date.now() - it.criado < FILA_AVISO_FIN_MS) _autoWaStatus({ ...it.os, ...(o || {}) }, 'finalizada');
+    if(it.coord){ try{ await sb.rpc('atualizar_coord_cliente', { p_cliente_id: it.coord.cli, p_lat: it.coord.lat, p_lng: it.coord.lng }); }catch(e){ /* não bloqueia */ } }
+    _filaSinal(it.id, 'os');
+  }
+  return 'ok';
+}
+// 5) fotos, uma por vez: cada uma guarda a chave ao subir e sai do aparelho
+async function _filaFotos(it){
+  const f = it.feito || (it.feito = {}), fotos = it.fotos || [];
+  for(const ft of fotos){
+    if(ft.key || ft.falhou) continue;
+    if(_filaDeNovo) return 'pausa';
+    if(!_proxyUrl) return 'rede';
+    const dataUrl = await MTFILA.blob(it.id, 'f' + ft.n);
+    if(!dataUrl){ ft.falhou = true; await _filaSalvar(it); continue; }
+    let j = null, rede = false;
+    const ctrl = new AbortController(), tmo = setTimeout(() => ctrl.abort(), 60e3);
+    try{
+      const r = await fetch(_proxyUrl, { method:'POST', headers:{ 'Content-Type':'application/json', 'x-target':'r2-upload' },
+        body: JSON.stringify({ os_id: it.os_id, foto_base64: dataUrl, extensao: ft.ext || 'jpg' }), signal: ctrl.signal });
+      if(r.status === 408 || r.status === 429 || r.status >= 500) rede = true;
+      else j = await r.json().catch(() => null);
+    }catch(e){ rede = true; }
+    finally{ clearTimeout(tmo); }
+    if(rede) return 'rede';
+    if(j && j.ok && j.key){ ft.key = j.key; _filaVer++; await MTFILA.gravarSemBlob(it, 'f' + ft.n); }
+    else { ft.tent = (ft.tent || 0) + 1; if(ft.tent >= 3) ft.falhou = true; await _filaSalvar(it); if(!ft.falhou) return 'rede'; }
+  }
+  // as chaves das fotos vão para a OS, junto com as que já estavam lá
+  const keys = fotos.filter(x => x.key).map(x => x.key);
+  if(keys.some(k => !(f.r2 || []).includes(k))){
+    const r0 = await _comPrazo(sb.from('campo_os').select('id,fotos_r2').eq('id', it.os_id).maybeSingle(), 15000);
+    if(r0.error) return _filaFalhou(it, r0);
+    const ja = r0.data && Array.isArray(r0.data.fotos_r2) ? r0.data.fotos_r2 : [];
+    const r = await _comPrazo(sb.from('campo_os').update({ fotos_r2: [...ja, ...keys.filter(k => !ja.includes(k))] }).eq('id', it.os_id), 15000);
+    if(r.error) return _filaFalhou(it, r);
+    f.r2 = keys; await _filaSalvar(it);
+  }
+  const perdidas = fotos.filter(x => x.falhou).length;
+  if(perdidas){ await _filaParar(it, `${perdidas} ${perdidas === 1 ? 'foto não subiu' : 'fotos não subiram'} (o servidor recusou). A OS já está finalizada.`); return 'atencao'; }
+  await MTFILA.tirar(it.id);
+  _finLimparRascunho(it.os_id);
+  if(keys.length) toast(`📸 ${keys.length} ${keys.length === 1 ? 'foto salva' : 'fotos salvas'} (OS #${String((it.resumo && it.resumo.numero) || it.os_id).padStart(4, '0')})`, 3000);
+  return 'ok';
+}
+// antes da saída por inatividade: com sinal, sobe o que ficou guardado (até 30 s)
+async function _filaAntesDeSair(session){
+  try{
+    if(navigator.onLine === false || !(await MTFILA.todos()).length) return;
+    if(!_tec && session){
+      const { data: tec } = await _comPrazo(sb.from('campo_tecnicos').select('*').eq('user_id', session.user.id).maybeSingle(), 8000);
+      if(tec) _tec = tec;
+    }
+    if(!_tec) return;
+    toast('⏳ Enviando o que ficou guardado no aparelho…', 8000);
+    if(!_proxyUrl) await _carregarConfig();
+    await Promise.race([_filaEnviar(), new Promise(ok => setTimeout(ok, 30e3))]);
+  }catch(e){}
 }
 function _filaAvisar(it){
   if(!it.wa) return;
@@ -1961,28 +2215,34 @@ setInterval(() => { if(_tec && _filaPendentes().length && navigator.onLine !== f
 /* envios que precisam de atenção: o técnico vê o motivo e decide */
 function filaAbrir(){
   const lista = _filaAtencao();
-  const nomeEt = it => it.tipo === 'etapa' ? (it.para === 'assumida' ? 'A caminho' : 'Cheguei') : 'Finalizar';
+  const nomeEt = it => it.tipo === 'etapa' ? (it.para === 'assumida' ? 'A caminho' : 'Cheguei') : (it.feito && it.feito.os ? 'Fotos do finalizar' : 'Finalizar');
   $('fila-lista').innerHTML = lista.length ? lista.map(it => `<div class="fila-it">
       <b>OS #${String((it.os && it.os.numero) || 0).padStart(4, '0')} — ${_escR((it.os && it.os.cliente) || 'Cliente')}</b>
       <span>${nomeEt(it)} · tocado às ${new Date(it.criado).toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' })}</span>
       <p>${_escR(it.erro || '')}</p>
       <div class="fila-bts"><button type="button" class="btn-full btn-green" onclick="filaTentar(${it.id})">↻ Tentar de novo</button>
-        <button type="button" class="btn-full btn-ghost" onclick="filaDescartar(${it.id})">Descartar</button></div></div>`).join('')
+        <button type="button" class="btn-full btn-ghost" onclick="filaDescartar(${it.id})">${it.tipo === 'final' && it.feito && it.feito.os ? 'Descartar as fotos' : 'Descartar'}</button></div></div>`).join('')
     : '<div class="empty">Nada parado. 🎉</div>';
   $('ov-fila').classList.add('open');
 }
 function filaFechar(){ $('ov-fila').classList.remove('open'); }
 async function filaTentar(id){
   const it = _fila.find(x => x.id === id); if(!it) return;
-  it.estado = 'pendente'; it.erro = null; await MTFILA.gravar(it);
-  filaFechar(); await _filaEnviar(); atualizar(false, true);
+  it.estado = 'pendente'; it.erro = null; it.falhas = 0;
+  if(it.tipo === 'final') (it.fotos || []).forEach(ft => { if(!ft.key){ ft.falhou = false; ft.tent = 0; } });
+  await _filaSalvar(it);
+  filaFechar(); await Promise.race([_filaEnviar(), new Promise(ok => setTimeout(ok, 30e3))]); atualizar(false, true);
 }
 async function filaDescartar(id){
   const it = _fila.find(x => x.id === id); if(!it) return;
-  // as etapas seguintes da mesma OS dependem desta (o "Cheguei" confere que o "A caminho" subiu): saem juntas
-  const seguintes = _filaDoTec().filter(x => x.os_id === it.os_id && x.id > it.id);
+  // as etapas seguintes da mesma OS dependem desta (o "Cheguei" confere que o "A caminho" subiu): saem juntas.
+  // A finalização não: ela confere a OS por conta própria e o trabalho feito não se perde.
+  const seguintes = it.tipo === 'etapa' ? _filaDoTec().filter(x => x.os_id === it.os_id && x.id > it.id && x.tipo === 'etapa') : [];
   const junto = seguintes.length ? `, junto com ${seguintes.length === 1 ? 'a etapa seguinte' : 'as ' + seguintes.length + ' etapas seguintes'} desta OS` : '';
-  if(!confirm(`Descartar este envio? O que foi guardado no aparelho para ele se perde${junto}.`)) return;
+  const pergunta = it.tipo !== 'final' ? `Descartar este envio? O que foi guardado no aparelho para ele se perde${junto}.`
+    : it.feito && it.feito.os ? 'Descartar as fotos que não subiram? A OS já está finalizada.'
+    : 'Descartar esta finalização? A assinatura, as fotos e o material lançado que estão guardados no aparelho se perdem.' + (it.feito && it.feito.estoque ? ' O material já foi baixado do seu estoque.' : '');
+  if(!confirm(pergunta)) return;
   for(const x of [it, ...seguintes]) await MTFILA.tirar(x.id);
   await _filaRecarregar();
   filaFechar(); _offAviso(); atualizar(false, true);
@@ -1997,7 +2257,7 @@ function _filaParadaNa(id){
 // finalizar, reagendar: as etapas guardadas desta OS sobem antes (a ordem no servidor é a ordem dos toques)
 async function _filaAntes(id, acao){
   if(!_filaDoTec().some(i => i.os_id === id)) return true;
-  await _filaEnviar();
+  await Promise.race([_filaEnviar(), new Promise(ok => setTimeout(ok, 20e3))]);
   const resta = _filaDoTec().filter(i => i.os_id === id);
   if(!resta.length) return true;
   if(resta.some(i => i.estado === 'atencao')){ toast(`⚠️ Esta OS tem um envio parado. Resolva antes de ${acao}.`, 5000); filaAbrir(); }
@@ -2007,7 +2267,7 @@ async function _filaAntes(id, acao){
 // o que continua precisando de internet avisa em vez de falhar no meio
 function _precisaRede(nome){
   if(navigator.onLine !== false) return false;
-  toast(`📴 Sem sinal: ${nome} precisa de internet. A caminho e Cheguei funcionam sem sinal.`, 4000);
+  toast(`📴 Sem sinal: ${nome} precisa de internet. A caminho, Cheguei e Finalizar funcionam sem sinal.`, 4000);
   return true;
 }
 
@@ -2117,9 +2377,11 @@ document.addEventListener('visibilitychange', () => { if(_tec && document.visibi
 
 /* ---- MEU ESTOQUE (sub-estoque do técnico) ---- */
 async function carregarMeuEstoque(){
+  const lidoEm = Date.now();
   // RLS garante que o técnico só enxerga o sub-estoque DELE
-  const { data: subs } = await sb.from('campo_sub_estoques')
+  const { data: subs, error: eSub } = await sb.from('campo_sub_estoques')
     .select('id').eq('tipo','tecnico').eq('tecnico_id', _tec.id).eq('ativo',true).limit(1);
+  if(eSub && !subs) return;                 // sem resposta: fica o estoque que já estava na tela
   _subEstoqueId = subs && subs.length ? subs[0].id : null;
   if(!_subEstoqueId){ _meuEstoque = []; _meusSeriais = []; return; }
   const [{ data: saldos }, { data: seriais }] = await Promise.all([
@@ -2129,7 +2391,8 @@ async function carregarMeuEstoque(){
     sb.from('campo_estoque_serial').select('peca_id, serial, mac')
       .eq('sub_estoque_id', _subEstoqueId).eq('status','disponivel').limit(1000),
   ]);
-  _meusSeriais = seriais || [];
+  if(!saldos) return;                       // sem resposta: fica o estoque que já estava na tela
+  _meusSeriais = seriais || []; _estBaseEm = lidoEm;
   _meuEstoque = (saldos||[]).map(s=>{
     const p = {
       peca_id: s.peca_id, qtd: s.qtd,
@@ -2163,16 +2426,17 @@ function renderMeuEstoque(){
     return;
   }
   const card = p=>{
-    const cls = p.qtd<=0 ? 'zero' : (p.qtd<=p.qtd_minima ? 'low' : '');
-    const sns = _meusSeriais.filter(s=>s.peca_id===p.peca_id).map(s=>s.serial||s.mac).filter(Boolean);
+    const q = _estQtd(p);                  // sem o que finalizações guardadas no aparelho já usaram
+    const cls = q<=0 ? 'zero' : (q<=p.qtd_minima ? 'low' : '');
+    const sns = _meusSeriais.filter(s=>s.peca_id===p.peca_id && _serialLivre(s)).map(s=>s.serial||s.mac).filter(Boolean);
     return `<div class="est-card">
       <div>
         <div class="est-nome">${_escR(p.nome)}</div>
-        <div class="est-meta">${p.sku?`<code>${_escR(p.sku)}</code> · `:''}${p.qtd<=0?'Zerado':(p.qtd<=p.qtd_minima?'Estoque baixo':'Disponível')}</div>
+        <div class="est-meta">${p.sku?`<code>${_escR(p.sku)}</code> · `:''}${q<=0?'Zerado':(q<=p.qtd_minima?'Estoque baixo':'Disponível')}${q<p.qtd?` · ${p.qtd-q} em finalização guardada`:''}</div>
         ${sns.length?`<div class="est-sn">Nº de série: ${sns.slice(0,6).map(_escR).join(', ')}${sns.length>6?` e mais ${sns.length-6}`:''}</div>`:''}
         ${_bxPode(p)?`<button type="button" class="est-acao" onclick="abrirBaixa(${p.peca_id})">🗑️ Dar baixa</button>`:''}
       </div>
-      <div class="est-qtd ${cls}">${p.qtd}<small>${_escR(p.unidade)}</small></div>
+      <div class="est-qtd ${cls}">${q}<small>${_escR(p.unidade)}</small></div>
     </div>`;
   };
   const eq = _meuEstoque.filter(p=>p.equip), mat = _meuEstoque.filter(p=>!p.equip);
@@ -2190,7 +2454,7 @@ const BX_SUG = {
   inutilizavel: ['Veio com defeito de fábrica', 'Quebrou na hora de instalar', 'Molhou ou oxidou', 'Caiu e quebrou'],
   consumo: ['Manutenção na rede', 'Reparo em caixa de emenda / CTO', 'Teste de equipamento'],
 };
-const _bxPode = p => !p.equip && !p.serializado && p.qtd > 0;
+const _bxPode = p => !p.equip && !p.serializado && _estQtd(p) > 0;
 const _bxMateriais = () => _subEstoqueId ? _meuEstoque.filter(_bxPode) : [];
 // uma chave por tentativa: se o sinal cair e o técnico tocar de novo, não baixa duas vezes
 function _bxNovaChave(){
@@ -3020,9 +3284,9 @@ function trjGpsAgora(){
     navigator.geolocation.getCurrentPosition(p => res(p), () => res(null), { enableHighAccuracy: true, timeout: 10000, maximumAge: 20000 });
   });
 }
-async function trjMarco(osId, tipo, geo){
+async function trjMarco(osId, tipo, geo, ts){
   if(!_tec || !osId) return;
-  const pos = geo && geo.lat != null ? { coords: { latitude: geo.lat, longitude: geo.lng, accuracy: geo.acc }, timestamp: Date.now() } : await trjGpsAgora();
+  const pos = geo && geo.lat != null ? { coords: { latitude: geo.lat, longitude: geo.lng, accuracy: geo.acc }, timestamp: ts || Date.now() } : await trjGpsAgora();
   if(!pos) return;                              // sem GPS: a hora da etapa já fica gravada na OS
   trjEnfileirar(osId, tipo, pos);
   if(tipo !== 'finalizou' && TRJ.os === osId) TRJ.ultimo = { lat: pos.coords.latitude, lng: pos.coords.longitude, t: pos.timestamp || Date.now() };
@@ -3459,7 +3723,8 @@ function _hjItemFila(p, i, idxAtiva, st){
     t.setMinutes(Math.round(t.getMinutes()/5)*5, 0, 0);
     h = '~' + t.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
   }
-  const sub = feita ? ({reagendada:'reagendada', cancelada:'cancelada'}[st] || 'concluída') + (tp ? ' · ' + tp.rotulo : '')
+  const guardadaFin = st === 'finalizada' && _filaDoTec().some(i => i.os_id === os.id && i.tipo === 'final' && !(i.feito && i.feito.os));
+  const sub = feita ? (guardadaFin ? '⏳ guardada no aparelho' : ({reagendada:'reagendada', cancelada:'cancelada'}[st] || 'concluída')) + (tp ? ' · ' + tp.rotulo : '')
     : [tp && tp.rotulo, _km(p._distAnt)].filter(Boolean).join(' · ');
   const chip = feita ? `<span class="ag-chip ${st==='reagendada'?'pr1':'tp-inst'}">${st==='reagendada'?'reagendada':st==='cancelada'?'cancelada':'feita'}</span>`
     : `<span class="ag-chip pr${nv}">${_PRIO_TXT[nv].replace(/^\S+\s/,'')}</span>`;
@@ -5984,7 +6249,7 @@ function _finRestaurar(id){
   if(d.sinal){ if(_finR.dbm1 != null || _finR.dbm2 != null) _finSinalOpcao(); if(![...$('fin-sinal').options].some(o => o.value === d.sinal)) _finSinalOpcao(d.sinal); $('fin-sinal').value = d.sinal; }
   // peças: só o que ainda cabe no estoque de agora
   _finPecas = [];
-  (d.pecas || []).forEach(p => { const e = _meuEstoque.find(x => x.peca_id === p.peca_id); if(e){ const q = Math.min(p.qtd|0, e.qtd); if(q > 0) _finPecas.push({ ...p, qtd: q }); } });
+  (d.pecas || []).forEach(p => { const e = _meuEstoque.find(x => x.peca_id === p.peca_id); if(e){ const q = Math.min(p.qtd|0, _estQtd(e)); if(q > 0) _finPecas.push({ ...p, qtd: q }); } });
   _finEquip = (d.equip || []).filter(e => !e.peca_id || _meuEstoque.some(x => x.peca_id === e.peca_id));
   if(_finEt > 0) toast('📝 Atendimento retomado de onde parou. As fotos e a assinatura precisam ser feitas de novo.', 4500);
   return true;
@@ -6220,18 +6485,17 @@ function _finObsComJustificativa(){
 /* ---- Finalizar: o mesmo confirmarFin de sempre ---- */
 async function finConfirmar(){
   if(!_finOs) return;
-  if(navigator.onLine === false){ _finSalvar(); toast('📴 Sem sinal: finalizar ainda precisa de internet. O atendimento fica salvo no aparelho; finalize quando o sinal voltar.', 5000); return; }
   if($('btn-fin').disabled) return;
-  if(!(await _filaAntes(_finOs.id, 'finalizar'))){ _finSalvar(); return; }   // etapas desta OS guardadas no aparelho sobem antes
+  if(_filaParadaNa(_finOs.id)){ _finSalvar(); return; }        // envio parado desta OS: o técnico decide antes
   _aberta = _os.find(o => o.id === _finOs.id) || _finOs;    // a ficha aberta no meio do caminho zera _aberta
   for(const [k] of FIN_ETAPAS){ const f = _finFalta(k); if(f){ finPularPara(FIN_ETAPAS.findIndex(e => e[0] === k)); return; } }
   _finObsComJustificativa();
   const id = _finOs.id, numero = _finOs.numero, baixa = _finPecas.length + _finEquip.filter(e => e.peca_id).length, nFotos = _finFotos.length;
-  await confirmarFin();
-  const os = (_os || []).find(o => o.id === id);
-  if(os && ['finalizada','concluida'].includes(os.status)){
+  const fim = await confirmarFin();
+  if(fim){
     _finLimparRascunho(id); _finOs = null; _finR = null;
-    finOkMostrar(numero, baixa, nFotos);
+    if(fim === 'parado') filaAbrir();
+    else finOkMostrar(numero, baixa, nFotos, fim === 'guardado');
   }
 }
 function finAbrirFicha(){ if(_finOs) abrirDet(_finOs.id); }
@@ -6247,11 +6511,14 @@ function _finTempoLigar(){ _finTempoDesligar(); const pintar = () => { $('fin-te
 function _finTempoDesligar(){ clearInterval(_finTempoT); _finTempoT = null; }
 /* ---- OS concluída ---- */
 let _finOkT = null;
-function finOkMostrar(numero, baixa, nFotos){
+function finOkMostrar(numero, baixa, nFotos, guardado){
   $('fin-ok-os').textContent = `OS #${String(numero || 0).padStart(4, '0')}`;
-  const itens = ['Relatório, assinatura e local salvos'];
-  if(baixa) itens.push(`Baixa no seu estoque: ${baixa} ${baixa === 1 ? 'item' : 'itens'}`);
-  if(nFotos) itens.push(`Enviando ${nFotos} ${nFotos === 1 ? 'foto' : 'fotos'}`);
+  $('fin-ok').classList.toggle('guardado', !!guardado);
+  $('fin-ok-tit').textContent = guardado ? 'Guardada no aparelho' : 'OS concluída';
+  const itens = guardado ? ['Relatório, assinatura e local guardados'] : ['Relatório, assinatura e local salvos'];
+  if(baixa) itens.push(guardado ? `Material: ${baixa} ${baixa === 1 ? 'item' : 'itens'} (a baixa sai quando subir)` : `Baixa no seu estoque: ${baixa} ${baixa === 1 ? 'item' : 'itens'}`);
+  if(nFotos) itens.push(guardado ? `${nFotos} ${nFotos === 1 ? 'foto guardada' : 'fotos guardadas'}` : `Enviando ${nFotos} ${nFotos === 1 ? 'foto' : 'fotos'}`);
+  if(guardado) itens.push('Sobe sozinha quando o sinal voltar, com o moviTec aberto');
   $('fin-ok-lista').innerHTML = itens.map(t => `<li>✓ ${_escR(t)}</li>`).join('');
   $('fin-ok').classList.add('on');
   clearTimeout(_finOkT); _finOkT = setTimeout(finOkFechar, 3500);
@@ -6302,7 +6569,7 @@ function _dispFin(id){
   const p = _meuEstoque.find(x=>x.peca_id===id); if(!p) return 0;
   const emPecas = _finPecas.filter(x=>x.peca_id===id).reduce((s,x)=>s+x.qtd,0);
   const emEquip = _finEquip.filter(x=>x.peca_id===id).length;
-  return p.qtd - emPecas - emEquip;
+  return _estQtd(p) - emPecas - emEquip;
 }
 function popularPecaSelect(){
   const sel = $('fin-peca-sel');
@@ -6356,9 +6623,9 @@ function _casarSerial(){
   const dica = $('eq-dica'); if(!dica) return;
   const mac = normMac($('eq-mac').value).toUpperCase();
   const sn = $('eq-serial').value.trim().toUpperCase();
-  const s = (mac||sn) ? _meusSeriais.find(x=>
+  const s = (mac||sn) ? _meusSeriais.find(x=> _serialLivre(x) && (
       (sn && String(x.serial||'').trim().toUpperCase()===sn) ||
-      (mac && x.mac && normMac(x.mac).toUpperCase()===mac)) : null;
+      (mac && x.mac && normMac(x.mac).toUpperCase()===mac))) : null;
   if(s && _dispFin(s.peca_id)>0){
     const p = _meuEstoque.find(x=>x.peca_id===s.peca_id);
     $('eq-origem').value = String(s.peca_id);
@@ -6852,42 +7119,17 @@ function verFotoFull(i){
   w.document.write(`<html><body style="margin:0;background:#000;display:flex;align-items:center;justify-content:center;min-height:100vh"><img src="${f.dataUrl}" style="max-width:100%;max-height:100vh"></body></html>`);
 }
 
-async function uploadFotosOS(osId){
-  if(!_finFotos.length) return;
-  const pendentes = _finFotos.filter(f=>f.status==='pend');
-  for(let i=0; i<_finFotos.length; i++){
-    const f = _finFotos[i];
-    if(f.status !== 'pend') continue;
-    try{
-      const r = await fetch(_proxyUrl, {
-        method:'POST',
-        headers:{'Content-Type':'application/json','x-target':'r2-upload'},
-        body: JSON.stringify({ os_id: osId, foto_base64: f.dataUrl, extensao: f.ext })
-      });
-      const j = await r.json();
-      if(j.ok){ f.status='up'; f.key=j.key; }
-      else     { f.status='err'; }
-    } catch(e){ f.status='err'; }
-    _renderFotosThumbs();
-  }
-  // Salva as keys no banco
-  const keys = _finFotos.filter(f=>f.key).map(f=>f.key);
-  if(keys.length){
-    await sb.from('campo_os').update({ fotos_r2: keys }).eq('id', osId);
-  }
-}
-
 async function confirmarFin(){
-  if(!_aberta) return;
+  if(!_aberta) return null;
   const sol = $('fin-sol').value.trim();
-  if(!sol){ toast('⚠️ Descreva o que foi feito.'); return; }
-  if(_finEquip.length===0 && !_finSemCliente){ toast('⚠️ Registre ao menos 1 equipamento (MAC ou nº de série).'); return; }
-  if(!_assinaTem && !_finSemCliente){ toast('✍️ Colete a assinatura do cliente para finalizar.'); return; }
+  if(!sol){ toast('⚠️ Descreva o que foi feito.'); return null; }
+  if(_finEquip.length===0 && !_finSemCliente){ toast('⚠️ Registre ao menos 1 equipamento (MAC ou nº de série).'); return null; }
+  if(!_assinaTem && !_finSemCliente){ toast('✍️ Colete a assinatura do cliente para finalizar.'); return null; }
   // GPS obrigatório ao finalizar: usa a leitura feita ao abrir a tela; sem ela, pede agora
   _finSemGps = null;
   if(!_finGeo || _finGeo.lat == null){
     const g = await gpsDaEtapa('finalizar', _aberta);
-    if(!g) return;
+    if(!g) return null;
     if(g.semGps) _finSemGps = g.semGps;
     else { _finGeo = { lat: g.lat, lng: g.lng, acc: g.acc }; const st = $('fin-geo-status'); if(st){ st.className='geo-status ok'; st.textContent=`📍 Localização capturada (±${g.acc} m)`; } }
   }
@@ -6896,21 +7138,13 @@ async function confirmarFin(){
   btn.disabled=true; btn.textContent='Finalizando...';
 
   try {
-    // 0) Upload da assinatura (obrigatória; OS de estrutura não tem cliente para assinar)
-    let _assinaPath = null;
+    // 0) assinatura (obrigatória; OS de estrutura não tem cliente para assinar)
+    let assinUrl = null;
     if(!_finSemCliente){
-      const blob = await _assinaBlob();
-      if(!blob){ toast('✍️ Colete a assinatura do cliente para finalizar.'); btn.disabled=false; btn.textContent='✅ Confirmar Finalização'; return; }
-      _assinaPath = `os/${_aberta.id}/assinatura_${Date.now()}.png`;
-      const { error: eAss } = await sb.storage.from('assinaturas').upload(_assinaPath, blob, { contentType:'image/png', upsert:true });
-      if(eAss){ toast('Erro ao salvar assinatura: '+eAss.message, 3500); btn.disabled=false; btn.textContent='✅ Confirmar Finalização'; return; }
+      assinUrl = _assinaTem && _assinaCanvas ? _assinaCanvas.toDataURL('image/png') : null;
+      if(!assinUrl){ toast('✍️ Colete a assinatura do cliente para finalizar.'); return null; }
     }
-
-    // 1+2) Equipamentos instalados e baixa no estoque do técnico numa transação só:
-    //      o equipamento que veio do estoque baixa uma unidade da peça e vira
-    //      comodato com o MAC/série dele. Se faltar saldo, nada é gravado.
-    //      A chave identifica esta finalização: repetir (rede caiu depois de gravar)
-    //      não baixa de novo, e ela só some quando a OS fecha de verdade.
+    // a chave identifica esta finalização: repetir (rede caiu depois de gravar) não baixa o estoque de novo
     const _kChave = 'fin_chave_'+_aberta.id;
     let _chave = null;
     try{ _chave = sessionStorage.getItem(_kChave); }catch(e){}
@@ -6918,74 +7152,73 @@ async function confirmarFin(){
       _chave = window.crypto?.randomUUID?.() || (Date.now().toString(36)+Math.random().toString(36).slice(2));
       try{ sessionStorage.setItem(_kChave, _chave); }catch(e){}
     }
-    const { error: eEst } = await sb.rpc('finalizar_os_estoque', {
-      p_os_id: _aberta.id,
-      p_pecas: _finPecas.map(p=>({ peca_id:p.peca_id, qtd:p.qtd })),
-      p_equip: _finEquip.map(e=>({ mac:e.mac, serial:e.serial, modelo:e.modelo, peca_id:e.peca_id||null })),
-      p_chave: _chave,
-    });
-    if(eEst){ toast('Erro no estoque: '+eEst.message, 4500); return; }
-
-    // 3) Resumo legível de peças no campo texto da OS (avulsas + equipamentos do estoque)
+    // resumo legível de peças no campo texto da OS (avulsas + equipamentos do estoque)
     const _usados = new Map();   // na ordem em que o técnico lançou
     const _somar = (id, nome, q)=>{ if(!_usados.has(id)) _usados.set(id, { nome, qtd:0 }); _usados.get(id).qtd += q; };
     _finPecas.forEach(p=>_somar(p.peca_id, p.nome, p.qtd));
     _finEquip.filter(e=>e.peca_id).forEach(e=>_somar(e.peca_id, e.peca_nome, 1));
     const resumoPecas = [..._usados.values()].map(u=>`${u.qtd}x ${u.nome}`).join(', ') || null;
 
-    // 4) Update final da OS
-    const {error} = await sb.from('campo_os').update({
-      status: 'finalizada',
-      solucao: sol,
-      sinal_fibra: $('fin-sinal').value||null,
-      speedtest_down: parseFloat($('fin-down').value)||null,
-      speedtest_up:   parseFloat($('fin-up').value)||null,
-      obs: $('fin-obs').value.trim()||null,
-      pecas: resumoPecas,
-      fin_lat: _finGeo?_finGeo.lat:null,
-      fin_lng: _finGeo?_finGeo.lng:null,
-      fin_precisao: _finGeo?_finGeo.acc:null,
-      fin_gps: _finGeo ? null : (_finSemGps || null),
-      finalizado_em: new Date().toISOString(),
-      assinatura_path: _assinaPath,
-      assinatura_em: _assinaPath ? new Date().toISOString() : null,
-    }).eq('id',_aberta.id);
+    // 1) tudo o que a finalização grava, montado agora (com a hora de agora) e guardado no aparelho
+    const os = _aberta, agora = new Date().toISOString();
+    const assinPath = assinUrl ? `os/${os.id}/assinatura_${Date.now()}.png` : null;
+    const cliId = parseInt(os.cliente_id);
+    const job = {
+      tipo: 'final', tec_id: _tec.id, os_id: os.id, criado: Date.now(), estado: 'pendente', erro: null,
+      os: _offSo(os, ['id','numero','cliente','cliente_id','telefone','sem_aviso','ixc_os_id','tecnico_nome']),
+      chave: _chave, assin: assinPath,
+      est: { pecas: _finPecas.map(p=>({ peca_id:p.peca_id, qtd:p.qtd })),
+             equip: _finEquip.map(e=>({ mac:e.mac, serial:e.serial, modelo:e.modelo, peca_id:e.peca_id||null })) },
+      campos: {
+        status: 'finalizada',
+        solucao: sol,
+        sinal_fibra: $('fin-sinal').value||null,
+        speedtest_down: parseFloat($('fin-down').value)||null,
+        speedtest_up:   parseFloat($('fin-up').value)||null,
+        obs: $('fin-obs').value.trim()||null,
+        pecas: resumoPecas,
+        fin_lat: _finGeo?_finGeo.lat:null,
+        fin_lng: _finGeo?_finGeo.lng:null,
+        fin_precisao: _finGeo?_finGeo.acc:null,
+        fin_gps: _finGeo ? null : (_finSemGps || null),
+        finalizado_em: agora,
+        assinatura_path: assinPath,
+        assinatura_em: assinPath ? agora : null,
+      },
+      trjGeo: _finGeo && (_finGeo.acc==null || _finGeo.acc<=150) ? { lat:_finGeo.lat, lng:_finGeo.lng, acc:_finGeo.acc } : null,
+      // local do cliente: só com GPS bom, pra não sobrescrever com leitura ruim
+      coord: _finGeo && _finGeo.lat && _finGeo.lng && (_finGeo.acc==null || _finGeo.acc<=100) && !isNaN(cliId) ? { cli: cliId, lat:_finGeo.lat, lng:_finGeo.lng } : null,
+      fotos: _finFotos.map((f, n) => ({ n, ext: f.ext || 'jpg', key: null, tent: 0 })),
+      feito: {}, resumo: { numero: os.numero, nFotos: _finFotos.length },
+    };
+    const blobs = { a: assinUrl }; _finFotos.forEach((f, n) => { blobs['f' + n] = f.dataUrl; });
+    try{ job.id = await MTDB.porFinal(job, blobs); }
+    catch(e){ toast('⚠️ Não consegui guardar o atendimento no aparelho. Tente de novo.', 4500); return null; }
 
-    if(error){ toast('Erro: '+error.message); return; }
-    try{ sessionStorage.removeItem(_kChave); }catch(e){}
-    trjMarco(_aberta.id, 'finalizou', _finGeo && (_finGeo.acc==null || _finGeo.acc<=150) ? _finGeo : null);
-
-    // Aviso automático ao cliente (WhatsApp) — atendimento concluído
-    _autoWaStatus(_aberta, 'finalizada');
-    //    (só se a precisão for boa, pra não sobrescrever com leitura ruim)
-    const _cliId = parseInt(_aberta.cliente_id);
-    if(_finGeo && _finGeo.lat && _finGeo.lng && (_finGeo.acc==null || _finGeo.acc<=100) && !isNaN(_cliId)){
-      try{
-        await sb.rpc('atualizar_coord_cliente', {
-          p_cliente_id: _cliId,
-          p_lat: _finGeo.lat,
-          p_lng: _finGeo.lng
-        });
-      }catch(e){ /* não bloqueia: a OS já foi finalizada */ }
+    // 2) sobe agora (depois das etapas guardadas desta OS); a tela espera só até a OS gravar
+    await _filaRecarregar();
+    const espera = _filaEsperar(job.id);
+    _filaEnviar();
+    const res = await Promise.race([espera.fase, new Promise(ok => setTimeout(() => ok('demorou'), 25000))]);
+    await _filaRecarregar();                          // como a finalização está guardada agora (o envio pode ter avançado)
+    const it = _fila.find(i => i.id === job.id);
+    if(res === 'atencao' && it && !(it.feito && it.feito.estoque)){
+      // recusada antes de mexer no estoque: o atendimento volta para a tela, como era antes
+      await MTFILA.tirar(job.id); await _filaRecarregar(); espera.seguir(); _offAviso();
+      toast('⚠️ ' + String(it.erro || 'Não foi possível finalizar.').replace(' O atendimento continua guardado no aparelho.', ''), 6000);
+      return null;
     }
-
-    // 5) Upload das fotos para R2 (em background, não bloqueia)
-    const osIdParaFotos = _aberta.id;
+    // gravou, ficou guardada ou parou depois do estoque: o atendimento sai da tela (o trabalho está guardado)
+    _finFotos = [];
     fecharFin(); _aberta=null;
+    _filaSobrepor(); kpis(); render(); if(_view==='rota') _renderRota();
     await atualizar(false, false);
-    toast('✅ OS finalizada!', 3000);
-    if(_finFotos.length){
-      toast('📸 Enviando fotos...', 2000);
-      uploadFotosOS(osIdParaFotos).then(()=>{
-        const erros = _finFotos.filter(f=>f.status==='err').length;
-        if(erros) toast(`⚠️ ${erros} foto(s) com erro. Verifique a conexão.`, 4000);
-        else if(_finFotos.length) toast(`📸 ${_finFotos.length} foto(s) salvas!`, 3000);
-        _finFotos = [];
-      });
-    } else {
-      _finFotos = [];
-    }
-  } catch(e){ toast('Erro: '+e.message); }
+    espera.seguir();
+    if(res === 'os'){ toast('✅ OS finalizada!', 3000); return 'os'; }
+    if(res === 'atencao') return 'parado';
+    _offGuardar(); _offAviso();
+    return 'guardado';
+  } catch(e){ toast('Erro: '+e.message); return null; }
   finally { btn.disabled=false; btn.innerHTML='✅ Confirmar Finalização'; }
 }
 
