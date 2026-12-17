@@ -1276,6 +1276,9 @@ body:has(#ov-fin.open) .toast{top:calc(var(--safe-top) + 74px);bottom:auto}   /*
       </div>
       <div class="ab-dica" id="ab-dica-trio" aria-live="polite"></div>
 
+      <label class="flabel">Forma de pagamento <span style="color:var(--red)">*</span></label>
+      <div class="ab-chips" id="ab-pag"></div>
+
       <label class="flabel">Completou o tanque?</label>
       <div class="ab-chips" id="ab-tanque">
         <button type="button" class="ab-chip" data-v="true" aria-pressed="true" onclick="abEscolher('tanque',this)">Sim, tanque cheio</button>
@@ -1285,9 +1288,6 @@ body:has(#ov-fin.open) .toast{top:calc(var(--safe-top) + 74px);bottom:auto}   /*
 
       <label class="flabel" for="ab-posto">Posto</label>
       <input class="finput" id="ab-posto" maxlength="200" autocomplete="off" placeholder="Nome do posto">
-
-      <label class="flabel">Pagamento</label>
-      <div class="ab-chips" id="ab-pag"></div>
 
       <label class="flabel" for="ab-obs">Observação</label>
       <textarea class="finput" id="ab-obs" rows="2" maxlength="500" style="min-height:60px" placeholder="Opcional"></textarea>
@@ -6501,11 +6501,12 @@ function _assinaBlob(){
    Vai direto para o Controle de veículos do MoviOne (origem moviTec).
    O banco confere que é um técnico ativo, que o total fecha com
    litros × preço e marca odômetro estranho para o escritório conferir,
-   sem travar quem está no posto. Cada abertura do formulário tem um id:
+   sem travar quem está no posto. A forma de pagamento (dinheiro, Pix,
+   débito ou crédito) é obrigatória. Cada abertura do formulário tem um id:
    se o sinal cair e o técnico tocar de novo, não lança duas vezes.
    ============================================================ */
 const AB_COMBUSTIVEIS = ['Gasolina comum', 'Gasolina aditivada', 'Etanol', 'Diesel S10', 'Diesel S500', 'GNV'];
-const AB_PAGAMENTOS = ['Cartão da empresa', 'Dinheiro', 'Pix', 'Vale-combustível'];
+const AB_PAGAMENTOS = ['Dinheiro', 'Pix', 'Cartão de débito', 'Cartão de crédito'];   // mesmos nomes das sugestões do MoviOne
 let _abVeiculos = [], _abMeus = [], _abCarregado = false, _abCarregando = false, _abErro = '';
 let _ab = { id:null, fotos:[], comb:'', tanque:true, pag:'', ordem:[], calc:null, enviando:false };
 
@@ -6634,10 +6635,9 @@ function abVeiculoMudou(){
 function abEscolher(grupo, btn){
   if(!btn) return;
   const caixa = btn.parentElement;
-  const ligar = grupo==='pag' ? btn.getAttribute('aria-pressed')!=='true' : true;   // pagamento pode ficar em branco
   caixa.querySelectorAll('.ab-chip').forEach(b=>b.setAttribute('aria-pressed', 'false'));
-  if(ligar) btn.setAttribute('aria-pressed', 'true');
-  const v = ligar ? btn.dataset.v : '';
+  btn.setAttribute('aria-pressed', 'true');
+  const v = btn.dataset.v;
   if(grupo==='comb') _ab.comb = v;
   if(grupo==='tanque') _ab.tanque = v==='true';
   if(grupo==='pag') _ab.pag = v;
@@ -6707,7 +6707,7 @@ function abAtualiza(){
   else if(valores){ dt.textContent = `${_abLitros(valores.litros)} L × R$ ${_abFmt(valores.preco,3)} = R$ ${_abFmt(valores.total)}`; dt.className='ab-dica'; }
   else { dt.textContent = ''; dt.className='ab-dica'; }
   const falta = !v ? 'Escolha o veículo.' : km===null ? 'Informe o odômetro.' : !_ab.comb ? 'Escolha o combustível.'
-    : !valores ? 'Preencha dois valores do cupom.' : '';
+    : !valores ? 'Preencha dois valores do cupom.' : !_ab.pag ? 'Escolha a forma de pagamento.' : '';
   $('ab-falta').textContent = _ab.enviando ? '' : falta;
   const b = $('ab-ok');
   b.disabled = !!falta || _ab.enviando;
@@ -6744,7 +6744,7 @@ function abRemoverFoto(i){
 }
 async function confirmarAbastecer(){
   const { v, km, valores } = abDados();
-  if(!v || km===null || !_ab.comb || !valores || _ab.enviando) return;
+  if(!v || km===null || !_ab.comb || !valores || !_ab.pag || _ab.enviando) return;
   if(navigator.onLine===false){ toast('⚠️ Sem internet. Tente de novo quando o sinal voltar.', 3500); return; }
   _ab.enviando = true; abAtualiza(); abRenderFotos();
   try{
@@ -6774,7 +6774,7 @@ async function confirmarAbastecer(){
     const r = await sb.rpc('frota_campo_abastecer', {
       p_id:_ab.id, p_veiculo_id:v.id, p_km:km, p_litros:valores.litros, p_preco_litro:valores.preco, p_valor:valores.total,
       p_combustivel:_ab.comb, p_tanque_cheio:_ab.tanque, p_posto:$('ab-posto').value.trim()||null,
-      p_forma_pagamento:_ab.pag||null, p_observacoes:$('ab-obs').value.trim()||null, p_anexos:anexos });
+      p_forma_pagamento:_ab.pag, p_observacoes:$('ab-obs').value.trim()||null, p_anexos:anexos });
     if(r.error) throw new Error(r.error.message || 'Não foi possível lançar.');
     _ab.enviando = false;
     $('ov-abast').classList.remove('open');
