@@ -831,6 +831,122 @@ body.dk .ms-sw::after{transform:translateX(20px)}
 .rota-kpi{background:var(--sf2);border-color:transparent;box-shadow:none}
 .sheet{border-radius:24px 24px 0 0}
 .btn-full{border-radius:14px}
+
+/* ---- ATENDIMENTO EM ETAPAS (o finalizar de sempre, em tela cheia) ---- */
+#ov-fin{z-index:95}                                     /* GPS, ficha, CTO e leitor abrem por cima */
+body:has(#ov-fin.open) .toast{top:calc(var(--safe-top) + 74px);bottom:auto}   /* com as etapas abertas, o aviso vai para o alto */
+#ov-fin .fin-sheet{display:flex;flex-direction:column;height:100%;max-height:100%;max-width:640px;border-radius:0;padding:0;overflow:hidden}
+@media (min-width:700px){ #ov-fin .fin-sheet{height:calc(100% - 24px);max-height:calc(100% - 24px);border-radius:24px 24px 0 0} }
+.fin-cab{display:flex;align-items:center;gap:10px;padding:calc(var(--safe-top) + 10px) 12px 6px}
+.fin-x{width:40px;height:40px;border-radius:13px;border:1px solid var(--bd);background:var(--sf2);color:var(--tx2);font-size:16px;cursor:pointer;flex-shrink:0}
+.fin-tt{flex:1;min-width:0}
+.fin-tt span{display:block;font-size:12px;font-weight:600;color:var(--tx3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fin-tt b{display:block;font-family:'Archivo',sans-serif;font-weight:800;font-size:19px;letter-spacing:-.03em;color:var(--tx)}
+.fin-tempo{font:700 13px 'JetBrains Mono',monospace;color:var(--ac);background:var(--ac2);padding:6px 9px;border-radius:11px;white-space:nowrap}
+.fin-tempo:empty{display:none}
+.fin-ficha{height:36px;padding:0 12px;border-radius:12px;border:1px solid var(--bd);background:var(--sf);color:var(--tx2);font-family:inherit;font-weight:700;font-size:13px;cursor:pointer;flex-shrink:0}
+.fin-passos{position:relative;display:grid;grid-template-columns:repeat(7,1fr);list-style:none;margin:0;padding:6px 6px 10px}
+.fin-passos li{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:10px;font-weight:700;color:var(--tx3);cursor:pointer;min-width:0}
+.fin-passos li span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.fin-passos li i{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font:700 11px 'JetBrains Mono',monospace;font-style:normal;background:var(--sf);border:2px solid var(--bd)}
+.fin-passos li.feito i{background:var(--ac);border-color:var(--ac);color:#fff}
+.fin-passos li.atual{color:var(--tx)}
+.fin-passos li.atual i{border-color:var(--ac);color:var(--ac);box-shadow:0 0 0 4px var(--ac2)}
+.fin-trilho{position:absolute;top:17px;left:calc(6px + (100% - 12px) / 14);right:calc(6px + (100% - 12px) / 14);height:3px;border-radius:3px;background:var(--bd)}
+.fin-trilho b{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--ac);transition:width .4s ease}
+.fin-corpo{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:6px 16px 18px}
+.fin-et{display:none}
+.fin-et.on{display:block}
+.fin-h{font-family:'Archivo',sans-serif;font-weight:800;font-size:20px;letter-spacing:-.035em;color:var(--tx);margin:2px 0 2px}
+.fin-h2{font-family:'Archivo',sans-serif;font-weight:800;font-size:15.5px;letter-spacing:-.02em;color:var(--tx);margin:14px 0 6px}
+.fin-p{font-size:12.5px;color:var(--tx3);font-weight:500;line-height:1.4;margin:2px 0 8px}
+.fin-rot{display:block;font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--tx3);margin-bottom:6px}
+.fin-bloco{margin-top:14px}
+.fin-link{display:inline-block;border:0;background:none;color:var(--blu);font-family:inherit;font-weight:700;font-size:13px;padding:8px 0;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.fin-chips{display:flex;flex-wrap:wrap;gap:7px;margin:8px 0 2px}
+.fin-op{min-height:40px;padding:0 13px;border-radius:13px;border:1.5px solid var(--bd);background:var(--sf);color:var(--tx2);font-family:inherit;font-weight:700;font-size:13.5px;cursor:pointer}
+.fin-op.sel{background:var(--ac);border-color:var(--ac);color:#fff}
+.fin-checks{display:flex;flex-direction:column;gap:7px}
+.fin-ck{display:flex;align-items:center;gap:10px;min-height:46px;padding:0 13px;border-radius:14px;border:1.5px solid var(--bd);background:var(--sf);color:var(--tx);
+  font-family:inherit;font-weight:600;font-size:14px;text-align:left;cursor:pointer}
+.fin-ck i{width:22px;height:22px;border-radius:7px;border:2px solid var(--bd);display:grid;place-items:center;font-style:normal;font-size:13px;color:transparent;flex-shrink:0}
+.fin-ck.sel{border-color:var(--ac);background:var(--ac2)}
+.fin-ck.sel i{background:var(--ac);border-color:var(--ac);color:#fff}
+/* medidor de sinal */
+.fin-med{background:var(--sf2);border-radius:18px;padding:12px 14px;margin:10px 0 4px}
+.fm-topo{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.fm-rot{font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--tx3)}
+.fm-sel{height:24px;padding:0 9px;border-radius:999px;font-size:12px;font-weight:800;background:var(--sf);color:var(--tx3);display:inline-flex;align-items:center}
+.fm-sel.bad{background:var(--red-bg);color:var(--red)} .fm-sel.warn{background:var(--amb-bg);color:var(--amb)} .fm-sel.ok{background:var(--ac2);color:var(--ac)}
+.fm-val{display:flex;align-items:baseline;gap:8px;margin-top:2px}
+.fm-val input{width:9ch;border:0;background:transparent;outline:none;font:700 38px 'JetBrains Mono',monospace;letter-spacing:-.05em;color:var(--tx);padding:0;caret-color:var(--ac)}
+.fm-val input::placeholder{color:var(--bd)}
+.fm-val span{font:700 15px 'JetBrains Mono',monospace;color:var(--tx3)}
+.fm-val.bad input{color:var(--red)} .fm-val.warn input{color:var(--amb)} .fm-val.ok input{color:var(--ac)}
+.fm-faixa{position:relative;display:flex;gap:2px;height:11px;margin-top:8px}
+.fm-faixa i{height:100%} .fm-faixa .r1{flex:5;background:#E5484D;border-radius:6px 0 0 6px} .fm-faixa .a{flex:2;background:#F5A524}
+.fm-faixa .v{flex:17;background:#1FB26A} .fm-faixa .r2{flex:3;background:#E5484D;border-radius:0 6px 6px 0}
+.fm-ag{position:absolute;top:-6px;width:6px;height:23px;margin-left:-3px;border-radius:4px;background:var(--tx);box-shadow:0 0 0 3px var(--sf2);opacity:0;transition:left .5s ease,opacity .2s}
+.fm-ag.on{opacity:1}
+.fm-leg{position:relative;height:14px;margin-top:4px;font:500 10px 'JetBrains Mono',monospace;color:var(--tx3)}
+.fm-leg span{position:absolute;transform:translateX(-50%)} .fm-leg span:first-child{transform:none} .fm-leg span:last-child{transform:translateX(-100%)}
+.fm-dica{margin-top:8px;font-size:12.5px;font-weight:700;color:var(--tx3)}
+.fm-dica.bad{color:var(--red)} .fm-dica.warn{color:var(--amb)} .fm-dica.ok{color:var(--ac)}
+.fin-med.mini .fm-val input{font-size:28px}
+/* material */
+.fin-sug{display:flex;flex-direction:column;gap:7px;margin:6px 0 14px}
+.fin-sg{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-height:46px;padding:8px 12px;border-radius:14px;border:1.5px dashed var(--ac);background:var(--sf);
+  color:var(--tx);font-family:inherit;font-weight:700;font-size:14px;text-align:left;cursor:pointer}
+.fin-sg b{width:26px;height:26px;border-radius:9px;background:var(--ac2);color:var(--ac);display:grid;place-items:center;flex-shrink:0}
+.fin-sg small{flex-basis:100%;margin-left:36px;font-size:12px;font-weight:600;color:var(--tx3);margin-top:-4px}
+.fin-sg.sel{border-style:solid}
+.fin-sg:disabled{opacity:.5}
+.fin-peca{display:flex;align-items:center;gap:8px}
+.fin-peca>span:first-child{flex:1;min-width:0}
+.fin-qtd{display:inline-flex;gap:4px}
+.fin-qtd button{width:30px;height:30px;border-radius:9px;border:1px solid var(--bd);background:var(--sf);color:var(--tx);font-family:inherit;font-weight:700;font-size:17px;cursor:pointer}
+/* fotos com nome */
+.fin-slots{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:8px 0 6px}
+.fin-slot{position:relative;min-height:118px;border-radius:16px;border:2px dashed var(--bd);background:var(--sf);color:var(--tx2);font-family:inherit;font-weight:700;font-size:13px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:10px;text-align:center;cursor:pointer;overflow:hidden}
+.fin-slot i{font-style:normal;font-size:24px;width:44px;height:44px;border-radius:50%;background:var(--ac2);display:grid;place-items:center}
+.fin-slot.tem{border:0;padding:0;cursor:default}
+.fin-slot.tem img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.fin-slot.tem span{position:absolute;left:6px;right:6px;bottom:6px;padding:4px 7px;border-radius:9px;background:rgba(0,0,0,.6);color:#fff;font-size:11.5px;text-align:left}
+.fin-slot-x{position:absolute;top:6px;right:6px;width:28px;height:28px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;cursor:pointer}
+.fin-link-pular{grid-column:1 / -1;justify-self:start}
+.fin-pular{margin-bottom:10px}
+/* fim */
+.fin-resumo{background:var(--sf2);border-radius:16px;padding:6px 12px;margin:8px 0 6px}
+.fr-l{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--bd);font-size:13px}
+.fr-l:last-child{border-bottom:0}
+.fr-l span{color:var(--tx3);font-weight:600;flex-shrink:0}
+.fr-l b{text-align:right;font-weight:700;color:var(--tx);overflow-wrap:anywhere}
+/* rodapé das etapas */
+.fin-rod{display:flex;gap:8px;padding:10px 14px calc(var(--safe-bot) + 12px);border-top:1px solid var(--bd);background:var(--sf)}
+.fin-ant{flex:0 0 auto;min-height:52px;padding:0 14px;border-radius:15px;border:1px solid var(--bd);background:var(--sf2);color:var(--tx2);font-family:inherit;font-weight:700;font-size:14.5px;cursor:pointer}
+.fin-prox{flex:1;min-height:52px;border:0;border-radius:15px;background:linear-gradient(180deg,#17AC69,#0E8A54);color:#fff;font-family:inherit;font-weight:800;font-size:16px;cursor:pointer;
+  box-shadow:0 12px 22px -12px rgba(14,138,84,.85)}
+.fin-prox:disabled{background:var(--sf2);color:var(--tx3);box-shadow:inset 0 0 0 1px var(--bd);cursor:default}
+#ov-fin .fin-final{flex:1;margin-top:0;min-height:52px}
+/* OS concluída */
+.fin-ok{position:fixed;inset:0;z-index:420;display:grid;place-items:center;padding:24px;color:#fff;opacity:0;visibility:hidden;transition:opacity .35s,visibility 0s .35s;
+  background:radial-gradient(70% 46% at 50% 34%,#19B06C 0%,#0C7246 52%,#06402A 100%)}
+.fin-ok.on{opacity:1;visibility:visible;transition:opacity .3s,visibility 0s}
+.fin-ok-cx{text-align:center;max-width:360px}
+.fin-ok-check{width:118px;height:118px;display:block;margin:0 auto}
+.fin-ok-check circle{fill:rgba(255,255,255,.1);stroke:#fff;stroke-width:6}
+.fin-ok-check path{fill:none;stroke:#fff;stroke-width:9;stroke-linecap:round;stroke-linejoin:round}
+@media (prefers-reduced-motion:no-preference){
+  .fin-ok-check circle{stroke-dasharray:315;stroke-dashoffset:315} .fin-ok-check path{stroke-dasharray:90;stroke-dashoffset:90}
+  .fin-ok.on .fin-ok-check circle{animation:finTraco .6s .1s ease-out forwards} .fin-ok.on .fin-ok-check path{animation:finTraco .4s .55s ease-out forwards}
+}
+@keyframes finTraco{to{stroke-dashoffset:0}}
+.fin-ok h2{font-family:'Archivo',sans-serif;font-weight:800;font-size:30px;letter-spacing:-.04em;margin-top:16px}
+.fin-ok p{font:600 14px 'JetBrains Mono',monospace;opacity:.85;margin-top:2px}
+.fin-ok ul{list-style:none;margin:18px 0 0;padding:0;display:flex;flex-direction:column;gap:8px;text-align:left}
+.fin-ok li{padding:10px 14px;border-radius:14px;background:rgba(255,255,255,.13);font-weight:700;font-size:14px}
+.fin-ok-bt{margin-top:18px;height:46px;padding:0 20px;border-radius:14px;border:0;background:#fff;color:#0C7246;font-family:inherit;font-weight:800;font-size:15px;cursor:pointer}
 </style>
 </head>
 <body>
@@ -1226,22 +1342,31 @@ body.dk .ms-sw::after{transform:translateX(20px)}
   </div>
 </div>
 
-<!-- MODAL: FINALIZAR OS -->
+<!-- MODAL: FINALIZAR OS — o atendimento em etapas. Os campos são os de sempre (mesmos ids);
+     só mudam de lugar. Quem grava continua sendo confirmarFin. -->
 <div class="ov" id="ov-fin" onclick="if(event.target===this)fecharFin()">
-  <div class="sheet">
-    <div class="sheet-handle"></div>
-    <button class="sheet-close" onclick="fecharFin()">✕</button>
-    <div class="sheet-head">
-      <div class="sheet-title">✅ Finalizar OS</div>
-      <div class="sheet-sub" id="fin-sub">—</div>
+  <div class="sheet fin-sheet" role="dialog" aria-modal="true" aria-labelledby="fin-titulo">
+    <div class="fin-cab">
+      <button class="fin-x" type="button" onclick="fecharFin()" aria-label="Fechar e continuar depois">✕</button>
+      <div class="fin-tt"><span id="fin-sub">—</span><b id="fin-titulo">Atendimento</b></div>
+      <span class="fin-tempo" id="fin-tempo" title="Tempo no cliente"></span>
+      <button class="fin-ficha" type="button" onclick="finAbrirFicha()">Ficha</button>
     </div>
-    <div class="sheet-body">
-      <div class="alert">Preencha o relatório antes de finalizar. Ficará registrado no sistema.</div>
-
-      <label class="flabel">✏️ O que foi feito? <span style="color:var(--red)">*</span></label>
-      <textarea class="finput" id="fin-sol" placeholder="Ex: Substituída ONU. Sinal normalizado após troca do conector..."></textarea>
-
-      <label class="flabel">📶 Sinal Fibra / Rádio</label>
+    <ol class="fin-passos" id="fin-passos" aria-label="Etapas"></ol>
+    <div class="fin-corpo" id="fin-corpo">
+      <section class="fin-et" data-et="sinal">
+        <h3 class="fin-h">Diagnóstico do sinal</h3>
+        <p class="fin-p" id="fin-sinal-txt">Digite o que o medidor mostra na ONU do cliente.</p>
+        <div class="fin-med " id="fin-med1">
+          <div class="fm-topo"><span class="fm-rot">Potência na ONU</span><span class="fm-sel" id="fin-sel1">aguardando</span></div>
+          <div class="fm-val" id="fin-val1"><input id="fin-dbm1" inputmode="decimal" autocomplete="off" placeholder="-00,0" aria-label="Potência na ONU em dBm"><span>dBm</span></div>
+          <div class="fm-faixa" aria-hidden="true"><i class="r1"></i><i class="a"></i><i class="v"></i><i class="r2"></i><b class="fm-ag" id="fin-ag1"></b></div>
+          <div class="fm-leg" aria-hidden="true"><span style="left:0">-32</span><span style="left:18.5%">-27</span><span style="left:25.9%">-25</span><span style="left:88.9%">-8</span><span style="left:100%">-5</span></div>
+          <div class="fm-dica" id="fin-dica1"></div>
+        </div>
+        <button class="fin-link" type="button" id="fin-semmed" onclick="finSemMedidor()">Sem medidor? Escolha na lista abaixo</button>
+        <div class="fin-lista-sinal">
+        <label class="flabel">📶 Sinal Fibra / Rádio</label>
       <select class="finput" id="fin-sinal">
         <option value="">— Selecione —</option>
         <option>✅ Sinal óptico normal (dentro do padrão)</option>
@@ -1252,23 +1377,30 @@ body.dk .ms-sw::after{transform:translateX(20px)}
         <option>⚠️ Sinal de rádio instável</option>
         <option>— Não se aplica</option>
       </select>
-
-      <label class="flabel">📡 Speedtest (Mbps)</label>
-      <div class="frow2">
-        <div>
-          <input class="finput" type="number" id="fin-down" placeholder="Download" min="0" inputmode="decimal">
-          <div style="font-size:10px;color:var(--tx3);margin-top:3px;text-align:center">Download</div>
         </div>
-        <div>
-          <input class="finput" type="number" id="fin-up" placeholder="Upload" min="0" inputmode="decimal">
-          <div style="font-size:10px;color:var(--tx3);margin-top:3px;text-align:center">Upload</div>
+        <div class="fin-bloco"><span class="fin-rot">Luzes da ONU</span><div class="fin-chips" id="fin-luzes"></div></div>
+      </section>
+      <section class="fin-et" data-et="servico">
+        <h3 class="fin-h" id="fin-serv-tit">O que você encontrou?</h3>
+        <div class="fin-chips" id="fin-causas"></div>
+        <h4 class="fin-h2">O que foi feito</h4>
+        <div class="fin-checks" id="fin-feitos"></div>
+        <div class="fin-med mini" id="fin-med2">
+          <div class="fm-topo"><span class="fm-rot">Medição depois do reparo</span><span class="fm-sel" id="fin-sel2">aguardando</span></div>
+          <div class="fm-val" id="fin-val2"><input id="fin-dbm2" inputmode="decimal" autocomplete="off" placeholder="-00,0" aria-label="Medição depois do reparo em dBm"><span>dBm</span></div>
+          <div class="fm-faixa" aria-hidden="true"><i class="r1"></i><i class="a"></i><i class="v"></i><i class="r2"></i><b class="fm-ag" id="fin-ag2"></b></div>
+          <div class="fm-leg" aria-hidden="true"><span style="left:0">-32</span><span style="left:18.5%">-27</span><span style="left:25.9%">-25</span><span style="left:88.9%">-8</span><span style="left:100%">-5</span></div>
+          <div class="fm-dica" id="fin-dica2"></div>
         </div>
-      </div>
-
-      <label class="flabel">📝 Observações (opcional)</label>
-      <textarea class="finput" id="fin-obs" placeholder="Orientações ao cliente, pendências..."></textarea>
-
-      <!-- PEÇAS UTILIZADAS -->
+        <label class="flabel">✏️ O que foi feito? <span style="color:var(--red)">*</span></label>
+      <textarea class="finput" id="fin-sol" placeholder="Ex: Substituída ONU. Sinal normalizado após troca do conector..."></textarea>
+        <p class="fin-p">O texto se escreve sozinho com os toques. Pode mudar à vontade.</p>
+      </section>
+      <section class="fin-et" data-et="material">
+        <h3 class="fin-h">Material usado</h3>
+        <p class="fin-p">Toque numa sugestão para lançar. A baixa sai do seu estoque quando a OS for finalizada.</p>
+        <div class="fin-sug" id="fin-sug"></div>
+        <!-- PEÇAS UTILIZADAS -->
       <label class="flabel">📦 Peças utilizadas (baixa do seu estoque)</label>
       <div class="mini-add">
         <select class="finput" id="fin-peca-sel"><option value="">— Selecione a peça —</option></select>
@@ -1276,8 +1408,10 @@ body.dk .ms-sw::after{transform:translateX(20px)}
         <button class="mini-btn" type="button" onclick="addPecaFin()">+</button>
       </div>
       <div class="chip-list" id="fin-pecas-list"></div>
-
-      <!-- EQUIPAMENTOS -->
+      </section>
+      <section class="fin-et" data-et="equip">
+        <h3 class="fin-h">Equipamento</h3>
+        <!-- EQUIPAMENTOS -->
       <label class="flabel">📡 Equipamentos instalados <span id="fin-eq-obrig" style="color:var(--red)">*</span></label>
       <div id="fin-eq-dica" style="font-size:11px;color:var(--tx3);margin-bottom:2px">Registre ao menos 1 (MAC ou nº de série) e diga de onde ele veio. Se veio do seu estoque, a baixa sai sozinha.</div>
       <button class="scan-btn" type="button" onclick="abrirScanner()">📷 Escanear MAC / Nº de Série</button>
@@ -1290,24 +1424,49 @@ body.dk .ms-sw::after{transform:translateX(20px)}
       <div class="eq-dica" id="eq-dica" hidden></div>
       <button class="btn-full btn-ghost" type="button" onclick="addEquipFin()" style="margin-top:8px">➕ Adicionar equipamento</button>
       <div class="chip-list" id="fin-equip-list"></div>
-
-      <!-- LOCALIZAÇÃO DA FINALIZAÇÃO -->
-      <label class="flabel">📍 Local da finalização</label>
-      <div class="geo-box" id="fin-geo-box">
-        <div class="geo-status" id="fin-geo-status">📡 Obtendo localização…</div>
-        <button class="geo-retry" type="button" id="fin-geo-retry" onclick="capturarLocalizacao()" style="display:none">↻ Tentar novamente</button>
-      </div>
-
-      <!-- FOTOS DA OS -->
-      <label class="flabel">📸 Fotos da instalação</label>
+      </section>
+      <section class="fin-et" data-et="fotos">
+        <h3 class="fin-h">Fotos</h3>
+        <p class="fin-p" id="fin-fotos-txt"></p>
+        <div class="fin-slots" id="fin-slots"></div>
+        <input type="file" accept="image/*" capture="environment" id="fin-slot-input" style="display:none" onchange="finFotoSlot(this)">
+        <div class="fin-pular" id="fin-pular" hidden>
+          <label class="flabel" for="fin-pular-txt">Por que não dá para fotografar agora?</label>
+          <textarea class="finput" id="fin-pular-txt" rows="2" maxlength="200" placeholder="Ex.: câmera do celular com defeito" oninput="finPularMudou()"></textarea>
+          <div class="fin-p">Vai junto nas observações da OS, para o escritório ver.</div>
+        </div>
+        <!-- FOTOS DA OS -->
+      <label class="flabel">📸 Outras fotos</label>
       <div style="font-size:11px;color:var(--tx3);margin-bottom:8px">Tire fotos dos equipamentos instalados, cabos e do local. Sem limite de fotos.</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px" id="fin-fotos-preview"></div>
       <label style="display:flex;align-items:center;justify-content:center;gap:8px;padding:13px;border:2px dashed var(--bd);border-radius:12px;cursor:pointer;font-size:14px;color:var(--tx2);font-weight:600;background:var(--sf2)">
         <input type="file" accept="image/*" capture="environment" multiple id="fin-foto-input" style="display:none" onchange="adicionarFotos(this)">
         📷 Abrir câmera / galeria
       </label>
-
-      <!-- ASSINATURA DO CLIENTE (OS de estrutura não tem cliente: o bloco some) -->
+      </section>
+      <section class="fin-et" data-et="fim">
+        <h3 class="fin-h">Conferir e finalizar</h3>
+        <div class="fin-resumo" id="fin-resumo"></div>
+        <label class="flabel">📡 Speedtest (Mbps)</label>
+      <div class="frow2">
+        <div>
+          <input class="finput" type="number" id="fin-down" placeholder="Download" min="0" inputmode="decimal">
+          <div style="font-size:10px;color:var(--tx3);margin-top:3px;text-align:center">Download</div>
+        </div>
+        <div>
+          <input class="finput" type="number" id="fin-up" placeholder="Upload" min="0" inputmode="decimal">
+          <div style="font-size:10px;color:var(--tx3);margin-top:3px;text-align:center">Upload</div>
+        </div>
+      </div>
+        <label class="flabel">📝 Observações (opcional)</label>
+      <textarea class="finput" id="fin-obs" placeholder="Orientações ao cliente, pendências..."></textarea>
+        <!-- LOCALIZAÇÃO DA FINALIZAÇÃO -->
+      <label class="flabel">📍 Local da finalização</label>
+      <div class="geo-box" id="fin-geo-box">
+        <div class="geo-status" id="fin-geo-status">📡 Obtendo localização…</div>
+        <button class="geo-retry" type="button" id="fin-geo-retry" onclick="capturarLocalizacao()" style="display:none">↻ Tentar novamente</button>
+      </div>
+        <!-- ASSINATURA DO CLIENTE (OS de estrutura não tem cliente: o bloco some) -->
       <div id="fin-assina-box">
       <label class="flabel">✍️ Assinatura do cliente <span style="color:var(--red)">*</span></label>
       <div style="font-size:11px;color:var(--tx3);margin-bottom:4px">Peça ao cliente para assinar no quadro abaixo com o dedo.</div>
@@ -1320,11 +1479,20 @@ body.dk .ms-sw::after{transform:translateX(20px)}
         <button type="button" onclick="assinaturaLimpar()" style="font-size:12px;padding:6px 12px;border-radius:8px;border:1px solid var(--bd);background:var(--sf2);color:var(--tx);cursor:pointer">🧹 Limpar</button>
       </div>
       </div>
-
-      <button class="btn-full btn-green" id="btn-fin" onclick="confirmarFin()">✅ Confirmar Finalização</button>
-      <button class="btn-full btn-ghost" onclick="fecharFin()" style="margin-top:6px">Cancelar</button>
+      </section>
+    </div>
+    <div class="fin-rod">
+      <button class="fin-ant" id="fin-ant" type="button" onclick="finVoltar()">‹ Voltar</button>
+      <button class="fin-prox" id="fin-prox" type="button" onclick="finAvancar()">Próximo</button>
+      <button class="btn-full btn-green fin-final" id="btn-fin" onclick="finConfirmar()">✅ Confirmar Finalização</button>
     </div>
   </div>
+</div>
+
+<!-- OS CONCLUÍDA -->
+<div class="fin-ok" id="fin-ok" role="status" aria-live="polite" onclick="finOkFechar()">
+  <div class="fin-ok-cx"><svg class="fin-ok-check" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="50"/><path d="M37 62l15 15 31-33"/></svg>
+    <h2>OS concluída</h2><p id="fin-ok-os"></p><ul id="fin-ok-lista"></ul><button type="button" class="fin-ok-bt">Ver a próxima</button></div>
 </div>
 
 <!-- SCANNER FULLSCREEN -->
@@ -1488,6 +1656,8 @@ async function atualizar(manual=false, smart=false){
   _os = data||[];
   await carregarMeuEstoque();
   carregarBaixasRecentes();
+  if(!Object.keys(_assuntosNomes).length) _carregarAssuntos();
+  _finLimparVelhos();
   if(manual){ setTimeout(()=>$('ptr').classList.remove('show'), 500); }
   kpis();
   render();
@@ -2876,7 +3046,7 @@ function _hjAgora(os, p, modo){
       ? `<div class="rota-lock">🔒 Finalize ou reagende a OS #${String(outraExec.numero||0).padStart(4,'0')} antes de iniciar esta</div>`
       : botao('pin', 'Cheguei', `rapidoRota(${os.id},'executando')`, 'azul');
   }
-  else if(['executando','andamento'].includes(st) || modo==='semrota') principal = botao('check', 'Finalizar OS', `abrirFinRota(${os.id})`, 'tinta');
+  else if(['executando','andamento'].includes(st) || modo==='semrota') principal = botao('play', _finTemRascunho(os.id) ? 'Continuar atendimento' : 'Iniciar atendimento', `abrirFinRota(${os.id})`, 'tinta');
   const chips = `<span class="ag-chip pr${nv}">${_PRIO_TXT[nv].replace(/^\S+\s/,'')}</span>`
     + (tp ? `<span class="ag-chip ${tp.cl}">${_escR(tp.rotulo)}</span>` : '')
     + (os.sem_aviso ? `<span class="ag-chip" title="O cliente não é avisado nesta OS">🔕 sem aviso</span>` : '');
@@ -5283,12 +5453,19 @@ function abrirFin(evt, id){
   if(!os) return;
   _aberta = os;
   $('fin-sub').textContent = `OS #${String(os.numero||0).padStart(4,'0')} — ${os.cliente||'—'}`;
+  // voltou para a mesma OS nesta sessão: continua de onde parou (fotos e assinatura inclusive)
+  const mesma = !!(_finOs && _finOs.id === os.id);
+  _finOs = os;
+  if(!mesma){
   $('fin-sol').value=''; $('fin-sinal').value=''; $('fin-down').value=''; $('fin-up').value=''; $('fin-obs').value='';
   // reset peças e equipamentos
   _finPecas = []; _finEquip = [];
   $('fin-peca-qtd').value=''; $('eq-mac').value=''; $('eq-serial').value=''; $('eq-modelo').value=''; $('eq-origem').value='';
   $('eq-dica').hidden=true;
-  popularPecaSelect(); popularOrigemEquip(); renderFinPecas(); renderFinEquip();
+  _finFotos = [];            // as fotos são desta OS (antes passavam de uma OS para a outra)
+  _finNova(os);
+  }
+  popularPecaSelect(); popularOrigemEquip(); renderFinPecas(); renderFinEquip(); _renderFotosThumbs();
   // OS de estrutura (sem cliente): não há assinatura de cliente nem equipamento obrigatório
   _finSemCliente = osDeEstrutura(os);
   const eqOb = $('fin-eq-obrig'), eqDica = $('fin-eq-dica'), assBox = $('fin-assina-box');
@@ -5297,11 +5474,376 @@ function abrirFin(evt, id){
     ? 'OS de estrutura: registre o equipamento de rede que instalou ou trocou, se houver (opcional).'
     : 'Registre ao menos 1 (MAC ou nº de série) e diga de onde ele veio. Se veio do seu estoque, a baixa sai sozinha.';
   if(assBox) assBox.style.display = _finSemCliente ? 'none' : '';
-  _assinaTem = false;
+  if(!mesma){ _assinaTem = false; _finAssinaPronta = false; }
   $('ov-fin').classList.add('open');
-  if(!_finSemCliente) setTimeout(_assinaInit, 180);
+  // a assinatura é preparada quando a etapa Fim aparece (escondido, o quadro nasce 0×0)
   capturarLocalizacao();
+  finIrEtapa(_finEt);
+  _finTempoLigar();
 }
+
+/* ============================================================
+   ATENDIMENTO EM ETAPAS
+   O formulário de finalizar de sempre, em etapas: Sinal, Serviço, Material,
+   Equipamento, Fotos e Fim. Os campos são os mesmos (mesmos ids) e quem grava
+   continua sendo confirmarFin — nada muda no que vai para o banco e para o IXC.
+   O medidor escreve no campo de sinal; a causa e o que foi feito escrevem no
+   "O que foi feito?". Exigências novas só no reparo e na instalação de fibra,
+   cada uma com uma saída. O rascunho (sem fotos e sem assinatura) fica no
+   aparelho até a OS ser finalizada.
+   ============================================================ */
+const FIN_ETAPAS = [ ['sinal','Sinal'], ['servico','Serviço'], ['material','Material'], ['equip','Equip.'], ['fotos','Fotos'], ['fim','Fim'] ];
+let _finOs = null, _finEt = 0, _finTipo = null, _finR = null, _finAssinaPronta = false, _finSlotAtual = null, _finTempoT = null, _finSalvarT = null;
+const FIN_CAUSAS = {
+  reparo: [
+    ['Conector sujo ou danificado', ['Limpei a ponta da fibra', 'Troquei o conector']],
+    ['Drop rompido ou dobrado', ['Refiz a emenda do drop', 'Troquei o drop']],
+    ['ONU com defeito', ['Troquei a ONU', 'Reiniciei e reconfigurei a ONU']],
+    ['Problema na CTO', ['Troquei a porta na CTO', 'Limpei o conector na CTO']],
+    ['Configuração ou Wi-Fi', ['Reconfigurei o roteador', 'Ajustei o Wi-Fi']],
+    ['Equipamento desligado', ['Religuei os equipamentos', 'Orientei o cliente']],
+    ['Problema na rede, fora do cliente', ['Avisei o escritório']],
+  ],
+  reparo_radio: [
+    ['Antena desalinhada', ['Realinhei a antena']],
+    ['Cabo ou conector', ['Troquei o cabo de rede', 'Refiz o conector RJ45']],
+    ['Equipamento com defeito', ['Troquei o equipamento']],
+    ['Configuração ou Wi-Fi', ['Reconfigurei o roteador', 'Ajustei o Wi-Fi']],
+    ['Equipamento desligado', ['Religuei os equipamentos', 'Orientei o cliente']],
+  ],
+};
+const FIN_FEITOS = {
+  instalacao: ['Passei o drop até o cliente', 'Conectorizei a fibra', 'Instalei e autorizei a ONU', 'Instalei e configurei o roteador', 'Testei a navegação com o cliente'],
+  instalacao_radio: ['Instalei a antena', 'Alinhei a antena', 'Instalei e configurei o roteador', 'Testei a navegação com o cliente'],
+  transferencia: ['Retirei os equipamentos do endereço antigo', 'Passei o drop no endereço novo', 'Instalei a ONU e o roteador', 'Testei a navegação com o cliente'],
+  roteador: ['Instalei o roteador', 'Configurei o Wi-Fi', 'Testei a navegação com o cliente'],
+  retirada: ['Retirei a ONU', 'Retirei o roteador', 'Retirei a fonte e os cabos', 'Recolhi o drop'],
+  rede: ['Reparei a fibra', 'Fiz fusão ou emenda', 'Troquei ou ajustei o splitter', 'Organizei a caixa'],
+  outro: ['Verifiquei o sinal', 'Troquei equipamento', 'Reconfigurei os equipamentos', 'Testei com o cliente'],
+};
+// sugestões de material (só o que existe no estoque do técnico; nada entra sem tocar)
+const FIN_SUG = {
+  'reparo': [/conector\s*(sc\/?)?apc/i], 'reparo:Drop rompido ou dobrado': [/drop/i, /conector\s*(sc\/?)?apc/i],
+  'reparo:Problema na CTO': [/conector\s*(sc\/?)?apc/i, /adaptador/i], 'reparo:ONU com defeito': [],
+  instalacao: [/drop/i, /conector\s*(sc\/?)?apc/i, /fecho|fita de cintar|suporte sip|esticador|bucha|parafuso/i],
+  transferencia: [/drop/i, /conector\s*(sc\/?)?apc/i, /fecho|fita de cintar|suporte sip|esticador/i],
+  roteador: [/cabo de rede|utp/i, /rj45/i], instalacao_radio: [/fonte poe/i, /cabo de rede|utp/i, /rj45/i],
+  reparo_radio: [/cabo de rede|utp/i, /rj45/i, /fonte poe/i], rede: [/drop/i, /conector\s*(sc\/?)?apc/i, /caixa de emenda|splitter/i],
+};
+const FIN_LUZES = ['Tudo normal', 'PON piscando', 'LOS aceso', 'Sem energia'];
+// o que cada tipo pede a mais; tipo desconhecido fica com as regras de antes
+function _finRegras(){
+  const k = _finTipo && _finTipo.chave;
+  return {
+    medidor: !(k && /radio/.test(k)) && k !== 'retirada' && k !== 'roteador',
+    exigeSinal: k === 'reparo' || k === 'instalacao',
+    exigeDepois: k === 'reparo',
+    fotos: k === 'reparo' ? ['O que foi trocado ou reparado', 'ONU com as luzes', 'Medição do sinal']
+         : k === 'instalacao' ? ['Porta usada na CTO', 'ONU instalada com as luzes', 'Medição do sinal'] : [],
+  };
+}
+function _finNova(os){
+  const opMed = $('fin-sinal').querySelector('option[data-medido]'); if(opMed) opMed.remove();   // a medição era da outra OS
+  _finTipo = _tipoOS(os);                       // o tipo fica congelado na abertura
+  _finR = { dbm1:null, dbm2:null, semMed:false, luzes:'', causa:'', feitos:[], solManual:false, pular:'' };
+  _finEt = 0;
+  _finRestaurar(os.id);
+  _finMontar();
+}
+/* ---- rascunho no aparelho (sem fotos e sem assinatura) ---- */
+const _finChave = id => 'mtec_fin_' + id;
+function _finTemRascunho(id){
+  if(_finOs && _finOs.id === id && _finR && (_finEt > 0 || $('fin-sol').value.trim())) return true;
+  try{ return !!localStorage.getItem(_finChave(id)); }catch(e){ return false; }
+}
+function _finSalvar(){
+  if(!_finOs || !_finR) return;
+  const d = { em: Date.now(), et: _finEt, r: _finR, sol: $('fin-sol').value, sinal: $('fin-sinal').value, down: $('fin-down').value, up: $('fin-up').value,
+    obs: $('fin-obs').value, pecas: _finPecas, equip: _finEquip };
+  if(!d.et && !d.sol.trim() && !d.pecas.length && !d.equip.length && d.r.dbm1 == null && !d.r.feitos.length && !d.r.causa) return;
+  try{ localStorage.setItem(_finChave(_finOs.id), JSON.stringify(d)); }catch(e){}
+}
+function _finSalvarLogo(){ clearTimeout(_finSalvarT); _finSalvarT = setTimeout(_finSalvar, 400); }
+function _finRestaurar(id){
+  let d = null;
+  try{ d = JSON.parse(localStorage.getItem(_finChave(id)) || 'null'); }catch(e){}
+  if(!d || Date.now() - (d.em || 0) > 4 * 86400000) return false;
+  _finR = { ..._finR, ...(d.r || {}) }; _finEt = Math.min(Math.max(0, d.et|0), FIN_ETAPAS.length - 1);
+  $('fin-sol').value = d.sol || ''; $('fin-down').value = d.down || ''; $('fin-up').value = d.up || ''; $('fin-obs').value = d.obs || '';
+  if(d.sinal){ if(_finR.dbm1 != null || _finR.dbm2 != null) _finSinalOpcao(); if(![...$('fin-sinal').options].some(o => o.value === d.sinal)) _finSinalOpcao(d.sinal); $('fin-sinal').value = d.sinal; }
+  // peças: só o que ainda cabe no estoque de agora
+  _finPecas = [];
+  (d.pecas || []).forEach(p => { const e = _meuEstoque.find(x => x.peca_id === p.peca_id); if(e){ const q = Math.min(p.qtd|0, e.qtd); if(q > 0) _finPecas.push({ ...p, qtd: q }); } });
+  _finEquip = (d.equip || []).filter(e => !e.peca_id || _meuEstoque.some(x => x.peca_id === e.peca_id));
+  if(_finEt > 0) toast('📝 Atendimento retomado de onde parou. As fotos e a assinatura precisam ser feitas de novo.', 4500);
+  return true;
+}
+function _finLimparRascunho(id){ try{ localStorage.removeItem(_finChave(id)); }catch(e){} }
+// rascunho de OS que já não está ativa sai do aparelho
+function _finLimparVelhos(){
+  try{
+    for(let i = localStorage.length - 1; i >= 0; i--){
+      const k = localStorage.key(i); if(!k || !k.startsWith('mtec_fin_')) continue;
+      const os = (_os || []).find(o => String(o.id) === k.slice(9));
+      if(!os || !ST_ATIVAS.includes(os.status)) localStorage.removeItem(k);
+    }
+  }catch(e){}
+}
+/* ---- montagem das etapas para o tipo da OS ---- */
+function _finMontar(){
+  const reg = _finRegras(), k = (_finTipo && _finTipo.chave) || 'outro';
+  $('fin-titulo').textContent = _finTipo ? _finTipo.rotulo : 'Atendimento';
+  // sinal
+  $('fin-med1').hidden = !reg.medidor; $('fin-semmed').hidden = !reg.medidor;
+  $('fin-sinal-txt').textContent = reg.medidor ? 'Digite o que o medidor mostra na ONU do cliente.' : 'Escolha na lista como está o sinal.';
+  $('fin-luzes').closest('.fin-bloco').hidden = !reg.medidor;
+  $('fin-luzes').innerHTML = FIN_LUZES.map(l => `<button type="button" class="fin-op ${_finR.luzes === l ? 'sel' : ''}" onclick="finLuz(this)" data-v="${_escR(l)}">${_escR(l)}</button>`).join('');
+  // serviço
+  const causas = FIN_CAUSAS[k];
+  $('fin-serv-tit').textContent = causas ? 'O que você encontrou?' : 'O que foi feito';
+  $('fin-causas').hidden = !causas;
+  $('fin-causas').innerHTML = (causas || []).map(([c]) => `<button type="button" class="fin-op ${_finR.causa === c ? 'sel' : ''}" onclick="finCausa(this)" data-v="${_escR(c)}">${_escR(c)}</button>`).join('');
+  document.querySelector('[data-et="servico"] .fin-h2').hidden = !causas;
+  _finFeitosRender();
+  $('fin-med2').hidden = !(reg.medidor && reg.exigeDepois);
+  ['1','2'].forEach(n => { $('fin-dbm' + n).value = _finR['dbm' + n] == null ? '' : String(_finR['dbm' + n]).replace('.', ','); _finMedidor(+n); });
+  // fotos
+  $('fin-fotos-txt').textContent = reg.fotos.length ? `Exigidas para ${_finTipo.rotulo.toLowerCase()}. Toque em cada uma para abrir a câmera.` : 'Tire fotos dos equipamentos, dos cabos e do local. Sem limite.';
+  $('fin-pular-txt').value = _finR.pular || ''; $('fin-pular').hidden = !_finR.pular;
+  _finSlotsRender(); _finSugestoes();
+}
+function _finFeitosRender(){
+  const k = (_finTipo && _finTipo.chave) || 'outro', causas = FIN_CAUSAS[k];
+  let lista = causas ? ((causas.find(c => c[0] === _finR.causa) || [null, []])[1]) : (FIN_FEITOS[k] || FIN_FEITOS.outro);
+  lista = [...new Set([...lista, ..._finR.feitos])];
+  $('fin-feitos').innerHTML = !lista.length ? `<p class="fin-p">${causas ? 'Toque na causa para ver o que fazer.' : ''}</p>`
+    : lista.map(f => `<button type="button" class="fin-ck ${_finR.feitos.includes(f) ? 'sel' : ''}" onclick="finFeito(this)" data-v="${_escR(f)}"><i aria-hidden="true">✓</i>${_escR(f)}</button>`).join('');
+}
+/* ---- medidor: as mesmas faixas do app (_potCls) ---- */
+function _finLerDbm(txt){
+  let t = String(txt || '').trim().replace(',', '.').replace(/[−–]/g, '-').replace(/\s+/g, '');
+  if(!/^-?\d+(\.\d+)?$/.test(t)) return null;
+  let v = parseFloat(t);
+  if(v > 0) v = -v;                                  // teclado sem o sinal de menos: a potência na ONU é negativa
+  if(v === 0 || v < -50) return null;
+  return Math.round(v * 100) / 100;
+}
+function _finMedidor(n){
+  const v = _finR['dbm' + n], c = _potCls(v);
+  const pos = v == null ? 50 : Math.min(100, Math.max(0, (v + 32) / 27 * 100));
+  const ag = $('fin-ag' + n); ag.style.left = pos + '%'; ag.classList.toggle('on', v != null);
+  $('fin-val' + n).className = 'fm-val ' + (v == null ? '' : c);
+  const sel = $('fin-sel' + n); sel.className = 'fm-sel ' + (v == null ? '' : c);
+  sel.textContent = v == null ? 'aguardando' : ({ bad: v >= -8 ? 'alto demais' : 'crítico', warn: 'no limite', ok: 'dentro do padrão' })[c];
+  const d = $('fin-dica' + n), digitado = $('fin-dbm' + n).value.trim();
+  const semSinal = v != null && digitado && !/^[-−–]/.test(digitado) ? ` Lido como ${String(v).replace('.', ',')} dBm.` : '';
+  d.className = 'fm-dica ' + (v == null ? '' : c);
+  d.textContent = v == null ? (n === 1 ? 'Verde é o padrão. Fora dele, o app avisa o que fazer.' : 'Meça de novo depois do reparo.')
+    : c === 'bad' ? (v >= -8 ? 'Sinal alto demais: use um atenuador.' : 'Sinal fraco: limpe ou troque o conector.') + semSinal
+    : c === 'warn' ? 'No limite: confira conectores e emendas.' + semSinal : 'Sinal bom.' + semSinal;
+}
+// o número vai no próprio campo de sinal (mesma coluna de sempre), com o texto da faixa
+function _finSinalOpcao(texto){
+  const sel = $('fin-sinal'); let op = sel.querySelector('option[data-medido]');
+  const v = _finR.dbm2 != null ? _finR.dbm2 : _finR.dbm1;
+  let txt = texto || null;
+  if(!txt && v != null){
+    const c = _potCls(v);
+    const base = c === 'ok' ? '✅ Sinal óptico normal (dentro do padrão)' : c === 'warn' ? '⚠️ Sinal óptico baixo (atenuação alta)'
+      : v >= -8 ? '⚠️ Sinal óptico alto (acima do padrão)' : '❌ Sinal óptico crítico (sem sinal)';
+    txt = `${base} · ${v.toFixed(1).replace('.', ',')} dBm`;
+  }
+  if(!txt){ if(op){ if(sel.value === op.value) sel.value = ''; op.remove(); } return; }
+  if(!op){ op = document.createElement('option'); op.dataset.medido = '1'; sel.insertBefore(op, sel.options[1] || null); }
+  op.value = op.textContent = txt; sel.value = txt;
+}
+function _finCompor(){
+  // minúscula só no começo de palavra comum (LOS, PON e ONU ficam como estão)
+  const r = _finR, partes = [], min = t => /^[A-ZÀ-Ú][a-zà-ú]/.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t;
+  if(r.causa) partes.push(r.causa + (r.feitos.length ? ': ' + r.feitos.map(min).join(', ') : '') + '.');
+  else if(r.feitos.length) partes.push(r.feitos.join('; ') + '.');
+  if(r.luzes) partes.push('ONU: ' + min(r.luzes) + '.');
+  const f = v => v.toFixed(1).replace('.', ',');
+  if(r.dbm1 != null && r.dbm2 != null) partes.push(`Sinal ${f(r.dbm1)} → ${f(r.dbm2)} dBm.`);
+  else if(r.dbm1 != null) partes.push(`Sinal ${f(r.dbm1)} dBm.`);
+  return partes.join(' ');
+}
+function _finRecompor(){ if(!_finR.solManual) $('fin-sol').value = _finCompor(); finAtualizarRodape(); _finSalvarLogo(); }
+document.addEventListener('input', e => {
+  const id = e.target && e.target.id;
+  if(id === 'fin-dbm1' || id === 'fin-dbm2'){
+    const n = id === 'fin-dbm1' ? 1 : 2; _finR['dbm' + n] = _finLerDbm(e.target.value); _finR.semMed = false;
+    _finMedidor(n); _finSinalOpcao(); _finRecompor();
+  } else if(id === 'fin-sol'){ _finR && (_finR.solManual = !!e.target.value.trim()); finAtualizarRodape(); _finSalvarLogo(); }
+  else if(e.target && e.target.closest && e.target.closest('#ov-fin')){ finAtualizarRodape(); _finSalvarLogo(); }
+});
+document.addEventListener('change', e => { if(e.target && e.target.closest && e.target.closest('#ov-fin')){ finAtualizarRodape(); _finSalvarLogo(); } });
+document.addEventListener('click', e => { if(e.target && e.target.closest && e.target.closest('#ov-fin')) setTimeout(() => { if($('ov-fin').classList.contains('open')){ finAtualizarRodape(); _finSalvarLogo(); } }, 0); });
+function finSemMedidor(){
+  _finR.dbm1 = null; _finR.dbm2 = null; _finR.semMed = true; $('fin-dbm1').value = ''; $('fin-dbm2').value = '';
+  _finMedidor(1); _finMedidor(2); _finSinalOpcao(); _finRecompor();
+  const s = $('fin-sinal'); s.focus(); s.scrollIntoView({ block:'center', behavior:'smooth' });
+}
+function finLuz(b){ _finR.luzes = _finR.luzes === b.dataset.v ? '' : b.dataset.v; document.querySelectorAll('#fin-luzes .fin-op').forEach(x => x.classList.toggle('sel', x.dataset.v === _finR.luzes)); _finRecompor(); }
+function finCausa(b){
+  _finR.causa = _finR.causa === b.dataset.v ? '' : b.dataset.v;
+  document.querySelectorAll('#fin-causas .fin-op').forEach(x => x.classList.toggle('sel', x.dataset.v === _finR.causa));
+  const k = (_finTipo && _finTipo.chave) || '', permitidos = ((FIN_CAUSAS[k] || []).find(c => c[0] === _finR.causa) || [null, []])[1];
+  _finR.feitos = _finR.feitos.filter(f => permitidos.includes(f));
+  _finFeitosRender(); _finSugestoes(); _finRecompor();
+}
+function finFeito(b){ const v = b.dataset.v, i = _finR.feitos.indexOf(v); if(i >= 0) _finR.feitos.splice(i, 1); else _finR.feitos.push(v); b.classList.toggle('sel', i < 0); _finRecompor(); }
+/* ---- material: sugestões e quantidade ---- */
+function _finSugestoes(){
+  const el = $('fin-sug'); if(!el || !_finR) return;
+  const k = (_finTipo && _finTipo.chave) || 'outro';
+  const regs = FIN_SUG[k + ':' + _finR.causa] || FIN_SUG[k] || [];
+  const itens = _meuEstoque.filter(p => !p.equip && regs.some(r => r.test(p.nome)));
+  el.innerHTML = itens.length ? itens.map(p => { const ja = _finPecas.find(x => x.peca_id === p.peca_id), d = _dispFin(p.peca_id);
+      return `<button type="button" class="fin-sg ${ja ? 'sel' : ''}" onclick="finSugerida(${p.peca_id})" ${d > 0 ? '' : 'disabled'}><b>＋</b>${_escR(p.nome)}<small>${ja ? ja.qtd + ' lançado' + (ja.qtd > 1 ? 's' : '') + ' · ' : ''}${d} ${_escR(p.unidade)} no estoque</small></button>`; }).join('')
+    : `<p class="fin-p">Sem sugestão para este tipo. Use a lista abaixo.</p>`;
+}
+function finSugerida(id){
+  const p = _meuEstoque.find(x => x.peca_id === id); if(!p) return;
+  if(_dispFin(id) < 1){ toast(`⚠️ Você não tem mais ${p.nome} no seu estoque.`); return; }
+  const ja = _finPecas.find(x => x.peca_id === id);
+  if(ja) ja.qtd += 1; else _finPecas.push({ peca_id:id, qtd:1, nome:p.nome, unidade:p.unidade });
+  popularPecaSelect(); popularOrigemEquip(); renderFinPecas();
+}
+function finPecaPasso(i, d){
+  const p = _finPecas[i]; if(!p) return;
+  if(d > 0 && _dispFin(p.peca_id) < 1){ toast(`⚠️ Você só tem ${p.qtd} ${p.unidade} de ${p.nome}.`); return; }
+  p.qtd += d; if(p.qtd <= 0) _finPecas.splice(i, 1);
+  popularPecaSelect(); popularOrigemEquip(); renderFinPecas();
+}
+/* ---- fotos com nome ---- */
+function _finSlotsRender(){
+  const el = $('fin-slots'); if(!el || !_finR) return;
+  const nomes = _finRegras().fotos;
+  el.innerHTML = nomes.map((n, i) => { const k = _finFotos.findIndex(f => f.slot === n), f = _finFotos[k];
+    return f ? `<div class="fin-slot tem"><img src="${f.dataUrl}" alt=""><span>${_escR(n)}</span><button type="button" class="fin-slot-x" onclick="removerFoto(${k})" aria-label="Tirar a foto" ${f.status === 'up' ? 'disabled' : ''}>✕</button></div>`
+      : `<button type="button" class="fin-slot" onclick="finTirarSlot(${i})"><i aria-hidden="true">📷</i>${_escR(n)}</button>`; }).join('')
+    + (nomes.length ? `<button type="button" class="fin-link fin-link-pular" onclick="finPularFotos()">Não dá para fotografar agora</button>` : '');
+}
+function finTirarSlot(i){ _finSlotAtual = _finRegras().fotos[i]; $('fin-slot-input').click(); }
+function finFotoSlot(input){
+  const f = (input.files || [])[0], slot = _finSlotAtual; input.value = '';
+  if(!f || !slot) return;
+  const reader = new FileReader();
+  reader.onload = async e => {
+    const comprimida = await _comprimirFoto(e.target.result);
+    const kb = Math.round((comprimida.length * 3/4) / 1024);
+    _finFotos = _finFotos.filter(x => x.slot !== slot || x.status === 'up');
+    _finFotos.push({ dataUrl: comprimida, ext:'jpg', status:'pend', key:null, kb, slot });
+    _renderFotosThumbs(); finAtualizarRodape();
+  };
+  reader.readAsDataURL(f);
+}
+function finPularFotos(){ $('fin-pular').hidden = false; $('fin-pular-txt').focus(); }
+function finPularMudou(){ _finR.pular = $('fin-pular-txt').value.trim(); finAtualizarRodape(); _finSalvarLogo(); }
+/* ---- navegação entre as etapas ---- */
+function _finFalta(k){
+  const reg = _finRegras();
+  if(k === 'sinal' && reg.exigeSinal && _finR.dbm1 == null && !$('fin-sinal').value) return 'Digite a medição ou escolha na lista';
+  if(k === 'servico'){
+    if(!$('fin-sol').value.trim()) return 'Descreva o que foi feito';
+    if(reg.exigeDepois && reg.medidor && _finR.dbm1 != null && _potCls(_finR.dbm1) !== 'ok' && _finR.dbm2 == null) return 'Falta a medição depois do reparo';
+  }
+  if(k === 'equip' && _finEquip.length === 0 && !_finSemCliente) return 'Registre ao menos 1 equipamento';
+  if(k === 'fotos' && reg.fotos.length){
+    const faltam = reg.fotos.filter(n => !_finFotos.some(f => f.slot === n)).length;
+    if(faltam && (_finR.pular || '').length < 10) return faltam === 1 ? 'Falta 1 foto' : `Faltam ${faltam} fotos`;
+  }
+  return null;
+}
+function finIrEtapa(i){
+  _finEt = Math.min(Math.max(0, i), FIN_ETAPAS.length - 1);
+  const k = FIN_ETAPAS[_finEt][0];
+  document.querySelectorAll('#ov-fin .fin-et').forEach(sec => sec.classList.toggle('on', sec.dataset.et === k));
+  $('fin-passos').innerHTML = `<li class="feito"><i>✓</i><span>Chegada</span></li>` + FIN_ETAPAS.map(([kk, nome], j) =>
+    `<li class="${j < _finEt ? 'feito' : j === _finEt ? 'atual' : ''}" onclick="finPularPara(${j})"><i>${j < _finEt ? '✓' : j + 2}</i><span>${nome}</span></li>`).join('')
+    + `<b class="fin-trilho" aria-hidden="true"><b style="width:${(_finEt + 1) / FIN_ETAPAS.length * 100}%"></b></b>`;
+  $('fin-corpo').scrollTop = 0;
+  if(k === 'fim'){
+    _finResumo();
+    if(!_finSemCliente && !_finAssinaPronta){ _finAssinaPronta = true; requestAnimationFrame(() => requestAnimationFrame(_assinaInit)); }
+  }
+  if(k === 'material') _finSugestoes();
+  finAtualizarRodape(); _finSalvarLogo();
+}
+function finAtualizarRodape(){
+  if(!_finR || !$('ov-fin').classList.contains('open')) return;
+  const k = FIN_ETAPAS[_finEt][0], ultima = k === 'fim', falta = _finFalta(k);
+  $('fin-ant').style.visibility = _finEt > 0 ? '' : 'hidden';
+  const px = $('fin-prox'); px.hidden = ultima; $('btn-fin').hidden = !ultima;
+  if(!ultima){
+    px.disabled = !!falta;
+    px.innerHTML = falta ? `🔒 ${_escR(falta)}` : `Próximo: ${FIN_ETAPAS[_finEt + 1][1].replace('Equip.', 'Equipamento')} ›`;
+  }
+}
+function finAvancar(){ const f = _finFalta(FIN_ETAPAS[_finEt][0]); if(f){ toast('⚠️ ' + f); return; } finIrEtapa(_finEt + 1); }
+function finVoltar(){ if(_finEt > 0) finIrEtapa(_finEt - 1); }
+function finPularPara(j){
+  if(j <= _finEt){ finIrEtapa(j); return; }
+  for(let i = _finEt; i < j; i++){ const f = _finFalta(FIN_ETAPAS[i][0]); if(f){ finIrEtapa(i); toast('⚠️ ' + f); return; } }
+  finIrEtapa(j);
+}
+function _finResumo(){
+  const r = _finR, f = v => v.toFixed(1).replace('.', ',');
+  const sinal = r.dbm1 != null ? (r.dbm2 != null ? `${f(r.dbm1)} → ${f(r.dbm2)} dBm` : `${f(r.dbm1)} dBm`) : ($('fin-sinal').value || '—');
+  const pecas = _finPecas.map(p => `${p.qtd}× ${p.nome}`).join(', ') || 'nenhum';
+  const fotos = _finFotos.length + (_finRegras().fotos.length && _finR.pular ? ' (com justificativa)' : '');
+  const linha = (a, b) => `<div class="fr-l"><span>${a}</span><b>${_escR(String(b))}</b></div>`;
+  $('fin-resumo').innerHTML = linha('Feito', $('fin-sol').value.trim() || '—') + linha('Sinal', sinal) + linha('Material', pecas)
+    + linha('Equipamentos', _finEquip.length || 'nenhum') + linha('Fotos', fotos) + (_finTempoTexto() ? linha('No cliente', _finTempoTexto()) : '');
+}
+// a justificativa das fotos vai nas observações (mesma coluna de sempre), na mesma gravação
+function _finObsComJustificativa(){
+  const reg = _finRegras(), j = (_finR && _finR.pular) || '';
+  if(!reg.fotos.length || j.length < 10) return;
+  const faltam = reg.fotos.filter(n => !_finFotos.some(f => f.slot === n));
+  if(!faltam.length) return;
+  const txt = `Fotos não tiradas (${faltam.join(', ')}): ${j}`, o = $('fin-obs');
+  if(!o.value.includes(txt)) o.value = (o.value.trim() ? o.value.trim() + '\n' : '') + txt;
+}
+/* ---- Finalizar: o mesmo confirmarFin de sempre ---- */
+async function finConfirmar(){
+  if(!_finOs) return;
+  if($('btn-fin').disabled) return;
+  _aberta = _os.find(o => o.id === _finOs.id) || _finOs;    // a ficha aberta no meio do caminho zera _aberta
+  for(const [k] of FIN_ETAPAS){ const f = _finFalta(k); if(f){ finPularPara(FIN_ETAPAS.findIndex(e => e[0] === k)); return; } }
+  _finObsComJustificativa();
+  const id = _finOs.id, numero = _finOs.numero, baixa = _finPecas.length + _finEquip.filter(e => e.peca_id).length, nFotos = _finFotos.length;
+  await confirmarFin();
+  const os = (_os || []).find(o => o.id === id);
+  if(os && ['finalizada','concluida'].includes(os.status)){
+    _finLimparRascunho(id); _finOs = null; _finR = null;
+    finOkMostrar(numero, baixa, nFotos);
+  }
+}
+function finAbrirFicha(){ if(_finOs) abrirDet(_finOs.id); }
+/* ---- tempo no cliente (desde o "Cheguei") ---- */
+function _finTempoTexto(){
+  const os = _finOs && ((_os || []).find(o => o.id === _finOs.id) || _finOs);
+  const t = os && os.executando_em ? Date.parse(os.executando_em) : NaN;
+  if(isNaN(t)) return '';
+  const m = Math.max(0, Math.round((Date.now() - t) / 60000));
+  return m >= 60 ? Math.floor(m / 60) + 'h' + String(m % 60).padStart(2, '0') : m + ' min';
+}
+function _finTempoLigar(){ _finTempoDesligar(); const pintar = () => { $('fin-tempo').textContent = _finTempoTexto(); }; pintar(); _finTempoT = setInterval(pintar, 30000); }
+function _finTempoDesligar(){ clearInterval(_finTempoT); _finTempoT = null; }
+/* ---- OS concluída ---- */
+let _finOkT = null;
+function finOkMostrar(numero, baixa, nFotos){
+  $('fin-ok-os').textContent = `OS #${String(numero || 0).padStart(4, '0')}`;
+  const itens = ['Relatório, assinatura e local salvos'];
+  if(baixa) itens.push(`Baixa no seu estoque: ${baixa} ${baixa === 1 ? 'item' : 'itens'}`);
+  if(nFotos) itens.push(`Enviando ${nFotos} ${nFotos === 1 ? 'foto' : 'fotos'}`);
+  $('fin-ok-lista').innerHTML = itens.map(t => `<li>✓ ${_escR(t)}</li>`).join('');
+  $('fin-ok').classList.add('on');
+  clearTimeout(_finOkT); _finOkT = setTimeout(finOkFechar, 3500);
+}
+function finOkFechar(){ clearTimeout(_finOkT); $('fin-ok').classList.remove('on'); if(_view !== 'rota') trocarView('rota'); }
 
 /* ---- GEOLOCALIZAÇÃO ---- */
 function capturarLocalizacao(){
@@ -5338,7 +5880,7 @@ function abrirFinDet(){
   abrirFin(null, id);
 }
 
-function fecharFin(){ $('ov-fin').classList.remove('open'); }
+function fecharFin(){ $('ov-fin').classList.remove('open'); _finSalvar(); _finTempoDesligar(); }
 
 /* ---- PEÇAS UTILIZADAS ---- */
 // quanto ainda sobra da peça no estoque do técnico, descontando o que já foi
@@ -5372,10 +5914,12 @@ function addPecaFin(){
 function removePecaFin(i){ _finPecas.splice(i,1); popularPecaSelect(); popularOrigemEquip(); renderFinPecas(); }
 function renderFinPecas(){
   const el = $('fin-pecas-list');
-  el.innerHTML = _finPecas.map((p,i)=>`<div class="chip">
+  el.innerHTML = _finPecas.map((p,i)=>`<div class="chip fin-peca">
     <span>📦 <b>${p.qtd}</b> ${_escR(p.unidade)} — ${_escR(p.nome)}</span>
-    <button class="x" type="button" onclick="removePecaFin(${i})">✕</button>
+    <span class="fin-qtd"><button type="button" onclick="finPecaPasso(${i},-1)" aria-label="Uma a menos">−</button><button type="button" onclick="finPecaPasso(${i},1)" aria-label="Uma a mais">+</button></span>
+    <button class="x" type="button" onclick="removePecaFin(${i})" aria-label="Tirar">✕</button>
   </div>`).join('');
+  if(typeof _finSugestoes === 'function') _finSugestoes();
 }
 
 /* ---- EQUIPAMENTOS ---- */
@@ -5873,7 +6417,8 @@ function adicionarFotos(input){
 function _renderFotosThumbs(){
   const el = $('fin-fotos-preview');
   if(!el) return;
-  el.innerHTML = _finFotos.map((f,i)=>`
+  if(typeof _finSlotsRender === 'function') _finSlotsRender();
+  el.innerHTML = _finFotos.map((f,i)=> f.slot ? '' : `
     <div class="foto-thumb">
       <img src="${f.dataUrl}" onclick="verFotoFull('${i}')">
       <button class="foto-del" onclick="removerFoto(${i})" ${f.status==='up'?'disabled':''}>✕</button>
