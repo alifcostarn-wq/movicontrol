@@ -5531,15 +5531,27 @@ const FIN_SUG = {
   reparo_radio: [/cabo de rede|utp/i, /rj45/i, /fonte poe/i], rede: [/drop/i, /conector\s*(sc\/?)?apc/i, /caixa de emenda|splitter/i],
 };
 const FIN_LUZES = ['Tudo normal', 'PON piscando', 'LOS aceso', 'Sem energia'];
-// o que cada tipo pede a mais; tipo desconhecido fica com as regras de antes
+// o que cada tipo pede a mais (sempre com uma saída: a lista de sinal ou a justificativa
+// das fotos). OS sem assunto, de tipo desconhecido, fica com as regras de antes.
+// As fotos são todas de depois do serviço: a câmera abre na etapa Fotos.
+const FIN_FOTOS = {
+  reparo:           ['O que foi trocado ou reparado', 'ONU com as luzes', 'Medição do sinal'],
+  instalacao:       ['Porta usada na CTO', 'ONU instalada com as luzes', 'Medição do sinal'],
+  transferencia:    ['Porta usada na CTO', 'ONU instalada com as luzes', 'Medição do sinal'],
+  reparo_radio:     ['O que foi trocado ou reparado', 'Antena e equipamentos com as luzes'],
+  instalacao_radio: ['Antena instalada', 'Roteador com as luzes'],
+  roteador:         ['Roteador instalado com as luzes', 'Teste de velocidade'],
+  retirada:         ['Equipamentos retirados'],
+  rede:             ['Local do serviço', 'Serviço feito'],
+};
 function _finRegras(){
   const k = _finTipo && _finTipo.chave;
   return {
     medidor: !(k && /radio/.test(k)) && k !== 'retirada' && k !== 'roteador',
-    exigeSinal: k === 'reparo' || k === 'instalacao',
+    // fibra: medição em dBm ou a lista; rádio: a lista de sinal de rádio
+    exigeSinal: ['reparo', 'instalacao', 'transferencia', 'reparo_radio', 'instalacao_radio'].includes(k),
     exigeDepois: k === 'reparo',
-    fotos: k === 'reparo' ? ['O que foi trocado ou reparado', 'ONU com as luzes', 'Medição do sinal']
-         : k === 'instalacao' ? ['Porta usada na CTO', 'ONU instalada com as luzes', 'Medição do sinal'] : [],
+    fotos: FIN_FOTOS[k] || [],
   };
 }
 function _finNova(os){
@@ -5744,7 +5756,7 @@ function finPularMudou(){ _finR.pular = $('fin-pular-txt').value.trim(); finAtua
 /* ---- navegação entre as etapas ---- */
 function _finFalta(k){
   const reg = _finRegras();
-  if(k === 'sinal' && reg.exigeSinal && _finR.dbm1 == null && !$('fin-sinal').value) return 'Digite a medição ou escolha na lista';
+  if(k === 'sinal' && reg.exigeSinal && _finR.dbm1 == null && !$('fin-sinal').value) return reg.medidor ? 'Digite a medição ou escolha na lista' : 'Escolha na lista como está o sinal';
   if(k === 'servico'){
     if(!$('fin-sol').value.trim()) return 'Descreva o que foi feito';
     if(reg.exigeDepois && reg.medidor && _finR.dbm1 != null && _potCls(_finR.dbm1) !== 'ok' && _finR.dbm2 == null) return 'Falta a medição depois do reparo';
