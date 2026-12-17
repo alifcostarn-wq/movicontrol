@@ -832,6 +832,13 @@ body.dk .ms-sw::after{transform:translateX(20px)}
 .sheet{border-radius:24px 24px 0 0}
 .btn-full{border-radius:14px}
 
+/* ---- SEM SINAL ---- */
+.off-aviso{display:block;padding:8px 14px;background:var(--amb-bg);color:var(--amb);border-bottom:1px solid var(--bd);font-size:12.5px;line-height:1.4;flex-shrink:0}
+.off-aviso[hidden]{display:none}
+.off-aviso b{font-weight:800}
+.mp-off{padding:10px 12px;border-radius:14px;background:var(--amb-bg);color:var(--amb);font-size:12.5px;font-weight:600;line-height:1.4;margin-bottom:10px}
+.mp-off[hidden]{display:none}
+
 /* ---- ATENDIMENTO EM ETAPAS (o finalizar de sempre, em tela cheia) ---- */
 #ov-fin{z-index:95}                                     /* GPS, ficha, CTO e leitor abrem por cima */
 body:has(#ov-fin.open) .toast{top:calc(var(--safe-top) + 74px);bottom:auto}   /* com as etapas abertas, o aviso vai para o alto */
@@ -990,6 +997,7 @@ body:has(#ov-fin.open) .toast{top:calc(var(--safe-top) + 74px);bottom:auto}   /*
   <div class="tb-fibras" aria-hidden="true"><b></b></div>
 </div>
 <div class="trj-aviso" id="trj-aviso" role="status" hidden></div>
+<div class="off-aviso" id="off-aviso" role="status" hidden></div>
 
 <div id="main-scroll">
   <div class="content">
@@ -1022,6 +1030,7 @@ body:has(#ov-fin.open) .toast{top:calc(var(--safe-top) + 74px);bottom:auto}   /*
       <div id="rota-map" class="mp-mapa" style="display:none">
         <button id="btn-satelite" onclick="toggleSatelite()" style="position:absolute;top:8px;right:8px;z-index:999;padding:6px 11px;border-radius:9px;border:none;background:rgba(0,0,0,.62);color:#fff;font-size:12px;font-weight:600;cursor:pointer;backdrop-filter:blur(4px)">🛰️ Satélite</button>
       </div>
+      <div class="mp-off" id="mp-off" hidden>📴 Sem sinal: o mapa fica cinza até a internet voltar. As paradas, o Maps e o Waze continuam na tela Hoje.</div>
       <div id="mp-vazio"></div>
       <div id="mp-prox"></div>
       <div id="rota-acoes" style="display:none;gap:8px;margin-bottom:10px">
@@ -1585,6 +1594,8 @@ async function login(){
   const { data: tec } = await sb.from('campo_tecnicos').select('*').eq('user_id', data.user.id).maybeSingle();
   ld(false);
   if(!tec){ err.textContent='Técnico não cadastrado. Fale com o administrador.'; err.classList.add('show'); await sb.auth.signOut({ scope:'local' }); return; }
+  const tecAntes = await MTDB.ler('tec');
+  if(tecAntes && tecAntes.id !== tec.id) await MTDB.limpar();
   _tec = tec;
   registrarAcesso('login');
   entrar();
@@ -1596,6 +1607,8 @@ async function logout(){
   pararTempoReal();
   if(window.MoviInatividade) MoviInatividade.parar();
   await sb.auth.signOut({ scope:'local' }); _tec=null; _os=[];
+  await MTDB.limpar();                           // as OS guardadas no aparelho saem junto
+  _offFalhou = false; _offAviso();
   $('ls').classList.remove('hide');
 }
 
@@ -1605,13 +1618,9 @@ async function entrar(){
   $('tb-nome').textContent = _tec.nome||'Técnico';
   _avatarTecnico(); attEstadoRede();
   if(localStorage.getItem('mtema')==='dk') document.body.classList.add('dk');
-  // Busca config IXC completa do banco
-  const { data: cfgs } = await sb.from('app_config').select('chave,valor');
-  const cfgMap = Object.fromEntries((cfgs||[]).map(r=>[r.chave,r.valor||'']));
-  _proxyUrl  = cfgMap['campo_proxy_url'] || cfgMap['ixc_proxy_url'] || '';
-  _ixcUrl    = cfgMap['ixc_url']       || '';
-  _ixcToken  = cfgMap['ixc_token']     || '';
-  _ixcUser   = cfgMap['ixc_user']      || '';
+  // cadastro guardado no aparelho (só id, login e nome) para abrir sem sinal
+  MTDB.gravar('tec', { id:_tec.id, user_id:_tec.user_id, nome:_tec.nome });
+  await _carregarConfig();
   await _carregarAssuntos();
   await atualizar(false, false);
   iniciarTempoReal();
@@ -1621,6 +1630,24 @@ async function entrar(){
   trocarView('rota');
 }
 
+/* Config do banco (IXC, proxy das fotos). Sem sinal, só o endereço do proxy vem
+   do que ficou guardado — o token do IXC nunca fica no aparelho. */
+async function _carregarConfig(){
+  const { data: cfgs, error } = await sb.from('app_config').select('chave,valor');
+  if(error || !cfgs){
+    const c = await MTDB.ler('cfg');
+    if(c && c.proxyUrl && !_proxyUrl) _proxyUrl = c.proxyUrl;
+    return false;
+  }
+  const cfgMap = Object.fromEntries((cfgs||[]).map(r=>[r.chave,r.valor||'']));
+  _proxyUrl  = cfgMap['campo_proxy_url'] || cfgMap['ixc_proxy_url'] || '';
+  _ixcUrl    = cfgMap['ixc_url']       || '';
+  _ixcToken  = cfgMap['ixc_token']     || '';
+  _ixcUser   = cfgMap['ixc_user']      || '';
+  MTDB.gravar('cfg', { proxyUrl:_proxyUrl });
+  return true;
+}
+
 /* Saída por inatividade (/inatividade.js): 1 dia sem usar o moviTec. Para o
    registro do trajeto e encerra só a sessão deste aparelho. */
 const INATIV_TEC_MS = 24 * 60 * 60 * 1000;
@@ -1628,6 +1655,7 @@ function inatividadeTec(){
   return { sistema:'moviTec', limiteMs: INATIV_TEC_MS, avisoMs: 10 * 60 * 1000,
     aoSair: async()=>{
       await registrarAcesso('inatividade', true);
+      try{ await MTDB.limpar(); }catch(e){}         // os dados guardados no aparelho saem junto
       try{ trjParar(false); TRJ.os = null; }catch(e){}
       try{ pararTempoReal(); }catch(e){}
       try{ await sb.auth.signOut({ scope:'local' }); }catch(e){}
@@ -1636,22 +1664,144 @@ function inatividadeTec(){
 
 // Verifica sessão ao carregar
 (async ()=>{
-  const { data: { session } } = await sb.auth.getSession();
+  const guardada = _sessaoGuardada();
+  const sessaoP = sb.auth.getSession();
+  // com sessão guardada no aparelho, não espera mais que 4 s: sem sinal, a renovação demora ~25 s
+  const r = guardada ? await Promise.race([sessaoP, new Promise(ok => setTimeout(() => ok(null), 4000))]) : await sessaoP;
+  const session = r && r.data && r.data.session;
   if(session){
     // ficou parado além do limite (app fechado por mais de 1 dia): sai antes de abrir
     if(window.MoviInatividade && MoviInatividade.venceu(INATIV_TEC_MS)){ await MoviInatividade.sairAgora(inatividadeTec()); return; }
-    const { data: tec } = await sb.from('campo_tecnicos').select('*').eq('user_id', session.user.id).maybeSingle();
+    const { data: tec, error: eTec } = await sb.from('campo_tecnicos').select('*').eq('user_id', session.user.id).maybeSingle();
     if(tec){ _tec=tec; registrarAcessoSessao(); await entrar(); return; }
+    if(_ehErroDeRede(eTec) && await _entrarSemRede({ user_id: session.user.id })) return;
+  } else if(guardada && (!r || _ehErroDeRede(r.error))){
+    // sem sinal: abre com o cadastro e as OS guardados; quando a sessão voltar, atualiza
+    if(window.MoviInatividade && MoviInatividade.venceu(INATIV_TEC_MS)){ await MoviInatividade.sairAgora(inatividadeTec()); return; }
+    if(await _entrarSemRede(guardada)){
+      sessaoP.then(rr => { if(rr && rr.data && rr.data.session) _offVoltou(); }).catch(()=>{});
+      return;
+    }
   }
   { const m = window.MoviInatividade && MoviInatividade.mensagemDeSaida(); if(m){ const er=$('l-err'); if(er){ er.textContent=m; er.classList.add('show'); } } }
 })();
+
+/* ============================================================
+   📴 SEM SINAL — o moviTec abre e mostra as OS guardadas
+   O service worker (/movitec-sw.js) guarda o app; aqui ficam guardados no
+   aparelho (IndexedDB) os dados do dia: as OS ativas e as de hoje, o estoque,
+   a rota e os nomes dos assuntos. Só os campos que as telas usam: nada de
+   senha do cliente, login do cliente, token do IXC nem coordenadas das
+   etapas. Tudo é apagado ao sair da conta (e na saída por inatividade).
+   ============================================================ */
+const MTDB = (() => {
+  let p = null;
+  const abrir = () => p || (p = new Promise((ok, falha) => {
+    try{
+      const r = indexedDB.open('movitec', 1);
+      r.onupgradeneeded = () => { const db = r.result;
+        if(!db.objectStoreNames.contains('kv')) db.createObjectStore('kv');
+        if(!db.objectStoreNames.contains('fila')) db.createObjectStore('fila', { keyPath:'id', autoIncrement:true }); };
+      r.onsuccess = () => ok(r.result); r.onerror = () => falha(r.error); r.onblocked = () => falha(new Error('bloqueado'));
+    }catch(e){ falha(e); }
+  }).catch(e => { p = null; throw e; }));
+  const fazer = (loja, modo, fn) => abrir().then(db => new Promise((ok, falha) => {
+    const t = db.transaction(loja, modo), req = fn(t.objectStore(loja));
+    t.oncomplete = () => ok(req ? req.result : undefined); t.onerror = () => falha(t.error); t.onabort = () => falha(t.error);
+  }));
+  return {
+    ler: k => fazer('kv', 'readonly', st => st.get(k)).catch(() => undefined),
+    gravar: (k, v) => fazer('kv', 'readwrite', st => st.put(v, k)).catch(() => {}),
+    limpar: () => fazer('kv', 'readwrite', st => st.clear()).catch(() => {}),
+    fazer,
+  };
+})();
+// só os campos da OS que as telas usam (o select('*') traz mais, como a senha do cliente)
+const OFF_CAMPOS_OS = ['id','numero','cliente','cliente_id','telefone','endereco','referencia','descricao','obs','prioridade','status','data',
+  'tecnico_id','tecnico_nome','assumido_em','executando_em','finalizado_em','reagendamentos','reagendado_em','reagendado_para','reagendado_turno',
+  'sem_aviso','ixc_os_id','ixc_assunto_id','solucao','sinal_fibra','speedtest_down','speedtest_up','pecas'];
+const _offSo = (o, campos) => Object.fromEntries(campos.filter(k => o && o[k] !== undefined).map(k => [k, o[k]]));
+const _ehErroDeRede = e => !!e && /failed to fetch|networkerror|load failed|fetch failed|network request failed|internet|offline|sem resposta|timed? ?out/i.test(String((e && (e.message || e.details)) || e));
+let _offFalhou = false, _offDados = null, _offGuardarT = null;
+function _sessaoGuardada(){
+  try{
+    const ref = new URL(SB_URL).hostname.split('.')[0];
+    const g = JSON.parse(localStorage.getItem('sb-' + ref + '-auth-token') || 'null');
+    const u = g && (g.user || (g.currentSession && g.currentSession.user));
+    return u && u.id ? { user_id: u.id } : null;
+  }catch(e){ return null; }
+}
+function _offGuardar(){
+  clearTimeout(_offGuardarT);
+  _offGuardarT = setTimeout(async () => {
+    if(!_tec) return;
+    const hj = hoje();
+    const os = (_os || []).filter(o => ST_ATIVAS.includes(o.status) || o.data === hj || String(o.finalizado_em || '').slice(0, 10) === hj)
+      .map(o => _offSo(o, OFF_CAMPOS_OS));
+    const rs = _rotaState || {};
+    const parada = p => ({ ..._offSo(p, OFF_CAMPOS_OS), lat:p.lat, lng:p.lng, _distAnt:p._distAnt, _distAcc:p._distAcc, _tempoAcc:p._tempoAcc, _motivo:p._motivo });
+    const rota = (rs.paradas || []).length ? { paradas: rs.paradas.map(parada), semCoord: (rs.semCoord || []).map(o => _offSo(o, OFF_CAMPOS_OS)),
+      start: rs.start ? { lat: rs.start.lat, lng: rs.start.lng, _aprox: !!rs.start._aprox } : null, distTotal: rs.distTotal, tempoTotal: rs.tempoTotal } : null;
+    await MTDB.gravar('dados', { em: (_offDados && _offDados.em) || Date.now(), tec_id: _tec.id, os, rota,
+      estoque: _meuEstoque || [], seriais: (_meusSeriais || []).map(x => ({ peca_id:x.peca_id, serial:x.serial, mac:x.mac })),
+      subEstoque: _subEstoqueId, assuntos: _assuntosNomes || {} });
+  }, 800);
+}
+async function _offCarregar(){
+  const d = await MTDB.ler('dados');
+  if(!d || !_tec || d.tec_id !== _tec.id) return false;
+  _os = d.os || [];
+  _meuEstoque = d.estoque || []; _meusSeriais = d.seriais || []; _subEstoqueId = d.subEstoque || null;
+  if(!Object.keys(_assuntosNomes || {}).length) _assuntosNomes = d.assuntos || {};
+  if(d.rota && !(_rotaState.paradas || []).length)
+    _rotaState = { ..._rotaState, paradas: d.rota.paradas || [], semCoord: d.rota.semCoord || [], start: d.rota.start, distTotal: d.rota.distTotal, tempoTotal: d.rota.tempoTotal, aviso: null };
+  _offDados = { em: d.em };
+  return true;
+}
+async function _entrarSemRede(guardada){
+  const t = await MTDB.ler('tec');
+  if(!t || !guardada || t.user_id !== guardada.user_id) return false;
+  _tec = t; _offFalhou = true;
+  await entrar();
+  return true;
+}
+// o sinal voltou depois de abrir sem rede: config, nomes, OS e tempo real
+async function _offVoltou(){
+  if(!_tec) return;
+  await _carregarConfig();
+  if(!Object.keys(_assuntosNomes || {}).length) await _carregarAssuntos();
+  await atualizar(false, true);
+  iniciarTempoReal();
+}
+function _offAviso(){
+  const sem = !!_tec && (_offFalhou || navigator.onLine === false);
+  const el = $('off-aviso');
+  if(el){
+    el.hidden = !sem;
+    if(sem){
+      const em = _offDados && _offDados.em ? new Date(_offDados.em).toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' }) : '';
+      el.innerHTML = `<b>📴 Sem sinal.</b> ${em ? `Mostrando as OS guardadas às ${em}.` : 'Mostrando as OS que já estavam na tela.'} Assumir, Cheguei e Finalizar ainda precisam de internet.`;
+    }
+  }
+  const mp = $('mp-off'); if(mp) mp.hidden = !sem;
+  document.body.classList.toggle('sem-sinal', sem);
+}
+window.addEventListener('online', () => { _offAviso(); if(_tec) (_offFalhou ? _offVoltou() : atualizar(false, true)); });
+window.addEventListener('offline', _offAviso);
 
 /* ---- DADOS ---- */
 async function atualizar(manual=false, smart=false){
   if(!_tec) return;
   if(manual){ $('ptr').classList.add('show'); }
   const { data, error: eOs } = await sb.from('campo_os').select('*').eq('tecnico_id', _tec.id).order('id',{ascending:false});
-  if(eOs && !data){ if(manual) setTimeout(()=>$('ptr').classList.remove('show'), 500); return; }   // sem rede: fica a lista que já estava
+  if(eOs && !data){                          // sem rede: fica a lista que já estava (ou a guardada no aparelho)
+    if(manual) setTimeout(()=>$('ptr').classList.remove('show'), 500);
+    if(_ehErroDeRede(eOs) || navigator.onLine === false) _offFalhou = true;
+    if(!(_os||[]).length && await _offCarregar()){ kpis(); render(); renderMeuEstoque(); if(_view==='rota') _renderRota(); }
+    _offAviso();
+    return;
+  }
+  _offFalhou = false;
   const antes = new Map((_os||[]).map(o=>[o.id, o]));
   _os = data||[];
   await carregarMeuEstoque();
@@ -1669,6 +1819,7 @@ async function atualizar(manual=false, smart=false){
   const mud = _rotaMudancas(antes);
   if(mud) _rotaRefazer(mud);
   trjAvaliar();
+  _offDados = { em: Date.now() }; _offGuardar(); _offAviso();
 }
 
 /* ---- ROTA QUE SE REFAZ SOZINHA ----
@@ -2767,6 +2918,7 @@ function iniciarTelaRota(){
 let _rotaCalculando = false, _rotaAutoIds = null;
 function _hjAutoRota(){
   if(_rotaCalculando || (_rotaState.paradas||[]).length) return;
+  if(navigator.onLine === false || _offFalhou) return;          // sem sinal não dá para buscar as coordenadas
   const ids = (_os||[]).filter(o=>ST_ATIVAS.includes(o.status)).map(o=>o.id).sort((a,b)=>a-b).join(',');
   if(!ids || ids === _rotaAutoIds) return;
   _rotaAutoIds = ids;
@@ -2908,7 +3060,7 @@ async function calcularRota(opts = {}){
   }finally{
     btn.disabled=false; btn.innerHTML=orig;
     _rotaCalculando = false;
-    _hjCabecalho(); _mapaVazio();
+    _hjCabecalho(); _mapaVazio(); _offGuardar();
   }
 }
 
@@ -2997,8 +3149,9 @@ let _assuntosNomes = {};
 async function _carregarAssuntos(){
   try{
     const { data, error } = await sb.rpc('campo_assuntos_nomes');
-    if(!error && data) _assuntosNomes = Object.fromEntries(data.map(a=>[String(a.id), String(a.assunto||'')]));
+    if(!error && data){ _assuntosNomes = Object.fromEntries(data.map(a=>[String(a.id), String(a.assunto||'')])); return; }
   }catch(e){}
+  if(!Object.keys(_assuntosNomes).length){ const d = await MTDB.ler('dados'); if(d && d.assuntos) _assuntosNomes = d.assuntos; }
 }
 function _tipoOS(os){
   if(!os) return null;
@@ -6586,6 +6739,12 @@ async function confirmarFin(){
     }
   } catch(e){ toast('Erro: '+e.message); }
   finally { btn.disabled=false; btn.innerHTML='✅ Confirmar Finalização'; }
+}
+
+/* abrir sem sinal: o service worker do moviTec guarda o app (escopo só /campo.html;
+   o /sw.js da raiz é o das notificações do MoviApp e fica como está) */
+if('serviceWorker' in navigator && window.isSecureContext){
+  window.addEventListener('load', () => { navigator.serviceWorker.register('/movitec-sw.js', { scope: '/campo.html' }).catch(() => {}); });
 }
 
 // Pull-to-refresh simples
