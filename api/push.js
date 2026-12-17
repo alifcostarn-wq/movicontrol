@@ -239,5 +239,10 @@ module.exports = async function handler(req, res) {
     return res.status(200).json({ ok: true, sent, failed, total: results.length });
   }
 
+  // ── moviTec (técnicos): chave pública e envio da fila (só o banco, com o token dele) ──
+  if (action === 'tec_config' || action === 'tec_enviar') {
+    return require('./_movitec_push.js')(req, res, { action, SUPA_URL, srvH, VAPID_PUB, VAPID_PRIV, VAPID_MAIL });
+  }
+
   return res.status(400).json({ error: 'Ação desconhecida' });
 };

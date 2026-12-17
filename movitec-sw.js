@@ -17,11 +17,14 @@
 
    Mapa: os pedaços que o técnico VIU com sinal ficam guardados (até 600) e
    aparecem quando falta sinal. Nada é baixado antes (as regras do
-   OpenStreetMap proíbem baixar áreas inteiras); com sinal, o pedido é o normal. */
+   OpenStreetMap proíbem baixar áreas inteiras); com sinal, o pedido é o normal.
+
+   Notificações: o servidor só manda o que o técnico precisa saber (e só o
+   número da OS); aqui SEMPRE aparece uma notificação para cada envio. */
 const VERSAO = 'movitec-v3';
 const PAGINA = '/campo.html';
 const LOCAIS = ['/campo.html', '/inatividade.js', '/movitec-favicon.svg', '/movitec-icon.svg', '/movitec-icon-32.png', '/movitec-icon-180.png',
-  '/movitec.webmanifest', '/movitec-icon-192.png', '/movitec-icon-512.png', '/movitec-icon-maskable-512.png'];
+  '/movitec.webmanifest', '/movitec-icon-192.png', '/movitec-icon-512.png', '/movitec-icon-maskable-512.png', '/movitec-badge-96.png'];
 const FONTES_CSS = 'https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap';
 const EXTERNOS = [
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2',
@@ -166,4 +169,32 @@ self.addEventListener('fetch', e => {
   if (u.hostname === 'fonts.gstatic.com') { e.respondWith(guardadoPrimeiro(e)); return; }
   if (/(^|\.)tile\.openstreetmap\.org$/.test(u.hostname)) { e.respondWith(tile(e)); return; }
   // Supabase, satélite, IXC e qualquer outro: direto, sem guardar
+});
+
+// notificação do servidor (OS nova, retirada, mudada…): sempre mostra; o app aberto atualiza a lista
+self.addEventListener('push', e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (err) { d = {}; }
+  const titulo = String(d.titulo || 'moviTec').slice(0, 80);
+  const opcoes = {
+    body: String(d.texto || 'Há novidades nas suas OS. Toque para abrir.').slice(0, 300),
+    icon: '/movitec-icon-192.png', badge: '/movitec-badge-96.png',
+    tag: String(d.tag || 'movitec').slice(0, 64), renotify: true, vibrate: [180, 80, 180],
+    data: { url: PAGINA },
+  };
+  e.waitUntil((async () => {
+    await self.registration.showNotification(titulo, opcoes);
+    const cs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    cs.filter(x => new URL(x.url).pathname === PAGINA).forEach(x => x.postMessage({ tipo: 'movitec-push' }));
+  })());
+});
+// tocou na notificação: abre o moviTec (ou traz para a frente o que já está aberto)
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil((async () => {
+    const cs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const aberto = cs.find(x => new URL(x.url).pathname === PAGINA);
+    if (aberto) { try { await aberto.focus(); } catch (err) {} aberto.postMessage({ tipo: 'movitec-push' }); return; }
+    await self.clients.openWindow(PAGINA);
+  })());
 });

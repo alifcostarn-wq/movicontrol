@@ -1207,6 +1207,8 @@ body:has(#ov-fin.open) .toast{top:calc(var(--safe-top) + 74px);bottom:auto}   /*
       <div class="ms-grupo">
         <button class="ms-it" onclick="toggleTema();renderMais()"><span class="ms-ic"><svg class="ic"><use href="#i-lua"/></svg></span><div><b>Modo escuro</b><small>Para usar à noite</small></div><span class="ms-sw" aria-hidden="true"></span></button>
         <button class="ms-it" id="ms-instalar" onclick="instalarApp()" hidden><span class="ms-ic verde"><svg class="ic"><use href="#i-baixar"/></svg></span><div><b>Instalar o moviTec</b><small id="ms-instalar-sub">Ícone na tela inicial, abre como aplicativo</small></div></button>
+        <button class="ms-it" id="ms-notif" onclick="notifTocar()"><span class="ms-ic" id="ms-notif-ic"><svg class="ic"><use href="#i-sino"/></svg></span><div><b>Notificações</b><small id="ms-notif-sub">OS nova, retirada ou mudada pelo escritório</small></div></button>
+        <button class="ms-it" id="ms-notif-teste" onclick="notifTeste()" hidden><span class="ms-ic"><svg class="ic"><use href="#i-sino"/></svg></span><div><b>Enviar notificação de teste</b><small>Confere se chega neste aparelho</small></div></button>
         <button class="ms-it" onclick="recarregarApp()"><span class="ms-ic"><svg class="ic"><use href="#i-recarregar"/></svg></span><div><b>Recarregar o app</b><small>Busca a versão mais nova</small></div></button>
         <button class="ms-it sair" onclick="logout()"><span class="ms-ic verm"><svg class="ic"><use href="#i-sair"/></svg></span><div><b>Sair da conta</b></div></button>
       </div>
@@ -1247,6 +1249,7 @@ body:has(#ov-fin.open) .toast{top:calc(var(--safe-top) + 74px);bottom:auto}   /*
   <symbol id="i-chave" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2L20 3M16 7l3 3M14 9l2 2"/></symbol>
   <symbol id="i-relogio" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
   <symbol id="i-baixar" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14"/></symbol>
+  <symbol id="i-sino" viewBox="0 0 24 24"><path d="M6.5 16.5v-5a5.5 5.5 0 0 1 11 0v5l1.5 2h-14zM10 20.5a2 2 0 0 0 4 0"/></symbol>
   <symbol id="i-seta" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
 </svg>
 
@@ -1716,6 +1719,7 @@ async function login(){
       await sb.auth.signOut({ scope:'local' }); return;
     }
     await MTDB.limpar(); _mapaApagar();
+    await _notifDesligar(false);                 // os avisos do anterior não chegam mais aqui
   }
   _tec = tec;
   registrarAcesso('login');
@@ -1732,6 +1736,7 @@ async function logout(){
   trjParar(false); TRJ.os = null; trjPintar();
   pararTempoReal();
   if(window.MoviInatividade) MoviInatividade.parar();
+  await _notifDesligar(true);                    // este aparelho para de receber avisos
   await sb.auth.signOut({ scope:'local' }); _tec=null; _os=[];
   await MTDB.limpar(); _fila = []; _mapaApagar(); // as OS, as etapas e o mapa guardados no aparelho saem junto
   _offFalhou = false; _offAviso();
@@ -1751,6 +1756,7 @@ async function entrar(){
   await _filaRecarregar();
   await atualizar(false, false);
   iniciarTempoReal();
+  _notifConferir();
   // saída por inatividade: 1 dia sem usar o app
   if(window.MoviInatividade) MoviInatividade.iniciar(inatividadeTec());
   // Sempre abre na Rota
@@ -1790,6 +1796,7 @@ function inatividadeTec(){
       _mapaApagar();
       try{ trjParar(false); TRJ.os = null; }catch(e){}
       try{ pararTempoReal(); }catch(e){}
+      await _notifDesligar(true);
       try{ await sb.auth.signOut({ scope:'local' }); }catch(e){}
     } };
 }
@@ -3934,9 +3941,117 @@ async function instalarApp(){
 function renderMais(){
   if($('ms-nome')) $('ms-nome').textContent = (_tec && _tec.nome) || 'Técnico';
   const ins = $('ms-instalar'); if(ins) ins.hidden = !_instalarVisivel();
+  renderNotif();
   if($('ms-av') && $('tb-av')) $('ms-av').textContent = $('tb-av').textContent || '–';
   const n = (_os||[]).filter(o=>ST_ATIVAS.includes(o.status)).length, bd = $('ms-bd-os');
   if(bd){ bd.textContent = n; bd.style.display = n ? '' : 'none'; }
+}
+
+/* ---- NOTIFICAÇÕES: avisos do escritório no celular ----
+   Só liga com o toque do técnico aqui em Mais. Quem decide o que avisar é o servidor (OS nova
+   para hoje, retirada, reagendada pelo escritório, mudou de dia, prioridade alta; lembrete de OS
+   em execução há muito tempo). A notificação leva só o número da OS, nada do cliente.
+   No iPhone só funciona com o moviTec instalado na tela de início. */
+const NOTIF_CHAVE = 'mtec_notif';                       // 'on': o técnico ligou neste aparelho
+let _notifCfg = null, _notifOcupado = false;
+const _notifSuporte = () => !!(window.isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window);
+function _notifLigado(){ try{ return localStorage.getItem(NOTIF_CHAVE) === 'on'; }catch(e){ return false; } }
+function _notifMarca(v){ try{ v ? localStorage.setItem(NOTIF_CHAVE, 'on') : localStorage.removeItem(NOTIF_CHAVE); }catch(e){} }
+async function _notifConfig(){
+  if(_notifCfg) return _notifCfg;
+  const r = await _comPrazo(fetch('/api/push', { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ action:'tec_config' }) }), 8000);
+  const j = await r.json().catch(() => ({}));
+  if(!r.ok || !j.ok || !j.key) throw Object.assign(new Error('O servidor das notificações não respondeu. Tente de novo.'), { nosso: true });
+  _notifCfg = { key: j.key, envio: !!j.envio };
+  return _notifCfg;
+}
+function _b64uBytes(t){ const b = atob((t + '='.repeat((4 - t.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, c => c.charCodeAt(0)); }
+const _notifReg = () => navigator.serviceWorker.getRegistration('/campo.html');
+// manda a inscrição deste aparelho ao servidor (se já existe, só atualiza)
+async function _notifRegistrar(sub){
+  const j = sub.toJSON(), k = j.keys || {};
+  const { data, error } = await _comPrazo(sb.rpc('campo_push_registrar', { p_endpoint: j.endpoint, p_p256dh: k.p256dh, p_auth: k.auth, p_aparelho: String(navigator.userAgent || '').slice(0, 160) }), 12000);
+  if(error) throw Object.assign(new Error(_ehErroDeRede(error) ? 'Sem sinal agora. Tente de novo com internet.' : 'O servidor não aceitou a inscrição. Tente de novo.'), { nosso: true });
+  if(data && data.ok === false) throw Object.assign(new Error(data.erro || 'O servidor não aceitou a inscrição.'), { nosso: true });
+}
+function renderNotif(){
+  const sub = $('ms-notif-sub'), ic = $('ms-notif-ic'), teste = $('ms-notif-teste');
+  if(!sub) return;
+  let txt, liga = false;
+  if(!_notifSuporte()) txt = _ehIphone() && !_jaInstalado() ? 'No iPhone: instale o moviTec primeiro (acima)' : 'Este navegador não recebe notificações';
+  else if(Notification.permission === 'denied') txt = 'Bloqueadas no navegador: toque para ver como liberar';
+  else if(_notifLigado() && Notification.permission === 'granted'){ txt = 'Ligadas neste aparelho · toque para desligar'; liga = true; }
+  else txt = 'Toque para ligar: OS nova, retirada ou mudada';
+  sub.textContent = txt;
+  if(ic) ic.classList.toggle('verde', liga);
+  if(teste) teste.hidden = !liga;
+  // desligado: já deixa a chave pronta para o toque (o pedido de permissão precisa vir logo do toque)
+  if(!liga && navigator.onLine !== false && _notifSuporte() && Notification.permission !== 'denied' && !_notifCfg) _notifConfig().catch(() => {});
+}
+async function notifTocar(){
+  if(_notifOcupado) return;
+  if(!_notifSuporte()){
+    if(_ehIphone() && !_jaInstalado()) toast('No iPhone: instale o moviTec (Compartilhar □↑ → "Adicionar à Tela de Início"), abra pelo ícone e ligue aqui.', 7000);
+    else toast('Este navegador não recebe notificações. Use o Chrome ou instale o moviTec.', 4500);
+    return;
+  }
+  if(_notifLigado() && Notification.permission === 'granted'){
+    if(!confirm('Desligar as notificações neste aparelho?')) return;
+    _notifOcupado = true;
+    try{ await _notifDesligar(true); toast('🔕 Notificações desligadas neste aparelho.', 3000); } finally { _notifOcupado = false; renderNotif(); }
+    return;
+  }
+  if(Notification.permission === 'denied'){ toast('As notificações estão bloqueadas para o moviTec. Libere nas configurações do navegador (Site → Notificações) e toque aqui de novo.', 7000); return; }
+  if(navigator.onLine === false){ toast('📴 Sem sinal: ligar as notificações precisa de internet.', 3500); return; }
+  _notifOcupado = true;
+  try{
+    const reg = await _notifReg();
+    if(!reg) throw Object.assign(new Error('Recarregue o app com internet e tente de novo.'), { nosso: true });
+    const cfg = _notifCfg || await _notifConfig();
+    // o navegador pergunta aqui (vem do toque do técnico)
+    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: _b64uBytes(cfg.key) });
+    await _notifRegistrar(sub);
+    _notifMarca(true);
+    toast(cfg.envio ? '🔔 Notificações ligadas neste aparelho. Toque em "Enviar notificação de teste" para conferir.' : '🔔 Aparelho inscrito, mas o envio ainda não está configurado no servidor.', 5000);
+  }catch(e){
+    // o navegador responde em inglês: aqui vira português
+    const m = String((e && ((e.name || '') + ' ' + (e.message || ''))) || e);
+    if(e && e.nosso) toast('⚠️ ' + e.message, 5000);
+    else if(window.Notification && Notification.permission === 'denied') toast('Você bloqueou as notificações. Para ligar depois, libere nas configurações do navegador (Site → Notificações).', 6000);
+    else if(/NotAllowed|permission/i.test(m)) toast('As notificações não foram permitidas. Toque de novo e escolha "Permitir".', 5000);
+    else if(/Abort|push service|Registration failed/i.test(m)) toast('⚠️ O serviço de notificações do celular não respondeu. Tente de novo com internet.', 5000);
+    else toast('⚠️ Não consegui ligar as notificações. Tente de novo.', 4500);
+  }finally{ _notifOcupado = false; renderNotif(); }
+}
+async function notifTeste(){
+  if(navigator.onLine === false){ toast('📴 Sem sinal: o teste precisa de internet.', 3000); return; }
+  try{
+    const { data, error } = await _comPrazo(sb.rpc('campo_push_teste'), 12000);
+    if(error) throw new Error(error.message || 'falhou');
+    if(data && data.ok === false) throw new Error(data.erro || 'recusado');
+    toast('Pedido enviado. A notificação deve chegar em alguns segundos.', 4000);
+  }catch(e){ toast('⚠️ ' + ((e && e.message) || e), 4000); }
+}
+// ao abrir: se o técnico ligou, confere a inscrição e manda de novo (o navegador pode ter trocado)
+async function _notifConferir(){
+  if(!_notifLigado() || !_notifSuporte() || Notification.permission !== 'granted' || navigator.onLine === false) return;
+  try{
+    const reg = await _notifReg(); if(!reg) return;
+    let sub = await reg.pushManager.getSubscription();
+    if(!sub){ const cfg = await _notifConfig(); sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: _b64uBytes(cfg.key) }); }
+    await _notifRegistrar(sub);
+  }catch(e){}
+}
+// sair da conta, outro técnico ou inatividade: este aparelho para de receber
+async function _notifDesligar(comServidor){
+  _notifMarca(false);
+  try{
+    if(!_notifSuporte()) return;
+    const reg = await _notifReg(); if(!reg) return;
+    const sub = await reg.pushManager.getSubscription(); if(!sub) return;
+    if(comServidor){ try{ await _comPrazo(sb.rpc('campo_push_remover', { p_endpoint: sub.endpoint }), 6000); }catch(e){} }
+    await sub.unsubscribe();
+  }catch(e){}
 }
 
 function _renderMapaRota(){
@@ -7443,7 +7558,10 @@ function recarregarApp(){
   sw.postMessage({ tipo: 'movitec-atualizar' });
 }
 if('serviceWorker' in navigator){
-  navigator.serviceWorker.addEventListener('message', e => { if(e.data && e.data.tipo === 'movitec-versao') _avisoVersaoNova(); });
+  navigator.serviceWorker.addEventListener('message', e => {
+    if(e.data && e.data.tipo === 'movitec-versao') _avisoVersaoNova();
+    if(e.data && e.data.tipo === 'movitec-push' && _tec) atualizar(false, true);    // chegou aviso: a lista já se atualiza
+  });
   try{ navigator.serviceWorker.startMessages(); }catch(e){}
 }
 /* abrir sem sinal: o service worker do moviTec guarda o app (escopo só /campo.html;
