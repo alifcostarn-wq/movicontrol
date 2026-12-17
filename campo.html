@@ -12,6 +12,10 @@
 <link rel="icon" type="image/svg+xml" href="/movitec-favicon.svg">
 <link rel="icon" type="image/png" sizes="32x32" href="/movitec-icon-32.png">
 <link rel="apple-touch-icon" href="/movitec-icon-180.png">
+<link rel="manifest" href="/movitec.webmanifest">
+<meta name="theme-color" content="#FFFFFF">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="moviTec">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -1024,6 +1028,8 @@ body:has(#ov-fin.open) .toast{top:calc(var(--safe-top) + 74px);bottom:auto}   /*
 .dt-carregando{height:14px;border-radius:7px;background:linear-gradient(90deg,var(--sf2),var(--bd),var(--sf2));background-size:200% 100%;animation:dtBrilho 1.2s linear infinite;margin-top:10px}
 @keyframes dtBrilho{to{background-position:-200% 0}}
 @media (prefers-reduced-motion:reduce){ .dt-carregando{animation:none} }
+.ms-it[hidden]{display:none}
+.fin-dica-diag{margin:2px 0 8px;padding:8px 11px;border-radius:12px;background:var(--ac2);color:var(--ac);font-size:12.5px;font-weight:600;line-height:1.4}
 .fin-ok.guardado{background:radial-gradient(70% 46% at 50% 34%,#C98A12 0%,#8A5A00 52%,#4A3000 100%)}
 .fin-ok-cx{text-align:center;max-width:360px}
 .fin-ok-check{width:118px;height:118px;display:block;margin:0 auto}
@@ -1195,6 +1201,7 @@ body:has(#ov-fin.open) .toast{top:calc(var(--safe-top) + 74px);bottom:auto}   /*
       </div>
       <div class="ms-grupo">
         <button class="ms-it" onclick="toggleTema();renderMais()"><span class="ms-ic"><svg class="ic"><use href="#i-lua"/></svg></span><div><b>Modo escuro</b><small>Para usar à noite</small></div><span class="ms-sw" aria-hidden="true"></span></button>
+        <button class="ms-it" id="ms-instalar" onclick="instalarApp()" hidden><span class="ms-ic verde"><svg class="ic"><use href="#i-baixar"/></svg></span><div><b>Instalar o moviTec</b><small id="ms-instalar-sub">Ícone na tela inicial, abre como aplicativo</small></div></button>
         <button class="ms-it" onclick="location.reload()"><span class="ms-ic"><svg class="ic"><use href="#i-recarregar"/></svg></span><div><b>Recarregar o app</b><small>Busca a versão mais nova</small></div></button>
         <button class="ms-it sair" onclick="logout()"><span class="ms-ic verm"><svg class="ic"><use href="#i-sair"/></svg></span><div><b>Sair da conta</b></div></button>
       </div>
@@ -1234,6 +1241,7 @@ body:has(#ov-fin.open) .toast{top:calc(var(--safe-top) + 74px);bottom:auto}   /*
   <symbol id="i-msg" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/></symbol>
   <symbol id="i-chave" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2L20 3M16 7l3 3M14 9l2 2"/></symbol>
   <symbol id="i-relogio" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-baixar" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14"/></symbol>
   <symbol id="i-seta" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
 </svg>
 
@@ -1557,6 +1565,7 @@ body:has(#ov-fin.open) .toast{top:calc(var(--safe-top) + 74px);bottom:auto}   /*
         <h3 class="fin-h">Conferir e finalizar</h3>
         <div class="fin-resumo" id="fin-resumo"></div>
         <label class="flabel">📡 Speedtest (Mbps)</label>
+      <div class="fin-dica-diag" id="fin-spt-dica" hidden></div>
       <div class="frow2">
         <div>
           <input class="finput" type="number" id="fin-down" placeholder="Download" min="0" inputmode="decimal">
@@ -1994,6 +2003,13 @@ async function _filaRecarregar(){
   _fila = todos.sort((a, b) => a.id - b.id); _filaVer++;
 }
 const _filaSalvar = it => { _filaVer++; return MTFILA.gravar(it); };
+// o que fica guardado no aparelho (etapas, finalizações, fotos): pede ao navegador para não apagar quando faltar espaço
+let _persistPedido = false;
+function _pedirPersistencia(){
+  if(_persistPedido || !navigator.storage || !navigator.storage.persist) return;
+  _persistPedido = true;
+  navigator.storage.persisted().then(ja => ja || navigator.storage.persist()).catch(() => {});
+}
 const _stNome = st => String(ST_LB[st] || st).replace(/^\S+\s/, '').toLowerCase();
 // o que as finalizações guardadas no aparelho (que ainda não baixaram o estoque) já usaram:
 // sai do estoque mostrado na hora de ler, nunca do que fica guardado (senão uma recarga desconta duas vezes)
@@ -2046,6 +2062,7 @@ async function _filaEtapa(os, status, campos, g){
     criado: Date.now(), estado: 'pendente', erro: null };
   try{ item.id = await MTFILA.por(item); }
   catch(e){ toast('⚠️ Não consegui guardar no aparelho. Tente de novo.', 4000); return false; }
+  _pedirPersistencia();
   _fila.push(item); _filaVer++;
   Object.assign(os, campos);                                   // a tela anda junto
   if(g && g.lat != null) trjMarco(os.id, status === 'assumida' ? 'assumiu' : 'chegou', g);
@@ -2219,7 +2236,7 @@ async function _filaFinal(it){
     }
     // gravou: trajeto, aviso ao cliente e local do cliente, uma tentativa só (marcados antes de chamar)
     f.os = f.trj = f.wa = f.coord = true; await _filaSalvar(it);
-    try{ sessionStorage.removeItem('fin_chave_' + it.os_id); }catch(e){}
+    try{ localStorage.removeItem('fin_chave_' + it.os_id); sessionStorage.removeItem('fin_chave_' + it.os_id); }catch(e){}
     const o = (_os || []).find(x => x.id === it.os_id);
     if(it.trjGeo) trjMarco(it.os_id, 'finalizou', it.trjGeo, it.criado);
     else if(Date.now() - it.criado < 120e3) trjMarco(it.os_id, 'finalizou', null);
@@ -2351,10 +2368,24 @@ function _precisaRede(nome){
 }
 
 /* ---- DADOS ---- */
+// as colunas da OS que o app usa: a senha do cliente (senha_cliente) não vem para o celular
+const OS_COLUNAS = 'id,numero,cliente,telefone,endereco,descricao,tecnico_id,tecnico_nome,prioridade,status,data,pecas,obs,created_at,chamado_id,'
+  + 'cliente_id,login_cliente,solucao,sinal_fibra,speedtest_down,speedtest_up,finalizado_em,assumido_em,executando_em,fin_lat,fin_lng,fin_precisao,'
+  + 'assinatura_path,assinatura_em,reagendado_em,reagendado_motivo,fotos_r2,reagendado_para,reagendado_turno,reagendado_por,reagendamentos,fin_chave,'
+  + 'ixc_os_id,ixc_status,ixc_tecnico_id,ixc_atualizado_em,ixc_fechado_em,ixc_fechar_erro,ixc_retirada_em,ixc_os_numero,ixc_assunto_id,sem_aviso,'
+  + 'assumido_lat,assumido_lng,assumido_precisao,assumido_gps,executando_lat,executando_lng,executando_precisao,executando_gps,fin_gps,referencia';
+async function _lerOS(){
+  let r = await sb.from('campo_os').select(OS_COLUNAS).eq('tecnico_id', _tec.id).order('id',{ascending:false});
+  // coluna nova ou renomeada no banco: o app não trava (lê tudo e descarta a senha na hora)
+  if(r.error && !r.data && /42703|column/i.test(String(r.error.code || '') + ' ' + String(r.error.message || '')))
+    r = await sb.from('campo_os').select('*').eq('tecnico_id', _tec.id).order('id',{ascending:false});
+  if(r.data) r.data.forEach(o => { delete o.senha_cliente; });
+  return r;
+}
 async function atualizar(manual=false, smart=false){
   if(!_tec) return;
   if(manual){ $('ptr').classList.add('show'); }
-  const { data, error: eOs } = await sb.from('campo_os').select('*').eq('tecnico_id', _tec.id).order('id',{ascending:false});
+  const { data, error: eOs } = await _lerOS();
   if(eOs && !data){                          // sem rede: fica a lista que já estava (ou a guardada no aparelho)
     if(manual) setTimeout(()=>$('ptr').classList.remove('show'), 500);
     if(_ehErroDeRede(eOs) || navigator.onLine === false) _offFalhou = true;
@@ -3856,8 +3887,29 @@ async function _mapaCtos(){
 }
 
 /* ---- Mais ---- */
+/* instalar como aplicativo: o navegador guarda melhor o que fica no aparelho e o app abre sem barra.
+   No iPhone o app instalado NÃO enxerga o que ficou guardado no Safari: com algo guardado, o convite some. */
+let _instalarEvt = null;
+const _ehIphone = () => /iphone|ipad|ipod/i.test(navigator.userAgent || '') && !window.MSStream;
+const _jaInstalado = () => window.matchMedia && (matchMedia('(display-mode: standalone)').matches || navigator.standalone === true);
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); _instalarEvt = e; if(_view === 'mais') renderMais(); });
+window.addEventListener('appinstalled', () => { _instalarEvt = null; _pedirPersistencia(); if(_view === 'mais') renderMais(); toast('✅ moviTec instalado. Abra pelo ícone na tela inicial.', 4000); });
+function _instalarVisivel(){
+  if(_jaInstalado() || _filaDoTec().length) return false;
+  return !!_instalarEvt || _ehIphone();
+}
+async function instalarApp(){
+  if(_filaDoTec().length){ toast('Envie primeiro o que está guardado no aparelho.', 3500); return; }
+  if(_instalarEvt){
+    const e = _instalarEvt; _instalarEvt = null;
+    try{ await e.prompt(); await e.userChoice; }catch(err){}
+    renderMais(); return;
+  }
+  if(_ehIphone()) toast('No iPhone: toque em Compartilhar (□↑) e depois em "Adicionar à Tela de Início".', 7000);
+}
 function renderMais(){
   if($('ms-nome')) $('ms-nome').textContent = (_tec && _tec.nome) || 'Técnico';
+  const ins = $('ms-instalar'); if(ins) ins.hidden = !_instalarVisivel();
   if($('ms-av') && $('tb-av')) $('ms-av').textContent = $('tb-av').textContent || '–';
   const n = (_os||[]).filter(o=>ST_ATIVAS.includes(o.status)).length, bd = $('ms-bd-os');
   if(bd){ bd.textContent = n; bd.style.display = n ? '' : 'none'; }
@@ -4235,33 +4287,6 @@ function render(){
       </div>
     </div>`;
   }).join('');
-}
-
-/* ---- AÇÃO RÁPIDA ---- */
-async function rapido(evt, id, status){
-  evt.stopPropagation();
-  // GPS obrigatório: onde o técnico estava ao assumir / ao marcar "cheguei"
-  let g = null;
-  if(status==='assumida' || status==='executando'){
-    g = await gpsDaEtapa(status==='assumida' ? 'assumir' : 'cheguei', _os.find(x=>x.id==id));
-    if(!g) return;
-  }
-  const campos = status==='assumida'   ? {status,assumido_em:new Date().toISOString(), ...gpsCampos('assumido', g)} :
-                 status==='executando'  ? {status,executando_em:new Date().toISOString(), ...gpsCampos('executando', g)} :
-                 {status};
-  ld(true);
-  const {error} = await sb.from('campo_os').update(campos).eq('id',id);
-  ld(false);
-  if(error){ toast('Erro: '+error.message); return; }
-  if(g && g.lat != null) trjMarco(id, status==='assumida' ? 'assumiu' : 'chegou', g);
-  await atualizar(false, true);
-  toast({assumida:'✋ OS assumida!',executando:'🔧 Executando!'}[status]||'Atualizado!');
-  // Aviso automático ao cliente (WhatsApp)
-  const _osNotif = _os.find(x=>x.id==id);
-  if(_osNotif){
-    if(status==='assumida')   _autoWaStatus(_osNotif, 'assumida');
-    if(status==='executando') _autoWaStatus(_osNotif, 'cheguei');
-  }
 }
 
 /* ---- AUTORIZAR ONU NO IXC ----
@@ -4906,12 +4931,18 @@ async function _detMostrarSenha(bt){
     bt.disabled = true; bt.textContent = '…';
     try{
       const { data, error } = await sb.from('clientes_logins').select('senha').eq('login', login).maybeSingle();
-      if(!_aberta || _aberta.id !== osId) return;
       if(error) throw error;
-      v = _aberta._senhaLogin = (data && data.senha) || _aberta.senha_cliente || '';
+      v = (data && data.senha) || '';
+      if(!v){                                    // OS antigas guardavam uma cópia na própria OS
+        const { data: o2 } = await sb.from('campo_os').select('senha_cliente').eq('id', osId).maybeSingle();
+        v = (o2 && o2.senha_cliente) || '';
+      }
+      if(!_aberta || _aberta.id !== osId) return;
+      _aberta._senhaLogin = v;
     }catch(e){
-      if(_aberta && _aberta.id === osId && _aberta.senha_cliente) v = _aberta.senha_cliente;
-      else { bt.disabled = false; bt.textContent = 'Mostrar'; toast(navigator.onLine === false ? '📴 Sem sinal: a senha aparece quando o sinal voltar.' : '⚠️ Não consegui buscar a senha. Tente de novo.', 3500); return; }
+      bt.disabled = false; bt.textContent = 'Mostrar';
+      toast(navigator.onLine === false ? '📴 Sem sinal: a senha aparece quando o sinal voltar.' : '⚠️ Não consegui buscar a senha. Tente de novo.', 3500);
+      return;
     }
     bt.disabled = false;
   }
@@ -5378,6 +5409,17 @@ function toggleDetalhesConexao(){
    ================================================================ */
 
 let _diagScore = {}; // acumula resultados entre etapas
+/* o que o diagnóstico mediu nesta visita fica guardado por OS (até finalizar) para ir para o relatório */
+function _diagVisitaSalvar(parte){
+  const id = _aberta && _aberta.id; if(!id) return;
+  try{
+    const k = 'mtec_diag_' + id, v = JSON.parse(localStorage.getItem(k) || '{}');
+    localStorage.setItem(k, JSON.stringify({ ...v, ...parte, em: Date.now() }));
+  }catch(e){}
+}
+function _diagVisita(id){
+  try{ const v = JSON.parse(localStorage.getItem('mtec_diag_' + id) || 'null'); return v && Date.now() - (v.em || 0) < 12 * 3600e3 ? v : null; }catch(e){ return null; }
+}
 
 function abrirDiagAvancado(){
   if(_precisaRede('O diagnóstico')) return;
@@ -5768,6 +5810,7 @@ function gerarLaudo(){
     </div>`:''}
     ${nivel==='err'?`<div style="margin-top:8px;font-size:11.5px;color:inherit;opacity:.8">Se o problema persistir após as ações acima, escalar para NOC com este diagnóstico.</div>`:''}
   </div>`;
+  _diagVisitaSalvar({ laudo: { titulo: String(tituloLaudo || ''), nivel, problemas: problemas.slice(0, 3), modo: s.modo || null, em: Date.now() } });
 }
 
 /* ================================================================
@@ -5901,6 +5944,7 @@ async function rodarSpeedtest(){
     acao='Muito abaixo. Verifique sinal óptico no IXC, substitua a ONU ou verifique o perfil de velocidade no plano.';
   }
 
+  if(dlMbps != null) _diagVisitaSalvar({ vel: { down: dlMbps, up: ulMbps, pct: dlPct, plano: velLabel, em: Date.now() } });
   setTimeout(()=>{
     out.innerHTML=`
     <div style="background:var(--sf);border:1px solid var(--bd);border-radius:12px;overflow:hidden">
@@ -6364,7 +6408,10 @@ function _finLimparRascunho(id){ try{ localStorage.removeItem(_finChave(id)); }c
 function _finLimparVelhos(){
   try{
     for(let i = localStorage.length - 1; i >= 0; i--){
-      const k = localStorage.key(i); if(!k || !k.startsWith('mtec_fin_')) continue;
+      const k = localStorage.key(i);
+      if(k && k.startsWith('mtec_diag_')){ try{ const v = JSON.parse(localStorage.getItem(k) || '{}'); if(Date.now() - (v.em || 0) > 86400000) localStorage.removeItem(k); }catch(e){ localStorage.removeItem(k); } continue; }
+      if(k && k.startsWith('fin_chave_')){ const em = +(String(localStorage.getItem(k) || '').split('|')[1] || 0); if(!em || Date.now() - em > 7 * 86400000) localStorage.removeItem(k); continue; }
+      if(!k || !k.startsWith('mtec_fin_')) continue;
       const os = (_os || []).find(o => String(o.id) === k.slice(9));
       if(!os || !ST_ATIVAS.includes(os.status)) localStorage.removeItem(k);
     }
@@ -6546,6 +6593,7 @@ function finIrEtapa(i){
     + `<b class="fin-trilho" aria-hidden="true"><b style="width:${(_finEt + 1) / FIN_ETAPAS.length * 100}%"></b></b>`;
   $('fin-corpo').scrollTop = 0;
   if(k === 'fim'){
+    _finDoDiagnostico();
     _finResumo();
     if(!_finSemCliente && !_finAssinaPronta){ _finAssinaPronta = true; requestAnimationFrame(() => requestAnimationFrame(_assinaInit)); }
   }
@@ -6579,6 +6627,24 @@ function _finResumo(){
     + linha('Equipamentos', _finEquip.length || 'nenhum') + linha('Fotos', fotos) + (_finTempoTexto() ? linha('No cliente', _finTempoTexto()) : '');
 }
 // a justificativa das fotos vai nas observações (mesma coluna de sempre), na mesma gravação
+/* o que o diagnóstico mediu nesta visita: a velocidade preenche os campos vazios (à vista) e o laudo entra
+   numa linha das observações, que o técnico vê e pode apagar. A medição de sinal (dBm) continua obrigatória à mão. */
+function _finDoDiagnostico(){
+  const os = _finOs, d = os && _diagVisita(os.id), dica = $('fin-spt-dica');
+  if(dica) dica.hidden = true;
+  if(!d) return;
+  const v = d.vel, dw = $('fin-down'), up = $('fin-up');
+  if(v && v.down != null && !dw.value && !up.value){
+    dw.value = v.down; if(v.up != null) up.value = v.up;
+    if(dica){ dica.textContent = `📶 Do teste de velocidade das ${_hm(new Date(v.em).toISOString())}${v.pct != null ? ` (${v.pct}% do plano)` : ''}. Pode corrigir.`; dica.hidden = false; }
+  }
+  const l = d.laudo, ob = $('fin-obs');
+  if(l && _finR && !_finR.diagPosto){
+    const lin = `📊 Diagnóstico (${_hm(new Date(l.em).toISOString())}): ${l.titulo}${(l.problemas || []).length ? ' — ' + l.problemas.slice(0, 2).join('; ') : ''}`.replace(/\s+/g, ' ').slice(0, 300);
+    if(!ob.value.includes('📊 Diagnóstico')) ob.value = (ob.value.trim() ? ob.value.trim() + '\n' : '') + lin;
+    _finR.diagPosto = true; _finSalvarLogo();
+  }
+}
 function _finObsComJustificativa(){
   const reg = _finRegras(), j = (_finR && _finR.pular) || '';
   if(!reg.fotos.length || j.length < 10) return;
@@ -6861,12 +6927,6 @@ function assinaturaLimpar(){
   _assinaTem = false; _assinaStatus(false);
 }
 
-function _assinaBlob(){
-  return new Promise((resolve)=>{
-    if(!_assinaCanvas || !_assinaTem){ resolve(null); return; }
-    _assinaCanvas.toBlob(b => resolve(b), 'image/png');
-  });
-}
 
 /* ============================================================
    ⛽ VEÍCULO — o técnico lança o abastecimento no posto
@@ -7249,14 +7309,12 @@ async function confirmarFin(){
       assinUrl = _assinaTem && _assinaCanvas ? _assinaCanvas.toDataURL('image/png') : null;
       if(!assinUrl){ toast('✍️ Colete a assinatura do cliente para finalizar.'); return null; }
     }
-    // a chave identifica esta finalização: repetir (rede caiu depois de gravar) não baixa o estoque de novo
+    // fica no aparelho até a OS fechar: refazer depois de descartar (ou noutro dia) não baixa o estoque de novo
     const _kChave = 'fin_chave_'+_aberta.id;
     let _chave = null;
-    try{ _chave = sessionStorage.getItem(_kChave); }catch(e){}
-    if(!_chave){
-      _chave = window.crypto?.randomUUID?.() || (Date.now().toString(36)+Math.random().toString(36).slice(2));
-      try{ sessionStorage.setItem(_kChave, _chave); }catch(e){}
-    }
+    try{ _chave = String(localStorage.getItem(_kChave) || '').split('|')[0] || sessionStorage.getItem(_kChave); }catch(e){}
+    if(!_chave) _chave = window.crypto?.randomUUID?.() || (Date.now().toString(36)+Math.random().toString(36).slice(2));
+    try{ localStorage.setItem(_kChave, _chave + '|' + Date.now()); }catch(e){}
     // resumo legível de peças no campo texto da OS (avulsas + equipamentos do estoque)
     const _usados = new Map();   // na ordem em que o técnico lançou
     const _somar = (id, nome, q)=>{ if(!_usados.has(id)) _usados.set(id, { nome, qtd:0 }); _usados.get(id).qtd += q; };
@@ -7299,6 +7357,8 @@ async function confirmarFin(){
     const blobs = { a: assinUrl }; _finFotos.forEach((f, n) => { blobs['f' + n] = f.dataUrl; });
     try{ job.id = await MTDB.porFinal(job, blobs); }
     catch(e){ toast('⚠️ Não consegui guardar o atendimento no aparelho. Tente de novo.', 4500); return null; }
+    _pedirPersistencia();
+    try{ localStorage.removeItem('mtec_diag_' + os.id); }catch(e){}   // o diagnóstico desta visita já foi para o relatório
 
     // 2) sobe agora (depois das etapas guardadas desta OS); a tela espera só até a OS gravar
     await _filaRecarregar();

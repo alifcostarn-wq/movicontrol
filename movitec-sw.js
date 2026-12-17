@@ -13,9 +13,10 @@
 
    A página vem da rede primeiro, com até 4 s de espera; sem resposta, abre a
    guardada. Assim uma versão nova chega assim que houver sinal. */
-const VERSAO = 'movitec-v1';
+const VERSAO = 'movitec-v2';
 const PAGINA = '/campo.html';
-const LOCAIS = ['/campo.html', '/inatividade.js', '/movitec-favicon.svg', '/movitec-icon.svg', '/movitec-icon-32.png', '/movitec-icon-180.png'];
+const LOCAIS = ['/campo.html', '/inatividade.js', '/movitec-favicon.svg', '/movitec-icon.svg', '/movitec-icon-32.png', '/movitec-icon-180.png',
+  '/movitec.webmanifest', '/movitec-icon-192.png', '/movitec-icon-512.png', '/movitec-icon-maskable-512.png'];
 const FONTES_CSS = 'https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap';
 const EXTERNOS = [
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2',
@@ -37,6 +38,8 @@ self.addEventListener('install', e => {
         if (r && r.ok) await c.put(u, r);
       } catch (err) {}
     }));
+    // sem a página guardada, esta versão não assume: a anterior continua (e o app continua abrindo sem sinal)
+    if (!(await c.match(PAGINA))) throw new Error('página não guardada');
     await self.skipWaiting();
   })());
 });
