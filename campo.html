@@ -949,6 +949,81 @@ body:has(#ov-fin.open) .toast{top:calc(var(--safe-top) + 74px);bottom:auto}   /*
 .fin-ok{position:fixed;inset:0;z-index:420;display:grid;place-items:center;padding:24px;color:#fff;opacity:0;visibility:hidden;transition:opacity .35s,visibility 0s .35s;
   background:radial-gradient(70% 46% at 50% 34%,#19B06C 0%,#0C7246 52%,#06402A 100%)}
 .fin-ok.on{opacity:1;visibility:visible;transition:opacity .3s,visibility 0s}
+/* ---- DETALHE DA OS: o que fazer em cima, atalhos grandes, linha do tempo ---- */
+#ov-det .sheet-head{display:none}
+#ov-det .sheet{background:var(--bg)}
+#ov-det .sheet-body{padding:14px 14px calc(18px + var(--safe-bot))}
+.dt-cab{padding:6px 4px 4px}
+.dt-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding-right:46px}
+.dt-chips .st{height:24px}
+.dt-nome{font-family:'Archivo',sans-serif;font-weight:800;font-size:25px;letter-spacing:-.03em;line-height:1.1;margin-top:10px;overflow-wrap:anywhere}
+.dt-sub{font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--tx3);margin-top:6px}
+.dt-guard{margin-top:10px;padding:8px 11px;border-radius:12px;background:var(--amb-bg);color:var(--amb);font-size:12.5px;font-weight:700}
+.dt-acts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0 12px}
+.dt-act{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:66px;border-radius:18px;background:var(--sf);border:1px solid var(--bd);
+  color:var(--tx);font-family:inherit;font-size:12.5px;font-weight:700;text-decoration:none;cursor:pointer;padding:6px 2px}
+.dt-act svg.ic{width:23px;height:23px;color:var(--ac)}
+.dt-act.off{opacity:.45;pointer-events:none}
+.dt-act.off svg.ic{color:var(--tx3)}
+.dt-card{background:var(--sf);border:1px solid var(--bd);border-radius:20px;padding:14px 15px;margin-bottom:10px}
+.dt-tit{display:flex;align-items:center;gap:7px;font-family:'JetBrains Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--tx3)}
+.dt-tit svg.ic{width:16px;height:16px}
+.dt-desc{font-size:16.5px;line-height:1.42;font-weight:600;margin-top:8px;overflow-wrap:anywhere}
+.dt-obs{font-size:13.5px;line-height:1.45;color:var(--tx2);margin-top:8px;overflow-wrap:anywhere}
+.dt-end{font-size:15px;line-height:1.4;font-weight:600;margin-top:8px;overflow-wrap:anywhere}
+.dt-ref{font-size:13.5px;color:var(--tx2);margin-top:5px;overflow-wrap:anywhere}
+.dt-gps{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--tx3);margin-top:9px}
+.dt-gps.ok{color:var(--ac);font-weight:700}
+.dt-nota{margin-top:10px;padding:8px 11px;border-radius:12px;background:var(--sf2);color:var(--tx2);font-size:12.5px;line-height:1.45}
+.dt-kv{margin-top:8px}
+.dt-kv>div{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:8px 0;border-top:1px solid var(--bd);font-size:13.5px}
+.dt-kv>div:first-child{border-top:0}
+.dt-kv>div:empty{display:none}
+.dt-kv span{color:var(--tx3);flex-shrink:0}
+.dt-kv b{font-weight:600;text-align:right;overflow-wrap:anywhere}
+.dt-kv .mn{font-family:'JetBrains Mono',monospace;font-size:13.5px}
+.dt-mostrar{margin-left:8px;border:0;background:var(--ac2);color:var(--ac);font:inherit;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;cursor:pointer}
+.dt-eq{padding:10px 0;border-top:1px solid var(--bd)}
+.dt-tit+.dt-eq{border-top:0;padding-top:8px}
+.dt-eq b{display:block;font-size:14px;font-weight:700}
+.dt-eq small{display:block;font-size:12px;color:var(--tx3);margin-top:2px}
+.dt-ids{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.dt-ids span{font-family:'JetBrains Mono',monospace;font-size:11.5px;background:var(--sf2);border-radius:8px;padding:3px 7px;overflow-wrap:anywhere}
+.dt-linha{list-style:none;margin-top:10px;position:relative}
+.dt-linha li{position:relative;display:grid;grid-template-columns:22px minmax(0,1fr) auto;align-items:start;gap:8px;padding-bottom:14px}
+.dt-linha li:last-child{padding-bottom:0}
+.dt-linha li::before{content:'';position:absolute;left:7px;top:16px;bottom:-2px;width:2px;background:var(--bd)}
+.dt-linha li:last-child::before{display:none}
+.dt-linha li.feito::before{background:var(--ac)}
+.dt-pt{width:16px;height:16px;border-radius:50%;border:2.5px solid var(--bd);background:var(--sf);margin-top:2px;position:relative;z-index:1}
+.dt-linha li.feito .dt-pt{background:var(--ac);border-color:var(--ac)}
+.dt-linha li.vez .dt-pt{border-color:var(--ac);box-shadow:0 0 0 4px var(--ac2)}
+.dt-linha li.fim .dt-pt{background:var(--tx3);border-color:var(--tx3)}
+.dt-linha b{font-size:14px;font-weight:700}
+.dt-linha li:not(.feito):not(.vez):not(.fim) b{color:var(--tx3);font-weight:600}
+.dt-linha small{display:block;font-size:12px;color:var(--tx3);margin-top:1px}
+.dt-linha .h{font-family:'JetBrains Mono',monospace;font-size:13px;color:var(--tx2);padding-top:1px}
+.dt-hist{margin-top:8px}
+.dt-hist>div{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid var(--bd);font-size:13px}
+.dt-hist>div:first-child{border-top:0}
+.dt-hist .h{font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--tx3)}
+.dt-hist .vazio{color:var(--tx3);font-size:12.5px;border:0}
+.dt-reenv{margin-top:10px}
+.dt-reenv summary{list-style:none;cursor:pointer;font-size:13px;font-weight:700;color:var(--ac);padding:6px 0}
+.dt-reenv summary::-webkit-details-marker{display:none}
+.dt-reenv summary::after{content:' ▾'}
+.dt-reenv[open] summary::after{content:' ▴'}
+.dt-reenv-bts{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:6px}
+.dt-ferr{display:grid;gap:8px;margin-top:10px}
+.dt-ferr .btn-full{margin-top:0}
+.dt-rodape{position:sticky;bottom:0;z-index:3;display:flex;align-items:center;gap:10px;margin:14px -14px calc(-18px - var(--safe-bot));padding:12px 14px calc(12px + var(--safe-bot));
+  background:var(--sf);border-top:1px solid var(--bd);font-size:12.5px;color:var(--tx2);line-height:1.35}
+.dt-rodape span{flex:1}
+.dt-ir{flex-shrink:0;display:inline-flex;align-items:center;gap:6px;border:0;border-radius:14px;padding:11px 14px;background:var(--ac);color:#fff;font:inherit;font-size:13.5px;font-weight:800;cursor:pointer}
+.dt-ir svg.ic{width:17px;height:17px}
+.dt-carregando{height:14px;border-radius:7px;background:linear-gradient(90deg,var(--sf2),var(--bd),var(--sf2));background-size:200% 100%;animation:dtBrilho 1.2s linear infinite;margin-top:10px}
+@keyframes dtBrilho{to{background-position:-200% 0}}
+@media (prefers-reduced-motion:reduce){ .dt-carregando{animation:none} }
 .fin-ok.guardado{background:radial-gradient(70% 46% at 50% 34%,#C98A12 0%,#8A5A00 52%,#4A3000 100%)}
 .fin-ok-cx{text-align:center;max-width:360px}
 .fin-ok-check{width:118px;height:118px;display:block;margin:0 auto}
@@ -1155,6 +1230,10 @@ body:has(#ov-fin.open) .toast{top:calc(var(--safe-top) + 74px);bottom:auto}   /*
   <symbol id="i-lua" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></symbol>
   <symbol id="i-recarregar" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4.5V11h-6.5"/></symbol>
   <symbol id="i-sair" viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H4"/></symbol>
+  <symbol id="i-fone" viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></symbol>
+  <symbol id="i-msg" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/></symbol>
+  <symbol id="i-chave" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2L20 3M16 7l3 3M14 9l2 2"/></symbol>
+  <symbol id="i-relogio" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
   <symbol id="i-seta" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
 </svg>
 
@@ -4582,244 +4661,272 @@ async function onuDepoisDaTroca(){
 }
 
 /* ---- DETALHE DA OS ---- */
+/* ---- DETALHE DA OS ----
+   Abre na hora com o que já está no aparelho (a OS e a localização da rota);
+   o resto (comodato, acesso PPPoE, localização do cadastro) chega depois e
+   entra no lugar. Ordem: o que fazer, onde, com quem; depois o histórico.
+   Assumir, iniciar e finalizar continuam na tela Hoje (exceto OS fora da rota). */
+let _detVez = 0;
+const _detDur = (a, b) => { const t1 = Date.parse(a), t2 = Date.parse(b); if(isNaN(t1) || isNaN(t2) || t2 < t1) return '';
+  const m = Math.round((t2 - t1) / 60000); return m >= 60 ? `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}` : `${m} min`; };
+function _detLocal(os){
+  const p = (_rotaState.paradas || []).find(x => x.id === os.id);
+  return p && p.lat != null && p.lng != null ? { lat: +p.lat, lng: +p.lng } : null;
+}
+function _detAtalhos(os, loc, carregando){
+  const tel = String(os.telefone || '').replace(/\D/g, '');
+  const nav = (id, href, ic, txt) => loc
+    ? `<a class="dt-act" id="${id}" href="${href}" target="_blank" rel="noopener">${_ic(ic)}<span>${txt}</span></a>`
+    : `<span class="dt-act off" id="${id}">${_ic(ic)}<span>${carregando ? '…' : txt}</span></span>`;
+  return (tel.length >= 10 ? `<a class="dt-act" href="tel:+${_telBR(tel)}">${_ic('fone')}<span>Ligar</span></a>` : `<span class="dt-act off">${_ic('fone')}<span>Sem fone</span></span>`)
+    + nav('dt-maps', loc ? `https://www.google.com/maps/search/?api=1&query=${loc.lat},${loc.lng}` : '', 'mapa', 'Maps')
+    + nav('dt-waze', loc ? `https://waze.com/ul?ll=${loc.lat},${loc.lng}&navigate=yes` : '', 'carro', 'Waze')
+    + (loc ? `<button type="button" class="dt-act" onclick="ctosDaOS(${loc.lat},${loc.lng},'${_escR(String(os.cliente || '').replace(/'/g, '')).slice(0, 40)}')">${_ic('cto')}<span>CTOs</span></button>`
+           : `<span class="dt-act off">${_ic('cto')}<span>CTOs</span></span>`);
+}
+function _detGpsTxt(os, loc, estado){
+  if(loc) return `<div class="dt-gps ok">${_ic('pin')}Ponto GPS exato</div>`;
+  if(estado === 'carregando') return `<div class="dt-carregando" aria-hidden="true"></div>`;
+  if(estado === 'semrede') return `<div class="dt-gps">📴 Sem sinal: a localização aparece quando o sinal voltar.</div>`;
+  return osDeEstrutura(os) ? '' : `<div class="dt-gps">📍 Sem localização no cadastro. Ela é preenchida ao finalizar uma OS aqui, ou no MoviOne.</div>`;
+}
+function _detLinha(os){
+  const st = os.status, ativo = ST_ATIVAS.includes(st);
+  const dia = os.data ? (os.data === hoje() ? 'hoje' : fmtD(os.data).slice(0, 5)) : '';
+  const p = [
+    { nome: 'Agendada', h: dia, feito: true },
+    { nome: 'A caminho', h: _hm(os.assumido_em), feito: !!os.assumido_em },
+    { nome: 'Chegou', h: _hm(os.executando_em), feito: !!os.executando_em, sub: os.assumido_em && os.executando_em ? `${_detDur(os.assumido_em, os.executando_em)} de deslocamento` : '' },
+    { nome: 'Finalizada', h: _hm(os.finalizado_em), feito: !!os.finalizado_em, sub: os.executando_em && os.finalizado_em ? `${_detDur(os.executando_em, os.finalizado_em)} no cliente` : '' },
+  ];
+  if(st === 'cancelada') p.push({ nome: 'Cancelada', h: '', fim: true });
+  if(st === 'reagendada') p.push({ nome: 'Reagendada', h: _hm(os.reagendado_em), fim: true, sub: os.reagendado_para ? `para ${fmtD(os.reagendado_para).slice(0, 5)}` : '' });
+  const vez = ativo ? p.findIndex(x => !x.feito) : -1;
+  const lista = ['cancelada', 'reagendada'].includes(st) ? p.filter(x => x.feito || x.fim) : p;
+  return `<ol class="dt-linha">${lista.map(x => `<li class="${x.feito ? 'feito' : ''} ${x.fim ? 'fim' : ''} ${p.indexOf(x) === vez ? 'vez' : ''}">
+      <span class="dt-pt"></span><div><b>${x.nome}</b>${x.sub ? `<small>${_escR(x.sub)}</small>` : ''}</div><span class="h">${x.h || ''}</span></li>`).join('')}</ol>`;
+}
+function _detEtapas(os){
+  return `<section class="dt-card">
+    <div class="dt-tit">${_ic('play')}Etapas desta OS</div>
+    <div class="dt-nota">${osDeEstrutura(os) ? '🏗️ OS de estrutura (sem cliente): fica fora da rota, então as etapas são por aqui.' : '📍 Cliente sem localização: a OS fica fora da rota, então as etapas são por aqui.'}</div>
+    ${acoesSemRota(os, 'det')}
+  </section>`;
+}
+// o diagnóstico usa o login do IXC, que chega depois: espera ele antes
+function _detDiag(){ Promise.resolve(_aberta && _aberta._loginP).catch(() => {}).then(() => carregarDiag()); }
+function _detReenvio(os){
+  const st = os.status;
+  const ops = ['finalizada', 'concluida'].includes(st) ? [['finalizada', '✅ Concluído']]
+    : ['executando', 'andamento'].includes(st) ? [['cheguei', '📍 Cheguei'], ['finalizada', '✅ Concluído']]
+    : st === 'assumida' ? [['assumida', '✋ A caminho'], ['deslocamento', '🚗 Em deslocamento']]
+    : [];                                                  // aberta: nada foi enviado ainda
+  if(!ops.length) return '';
+  return `<details class="dt-reenv"><summary>Reenviar um aviso</summary>
+    <div class="dt-reenv-bts">${ops.map(([k, t]) => `<button class="sms-tpl" onclick="enviarWaOS('${k}')">${t}</button>`).join('')}</div></details>`;
+}
 async function abrirDet(id){
   const os = _os.find(x=>x.id==id);   // == intencional: id pode vir como string ou número
   if(!os) return;
   _aberta = {...os};
+  const vez = ++_detVez;
+  const st = os.status, fim = ['finalizada','concluida','cancelada','reagendada'].includes(st);
+  const tp = _tipoOS(os), nv = _prioNivel(os.prioridade);
+  const cliId = parseInt(os.cliente_id), estrutura = osDeEstrutura(os);
+  const nome = os.cliente || (estrutura ? 'Estrutura' : 'Cliente');
+  const ref = _refOs(os), obs = _obsSemRef(os.obs);
+  const locRota = _detLocal(os);
+  // sem localização a OS não entra na rota: as etapas (assumir, iniciar, finalizar) ficam aqui.
+  // Sem cliente, já se sabe; com cliente, decide quando a localização do cadastro chegar.
+  const ativa = ST_ATIVAS.includes(st), semCliente = estrutura || isNaN(cliId);
+  const etapasAqui = ativa && semCliente;
+  const guardada = _filaDoTec().find(i => i.os_id === os.id);
+  $('det-title').textContent = `OS #${String(os.numero||0).padStart(4,'0')} — ${nome}`;
+  $('det-badge').textContent = String(ST_LB[st] || st);
 
-  // Busca senha e ixc_id do login via Supabase (mais confiável que guardar na OS)
-  if(os.login_cliente){
-    const { data: loginData } = await sb
-      .from('clientes_logins')
-      .select('ixc_id, senha, velocidade_mbps, plano')
-      .eq('login', os.login_cliente)
-      .maybeSingle();
-    if(loginData){
-      _aberta._ixcLoginId  = loginData.ixc_id   || null;
-      _aberta._senhaLogin  = loginData.senha     || os.senha_cliente || null;
-      _aberta._velMbps     = loginData.velocidade_mbps || null;
-      _aberta._plano       = loginData.plano     || null;
-    }
-  }
-
-  const stCl = ST_CL[os.status]||'s-aberta';
-  const stLb = ST_LB[os.status]||os.status;
-  $('det-title').textContent = `OS #${String(os.numero||0).padStart(4,'0')} — ${os.cliente||'—'}`;
-  $('det-badge').innerHTML   = `<span class="st ${stCl}" style="margin-top:4px;display:inline-flex"><span class="st-dot"></span>${stLb}</span>`;
-
-  // Comodato: equipamentos da empresa que estão na casa deste cliente (só leitura)
-  let comodatoHtml = '';
-  const _cliIdNum = parseInt(os.cliente_id);
-  if(!isNaN(_cliIdNum)){
-    try{
-      const { data: coms } = await sb.from('campo_comodato')
-        .select('id, peca_id, modelo, serial, mac, status, qtd, os_id, campo_estoque(nome)')
-        .eq('cliente_id', _cliIdNum)
-        .eq('status', 'ativo')
-        .order('data_entrega', { ascending:false });
-      if(coms && coms.length){
-        const itens = coms.map(c=>{
-          const nome = (c.campo_estoque && c.campo_estoque.nome) || ('Peça #'+c.peca_id);
-          const ids = [c.serial?('SN: '+c.serial):'', c.mac?('MAC: '+c.mac):''].filter(Boolean).join(' · ');
-          return `<div class="drow">
-            <span class="dlab" style="display:flex;flex-direction:column;gap:2px">
-              <b style="color:var(--tx1);font-weight:600">📦 ${nome}${c.qtd>1?` (${c.qtd}x)`:''}</b>
-              ${c.modelo?`<span style="font-size:11px">${c.modelo}</span>`:''}
-            </span>
-            <span class="dval mono" style="font-size:11px;text-align:right">${ids||'—'}</span>
-          </div>`;
-        }).join('');
-        comodatoHtml = `<div class="row-sec" style="border-color:#185fa5">
-          <div class="row-sec-title" style="color:#185fa5">📦 Equipamentos em comodato no cliente — confira na retirada</div>
-          ${itens}
-        </div>`;
-      }
-    }catch(e){ /* silencioso: comodato é informativo, não bloqueia a OS */ }
-  }
-
-  // Localização: usa SOMENTE a latitude/longitude do cliente (vindas do MoviOne)
-  let navHtml = '', _temLocal = false;
-  if(!isNaN(_cliIdNum)){
-    let lat=null, lng=null;
-    try{
-      const { data: coord } = await sb.rpc('get_coord_cliente', { p_cliente_id: _cliIdNum });
-      const cliRow = Array.isArray(coord) ? coord[0] : coord;
-      if(cliRow){
-        const pl = parseFloat(String(cliRow.latitude ).replace(',','.'));
-        const pg = parseFloat(String(cliRow.longitude).replace(',','.'));
-        if(!isNaN(pl) && pl!==0 && Math.abs(pl)<=90)  lat = pl;
-        if(!isNaN(pg) && pg!==0 && Math.abs(pg)<=180) lng = pg;
-      }
-    }catch(e){ /* sem coordenada */ }
-
-    if(lat!=null && lng!=null){
-      _temLocal = true;
-      const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
-      const wazeUrl = `https://waze.com/ul?ll=${lat},${lng}&navigate=yes`;
-      navHtml = `<div class="row-sec">
-        <div class="row-sec-title">🧭 Como chegar — ✅ Ponto GPS exato</div>
-        <div style="display:flex;gap:8px;padding:10px 12px">
-          <a href="${mapsUrl}" target="_blank" rel="noopener" class="btn-full btn-blu" style="margin-top:0;text-decoration:none;text-align:center;display:flex;align-items:center;justify-content:center;gap:6px">🗺️ Google Maps</a>
-          <a href="${wazeUrl}" target="_blank" rel="noopener" class="btn-full btn-ghost" style="margin-top:0;text-decoration:none;text-align:center;display:flex;align-items:center;justify-content:center;gap:6px">🚗 Waze</a>
-        </div>
-        <div style="padding:0 12px 12px">
-          <button class="btn-full btn-ghost" style="margin-top:0" onclick="ctosDaOS(${lat},${lng},'${String(os.cliente||'').replace(/'/g,"\\'").slice(0,40)}')">📡 CTOs perto deste cliente</button>
-        </div>
-      </div>`;
-    }else{
-      navHtml = `<div class="row-sec">
-        <div class="row-sec-title">🧭 Como chegar</div>
-        <div style="padding:10px 12px;font-size:12px;color:var(--tx2,#888)">📍 Localização GPS ainda não cadastrada para este cliente. Ela é preenchida automaticamente ao finalizar uma OS aqui, ou no cadastro do cliente no MoviOne.</div>
-      </div>`;
-    }
-  }
-
-  // Construir corpo
-  let html = '';
-
-  // Dados do cliente
-  html += `<div class="row-sec">
-    <div class="row-sec-title">${osDeEstrutura(os) ? '🏗️ Estrutura' : '👤 Cliente'}</div>
-    <div class="drow"><span class="dlab">Nome</span><span class="dval">${os.cliente||'—'}</span></div>
-    <div class="drow"><span class="dlab">Telefone</span><span class="dval">${os.telefone||'—'}</span></div>
-    <div class="drow"><span class="dlab">Endereço</span><span class="dval">${os.endereco||'—'}</span></div>
-    ${_refOs(os)?`<div class="drow"><span class="dlab">Referência</span><span class="dval">${_escR(_refOs(os))}</span></div>`:''}
+  let h = `<div class="dt-cab">
+    <div class="dt-chips">${tp ? `<span class="ag-chip ${tp.cl}">${_escR(tp.rotulo)}</span>` : ''}${!fim ? `<span class="ag-chip pr${nv}">${_PRIO_TXT[nv].replace(/^\S+\s/, '')}</span>` : ''}
+      <span class="st ${ST_CL[st]||'s-aberta'}"><span class="st-dot"></span>${_escR(String(ST_LB[st] || st).replace(/^\S+\s/, ''))}</span></div>
+    <h2 class="dt-nome">${_escR(nome)}</h2>
+    <div class="dt-sub">OS ${String(os.numero||0).padStart(4,'0')}${os.data ? ' · ' + (os.data === hoje() ? 'hoje' : fmtD(os.data)) : ''}</div>
+    ${guardada ? `<div class="dt-guard">⏳ ${guardada.tipo === 'final' ? 'Finalização guardada' : 'Etapa guardada'} no aparelho, esperando internet</div>` : ''}
   </div>`;
-  // sem localização a OS não entra na rota: as etapas (assumir, iniciar, finalizar) ficam aqui
-  const _etapasAqui = !_temLocal && ST_ATIVAS.includes(os.status);
-  if(_etapasAqui){
-    html += `<div class="row-sec">
-      <div class="row-sec-title">▶ Etapas desta OS</div>
-      <div style="padding:2px 12px 12px">
-        <div style="font-size:12px;color:var(--tx3);margin-top:6px">${osDeEstrutura(os) ? '🏗️ OS de estrutura (sem cliente): fica fora da rota, então as etapas são por aqui.' : '📍 Cliente sem localização: a OS fica fora da rota, então as etapas são por aqui.'}</div>
-        ${acoesSemRota(os, 'det')}
+  h += `<div class="dt-acts" id="dt-acts">${_detAtalhos(os, locRota, !locRota && !isNaN(cliId))}</div>`;
+
+  // finalizada: o relatório vem primeiro
+  if(['finalizada','concluida'].includes(st)){
+    const kv = (k, v) => v ? `<div><span>${k}</span><b>${_escR(String(v))}</b></div>` : '';
+    h += `<section class="dt-card">
+      <div class="dt-tit">${_ic('check')}Relatório</div>
+      ${os.solucao ? `<p class="dt-desc">${_escR(os.solucao)}</p>` : ''}
+      <div class="dt-kv">
+        ${kv('Sinal', os.sinal_fibra)}
+        ${os.speedtest_down ? kv('Velocidade', `↓ ${os.speedtest_down} · ↑ ${os.speedtest_up || '—'} Mbps`) : ''}
+        ${kv('Material', os.pecas)}
+        ${os.assinatura_path ? kv('Assinatura', '✓ coletada') : ''}
+        ${Array.isArray(os.fotos_r2) && os.fotos_r2.length ? kv('Fotos', `${os.fotos_r2.length}`) : ''}
       </div>
-    </div>`;
+      <div id="det-equip-wrap"></div>
+    </section>`;
   }
 
-  // Comodato (equipamentos da empresa na casa do cliente)
-  html += comodatoHtml;
+  // o que fazer
+  h += `<section class="dt-card">
+    <div class="dt-tit">${_ic('doc')}O que fazer</div>
+    <p class="dt-desc">${_escR(os.descricao || 'Sem descrição.')}</p>
+    ${obs ? `<p class="dt-obs">${_escR(obs)}</p>` : ''}
+    ${os.sem_aviso ? `<div class="dt-nota">🔕 Retirada de equipamento: o cliente não é avisado pelo WhatsApp.</div>` : ''}
+  </section>`;
 
-  // Navegação até o cliente (Maps/Waze)
-  html += navHtml;
+  // onde
+  h += `<section class="dt-card">
+    <div class="dt-tit">${_ic('pin')}${estrutura ? 'Local' : 'Endereço'}</div>
+    <p class="dt-end">${_escR(os.endereco || '—')}</p>
+    ${ref ? `<p class="dt-ref">📌 ${_escR(ref)}</p>` : ''}
+    <div id="dt-gps">${_detGpsTxt(os, locRota, !locRota && !isNaN(cliId) ? 'carregando' : '')}</div>
+  </section>`;
 
-  // Acesso PPPoE
+  h += `<div id="dt-etapas">${etapasAqui ? _detEtapas(os) : ''}</div>`;
+
+  // equipamentos da empresa no cliente (chegam depois)
+  h += `<div id="dt-com"></div>`;
+  // acesso PPPoE: o login já está na OS; o plano chega depois; a senha só se o técnico tocar em "Mostrar"
   if(os.login_cliente){
-    const senha = _aberta._senhaLogin || os.senha_cliente;
-    const plano = _aberta._plano || '';
-    const vel   = _aberta._velMbps;
-    html += `<div class="row-sec">
-      <div class="row-sec-title">🌐 Acesso PPPoE</div>
-      <div class="drow"><span class="dlab">Login</span><span class="dval mono">${os.login_cliente}</span></div>
-      <div class="drow"><span class="dlab">Senha</span><span class="dval mono">${senha||'—'}</span></div>
-      ${plano?`<div class="drow"><span class="dlab">Plano</span><span class="dval">${plano}${vel?` — <b>${vel>=1000?(vel/1000)+'Gbps':vel+'Mbps'}</b>`:''}</span></div>`:''}
-    </div>`;
-  }
-
-  // Serviço
-  html += `<div class="row-sec">
-    <div class="row-sec-title">🔧 Serviço</div>
-    <div class="drow"><span class="dlab">Descrição</span><span class="dval">${os.descricao||'—'}</span></div>
-    <div class="drow"><span class="dlab">Prioridade</span><span class="dval">${PR_LB[os.prioridade]||'—'}</span></div>
-    <div class="drow"><span class="dlab">Data</span><span class="dval">${fmtD(os.data)}</span></div>
-    ${os.pecas?`<div class="drow"><span class="dlab">Peças</span><span class="dval">${os.pecas}</span></div>`:''}
-    ${_obsSemRef(os.obs)?`<div class="drow"><span class="dlab">Obs.</span><span class="dval">${_escR(_obsSemRef(os.obs))}</span></div>`:''}
-  </div>`;
-
-  // Histórico de status
-  const histItems = [
-    {ico:'📋', label:'Aberta',    ts: os.data ? os.data+'T00:00:00' : null},
-    {ico:'✋', label:'Assumida',   ts: os.assumido_em},
-    {ico:'🔧', label:'Executando', ts: os.executando_em},
-    {ico:'✅', label:'Finalizada', ts: os.finalizado_em},
-  ].filter(h=>h.ts);
-  if(histItems.length){
-    html += `<div class="row-sec">
-      <div class="row-sec-title">⏱ Histórico de Status</div>
-      ${histItems.map((h,i)=>`<div class="drow" style="${i===histItems.length-1?'border-bottom:none':''}">
-        <span class="dlab" style="display:flex;align-items:center;gap:5px">${h.ico} ${h.label}</span>
-        <span class="dval" style="font-family:monospace;font-size:12px">${fmtDH(h.ts)}</span>
-      </div>`).join('')}
-    </div>`;
-  }
-
-  // Diagnóstico IXC (se tiver login)
-  if(os.login_cliente){
-    const temDiag = _proxyUrl && _ixcUrl && _ixcToken;
-    html += `<div class="row-sec">
-      <div class="row-sec-title">📊 Diagnóstico de Conexão</div>
-      <div style="padding:10px 12px" id="diag-wrap">
-        ${temDiag
-          ? `<button onclick="carregarDiag()" class="btn-full btn-ghost" style="margin-top:0;font-size:13px;padding:11px">📡 Carregar diagnóstico</button>`
-          : `<div style="font-size:12.5px;color:var(--tx3);padding:4px 0">Configure a integração IXC no MoviOne para ativar o diagnóstico.</div>`
-        }
+    h += `<section class="dt-card" id="dt-ppp">
+      <div class="dt-tit">${_ic('chave')}Acesso PPPoE</div>
+      <div class="dt-kv">
+        <div><span>Login</span><b class="mn">${_escR(os.login_cliente)}</b></div>
+        <div><span>Senha</span><b><span class="mn" id="dt-senha">••••••</span><button type="button" class="dt-mostrar" onclick="_detMostrarSenha(this)">Mostrar</button></b></div>
+        <div id="dt-plano"></div>
       </div>
-    </div>`;
+    </section>`;
   }
 
-  // Autorizar ONU no IXC (OS em aberto, com cliente do IXC)
-  if(_onuLigado && !['finalizada','concluida','cancelada'].includes(os.status) && (os.login_cliente || os.cliente_id)){
-    html += `<div class="row-sec">
-      <div class="row-sec-title">📡 ONU do cliente</div>
-      <div style="padding:10px 12px">
-        <button onclick="abrirOnu(${os.id})" class="btn-full btn-green" style="margin-top:0;font-size:13.5px;padding:12px">📡 Autorizar ONU no IXC</button>
-        <button onclick="abrirOnu(${os.id},'trocar')" class="btn-full btn-ghost" style="font-size:13.5px;padding:12px">🔁 Trocar ONU (desautorizar a antiga)</button>
-        <div style="font-size:11.5px;color:var(--tx3);margin-top:6px;line-height:1.4">Ligue a ONU na fibra e espere a luz PON ficar fixa antes de buscar. Na troca, a ONU antiga sai da OLT e do login do cliente antes de autorizar a nova.</div>
+  // ferramentas (diagnóstico e ONU)
+  const temDiag = os.login_cliente && _proxyUrl && _ixcUrl && _ixcToken;
+  const temOnu = _onuLigado && !['finalizada','concluida','cancelada'].includes(st) && (os.login_cliente || os.cliente_id);
+  if(os.login_cliente || temOnu){
+    h += `<section class="dt-card">
+      <div class="dt-tit">${_ic('grade')}Ferramentas</div>
+      <div class="dt-ferr">
+        ${os.login_cliente ? `<div id="diag-wrap">${temDiag ? `<button onclick="_detDiag()" class="btn-full btn-ghost" style="font-size:13.5px;padding:12px">📡 Diagnóstico da conexão</button>`
+          : `<div class="dt-nota" style="margin-top:0">Configure a integração IXC no MoviOne para ativar o diagnóstico.</div>`}</div>` : ''}
+        ${temOnu ? `<button onclick="abrirOnu(${os.id})" class="btn-full btn-green" style="font-size:13.5px;padding:12px">📡 Autorizar ONU no IXC</button>
+          <button onclick="abrirOnu(${os.id},'trocar')" class="btn-full btn-ghost" style="font-size:13.5px;padding:12px">🔁 Trocar ONU (desautorizar a antiga)</button>
+          <div class="dt-nota" style="margin-top:0">Ligue a ONU na fibra e espere a luz PON ficar fixa antes de buscar. Na troca, a ONU antiga sai da OLT e do login do cliente antes de autorizar a nova.</div>` : ''}
       </div>
-    </div>`;
+    </section>`;
   }
 
-  // Ações de status — removidas do detalhe (somente leitura)
-  // O técnico age apenas pela tela Hoje
-  const fim = ['finalizada','concluida','cancelada','reagendada'];
-  if(!fim.includes(os.status) && !_etapasAqui){
-    html += `<div class="alert warn" style="margin-top:8px;text-align:center">
-      🔒 Use a tela <b>Hoje</b> para assumir, executar ou finalizar esta OS.
-    </div>`;
+  // linha do tempo
+  h += `<section class="dt-card"><div class="dt-tit">${_ic('relogio')}Linha do tempo</div>${_detLinha(os)}</section>`;
+
+  // avisos ao cliente (o que já foi enviado e reenviar)
+  if(!estrutura && st !== 'cancelada'){
+    h += `<section class="dt-card">
+      <div class="dt-tit">${_ic('msg')}Avisos ao cliente</div>
+      ${os.sem_aviso ? `<div class="dt-nota">🔕 Retirada de equipamento: o cliente não é avisado ao assumir, chegar ou finalizar.</div>`
+        : `<div id="sms-hist" class="dt-hist"><div class="vazio">Os avisos saem sozinhos ao assumir, chegar e finalizar.</div></div>${_detReenvio(os)}`}
+    </section>`;
   }
 
-  // 💬 Avisos por WhatsApp — automáticos nas mudanças de status; botões reenviam se precisar
-  if(os.sem_aviso){
-    // retirada de equipamento: o cliente não fica sabendo da visita
-    html += `<div class="row-sec" style="margin-top:14px">
-      <div class="row-sec-title">🔕 Sem aviso ao cliente</div>
-      <div style="font-size:12.5px;color:var(--tx2);padding:8px 12px 12px;line-height:1.5">OS de <b>retirada de equipamento</b>: o cliente <b>não é avisado</b> pelo WhatsApp ao assumir, chegar ou finalizar.</div>
-    </div>`;
-  } else if(!['cancelada'].includes(os.status) && !osDeEstrutura(os)){
-    // OS de estrutura não tem cliente para avisar
-    html += `<div class="row-sec" style="margin-top:14px">
-      <div class="row-sec-title">💬 Avisos ao cliente (automáticos)</div>
-      <div style="font-size:11px;color:var(--tx3);padding:8px 12px 2px">Enviados sozinhos ao assumir, executar e finalizar. Use os botões só para reenviar.</div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;padding:8px 12px">
-        <button class="sms-tpl" onclick="enviarWaOS('assumida')">✋ A caminho</button>
-        <button class="sms-tpl" onclick="enviarWaOS('deslocamento')">🚗 Em deslocamento</button>
-        <button class="sms-tpl" onclick="enviarWaOS('cheguei')">📍 Cheguei</button>
-        <button class="sms-tpl" onclick="enviarWaOS('finalizada')">✅ Concluído</button>
-      </div>
-      <div id="sms-hist" style="padding:0 12px 4px"></div>
-    </div>`;
+  // assumir, iniciar e finalizar: na tela Hoje
+  if(!fim && !etapasAqui){
+    h += `<div class="dt-rodape" id="dt-rodape"><span>Assumir, iniciar e finalizar ficam na tela Hoje.</span>
+      <button type="button" class="dt-ir" onclick="fecharDet();trocarView('rota')">Ir para Hoje${_ic('seta')}</button></div>`;
   }
 
-  // Se já finalizada: mostra resumo
-  if(['finalizada','concluida'].includes(os.status) && os.solucao){
-    html += `<div class="alert" style="margin-top:12px">
-      <strong>✅ Relatório de finalização</strong><br>
-      <b>Solução:</b> ${os.solucao}<br>
-      ${os.sinal_fibra?`<b>Sinal:</b> ${os.sinal_fibra}<br>`:''}
-      ${os.speedtest_down?`<b>Speedtest:</b> ↓${os.speedtest_down} / ↑${os.speedtest_up||'—'} Mbps`:''}
-    </div>`;
-    // Placeholder para equipamentos — preenchido assincronamente
-    html += `<div id="det-equip-wrap"></div>`;
-  }
-
-  $('det-body').innerHTML = html;
+  $('det-body').innerHTML = h;
   $('ov-det').classList.add('open');
-  if(!['cancelada'].includes(os.status)) _carregarHistSms(os.id);
-
-  // Carrega equipamentos instalados (só para OS finalizadas)
-  if(['finalizada','concluida'].includes(os.status)){
-    _carregarEquipDet(os.id);
+  const sh = document.querySelector('#ov-det .sheet'); if(sh) sh.scrollTop = 0;
+  if(!os.sem_aviso && st !== 'cancelada' && !estrutura) _detHistSms(os.id, vez);
+  if(['finalizada','concluida'].includes(st)) _carregarEquipDet(os.id);
+  _detCompletar(os, vez, locRota);
+}
+// o que depende do servidor entra depois, no lugar (só se a mesma OS ainda estiver aberta na tela)
+async function _detCompletar(os, vez, locRota){
+  const aqui = () => vez === _detVez && $('ov-det').classList.contains('open');
+  const cliId = parseInt(os.cliente_id), tarefas = [];
+  // login do IXC e plano (o diagnóstico usa o login; a senha não vem aqui)
+  if(os.login_cliente){
+    _aberta._loginP = (async () => {
+      const { data: lg } = await sb.from('clientes_logins').select('ixc_id, velocidade_mbps, plano').eq('login', os.login_cliente).maybeSingle();
+      if(!aqui() || !lg) return;
+      _aberta._ixcLoginId = lg.ixc_id || null; _aberta._velMbps = lg.velocidade_mbps || null; _aberta._plano = lg.plano || null;
+      const vel = _aberta._velMbps, plano = _aberta._plano || '', el = $('dt-plano');
+      if(el && plano) el.innerHTML = `<span>Plano</span><b>${_escR(plano)}${vel ? ` · ${vel >= 1000 ? (vel / 1000) + ' Gbps' : vel + ' Mbps'}` : ''}</b>`;
+    })();
+    tarefas.push(_aberta._loginP);
   }
+  // localização do cadastro do cliente (a da rota já está na tela)
+  if(!locRota && !isNaN(cliId)) tarefas.push((async () => {
+    let loc = null, estado = '';
+    try{
+      const { data: coord, error } = await sb.rpc('get_coord_cliente', { p_cliente_id: cliId });
+      if(error && _ehErroDeRede(error)) estado = 'semrede';
+      const c = Array.isArray(coord) ? coord[0] : coord;
+      if(c){
+        const la = parseFloat(String(c.latitude).replace(',', '.')), lo = parseFloat(String(c.longitude).replace(',', '.'));
+        if(!isNaN(la) && la !== 0 && Math.abs(la) <= 90 && !isNaN(lo) && lo !== 0 && Math.abs(lo) <= 180) loc = { lat: la, lng: lo };
+      }
+    }catch(e){ estado = 'semrede'; }
+    if(!aqui()) return;
+    $('dt-acts').innerHTML = _detAtalhos(os, loc, false);
+    $('dt-gps').innerHTML = _detGpsTxt(os, loc, estado);
+    // sem localização (fora da rota): as etapas ficam aqui
+    if(!loc && ST_ATIVAS.includes(os.status)){
+      $('dt-etapas').innerHTML = _detEtapas(os);
+      const r = $('dt-rodape'); if(r) r.remove();
+    }
+  })());
+  // equipamentos da empresa na casa do cliente (só leitura)
+  if(!isNaN(cliId)) tarefas.push((async () => {
+    const { data: coms } = await sb.from('campo_comodato')
+      .select('id, peca_id, modelo, serial, mac, status, qtd, os_id, campo_estoque(nome)')
+      .eq('cliente_id', cliId).eq('status', 'ativo').order('data_entrega', { ascending:false });
+    if(!aqui() || !coms || !coms.length) return;
+    const ret = (_tipoOS(os) || {}).chave === 'retirada';
+    $('dt-com').innerHTML = `<section class="dt-card">
+      <div class="dt-tit">${_ic('caixa')}Equipamentos da empresa no cliente</div>
+      ${coms.map(c => `<div class="dt-eq"><b>${_escR((c.campo_estoque && c.campo_estoque.nome) || ('Peça #' + c.peca_id))}${c.qtd > 1 ? ` (${c.qtd}x)` : ''}</b>
+        ${c.modelo ? `<small>${_escR(c.modelo)}</small>` : ''}
+        ${c.serial || c.mac ? `<div class="dt-ids">${c.serial ? `<span>SN ${_escR(c.serial)}</span>` : ''}${c.mac ? `<span>MAC ${_escR(c.mac)}</span>` : ''}</div>` : ''}</div>`).join('')}
+      ${ret ? `<div class="dt-nota">Confira estes equipamentos na retirada.</div>` : ''}
+    </section>`;
+  })());
+  await Promise.all(tarefas.map(p => p.catch(() => {})));     // informativo: um erro aqui não bloqueia a OS
+}
+// a senha PPPoE só é buscada quando o técnico pede, e some ao fechar a OS
+async function _detMostrarSenha(bt){
+  const el = $('dt-senha'); if(!el || !_aberta) return;
+  if(bt.textContent === 'Esconder'){ el.textContent = '••••••'; bt.textContent = 'Mostrar'; return; }
+  let v = _aberta._senhaLogin;
+  if(v == null){
+    const osId = _aberta.id, login = _aberta.login_cliente;
+    bt.disabled = true; bt.textContent = '…';
+    try{
+      const { data, error } = await sb.from('clientes_logins').select('senha').eq('login', login).maybeSingle();
+      if(!_aberta || _aberta.id !== osId) return;
+      if(error) throw error;
+      v = _aberta._senhaLogin = (data && data.senha) || _aberta.senha_cliente || '';
+    }catch(e){
+      if(_aberta && _aberta.id === osId && _aberta.senha_cliente) v = _aberta.senha_cliente;
+      else { bt.disabled = false; bt.textContent = 'Mostrar'; toast(navigator.onLine === false ? '📴 Sem sinal: a senha aparece quando o sinal voltar.' : '⚠️ Não consegui buscar a senha. Tente de novo.', 3500); return; }
+    }
+    bt.disabled = false;
+  }
+  el.textContent = v || '—';
+  bt.textContent = 'Esconder';
+}
+// avisos já enviados para o cliente desta OS
+async function _detHistSms(osId, vez){
+  try{
+    const { data } = await sb.from('os_sms_log').select('etapa,status,criada_em').eq('os_id', osId).order('criada_em', { ascending:false }).limit(5);
+    const el = $('sms-hist'); if(!el || vez !== _detVez || !data || !data.length) return;
+    const nomes = { assumida:'A caminho', deslocamento:'Em deslocamento', cheguei:'Cheguei', finalizada:'Atendimento concluído', reagendada:'Reagendamento' };
+    el.innerHTML = data.map(s => `<div><span>${s.status === 'enviado' ? '✅' : '⚠️'} ${_escR(nomes[s.etapa] || s.etapa)}${s.status === 'enviado' ? '' : ' (não enviado)'}</span>
+      <span class="h">${new Date(s.criada_em).toLocaleString('pt-BR', { day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' })}</span></div>`).join('');
+  }catch(e){ /* silencioso */ }
 }
 
 async function _carregarEquipDet(osId){
@@ -4839,10 +4946,8 @@ async function _carregarEquipDet(osId){
           ${e.serial?`<br><span style="color:var(--tx3);font-size:10.5px">SN: ${_escR(e.serial)}</span>`:''}
         </span>
       </div>`).join('');
-    alvo.innerHTML = `<div class="row-sec" style="margin-top:10px">
-      <div class="row-sec-title">📡 Equipamentos Instalados (${data.length})</div>
-      ${linhas}
-    </div>`;
+    alvo.innerHTML = `<div class="dt-tit" style="margin-top:12px">${_ic('caixa')}Equipamentos instalados (${data.length})</div>
+      <div class="dt-kv">${linhas}</div>`;
   } catch(e){ alvo.innerHTML=''; }
 }
 
