@@ -1629,12 +1629,15 @@ export async function cobrancaDoIxc(e, tipo, faturaId, msMax, chamarIxc = ixc) {
   if (pix && !pixValido(pix)) return { ok: false, motivo: 'pix_invalido', erro: `o IXC devolveu um código Pix que não confere (${pix.length} caracteres)`, ms: ms() };
   return pix ? { ok: true, pix, qr: acharBase64(r), ms: ms() } : { ok: false, motivo: 'sem_pix', erro: 'o IXC respondeu sem o Pix · ' + formatoRespostaIxc(r), ms: ms() };
 }
-// a imagem do QR que o IXC devolve: só PNG ou JPEG de verdade
+// a imagem do QR que o IXC devolve, com o tipo certo. O que não for PDF nem
+// SVG vai como PNG — é como o "Pix + QR Code" sempre mandou (e chegou)
 export function imagemDoQr(b64) {
   const s = String(b64 || '').replace(/^data:[^;]+;base64,/, '').replace(/\s+/g, '');
-  if (s.startsWith('iVBOR')) return { b64: s, mime: 'image/png', ext: 'png' };
+  if (!s || /^(JVBER|PHN2|PD94)/.test(s)) return null;      // vazio, PDF ou SVG/XML: não é a imagem do QR
   if (s.startsWith('/9j/')) return { b64: s, mime: 'image/jpeg', ext: 'jpg' };
-  return null;
+  if (s.startsWith('R0lGOD')) return { b64: s, mime: 'image/gif', ext: 'gif' };
+  if (s.startsWith('UklGR')) return { b64: s, mime: 'image/webp', ext: 'webp' };
+  return { b64: s, mime: 'image/png', ext: 'png' };
 }
 // o que o atendente lê quando o IXC não deu a cobrança (só o fato, sem adivinhar a causa)
 export function textoFalhaCobranca(tipo, f) {
@@ -6335,9 +6338,9 @@ function valorEmAbertoIXC(f) {
    A carteira de cobrança do IXC guarda a multa (multap, % uma vez) e os juros
    (jurop, % ao dia; jurop_mes, % ao mês), copiados para ixc_carteiras pela
    sincronização. Conferido com os pagamentos em atraso já recebidos aqui: o
-   banco cobra valor + arred(valor × multa%) + arred(valor × juros% ao dia × dias)
-   — bateu no centavo em 147 de 150 com 2% e 0,33% ao dia, que valem quando a
-   carteira da fatura ainda não tem as taxas copiadas. */
+   banco cobra valor + arred(valor × multa%) + arred(valor × juros% ao dia × dias);
+   a regra mais comum (metade dos 298 de set–dez/2026, no centavo) é 2% e 0,33%
+   ao dia, que valem quando a carteira da fatura não tem as taxas copiadas. */
 const TAXAS_PADRAO = Object.freeze({ multa_pct: 2, juros_dia_pct: 0.33, origem: 'padrao' });
 async function taxasDasCarteiras(e) {
   try {

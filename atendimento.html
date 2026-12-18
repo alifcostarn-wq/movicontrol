@@ -6946,9 +6946,11 @@ async function copiarTexto(t){
   }
 }
 
-/* MULTA E JUROS — quanto o cliente paga depois do vencimento. A fórmula foi
-   conferida nos pagamentos em atraso já recebidos (bate no centavo em 147 de 150):
+/* MULTA E JUROS — quanto o cliente paga depois do vencimento:
    valor + arred(valor × multa%) + arred(valor × juros% ao dia × dias de atraso).
+   Nos 298 pagamentos em atraso de set–dez/2026, metade bateu no centavo com
+   2% + 0,33% ao dia (a regra mais comum); uns 20% pagaram perto de 1% ao mês
+   e o resto ficou espalhado — por isso é estimativa, com as taxas editáveis.
    As taxas vêm da carteira de cobrança de cada fatura (IXC); sem ela, 2% e 0,33% ao dia. */
 const ENC_PADRAO={ multa_pct:2, juros_dia_pct:0.33, origem:'padrao' };
 // arredonda ao centavo sem o erro do ponto flutuante (0,495 → 0,50)
@@ -8514,7 +8516,7 @@ function pintarCalculadora(c, body, fs, fechar){
     const origens=new Set(esc_.map(l=>(l.f.taxas&&l.f.taxas.origem)||'padrao'));
     const tTaxas=outras ? 'Taxas digitadas por você (valem para todas as faturas marcadas).'
       : origens.has('carteira') ? 'Taxas da carteira de cobrança de cada fatura no IXC.'
-      : 'Taxas que o banco tem cobrado nos pagamentos atrasados: 2% de multa e 0,33% ao dia.';
+      : 'Taxas que o banco mais cobra nos pagamentos atrasados: 2% de multa e 0,33% ao dia.';
     body.innerHTML=`
       <div class="calc-topo">Pagar em <input type="date" id="calcData" value="${pagar}"></div>
       <div class="calc-lista">${linhas.map(l=>`
@@ -8534,7 +8536,7 @@ function pintarCalculadora(c, body, fs, fechar){
         <button type="button" class="calc-b" id="calcCopiar" ${esc_.length?'':'disabled'}>📋 Copiar total</button>
         <button type="button" class="calc-b pri" id="calcMsg" ${esc_.length?'':'disabled'}>✍️ Pôr na mensagem</button>
       </div>
-      <div class="calc-nota">Estimativa: o banco calcula o valor final na hora do pagamento (pode variar 1 centavo).</div>`;
+      <div class="calc-nota">Estimativa: o valor final é o que o banco calcular na hora do pagamento. Com estas taxas a conta bate com a maioria dos pagamentos atrasados; alguns saem um pouco menores.</div>`;
     body.querySelectorAll('[data-calcfat]').forEach(ck=>ck.onchange=()=>{ ck.checked?sel.add(ck.dataset.calcfat):sel.delete(ck.dataset.calcfat); desenhar(); });
     body.querySelector('#calcData').onchange=ev=>{ if(/^\d{4}-\d{2}-\d{2}$/.test(ev.target.value)){ pagar=ev.target.value; desenhar(); } };
     const mudouTaxa=()=>{
