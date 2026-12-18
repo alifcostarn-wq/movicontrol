@@ -442,8 +442,9 @@ export async function sincronizarTudoDoIxc(io) {
 }
 
 /* Grupos de velocidade e carteiras de cobrança: tabelas pequenas do IXC que
-   o Termo de Adesão usa. Das carteiras vão só id, descrição e tipo de
-   recebimento — nunca conta, convênio, chave ou token (como no navegador). */
+   o Termo de Adesão usa. Das carteiras vão só id, descrição, tipo de
+   recebimento e os percentuais de multa e juros — nunca conta, convênio,
+   chave ou token (como no navegador). */
 export async function sincronizarApoioDoIxc(io) {
   const [grupos, carteiras] = await Promise.all([
     io.ixcTudo('radgrupos').catch(() => []),
@@ -456,9 +457,12 @@ export async function sincronizarApoioDoIxc(io) {
     })), { conflito: 'id' });
   }
   if (carteiras.length) {
+    // percentuais de multa e juros (calculadora do MoviTalk): só números
+    const pct = v => { const n = parseFloat(String(v ?? '').replace(',', '.')); return Number.isFinite(n) && n >= 0 && n < 100 ? n : null; };
     await io.sbUpsert('ixc_carteiras', carteiras.filter(c => c.id).map(c => ({
       id: String(c.id), descricao: c.descricao || null, tipo_recebimento: c.tipo_recebimento || null,
       ativo: c.ativo == null ? null : c.ativo === 'S', atualizado_em: agora,
+      multa_pct: pct(c.multap), juros_dia_pct: pct(c.jurop), juros_mes_pct: pct(c.jurop_mes),
     })), { conflito: 'id' });
   }
   // setores e assuntos de atendimento/OS (Central de Chamados)

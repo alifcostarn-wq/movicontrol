@@ -796,6 +796,35 @@ function acharBase64(obj, prof = 0) {
   return null;
 }
 
+/* O CÓDIGO PIX TEM QUE CHEGAR INTEIRO
+   O copia e cola é uma sequência de campos (id de 2 dígitos, tamanho de 2
+   dígitos, valor) que termina no campo 63: o CRC16 de tudo o que vem antes. Um
+   caractere a menos ou a mais e o banco recusa. Em dez/2026 clientes não
+   conseguiam pagar: atendentes colavam códigos cortados (o código vazava do
+   balão na tela e a seleção pegava só o pedaço visível) ou com texto junto. */
+function crc16Pix(t) {
+  let c = 0xFFFF;
+  for (let i = 0; i < t.length; i++) {
+    c ^= t.charCodeAt(i) << 8;
+    for (let j = 0; j < 8; j++) c = (c & 0x8000) ? ((c << 1) ^ 0x1021) & 0xFFFF : (c << 1) & 0xFFFF;
+  }
+  return c.toString(16).toUpperCase().padStart(4, '0');
+}
+export function pixValido(pix) {
+  const s = String(pix || '');
+  if (!s.startsWith('000201')) return false;
+  let p = 0;
+  for (let n = 0; n < 40 && p + 4 <= s.length; n++) {
+    const id = s.substr(p, 2), tam = s.substr(p + 2, 2);
+    if (!/^\d\d$/.test(id) || !/^\d\d$/.test(tam)) return false;
+    const L = Number(tam), val = s.substr(p + 4, L);
+    if (val.length < L) return false;
+    p += 4 + L;
+    if (id === '63') return p === s.length && L === 4 && crc16Pix(s.slice(0, p - 4)) === val.toUpperCase();
+  }
+  return false;
+}
+
 function acharPix(obj, prof = 0) {
   if (!obj || prof > 8) return null;
   if (typeof obj === 'string') return /^0002[0-9A-Za-z]/.test(obj.trim()) && obj.length > 60 ? obj.trim() : null;
@@ -1597,7 +1626,15 @@ export async function cobrancaDoIxc(e, tipo, faturaId, msMax, chamarIxc = ixc) {
     return b64 ? { ok: true, b64, ms: ms() } : { ok: false, motivo: 'sem_pdf', erro: 'o IXC respondeu sem o PDF · ' + formatoRespostaIxc(r), ms: ms() };
   }
   const pix = acharPix(r);
+  if (pix && !pixValido(pix)) return { ok: false, motivo: 'pix_invalido', erro: `o IXC devolveu um código Pix que não confere (${pix.length} caracteres)`, ms: ms() };
   return pix ? { ok: true, pix, qr: acharBase64(r), ms: ms() } : { ok: false, motivo: 'sem_pix', erro: 'o IXC respondeu sem o Pix · ' + formatoRespostaIxc(r), ms: ms() };
+}
+// a imagem do QR que o IXC devolve: só PNG ou JPEG de verdade
+export function imagemDoQr(b64) {
+  const s = String(b64 || '').replace(/^data:[^;]+;base64,/, '').replace(/\s+/g, '');
+  if (s.startsWith('iVBOR')) return { b64: s, mime: 'image/png', ext: 'png' };
+  if (s.startsWith('/9j/')) return { b64: s, mime: 'image/jpeg', ext: 'jpg' };
+  return null;
 }
 // o que o atendente lê quando o IXC não deu a cobrança (só o fato, sem adivinhar a causa)
 export function textoFalhaCobranca(tipo, f) {
@@ -1605,6 +1642,7 @@ export function textoFalhaCobranca(tipo, f) {
   if (f.motivo === 'demorou') return `O IXC não respondeu em ${Math.round(f.ms / 1000)} s ao gerar ${oque} desta fatura. Nada foi enviado ao cliente.`;
   if (f.motivo === 'sem_pdf') return 'O IXC não retornou o PDF do boleto. Verifique se a fatura tem boleto gerado. Nada foi enviado ao cliente.';
   if (f.motivo === 'sem_pix') return 'Não consegui gerar o Pix desta fatura no IXC. Nada foi enviado ao cliente.';
+  if (f.motivo === 'pix_invalido') return 'O IXC devolveu um código Pix que não confere (o cliente não conseguiria pagar). Nada foi enviado ao cliente.';
   return `O IXC recusou ${oque}: ${String(f.erro || '').slice(0, 160)}. Nada foi enviado ao cliente.`;
 }
 
@@ -1707,7 +1745,7 @@ function diaVencimentoDosBoletos(regs, ixcContratoId) {
 
 // R = recebido/pago, C = cancelado. Qualquer outro status está em aberto.
 async function financeiroAoVivo(e, ixcId) {
-  const todas = await faturasDoCliente(e, ixcId, 100);
+  const [todas, carteiras] = await Promise.all([faturasDoCliente(e, ixcId, 100), taxasDasCarteiras(e)]);
   const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
 
   const abertas = todas.filter(f => !['R', 'C'].includes(String(f.status || '').toUpperCase()));
@@ -1721,6 +1759,8 @@ async function financeiroAoVivo(e, ixcId) {
       valor: Number(f.valor || 0),
       valor_aberto: valorEmAbertoIXC(f),
       vencimento: fmtDataBR(venc),
+      venc_iso: vencIsoIXC(f),
+      taxas: taxasDaFatura(f, carteiras),
       atraso,
       vencida: atraso > 0,
       status: String(f.status || '').toUpperCase(),
@@ -6291,6 +6331,30 @@ function valorEmAbertoIXC(f) {
   return face;
 }
 
+/* MULTA E JUROS DA FATURA VENCIDA (calculadora do MoviTalk)
+   A carteira de cobrança do IXC guarda a multa (multap, % uma vez) e os juros
+   (jurop, % ao dia; jurop_mes, % ao mês), copiados para ixc_carteiras pela
+   sincronização. Conferido com os pagamentos em atraso já recebidos aqui: o
+   banco cobra valor + arred(valor × multa%) + arred(valor × juros% ao dia × dias)
+   — bateu no centavo em 147 de 150 com 2% e 0,33% ao dia, que valem quando a
+   carteira da fatura ainda não tem as taxas copiadas. */
+const TAXAS_PADRAO = Object.freeze({ multa_pct: 2, juros_dia_pct: 0.33, origem: 'padrao' });
+async function taxasDasCarteiras(e) {
+  try {
+    const l = await sb(e, 'ixc_carteiras?select=id,multa_pct,juros_dia_pct,juros_mes_pct&limit=300');
+    return new Map((Array.isArray(l) ? l : []).map(c => [String(c.id), c]));
+  } catch { return new Map(); }
+}
+export function taxasDaFatura(f, carteiras) {
+  const c = carteiras && carteiras.get(String((f && f.id_carteira_cobranca) || ''));
+  if (!c || (c.multa_pct == null && c.juros_dia_pct == null && c.juros_mes_pct == null)) return { ...TAXAS_PADRAO };
+  const multa = c.multa_pct == null ? TAXAS_PADRAO.multa_pct : Number(c.multa_pct);
+  const jd = Number(c.juros_dia_pct) > 0 ? Number(c.juros_dia_pct) : Number(c.juros_mes_pct) > 0 ? Number(c.juros_mes_pct) / 30 : 0;
+  return { multa_pct: multa, juros_dia_pct: Math.round(jd * 1e6) / 1e6, origem: 'carteira' };
+}
+// o vencimento como aaaa-mm-dd (a tela calcula os dias sem depender do formato dd/mm/aaaa)
+export const vencIsoIXC = f => { const m = String((f && f.data_vencimento) || '').match(/^(\d{4}-\d{2}-\d{2})/); return m ? m[1] : null; };
+
 // os campos de dinheiro de um título, para o log de diagnóstico
 function camposDeValorIXC(f) {
   return Object.keys(f || {})
@@ -10622,7 +10686,7 @@ async function handler(req, res) {
           return res.status(403).json({ ok: false, error: 'Cliente fora do seu setor.' });
         }
         const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
-        const todas = await faturasDoCliente(e, ixcId, 100);
+        const [todas, carteiras] = await Promise.all([faturasDoCliente(e, ixcId, 100), taxasDasCarteiras(e)]);
         const emAberto = todas.filter(f => !['R', 'C'].includes(String(f.status || '').toUpperCase()));
         // a nota é uma consulta a mais no IXC: só o painel de envio pede
         let nf = null, vendasCli = null, erroVendas = null;
@@ -10640,6 +10704,8 @@ async function handler(req, res) {
               documento: pick(f, 'documento', 'numero_documento'),
               valor: valorEmAbertoIXC(f),
               vencimento: fmtDataBR(venc),
+              venc_iso: vencIsoIXC(f),
+              taxas: taxasDaFatura(f, carteiras),
               atraso, vencida: atraso > 0,
               tem_linha: !!pick(f, 'linha_digitavel'),
               linha_digitavel: pick(f, 'linha_digitavel'),
@@ -10658,9 +10724,9 @@ async function handler(req, res) {
         const t0 = inicioReq;   // o prazo da Vercel conta do começo da requisição (login e leituras incluídos)
         const id = Number(body.conversa_id);
         const faturaId = String(body.fatura_id || '').trim();
-        const tipo = String(body.tipo || '').trim();          // pdf | pix | barras | nota
+        const tipo = String(body.tipo || '').trim();          // pdf | pix | qr | barras | nota
         if (!id || !faturaId) return res.status(400).json({ ok: false, error: 'conversa_id e fatura_id obrigatórios.' });
-        if (!['pdf', 'pix', 'barras', 'nota'].includes(tipo)) return res.status(400).json({ ok: false, error: 'tipo inválido.' });
+        if (!['pdf', 'pix', 'qr', 'barras', 'nota'].includes(tipo)) return res.status(400).json({ ok: false, error: 'tipo inválido.' });
 
         const c = await sbUm(e, `atend_conversas?id=eq.${id}&select=*`);
         if (!c) return res.status(404).json({ ok: false, error: 'Conversa não encontrada.' });
@@ -10749,6 +10815,32 @@ async function handler(req, res) {
           await tentativa('ok', null, { resultado: `ok · IXC ${Math.round(gp.ms / 1000)} s` });
         }
 
+        // só a imagem do QR Code do Pix: sem o copia e cola e sem a nota fiscal.
+        // Aqui a imagem é a entrega inteira: sem ela (ou se o WhatsApp recusar), nada sai.
+        if (tipo === 'qr') {
+          const gq = await cobrancaDoIxc(e, 'pix', faturaId, resta(10e3));
+          if (!gq.ok) {
+            await tentativa(gq.motivo, gq.erro, { resultado: `${gq.motivo} · IXC ${Math.round(gq.ms / 1000)} s` });
+            return res.status(200).json({ ok: false, error: textoFalhaCobranca('pix', gq) });
+          }
+          const img = imagemDoQr(gq.qr);
+          if (!img) {
+            await tentativa('sem_qr', 'o IXC gerou o Pix sem a imagem do QR', { resultado: `sem_qr · IXC ${Math.round(gq.ms / 1000)} s` });
+            return res.status(200).json({ ok: false, error: 'O IXC gerou o Pix desta fatura, mas não devolveu a imagem do QR Code. Nada foi enviado ao cliente: use "Pix + QR Code" para mandar o código copia e cola.' });
+          }
+          try {
+            await waEnviarMidia(e, c.contato_fone, {
+              base64: img.b64, tipo: 'image', mimetype: img.mime, nomeArquivo: 'pix.' + img.ext,
+              legenda: String(body.legenda || '').trim() || 'QR Code para pagamento via Pix 💠',
+            }, { ms: resta(1e3), tentativas: resta() > 30e3 ? 2 : 1 });
+          } catch (err) {
+            await tentativa('whatsapp', 'WhatsApp: ' + err.message, { resultado: `whatsapp · IXC ${Math.round(gq.ms / 1000)} s` });
+            return res.status(200).json({ ok: false, error: 'O WhatsApp não aceitou a imagem do QR Code agora. Nada foi enviado ao cliente: tente de novo.' });
+          }
+          await registrar('💠 QR Code do Pix enviado', 'imagem');
+          await tentativa('ok', null, { resultado: `ok · IXC ${Math.round(gq.ms / 1000)} s` });
+        }
+
         if (tipo === 'barras') {
           const linha = String(body.linha_digitavel || '').trim();
           if (!linha) return res.status(200).json({ ok: false, error: 'Esta fatura não tem linha digitável no IXC.' });
@@ -10762,7 +10854,7 @@ async function handler(req, res) {
 
         // a nota fiscal junto da cobrança (com_nota): depois do item principal, se ainda houver tempo;
         // falha ao achar a nota nunca segura a cobrança que já foi
-        if (tipo !== 'nota' && body.com_nota === true) {
+        if (tipo !== 'nota' && tipo !== 'qr' && body.com_nota === true) {
           if (resta() < 15e3) nfDaFatura = { notas: [], erro: 'faltou tempo para buscar a nota agora: envie pelo botão "Só a nota fiscal"' };
           else {
             try { nfDaFatura = await notasDaFatura(e, faturaId, c.cliente_ixc_id); }
@@ -10793,6 +10885,25 @@ async function handler(req, res) {
           },
         });
         return res.status(200).json({ ok: true, nota });
+      }
+
+      // só o código Pix da fatura, para o atendente COPIAR: nada vai ao cliente
+      case 'fatura.pix': {
+        const t0 = inicioReq;
+        const ixcId = String(body.cliente_ixc_id || '').trim();
+        const faturaId = String(body.fatura_id || '').trim();
+        if (!ixcId || !faturaId || !/^\d+$/.test(faturaId)) return res.status(400).json({ ok: false, error: 'cliente_ixc_id e fatura_id obrigatórios.' });
+        if (!await podeVerCliente(e, user, ixcId)) return res.status(403).json({ ok: false, error: 'Cliente fora do seu setor.' });
+        // a fatura tem que ser deste cliente
+        const d = await ixc(e, 'fn_areceber', { qtype: 'fn_areceber.id', query: faturaId, oper: '=', rp: '1' });
+        const f = ((d && d.registros) || [])[0];
+        if (!f || String(f.id_cliente) !== ixcId) return res.status(404).json({ ok: false, error: 'Esta fatura não é deste cliente.' });
+        const g = await cobrancaDoIxc(e, 'pix', faturaId, Math.max(3e3, 54e3 - (Date.now() - t0)));
+        const conversaLog = Number(body.conversa_id) || null;
+        if (conversaLog) await logFluxo(e, { conversa_id: conversaLog, node_tipo: 'envio_manual', conector: 'fatura.pix_copiar', entrada: faturaId,
+          resultado: g.ok ? 'ok' : g.motivo, erro: g.ok ? null : String(g.erro || '').slice(0, 300), ms: Date.now() - t0 }).catch(() => {});
+        if (!g.ok) return res.status(200).json({ ok: false, error: textoFalhaCobranca('pix', g).replace(/ Nada foi enviado ao cliente\.$/, '') });
+        return res.status(200).json({ ok: true, pix: g.pix, tamanho: g.pix.length });
       }
 
       // manda uma nota escolhida na lista de notas do cliente (vd_saida)

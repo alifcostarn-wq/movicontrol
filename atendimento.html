@@ -1154,8 +1154,8 @@ mark.achou.atual{background:var(--orange-fill);color:#fff;}
 .fv-tag.ok{background:var(--green-soft);color:var(--green-deep);}
 .fv-tag.venc{background:var(--red-soft);color:var(--red);}
 .fv-sub{font-size:11.5px;color:var(--text-low);margin-top:3px;}
-.fv-envios{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:14px;}
-@media (max-width:520px){.fv-envios{grid-template-columns:repeat(2,1fr);}}
+.fv-envios{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:14px;}
+@media (max-width:520px){.fv-envios{grid-template-columns:repeat(3,1fr);}}
 /* nota fiscal da fatura (IXC) */
 .fv-nf{display:inline-block;margin-left:6px;font-size:10px;font-weight:800;padding:2px 7px;border-radius:6px;
   background:var(--blue-soft);color:var(--blue-txt);white-space:nowrap;}
@@ -1180,6 +1180,46 @@ mark.achou.atual{background:var(--orange-fill);color:#fff;}
 .fv-btn:hover{border-color:var(--green);background:var(--green-soft);color:var(--green-deep);}
 .fv-btn:disabled{opacity:.5;cursor:not-allowed;}
 .fv-aviso{font-size:11.5px;color:var(--text-low);text-align:center;margin-top:10px;}
+/* ---- Pix copia e cola: o código inteiro na tela e a cópia exata ----
+   Antes o código (184 caracteres sem espaço) vazava do balão e ficava cortado:
+   quem selecionava com o mouse levava só o pedaço visível e o banco recusava. */
+.mb{overflow-wrap:anywhere;}
+.mb-pixcop{display:flex;width:fit-content;align-items:center;gap:6px;margin-top:8px;padding:6px 11px;border-radius:999px;border:1px solid var(--green-line);
+  background:var(--card);color:var(--green-deep);font-family:inherit;font-size:11.5px;font-weight:800;cursor:pointer;}
+.mb-pixcop:hover{background:var(--green-soft);}
+.fv-copiar{display:block;width:100%;margin-top:10px;padding:10px;border-radius:10px;border:1.5px dashed var(--line);background:var(--card);
+  color:var(--text-mid);font-family:inherit;font-size:12px;font-weight:800;cursor:pointer;}
+.fv-copiar:hover{border-color:var(--green);color:var(--green-deep);}
+.pix-cod{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12px;line-height:1.55;word-break:break-all;user-select:all;
+  background:var(--card-2);border:1px solid var(--line);border-radius:10px;padding:11px 12px;margin:4px 0 10px;color:var(--text);}
+.pix-ok{font-size:11.5px;color:var(--green-deep);margin-bottom:10px;line-height:1.5;}
+.calc-b{font-family:inherit;font-size:13px;font-weight:800;padding:11px 14px;border-radius:10px;border:1.5px solid var(--line);
+  background:var(--card);color:var(--text);cursor:pointer;}
+.calc-b.pri{background:var(--green);border-color:var(--green);color:#fff;}
+.calc-b:disabled{opacity:.5;cursor:not-allowed;}
+/* ---- calculadora de multa e juros ---- */
+.calc-topo{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;font-size:12.5px;font-weight:700;color:var(--text-mid);}
+.calc-topo input{font-family:inherit;font-size:13px;padding:7px 9px;border-radius:9px;border:1.5px solid var(--line);background:var(--card);color:var(--text);}
+.calc-it{display:flex;align-items:center;gap:10px;border:1.5px solid var(--line);border-radius:11px;padding:10px 12px;margin-bottom:8px;cursor:pointer;background:var(--card);}
+.calc-it.on{border-color:var(--green);background:var(--green-soft);}
+.calc-it input{accent-color:var(--green);width:auto;margin:0;flex-shrink:0;}
+.calc-it .ci-l{flex:1;min-width:0;font-size:13px;}
+.calc-it .ci-l small{display:block;font-size:11.5px;color:var(--text-low);}
+.calc-it .ci-l .ci-enc{color:var(--amber-txt);}
+.calc-it .ci-v{font-size:15px;font-weight:800;white-space:nowrap;}
+.calc-tot{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 14px;border-radius:12px;background:var(--card-2);border:1px solid var(--line);margin:6px 0 10px;}
+.calc-tot span{font-size:12px;font-weight:700;color:var(--text-mid);}
+.calc-tot small{display:block;font-weight:600;color:var(--text-low);}
+.calc-tot b{font-size:20px;font-weight:800;}
+.calc-taxas{font-size:12px;color:var(--text-mid);line-height:1.9;margin-bottom:12px;}
+.calc-taxas input{width:70px;font-family:inherit;font-size:12.5px;padding:4px 6px;border-radius:7px;border:1.5px solid var(--line);background:var(--card);color:var(--text);}
+.calc-taxas small{display:block;color:var(--text-low);line-height:1.45;}
+.calc-acoes{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;}
+.calc-nota{font-size:11px;color:var(--text-low);margin-top:10px;line-height:1.45;}
+.fin-hoje{color:var(--amber-txt);font-weight:700;}
+.fin-calc{display:block;width:100%;margin-top:8px;padding:9px;border-radius:9px;border:1.5px solid var(--line);background:var(--card);
+  color:var(--text-mid);font-family:inherit;font-size:12px;font-weight:800;cursor:pointer;}
+.fin-calc:hover{border-color:var(--green);color:var(--green-deep);}
 
 .ct-bloco{border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:11px;background:var(--card-3);}
 .ct-tit{font-size:14px;font-weight:800;margin-bottom:3px;}
@@ -6860,6 +6900,75 @@ function linkDoTexto(m){
 }
 /* só os links, sem a formatação do WhatsApp (Chat Interno) — texto já escapado */
 function comLinks(t){ return String(t||'').replace(LINK_RE, m=>{ const l=linkDoTexto(m); return l.html+l.resto; }); }
+/* PIX COPIA E COLA — o banco só aceita o código inteiro e sozinho.
+   O código é uma sequência de campos (id de 2 dígitos, tamanho de 2 dígitos,
+   valor) que termina no campo 63: o CRC16 de tudo o que vem antes. lerPix lê a
+   partir do "000201" e confere. Em dez/2026 três códigos saíram cortados (o
+   código vazava do balão e a seleção pegou só o pedaço visível) e dois com
+   texto colado no fim; os 584 que o sistema mandou estavam certos. */
+function crc16Pix(t){ let c=0xFFFF; for(let i=0;i<t.length;i++){ c^=t.charCodeAt(i)<<8; for(let j=0;j<8;j++) c=(c&0x8000)?((c<<1)^0x1021)&0xFFFF:(c<<1)&0xFFFF; } return c.toString(16).toUpperCase().padStart(4,'0'); }
+function lerPix(s, ini){
+  let p=ini;
+  for(let n=0;n<40&&p+4<=s.length;n++){
+    const id=s.substr(p,2), tam=s.substr(p+2,2);
+    if(!/^\d\d$/.test(id)||!/^\d\d$/.test(tam)) return null;
+    const L=+tam, val=s.substr(p+4,L);
+    if(val.length<L) return null;
+    p+=4+L;
+    if(id==='63') return { fim:p, ok: L===4 && crc16Pix(s.slice(ini,p-4))===val.toUpperCase() };
+  }
+  return null;
+}
+// o que há de Pix num texto: nada, um código bom (sozinho ou junto de outro texto) ou um código estragado
+function pixNoTexto(t){
+  const s=String(t||''), ini=s.indexOf('000201');
+  if(ini<0 || !/br\.gov\.bcb\.pix/i.test(s.slice(ini, ini+90))) return { tem:false };
+  const r=lerPix(s, ini);
+  if(!r||!r.ok) return { tem:true, invalido:true };
+  const codigo=s.slice(ini, r.fim), resto=[s.slice(0,ini).trim(), s.slice(r.fim).trim()].filter(Boolean).join('\n');
+  return { tem:true, codigo, sozinho:!resto, resto };
+}
+// no balão que é só um código Pix certo: botão que copia o código inteiro, exato
+function botaoCopiarPix(m){
+  if(!m || m.tipo==='localizacao' || !m.x) return '';
+  const px=pixNoTexto(m.x);
+  return px.tem && !px.invalido && px.sozinho
+    ? `<button type="button" class="mb-pixcop" data-copiarpix="${esc(px.codigo)}" title="Copia o código inteiro, exatamente como o banco precisa">📋 Copiar código Pix</button>` : '';
+}
+async function copiarTexto(t){
+  try{ await navigator.clipboard.writeText(t); return true; }
+  catch{
+    try{
+      const ta=document.createElement('textarea'); ta.value=t; ta.setAttribute('readonly','');
+      ta.style.cssText='position:fixed;left:-9999px;opacity:0'; document.body.appendChild(ta); ta.select();
+      const ok=document.execCommand('copy'); ta.remove(); return ok;
+    }catch{ return false; }
+  }
+}
+
+/* MULTA E JUROS — quanto o cliente paga depois do vencimento. A fórmula foi
+   conferida nos pagamentos em atraso já recebidos (bate no centavo em 147 de 150):
+   valor + arred(valor × multa%) + arred(valor × juros% ao dia × dias de atraso).
+   As taxas vêm da carteira de cobrança de cada fatura (IXC); sem ela, 2% e 0,33% ao dia. */
+const ENC_PADRAO={ multa_pct:2, juros_dia_pct:0.33, origem:'padrao' };
+// arredonda ao centavo sem o erro do ponto flutuante (0,495 → 0,50)
+const _cent=v=>Math.round(Number(Number(v).toFixed(10)+'e2'))/100;
+function _isoDeBR(s){ const m=String(s||'').match(/^(\d{2})\/(\d{2})\/(\d{4})$/); return m?`${m[3]}-${m[2]}-${m[1]}`:null; }
+function _brDeIso(s){ const m=String(s||'').match(/^(\d{4})-(\d{2})-(\d{2})/); return m?`${m[3]}/${m[2]}/${m[1]}`:''; }
+function _diasEntre(de, ate){
+  const d=x=>Date.UTC(+x.slice(0,4), +x.slice(5,7)-1, +x.slice(8,10));
+  return Math.round((d(ate)-d(de))/864e5);
+}
+function hojeIso(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function calcEncargos(valor, vencIso, pagarIso, taxas){
+  const t=taxas||ENC_PADRAO, v=_cent(valor||0);
+  const dias=(vencIso&&pagarIso)?Math.max(0,_diasEntre(vencIso,pagarIso)):0;
+  if(!dias) return { dias:0, valor:v, multa:0, juros:0, total:v, taxas:t };
+  const multa=_cent(v*(Number(t.multa_pct)||0)/100);
+  const juros=_cent(v*(Number(t.juros_dia_pct)||0)/100*dias);
+  return { dias, valor:v, multa, juros, total:_cent(v+multa+juros), taxas:t };
+}
+
 function fmtWA(t){
   if(!t) return '';
   const guarda=[];
@@ -7361,15 +7470,18 @@ function blocoFinanceiro(c){
           <div class="fi-l">
             <div class="fi-v">${fmtR$(i.valor_aberto)}</div>
             <div class="fi-d">Vence ${esc(i.vencimento||'—')}${i.vencida?` · ${i.atraso}d em atraso`:''}${i.documento?' · doc '+esc(i.documento):''}</div>
+            ${i.vencida?`<div class="fi-d fin-hoje">Hoje: ${fmtR$(calcEncargos(i.valor_aberto, i.venc_iso||_isoDeBR(i.vencimento), hojeIso(), i.taxas).total)} com multa e juros</div>`:''}
           </div>
           <span class="fin-badge ${i.vencida?'venc':'ok'}">${i.vencida?'VENCIDA':'A VENCER'}</span>
-          ${i.linha_digitavel?`<button class="fin-copy" data-copia="${esc(i.linha_digitavel)}">copiar</button>`:''}
+          ${i.id!=null?`<button class="fin-copy" data-copiapix="${esc(String(i.id))}" title="Busca o Pix copia e cola desta fatura para você copiar. Não envia nada ao cliente.">copiar Pix</button>`:''}
+          ${i.linha_digitavel?`<button class="fin-copy" data-copia="${esc(i.linha_digitavel)}" title="Copia a linha digitável (código de barras) do boleto">copiar boleto</button>`:''}
         </div>`).join('')}
     </div>
     <div class="fin-tot">
       <span class="ft-l">Total em aberto</span>
       <span class="ft-v" style="color:${cor}">${fmtR$(f.valor_aberto)}</span>
     </div>
+    ${f.vencidas?`<button type="button" class="fin-calc" data-calc="1">🧮 Calcular multa e juros</button>`:''}
     ${f.ultimos_pagamentos&&f.ultimos_pagamentos.length?`
       <div style="font-size:10.5px;color:var(--text-low);margin-top:9px;line-height:1.6;">
         <b>Últimos pagamentos:</b><br>
@@ -8283,11 +8395,12 @@ function pintarFaturas(c, body, j, fechar){
             <span class="fv-val">${fmtR$(x.valor)}</span>
             <span class="fv-tag ${x.vencida?'venc':'ok'}">${x.vencida?`${x.atraso}D EM ATRASO`:'A VENCER'}</span>
           </div>
-          <div class="fv-sub">Vence ${esc(x.vencimento||'—')}${x.documento?` · doc ${esc(String(x.documento))}`:''}${x.notas&&x.notas.length?`<span class="fv-nf" title="Nota fiscal emitida no IXC">🧾 NF ${esc(nfNumeros(x.notas))}</span>`:''}</div>
+          <div class="fv-sub">Vence ${esc(x.vencimento||'—')}${x.vencida?` · <span class="fin-hoje">hoje ${fmtR$(calcEncargos(x.valor, x.venc_iso||_isoDeBR(x.vencimento), hojeIso(), x.taxas).total)} com multa e juros</span>`:''}${x.documento?` · doc ${esc(String(x.documento))}`:''}${x.notas&&x.notas.length?`<span class="fv-nf" title="Nota fiscal emitida no IXC">🧾 NF ${esc(nfNumeros(x.notas))}</span>`:''}</div>
         </div>`).join('')}
       <div class="fv-envios">
         <button class="fv-btn" data-env="pdf">📄<br>PDF da fatura</button>
         <button class="fv-btn" data-env="pix">💠<br>Pix + QR Code</button>
+        <button class="fv-btn" data-env="qr" title="Manda só a imagem do QR Code, sem o código copia e cola e sem a nota fiscal">🔳<br>Só o QR Code</button>
         <button class="fv-btn" data-env="barras" ${f&&f.tem_linha?'':'disabled'}>🧾<br>Código de barras</button>
         <button class="fv-btn" data-env="nota" ${temNota?'':'disabled'} title="${temNota?'Manda só a nota fiscal, sem cobrança':'Esta fatura ainda não tem nota fiscal emitida no IXC'}">📑<br>Só a nota fiscal</button>
       </div>
@@ -8295,16 +8408,19 @@ function pintarFaturas(c, body, j, fechar){
         <span><b>Enviar também a nota fiscal</b><small>${esc(nfNumeros(f.notas))} vai junto com o PDF, o Pix ou o código de barras.</small></span></label>`:''}
       ${j.notas_erro?`<div class="fv-nferro">Não consegui consultar as notas fiscais no IXC (${esc(j.notas_erro)}). A fatura sai normalmente.</div>`:''}
       <div class="fv-aviso">${f&&!f.tem_linha?'Esta fatura não tem linha digitável no IXC.':'Será enviado ao WhatsApp do cliente.'}</div>
+      <button type="button" class="fv-copiar" data-copiarpixfat="1">📋 Só copiar o Pix desta fatura (não envia ao cliente)</button>
       ${htmlNotasCliente(j)}`;
 
     body.querySelectorAll('[data-fat]').forEach(el=>el.onclick=()=>{ sel=el.dataset.fat; desenhar(); });
+    { const bc=body.querySelector('[data-copiarpixfat]'); if(bc) bc.onclick=()=>copiarPixDaFatura(c, String(sel)); }
     ligarNotasCliente(c, body, fechar);
     const ck=body.querySelector('#fvComNota');
     if(ck) ck.onchange=()=>{ comNota=ck.checked; };
     body.querySelectorAll('[data-env]').forEach(btn=>btn.onclick=async()=>{
       const f2=fs.find(x=>String(x.id)===String(sel));
       const tipo=btn.dataset.env;
-      const juntoNota=tipo!=='nota' && comNota && !!(f2.notas&&f2.notas.length);
+      // "Só o QR Code" é só a imagem: a nota fiscal não vai junto
+      const juntoNota=tipo!=='nota' && tipo!=='qr' && comNota && !!(f2.notas&&f2.notas.length);
       body.querySelectorAll('[data-env]').forEach(b=>b.disabled=true);
       btn.innerHTML='Enviando…';
       try{
@@ -8322,6 +8438,123 @@ function pintarFaturas(c, body, j, fechar){
         else toastNota(r, 'Enviado ao cliente');
       }catch(err){ toast('Falha: '+err.message); desenhar(); }
     });
+  };
+  desenhar();
+}
+
+/* Só copiar o Pix da fatura: o atendente vê o código inteiro e copia; nada vai
+   ao cliente. O código vem do IXC conferido (o servidor recusa o que não fecha). */
+function copiarPixDaFatura(c, faturaId){
+  if(!c.clienteVinculado){ toast('Vincule um cadastro antes'); return; }
+  const ov=document.createElement('div');
+  ov.className='tr-overlay';
+  ov.innerHTML=`<div class="pn-modal">
+    <div class="pn-head"><h3>💠 Pix da fatura</h3><button class="pn-x" id="pnX">✕</button></div>
+    <div class="pn-body" id="pnBody"><div class="pn-load">Gerando o Pix no IXC… (pode levar alguns segundos)</div></div>
+  </div>`;
+  document.body.appendChild(ov);
+  const fechar=()=>ov.remove();
+  ov.onclick=ev=>{ if(ev.target===ov) fechar(); };
+  ov.querySelector('#pnX').onclick=fechar;
+  const body=ov.querySelector('#pnBody');
+  chamar('fatura.pix',{ cliente_ixc_id:c.clienteVinculado.id, fatura_id:String(faturaId), conversa_id:c.id }, 60000)
+    .then(async j=>{
+      if(!j || j.ok===false || !j.pix){ body.innerHTML=`<div class="ms-erro">${esc((j&&j.error)||'Não consegui o Pix desta fatura no IXC.')}</div>`; return; }
+      const px=pixNoTexto(j.pix);
+      if(!px.tem || px.invalido || !px.sozinho){ body.innerHTML='<div class="ms-erro">O código que veio do IXC não confere. Não use: gere de novo pelo IXC.</div>'; return; }
+      body.innerHTML=`<div class="pix-ok">✅ Código conferido: completo (${px.codigo.length} caracteres). Nada foi enviado ao cliente.</div>
+        <div class="pix-cod" id="pixCod">${esc(px.codigo)}</div>
+        <div class="calc-acoes"><button type="button" class="calc-b pri" id="pixCopiar">📋 Copiar código Pix</button></div>
+        <div class="calc-nota">Ao colar no WhatsApp, mande o código sozinho, sem texto antes ou depois: o cliente copia a mensagem inteira.</div>`;
+      const b=body.querySelector('#pixCopiar');
+      b.onclick=async()=>{ if(await copiarTexto(px.codigo)){ toast(`Código Pix copiado inteiro (${px.codigo.length} caracteres)`); fechar(); } else toast('Não consegui copiar: selecione o código acima e copie'); };
+    })
+    .catch(err=>{ body.innerHTML=`<div class="ms-erro">Falha: ${esc(err.message)}</div>`; });
+}
+
+/* Calculadora de multa e juros: as faturas em aberto do cliente, o dia do
+   pagamento (hoje, ou o dia que o cliente disser) e o total já com multa e juros. */
+function abrirCalculadora(c){
+  if(!c.clienteVinculado){ toast('Vincule um cadastro antes'); return; }
+  const ov=document.createElement('div');
+  ov.className='tr-overlay';
+  ov.innerHTML=`<div class="pn-modal">
+    <div class="pn-head"><h3>🧮 Multa e juros</h3><button class="pn-x" id="pnX">✕</button></div>
+    <div class="pn-body" id="pnBody"><div class="pn-load">Consultando o IXC…</div></div>
+  </div>`;
+  document.body.appendChild(ov);
+  const fechar=()=>ov.remove();
+  ov.onclick=ev=>{ if(ev.target===ov) fechar(); };
+  ov.querySelector('#pnX').onclick=fechar;
+  const body=ov.querySelector('#pnBody');
+  chamar('cliente.faturas',{ cliente_ixc_id:c.clienteVinculado.id })
+    .then(j=>pintarCalculadora(c, body, (j&&j.faturas)||[], fechar))
+    .catch(err=>{ body.innerHTML=`<div class="ms-erro">Falha: ${esc(err.message)}</div>`; });
+}
+function textoCalculo(linhas, pagar){
+  const ls=linhas.map(l=>l.r.dias
+    ? `• Fatura vencida em ${l.f.vencimento||_brDeIso(l.venc)}: ${fmtR$(l.r.valor)} + multa ${fmtR$(l.r.multa)} + juros ${fmtR$(l.r.juros)} = ${fmtR$(l.r.total)}`
+    : `• Fatura com vencimento em ${l.f.vencimento||_brDeIso(l.venc)}: ${fmtR$(l.r.total)}`);
+  const total=_cent(linhas.reduce((s,l)=>s+l.r.total,0));
+  return `Valor para pagamento em ${_brDeIso(pagar)}:\n${ls.join('\n')}\n*Total: ${fmtR$(total)}*`;
+}
+function pintarCalculadora(c, body, fs, fechar){
+  if(!fs.length){ body.innerHTML='<div class="pn-load">✅ Nenhuma fatura em aberto — cliente em dia.</div>'; return; }
+  const sel=new Set(fs.filter(f=>f.vencida).map(f=>String(f.id)));
+  if(!sel.size) sel.add(String(fs[0].id));
+  let pagar=hojeIso(), outras=null;              // outras: as taxas que o atendente digitou (valem para todas)
+  const desenhar=()=>{
+    const linhas=fs.map(f=>{
+      const venc=f.venc_iso||_isoDeBR(f.vencimento);
+      return { f, venc, r:calcEncargos(f.valor, venc, pagar, outras||f.taxas||ENC_PADRAO), on:sel.has(String(f.id)) };
+    });
+    const esc_=linhas.filter(l=>l.on);
+    const total=_cent(esc_.reduce((s,l)=>s+l.r.total,0));
+    const tx=(esc_[0]||linhas[0]).r.taxas;
+    const origens=new Set(esc_.map(l=>(l.f.taxas&&l.f.taxas.origem)||'padrao'));
+    const tTaxas=outras ? 'Taxas digitadas por você (valem para todas as faturas marcadas).'
+      : origens.has('carteira') ? 'Taxas da carteira de cobrança de cada fatura no IXC.'
+      : 'Taxas que o banco tem cobrado nos pagamentos atrasados: 2% de multa e 0,33% ao dia.';
+    body.innerHTML=`
+      <div class="calc-topo">Pagar em <input type="date" id="calcData" value="${pagar}"></div>
+      <div class="calc-lista">${linhas.map(l=>`
+        <label class="calc-it ${l.on?'on':''}">
+          <input type="checkbox" data-calcfat="${esc(String(l.f.id))}" ${l.on?'checked':''}>
+          <span class="ci-l"><b>Vence ${esc(l.f.vencimento||_brDeIso(l.venc)||'—')}</b>
+            <small>${l.r.dias?`${l.r.dias} ${l.r.dias===1?'dia':'dias'} de atraso`:'sem atraso nesse dia'} · ${fmtR$(l.r.valor)}</small>
+            ${l.r.dias?`<small class="ci-enc">+ multa ${fmtR$(l.r.multa)} + juros ${fmtR$(l.r.juros)}</small>`:''}</span>
+          <span class="ci-v">${fmtR$(l.r.total)}</span>
+        </label>`).join('')}</div>
+      <div class="calc-tot"><span>Total para pagar em ${esc(_brDeIso(pagar))}<small>${esc_.length} ${esc_.length===1?'fatura marcada':'faturas marcadas'}</small></span><b id="calcTotal">${fmtR$(total)}</b></div>
+      <div class="calc-taxas">Multa <input type="number" id="calcMulta" step="0.01" min="0" max="20" value="${Number(tx.multa_pct)}">% &nbsp;·&nbsp;
+        Juros <input type="number" id="calcJuros" step="0.001" min="0" max="5" value="${Math.round(Number(tx.juros_dia_pct)*10000)/10000}">% ao dia
+        ${outras?' <a href="#" id="calcVoltar">voltar às taxas da fatura</a>':''}
+        <small>${tTaxas}</small></div>
+      <div class="calc-acoes">
+        <button type="button" class="calc-b" id="calcCopiar" ${esc_.length?'':'disabled'}>📋 Copiar total</button>
+        <button type="button" class="calc-b pri" id="calcMsg" ${esc_.length?'':'disabled'}>✍️ Pôr na mensagem</button>
+      </div>
+      <div class="calc-nota">Estimativa: o banco calcula o valor final na hora do pagamento (pode variar 1 centavo).</div>`;
+    body.querySelectorAll('[data-calcfat]').forEach(ck=>ck.onchange=()=>{ ck.checked?sel.add(ck.dataset.calcfat):sel.delete(ck.dataset.calcfat); desenhar(); });
+    body.querySelector('#calcData').onchange=ev=>{ if(/^\d{4}-\d{2}-\d{2}$/.test(ev.target.value)){ pagar=ev.target.value; desenhar(); } };
+    const mudouTaxa=()=>{
+      const m=parseFloat(body.querySelector('#calcMulta').value), jd=parseFloat(body.querySelector('#calcJuros').value);
+      if(!(m>=0 && m<=20 && jd>=0 && jd<=5)){ toast('Taxa fora do normal: multa até 20% e juros até 5% ao dia'); desenhar(); return; }
+      outras={ multa_pct:m, juros_dia_pct:jd, origem:'manual' }; desenhar();
+    };
+    body.querySelector('#calcMulta').onchange=mudouTaxa;
+    body.querySelector('#calcJuros').onchange=mudouTaxa;
+    const volta=body.querySelector('#calcVoltar'); if(volta) volta.onclick=ev=>{ ev.preventDefault(); outras=null; desenhar(); };
+    body.querySelector('#calcCopiar').onclick=async()=>{ toast(await copiarTexto(fmtR$(total)) ? 'Total copiado: '+fmtR$(total) : 'Não consegui copiar'); };
+    body.querySelector('#calcMsg').onclick=()=>{
+      const txt=textoCalculo(esc_, pagar);
+      const inp=document.getElementById('mInput');
+      if(!inp || modalId!==c.id){ copiarTexto(txt).then(ok=>toast(ok?'Texto copiado: cole na conversa':'Não consegui copiar')); fechar(); return; }
+      const novo=(inp.value.trim()?inp.value.replace(/\s+$/,'')+'\n\n':'')+txt;
+      inp.value=novo; inp.dispatchEvent(new Event('input',{bubbles:true}));
+      guardarRascunho(c.id,{ texto:novo, cursor:novo.length, digitando:true });
+      fechar(); inp.focus(); toast('O cálculo está na caixa de mensagem: confira e envie');
+    };
   };
   desenhar();
 }
@@ -12676,7 +12909,7 @@ function openModal(id){
             m.quoteTexto?`<div class="mb-quote" ${m.respondeA?`data-irpara="${m.respondeA}"`:''}>
               <div class="qa">${m.quoteDirecao==='in'?esc(c.nome):'Você'}</div>
               <div class="qt">${esc(semFormato(m.quoteTexto)).replace(/\n/g,' ')}</div></div>`:''
-          }${m.tipo==='localizacao'?'':fmtWA(esc(m.x)).replace(/\n/g,'<br>')}${midiaHTML(m)}${
+          }${m.tipo==='localizacao'?'':fmtWA(esc(m.x)).replace(/\n/g,'<br>')}${botaoCopiarPix(m)}${midiaHTML(m)}${
             m.t==='out' && (m.status==='erro' || (m.status==='enviando' && (m.erro || enviandoHaMuito(m))))
               ? `<div class="mb-falha" role="alert">${m.status==='erro'?'⚠ Não enviada':'⏳ Sem confirmação do WhatsApp'}${
                   m.erro?' — '+esc(m.erro):(m.status==='enviando'?' — Confira no celular se chegou antes de reenviar.':'')}${
@@ -13144,6 +13377,12 @@ function openModal(id){
      propósito: um campo desenhado dentro da conversa seria destruído no
      primeiro remonte por mensagem nova, que é o defeito que a barra de
      digitação teve. A caixa do navegador é imune a isso. */
+  // o código Pix inteiro, exato (antes a seleção com o mouse pegava só o pedaço visível)
+  document.querySelectorAll('[data-copiarpix]').forEach(el=>el.onclick=async ev=>{
+    ev.stopPropagation();
+    const cod=el.dataset.copiarpix;
+    toast(await copiarTexto(cod) ? `Código Pix copiado inteiro (${cod.length} caracteres)` : 'Não consegui copiar: tente de novo');
+  });
   document.querySelectorAll('[data-reenviar]').forEach(el=>el.onclick=async ev=>{
     ev.stopPropagation();
     if(el.disabled) return;
@@ -13282,11 +13521,20 @@ O WhatsApp só permite isso por cerca de dois dias depois do envio.`)) return;
   };
   // send
   const send=async ()=>{
-    const v=$('#mInput').value.trim();
+    let v=$('#mInput').value.trim();
     // o anexo é lido e tirado da caixa pelo id: `c` pode ser um objeto que a
     // recarga da lista já substituiu (ver ANEXOS)
     const an=anexoDe(c.id), anexo=an&&an.arq;
     if(!v && !anexo) return;
+    // Pix copia e cola: o banco só aceita o código inteiro e sozinho na mensagem
+    let pixDepois=null;
+    const px=pixNoTexto(v);
+    if(px.invalido){
+      if(!confirm('⚠️ O código Pix desta mensagem está incompleto ou foi alterado: o final que confere o código não bate.\n\nO cliente NÃO vai conseguir pagar com ele. Pegue o código certo no Financeiro do cliente (botão "Pix") ou mande pelo "Enviar fatura".\n\nEnviar mesmo assim?')) return;
+    }else if(px.tem && !px.sozinho && !anexo){
+      if(!confirm('O código Pix está junto com outro texto. Quando o cliente copiar a mensagem, leva o texto junto e o banco recusa.\n\nOK: envio o texto agora e deixo o código sozinho na caixa para você enviar em seguida.\nCancelar: volto para você editar.')) return;
+      v=px.resto; pixDepois=px.codigo;
+    }
 
     // com anexo, o texto digitado vira legenda da mídia
     if(anexo){
@@ -13341,6 +13589,12 @@ O WhatsApp só permite isso por cerca de dois dias depois do envio.`)) return;
     $('#mInput').style.height='auto';
     limparRascunho(c.id);
     guardarRascunho(c.id,{ digitando:true });   // cursor segue no campo
+    // o código Pix que estava junto do texto fica na caixa, sozinho, para o próximo envio
+    if(pixDepois){
+      $('#mInput').value=pixDepois;
+      guardarRascunho(c.id,{ texto:pixDepois, cursor:pixDepois.length, digitando:true });
+      setTimeout(()=>toast('Texto enviado. O código Pix ficou sozinho na caixa: toque em enviar para mandar.'), 300);
+    }
     respondendoA=null;
     rolarThreadAoFim(); openModal(c.id); renderAll();
     api.enviarMensagem(c,v,citada?citada.id:null)
@@ -13514,6 +13768,9 @@ O WhatsApp só permite isso por cerca de dois dias depois do envio.`)) return;
     catch(err){ toast('Falha: '+err.message); }
   };
 
+  // só copiar o Pix da fatura (não envia nada ao cliente) e a calculadora de multa e juros
+  document.querySelectorAll('[data-copiapix]').forEach(el=>el.onclick=()=>copiarPixDaFatura(c, el.dataset.copiapix));
+  document.querySelectorAll('[data-calc]').forEach(el=>el.onclick=()=>abrirCalculadora(c));
   // copiar linha digitável direto do card da fatura
   document.querySelectorAll('[data-copia]').forEach(el=>el.onclick=async()=>{
     try{ await navigator.clipboard.writeText(el.dataset.copia); toast('Linha digitável copiada'); }
