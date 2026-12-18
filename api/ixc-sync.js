@@ -471,7 +471,9 @@ async function rodarOs(cfg, prazo) {
         cliAlt = c.resumo; extra.cli_alt_marco = c.marco;
       } catch (err) { cliAlt = { ok: false, erro: semDadosDoCliente(err.message || err) }; }
       etapa('clientes_alterados');
-      const r = await importarOsDoIxc(io, { cursor: cfg.os_cursor, campoAtual: cfg.os_campo, tecnicos, agora: new Date(agora), assuntos });
+      // a cada 10 min, mede as OS encaminhadas mais antigas que a janela de leitura (só mede)
+      const medirAntigas = new Date(agora).getUTCMinutes() % 10 < 2;
+      const r = await importarOsDoIxc(io, { cursor: cfg.os_cursor, campoAtual: cfg.os_campo, tecnicos, agora: new Date(agora), assuntos, medirAntigas });
       resultado = { ok: true, ...r, clientes_alterados: cliAlt };
       Object.assign(extra, { os_cursor: r.cursor || cfg.os_cursor || null, os_campo: r.campo === undefined ? (cfg.os_campo || null) : r.campo });
       etapa('importar_os');
