@@ -537,7 +537,14 @@ body.dark-mode .tema-item .ico-lua{fill:currentColor;transform:rotate(360deg);}
 @media(max-width:900px){ .ficha-x.ficha-exp{display:none;} }
 .m-chat{position:relative;}
 @media(max-width:1020px){ .modal{grid-template-columns:1fr;} .m-side{display:none;}
-  .ficha-toggle, .modal.sem-ficha .ficha-toggle{display:none;} }
+  .ficha-toggle, .modal.sem-ficha .ficha-toggle{display:none;}
+  /* o painel do cliente aqui é uma aba: "recolher" não existe. O "›" ficava à
+     mostra na aba Cliente e, tocado, deixava a grade com uma coluna de largura
+     zero — a conversa sumia e as abas esticavam até o pé da tela, sem botão
+     para desfazer até recarregar (dez/2026). Recolhido no computador também
+     não pode estragar a tela estreita. */
+  #fichaRecolher{display:none;}
+  .modal.sem-ficha{grid-template-columns:1fr;} }
 @media(max-width:900px){
   .overlay{
     position:fixed;inset:0;background:rgba(15,23,42,.45);display:none;
@@ -4131,7 +4138,7 @@ body.dark-mode .asn-selo{animation-name:asnPiscaEscuro;}
   .m-chat{border-right:none;}
   .m-chat.oculto{display:none;}
   .m-side{display:none;padding:0;}
-  .m-side.visivel{display:flex;}
+  .m-side.visivel,.modal.sem-ficha .m-side.visivel{display:flex;}
   /* no celular a barra de assuntos vai para cima, deitada */
   .ms-wrap{flex-direction:column;}
   .ms-trilho{order:-1;width:auto;flex-direction:row;justify-content:space-around;border-left:none;
@@ -4347,8 +4354,8 @@ body.dark-mode .asn-selo{animation-name:asnPiscaEscuro;}
 /* celular deitado: cabe a lista e o atendimento lado a lado outra vez */
 @media (max-width:1020px) and (orientation:landscape) and (max-height:560px){
   .painel-lista{grid-template-columns:270px 1fr;}
-  .modal{grid-template-columns:1fr 290px;grid-template-rows:auto 1fr;}
-  .m-side{display:flex;}
+  .modal,.modal.sem-ficha{grid-template-columns:1fr 290px;grid-template-rows:auto 1fr;}
+  .m-side,.modal.sem-ficha .m-side{display:flex;}
   .m-chat.oculto{display:flex;}
   /* deitado cabem conversa e cadastro juntos, então as abas não servem — mas
      o botão de voltar tem de ficar: sem ele o atendimento também vira beco
