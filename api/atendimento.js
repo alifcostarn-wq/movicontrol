@@ -6339,11 +6339,13 @@ function valorEmAbertoIXC(f) {
    A carteira de cobrança do IXC guarda a multa (multap, % uma vez) e os juros
    (jurop, % ao dia; jurop_mes, % ao mês), copiados para ixc_carteiras pela
    sincronização. O banco cobra valor + arred(valor × multa%) + arred(valor ×
-   juros% ao dia × dias). O valor depende de COMO o cliente paga: a carteira da
-   fatura (boleto, no gateway) está com 2% + 0,033% ao dia e a carteira Pix com
-   2% + 0,33% ao dia — nos 298 pagamentos em atraso de set–dez/2026, metade bateu
-   no centavo com a do Pix e uns 20% com a do boleto. Por isso a tela mostra os
-   dois. Sem carteira com taxas, vale 2% + 0,33% ao dia (o mais comum). */
+   juros% ao dia × dias). No IXC há duas carteiras ativas com juros diferentes:
+   a da fatura (boleto, no gateway) com 2% + 0,033% ao dia e a carteira Pix com
+   2% + 0,33% ao dia. Nos 298 pagamentos em atraso de set–dez/2026, 50% bateram
+   no centavo com 0,33% e 12% com 0,033% (mais 8% perto disso); um terço não
+   bateu com nenhuma. Qual forma de pagamento usa qual taxa não deu para provar
+   (poucos casos), por isso a tela mostra os dois valores como estimativa. Sem
+   carteira com taxas, vale 2% + 0,33% ao dia (o mais comum). */
 const TAXAS_PADRAO = Object.freeze({ multa_pct: 2, juros_dia_pct: 0.33, origem: 'padrao' });
 async function taxasDasCarteiras(e) {
   try {
