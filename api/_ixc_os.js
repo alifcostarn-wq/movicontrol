@@ -260,6 +260,16 @@ export async function importarOsDoIxc(io, { cursor = null, campoAtual = null, di
 
   // 4) novas: encaminhadas (agendadas, assumidas) a um técnico do moviTec
   const novas = registros.filter(o => !porOs.has(String(o.id)) && doTecnico(o));
+  // as abertas que NÃO foram para o celular, e por quê (só números: OS, cliente, status e
+  // colaborador no IXC) — para responder "por que a OS não aparece para o técnico"
+  const fora = registros.filter(o => !porOs.has(String(o.id)) && !doTecnico(o) && !osIxcFechada(stDe(o)));
+  r.fora = {
+    total: fora.length,
+    status_do_escritorio: fora.filter(o => !OS_DE_CAMPO.includes(stDe(o))).length,
+    colaborador_fora_do_movitec: fora.filter(o => OS_DE_CAMPO.includes(stDe(o))).length,
+    lista: fora.slice(-40).map(o => ({ os: String(o.id), cliente: idValido(o.id_cliente), st: stDe(o), tec: idValido(o.id_tecnico) })),
+  };
+  if (r.leitura === 'periodo') r.janela_dias = diasInicio;
   if (novas.length) {
     const [clientes, logins, cidades, ultima] = await Promise.all([
       io.sb(`clientes?ixc_id=in.(${lista(novas.map(o => idValido(o.id_cliente)))})&select=id,ixc_id,nome,tel1,whatsapp,endereco,numero,complemento,bairro,cidade,uf,referencia,ixc_login`).catch(() => []),
