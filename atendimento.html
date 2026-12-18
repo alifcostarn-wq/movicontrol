@@ -1207,6 +1207,12 @@ mark.achou.atual{background:var(--orange-fill);color:#fff;}
 .calc-it .ci-l small{display:block;font-size:11.5px;color:var(--text-low);}
 .calc-it .ci-l .ci-enc{color:var(--amber-txt);}
 .calc-it .ci-v{font-size:15px;font-weight:800;white-space:nowrap;}
+.calc-it .ci-vs{display:flex;flex-direction:column;align-items:flex-end;gap:2px;white-space:nowrap;}
+.calc-it .ci-vs b{font-size:14.5px;font-weight:800;}
+.calc-it .ci-vs span{font-size:12px;font-weight:700;color:var(--text-mid);}
+.calc-tots{display:flex;gap:16px;flex-wrap:wrap;justify-content:flex-end;text-align:right;}
+.calc-tots small{display:block;font-size:11px;font-weight:700;color:var(--text-low);}
+.calc-tots b{font-size:19px;font-weight:800;}
 .calc-tot{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 14px;border-radius:12px;background:var(--card-2);border:1px solid var(--line);margin:6px 0 10px;}
 .calc-tot span{font-size:12px;font-weight:700;color:var(--text-mid);}
 .calc-tot small{display:block;font-weight:600;color:var(--text-low);}
@@ -6962,6 +6968,21 @@ function _diasEntre(de, ate){
   return Math.round((d(ate)-d(de))/864e5);
 }
 function hojeIso(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+// percentual com vírgula: 0.033 → "0,033%"
+const _pctTxt=n=>String(Math.round(Number(n||0)*10000)/10000).replace('.',',')+'%';
+/* Pelo Pix (carteira Pix do IXC) ou pelo boleto (carteira da fatura): quando as
+   taxas são as mesmas — ou o atendente digitou outras — é um valor só (um). */
+function encargosPorMeio(valor, venc, pagar, f, outras){
+  const tB=outras||(f&&f.taxas)||ENC_PADRAO, tP=outras?null:(f&&f.taxas_pix);
+  const b=calcEncargos(valor, venc, pagar, tB);
+  if(!tP || !b.dias || (Number(tP.multa_pct)===Number(tB.multa_pct) && Number(tP.juros_dia_pct)===Number(tB.juros_dia_pct))) return { um:b };
+  const px=calcEncargos(valor, venc, pagar, tP);
+  return px.total===b.total ? { um:b } : { pix:px, boleto:b };
+}
+function textoHoje(f, valor){
+  const e=encargosPorMeio(valor, f.venc_iso||_isoDeBR(f.vencimento), hojeIso(), f);
+  return e.um ? fmtR$(e.um.total) : `Pix ${fmtR$(e.pix.total)} · boleto ${fmtR$(e.boleto.total)}`;
+}
 function calcEncargos(valor, vencIso, pagarIso, taxas){
   const t=taxas||ENC_PADRAO, v=_cent(valor||0);
   const dias=(vencIso&&pagarIso)?Math.max(0,_diasEntre(vencIso,pagarIso)):0;
@@ -7472,7 +7493,7 @@ function blocoFinanceiro(c){
           <div class="fi-l">
             <div class="fi-v">${fmtR$(i.valor_aberto)}</div>
             <div class="fi-d">Vence ${esc(i.vencimento||'—')}${i.vencida?` · ${i.atraso}d em atraso`:''}${i.documento?' · doc '+esc(i.documento):''}</div>
-            ${i.vencida?`<div class="fi-d fin-hoje">Hoje: ${fmtR$(calcEncargos(i.valor_aberto, i.venc_iso||_isoDeBR(i.vencimento), hojeIso(), i.taxas).total)} com multa e juros</div>`:''}
+            ${i.vencida?`<div class="fi-d fin-hoje">Hoje: ${textoHoje(i, i.valor_aberto)} com multa e juros</div>`:''}
           </div>
           <span class="fin-badge ${i.vencida?'venc':'ok'}">${i.vencida?'VENCIDA':'A VENCER'}</span>
           ${i.id!=null?`<button class="fin-copy" data-copiapix="${esc(String(i.id))}" title="Busca o Pix copia e cola desta fatura para você copiar. Não envia nada ao cliente.">copiar Pix</button>`:''}
@@ -8397,7 +8418,7 @@ function pintarFaturas(c, body, j, fechar){
             <span class="fv-val">${fmtR$(x.valor)}</span>
             <span class="fv-tag ${x.vencida?'venc':'ok'}">${x.vencida?`${x.atraso}D EM ATRASO`:'A VENCER'}</span>
           </div>
-          <div class="fv-sub">Vence ${esc(x.vencimento||'—')}${x.vencida?` · <span class="fin-hoje">hoje ${fmtR$(calcEncargos(x.valor, x.venc_iso||_isoDeBR(x.vencimento), hojeIso(), x.taxas).total)} com multa e juros</span>`:''}${x.documento?` · doc ${esc(String(x.documento))}`:''}${x.notas&&x.notas.length?`<span class="fv-nf" title="Nota fiscal emitida no IXC">🧾 NF ${esc(nfNumeros(x.notas))}</span>`:''}</div>
+          <div class="fv-sub">Vence ${esc(x.vencimento||'—')}${x.vencida?` · <span class="fin-hoje">hoje ${textoHoje(x, x.valor)} com multa e juros</span>`:''}${x.documento?` · doc ${esc(String(x.documento))}`:''}${x.notas&&x.notas.length?`<span class="fv-nf" title="Nota fiscal emitida no IXC">🧾 NF ${esc(nfNumeros(x.notas))}</span>`:''}</div>
         </div>`).join('')}
       <div class="fv-envios">
         <button class="fv-btn" data-env="pdf">📄<br>PDF da fatura</button>
@@ -8493,50 +8514,70 @@ function abrirCalculadora(c){
     .then(j=>pintarCalculadora(c, body, (j&&j.faturas)||[], fechar))
     .catch(err=>{ body.innerHTML=`<div class="ms-erro">Falha: ${esc(err.message)}</div>`; });
 }
-function textoCalculo(linhas, pagar){
-  const ls=linhas.map(l=>l.r.dias
-    ? `• Fatura vencida em ${l.f.vencimento||_brDeIso(l.venc)}: ${fmtR$(l.r.valor)} + multa ${fmtR$(l.r.multa)} + juros ${fmtR$(l.r.juros)} = ${fmtR$(l.r.total)}`
-    : `• Fatura com vencimento em ${l.f.vencimento||_brDeIso(l.venc)}: ${fmtR$(l.r.total)}`);
-  const total=_cent(linhas.reduce((s,l)=>s+l.r.total,0));
-  return `Valor para pagamento em ${_brDeIso(pagar)}:\n${ls.join('\n')}\n*Total: ${fmtR$(total)}*`;
+function textoCalculo(linhas, pagar, dois){
+  const total=k=>_cent(linhas.reduce((s,l)=>s+(l.e.um||l.e[k]).total,0));
+  const ls=linhas.map(l=>{
+    const quando=l.f.vencimento||_brDeIso(l.venc);
+    if(l.e.um) return l.e.um.dias
+      ? `• Fatura vencida em ${quando}: ${fmtR$(l.e.um.valor)} + multa ${fmtR$(l.e.um.multa)} + juros ${fmtR$(l.e.um.juros)} = ${fmtR$(l.e.um.total)}`
+      : `• Fatura com vencimento em ${quando}: ${fmtR$(l.e.um.total)}`;
+    return `• Fatura vencida em ${quando} (${fmtR$(l.e.pix.valor)}): ${fmtR$(l.e.pix.total)} pagando por Pix ou ${fmtR$(l.e.boleto.total)} pelo boleto`;
+  });
+  const fim=dois ? `*Total pagando por Pix: ${fmtR$(total('pix'))}*\n*Total pagando pelo boleto: ${fmtR$(total('boleto'))}*` : `*Total: ${fmtR$(total('pix'))}*`;
+  return `Valor para pagamento em ${_brDeIso(pagar)}:\n${ls.join('\n')}\n${fim}`;
 }
 function pintarCalculadora(c, body, fs, fechar){
   if(!fs.length){ body.innerHTML='<div class="pn-load">✅ Nenhuma fatura em aberto — cliente em dia.</div>'; return; }
   const sel=new Set(fs.filter(f=>f.vencida).map(f=>String(f.id)));
   if(!sel.size) sel.add(String(fs[0].id));
-  let pagar=hojeIso(), outras=null;              // outras: as taxas que o atendente digitou (valem para todas)
+  let pagar=hojeIso(), outras=null;              // outras: as taxas que o atendente digitou (valem para Pix e boleto)
   const desenhar=()=>{
     const linhas=fs.map(f=>{
       const venc=f.venc_iso||_isoDeBR(f.vencimento);
-      return { f, venc, r:calcEncargos(f.valor, venc, pagar, outras||f.taxas||ENC_PADRAO), on:sel.has(String(f.id)) };
+      return { f, venc, e:encargosPorMeio(f.valor, venc, pagar, f, outras), on:sel.has(String(f.id)) };
     });
-    const esc_=linhas.filter(l=>l.on);
-    const total=_cent(esc_.reduce((s,l)=>s+l.r.total,0));
-    const tx=(esc_[0]||linhas[0]).r.taxas;
-    const origens=new Set(esc_.map(l=>(l.f.taxas&&l.f.taxas.origem)||'padrao'));
-    const tTaxas=outras ? 'Taxas digitadas por você (valem para todas as faturas marcadas).'
-      : origens.has('carteira') ? 'Taxas da carteira de cobrança de cada fatura no IXC.'
+    const marcadas=linhas.filter(l=>l.on);
+    const dois=marcadas.some(l=>!l.e.um);
+    const total=k=>_cent(marcadas.reduce((s,l)=>s+(l.e.um||l.e[k]).total,0));
+    const tPix=total('pix'), tBol=total('boleto');
+    const f0=((marcadas.find(l=>!l.e.um)||marcadas[0]||linhas[0])).f;
+    const tx=outras || f0.taxas_pix || f0.taxas || ENC_PADRAO;
+    const tB0=f0.taxas||ENC_PADRAO;
+    const tTaxas=outras ? 'Taxas digitadas por você (valem para Pix e boleto).'
+      : dois ? `Taxas das carteiras no IXC — Pix: ${_pctTxt(f0.taxas_pix.multa_pct)} + ${_pctTxt(f0.taxas_pix.juros_dia_pct)} ao dia · boleto: ${_pctTxt(tB0.multa_pct)} + ${_pctTxt(tB0.juros_dia_pct)} ao dia. Mudando aqui, vale um valor só.`
+      : (f0.taxas&&f0.taxas.origem==='carteira') ? 'Taxas da carteira de cobrança da fatura no IXC.'
       : 'Taxas que o banco mais cobra nos pagamentos atrasados: 2% de multa e 0,33% ao dia.';
+    const valorLinha=l=>{
+      if(l.e.um) return `<span class="ci-v">${fmtR$(l.e.um.total)}</span>`;
+      return `<span class="ci-vs"><b>Pix ${fmtR$(l.e.pix.total)}</b><span>boleto ${fmtR$(l.e.boleto.total)}</span></span>`;
+    };
+    const encLinha=l=>{
+      if(l.e.um) return l.e.um.dias?`<small class="ci-enc">+ multa ${fmtR$(l.e.um.multa)} + juros ${fmtR$(l.e.um.juros)}</small>`:'';
+      return `<small class="ci-enc">+ multa ${fmtR$(l.e.pix.multa)} + juros ${fmtR$(l.e.pix.juros)} no Pix (${fmtR$(l.e.boleto.juros)} no boleto)</small>`;
+    };
+    const dias=l=>(l.e.um||l.e.pix).dias;
     body.innerHTML=`
       <div class="calc-topo">Pagar em <input type="date" id="calcData" value="${pagar}"></div>
       <div class="calc-lista">${linhas.map(l=>`
         <label class="calc-it ${l.on?'on':''}">
           <input type="checkbox" data-calcfat="${esc(String(l.f.id))}" ${l.on?'checked':''}>
           <span class="ci-l"><b>Vence ${esc(l.f.vencimento||_brDeIso(l.venc)||'—')}</b>
-            <small>${l.r.dias?`${l.r.dias} ${l.r.dias===1?'dia':'dias'} de atraso`:'sem atraso nesse dia'} · ${fmtR$(l.r.valor)}</small>
-            ${l.r.dias?`<small class="ci-enc">+ multa ${fmtR$(l.r.multa)} + juros ${fmtR$(l.r.juros)}</small>`:''}</span>
-          <span class="ci-v">${fmtR$(l.r.total)}</span>
+            <small>${dias(l)?`${dias(l)} ${dias(l)===1?'dia':'dias'} de atraso`:'sem atraso nesse dia'} · ${fmtR$((l.e.um||l.e.pix).valor)}</small>
+            ${encLinha(l)}</span>
+          ${valorLinha(l)}
         </label>`).join('')}</div>
-      <div class="calc-tot"><span>Total para pagar em ${esc(_brDeIso(pagar))}<small>${esc_.length} ${esc_.length===1?'fatura marcada':'faturas marcadas'}</small></span><b id="calcTotal">${fmtR$(total)}</b></div>
+      <div class="calc-tot"><span>Total para pagar em ${esc(_brDeIso(pagar))}<small>${marcadas.length} ${marcadas.length===1?'fatura marcada':'faturas marcadas'}</small></span>
+        ${dois?`<span class="calc-tots"><span><small>pagando por Pix</small><b id="calcTotal">${fmtR$(tPix)}</b></span><span><small>pelo boleto</small><b id="calcTotalBoleto">${fmtR$(tBol)}</b></span></span>`
+              :`<b id="calcTotal">${fmtR$(tPix)}</b>`}</div>
       <div class="calc-taxas">Multa <input type="number" id="calcMulta" step="0.01" min="0" max="20" value="${Number(tx.multa_pct)}">% &nbsp;·&nbsp;
         Juros <input type="number" id="calcJuros" step="0.001" min="0" max="5" value="${Math.round(Number(tx.juros_dia_pct)*10000)/10000}">% ao dia
-        ${outras?' <a href="#" id="calcVoltar">voltar às taxas da fatura</a>':''}
+        ${outras?' <a href="#" id="calcVoltar">voltar às taxas do IXC</a>':''}
         <small>${tTaxas}</small></div>
       <div class="calc-acoes">
-        <button type="button" class="calc-b" id="calcCopiar" ${esc_.length?'':'disabled'}>📋 Copiar total</button>
-        <button type="button" class="calc-b pri" id="calcMsg" ${esc_.length?'':'disabled'}>✍️ Pôr na mensagem</button>
+        <button type="button" class="calc-b" id="calcCopiar" ${marcadas.length?'':'disabled'}>📋 Copiar total</button>
+        <button type="button" class="calc-b pri" id="calcMsg" ${marcadas.length?'':'disabled'}>✍️ Pôr na mensagem</button>
       </div>
-      <div class="calc-nota">Estimativa: o valor final é o que o banco calcular na hora do pagamento. Com estas taxas a conta bate com a maioria dos pagamentos atrasados; alguns saem um pouco menores.</div>`;
+      <div class="calc-nota">Estimativa: o valor final é o que o banco calcular na hora do pagamento.${dois?' O Pix e o boleto têm juros diferentes no IXC.':''}</div>`;
     body.querySelectorAll('[data-calcfat]').forEach(ck=>ck.onchange=()=>{ ck.checked?sel.add(ck.dataset.calcfat):sel.delete(ck.dataset.calcfat); desenhar(); });
     body.querySelector('#calcData').onchange=ev=>{ if(/^\d{4}-\d{2}-\d{2}$/.test(ev.target.value)){ pagar=ev.target.value; desenhar(); } };
     const mudouTaxa=()=>{
@@ -8547,9 +8588,12 @@ function pintarCalculadora(c, body, fs, fechar){
     body.querySelector('#calcMulta').onchange=mudouTaxa;
     body.querySelector('#calcJuros').onchange=mudouTaxa;
     const volta=body.querySelector('#calcVoltar'); if(volta) volta.onclick=ev=>{ ev.preventDefault(); outras=null; desenhar(); };
-    body.querySelector('#calcCopiar').onclick=async()=>{ toast(await copiarTexto(fmtR$(total)) ? 'Total copiado: '+fmtR$(total) : 'Não consegui copiar'); };
+    body.querySelector('#calcCopiar').onclick=async()=>{
+      const t=dois?`Pix ${fmtR$(tPix)} · boleto ${fmtR$(tBol)}`:fmtR$(tPix);
+      toast(await copiarTexto(t) ? 'Total copiado: '+t : 'Não consegui copiar');
+    };
     body.querySelector('#calcMsg').onclick=()=>{
-      const txt=textoCalculo(esc_, pagar);
+      const txt=textoCalculo(marcadas, pagar, dois);
       const inp=document.getElementById('mInput');
       if(!inp || modalId!==c.id){ copiarTexto(txt).then(ok=>toast(ok?'Texto copiado: cole na conversa':'Não consegui copiar')); fechar(); return; }
       const novo=(inp.value.trim()?inp.value.replace(/\s+$/,'')+'\n\n':'')+txt;

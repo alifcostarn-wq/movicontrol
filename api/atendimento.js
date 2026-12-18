@@ -1764,6 +1764,7 @@ async function financeiroAoVivo(e, ixcId) {
       vencimento: fmtDataBR(venc),
       venc_iso: vencIsoIXC(f),
       taxas: taxasDaFatura(f, carteiras),
+      taxas_pix: taxasDoPix(carteiras),
       atraso,
       vencida: atraso > 0,
       status: String(f.status || '').toUpperCase(),
@@ -6337,23 +6338,35 @@ function valorEmAbertoIXC(f) {
 /* MULTA E JUROS DA FATURA VENCIDA (calculadora do MoviTalk)
    A carteira de cobrança do IXC guarda a multa (multap, % uma vez) e os juros
    (jurop, % ao dia; jurop_mes, % ao mês), copiados para ixc_carteiras pela
-   sincronização. Conferido com os pagamentos em atraso já recebidos aqui: o
-   banco cobra valor + arred(valor × multa%) + arred(valor × juros% ao dia × dias);
-   a regra mais comum (metade dos 298 de set–dez/2026, no centavo) é 2% e 0,33%
-   ao dia, que valem quando a carteira da fatura não tem as taxas copiadas. */
+   sincronização. O banco cobra valor + arred(valor × multa%) + arred(valor ×
+   juros% ao dia × dias). O valor depende de COMO o cliente paga: a carteira da
+   fatura (boleto, no gateway) está com 2% + 0,033% ao dia e a carteira Pix com
+   2% + 0,33% ao dia — nos 298 pagamentos em atraso de set–dez/2026, metade bateu
+   no centavo com a do Pix e uns 20% com a do boleto. Por isso a tela mostra os
+   dois. Sem carteira com taxas, vale 2% + 0,33% ao dia (o mais comum). */
 const TAXAS_PADRAO = Object.freeze({ multa_pct: 2, juros_dia_pct: 0.33, origem: 'padrao' });
 async function taxasDasCarteiras(e) {
   try {
-    const l = await sb(e, 'ixc_carteiras?select=id,multa_pct,juros_dia_pct,juros_mes_pct&limit=300');
+    const l = await sb(e, 'ixc_carteiras?select=id,tipo_recebimento,ativo,multa_pct,juros_dia_pct,juros_mes_pct&limit=300');
     return new Map((Array.isArray(l) ? l : []).map(c => [String(c.id), c]));
   } catch { return new Map(); }
 }
-export function taxasDaFatura(f, carteiras) {
-  const c = carteiras && carteiras.get(String((f && f.id_carteira_cobranca) || ''));
-  if (!c || (c.multa_pct == null && c.juros_dia_pct == null && c.juros_mes_pct == null)) return { ...TAXAS_PADRAO };
+const temTaxas = c => !!c && (c.multa_pct != null || c.juros_dia_pct != null || c.juros_mes_pct != null);
+function taxasDeCarteira(c, origem) {
   const multa = c.multa_pct == null ? TAXAS_PADRAO.multa_pct : Number(c.multa_pct);
   const jd = Number(c.juros_dia_pct) > 0 ? Number(c.juros_dia_pct) : Number(c.juros_mes_pct) > 0 ? Number(c.juros_mes_pct) / 30 : 0;
-  return { multa_pct: multa, juros_dia_pct: Math.round(jd * 1e6) / 1e6, origem: 'carteira' };
+  return { multa_pct: multa, juros_dia_pct: Math.round(jd * 1e6) / 1e6, origem };
+}
+// as taxas da carteira da própria fatura (o boleto)
+export function taxasDaFatura(f, carteiras) {
+  const c = carteiras && carteiras.get(String((f && f.id_carteira_cobranca) || ''));
+  return temTaxas(c) ? taxasDeCarteira(c, 'carteira') : { ...TAXAS_PADRAO };
+}
+// as taxas de quem paga pelo Pix: a carteira ativa do tipo Pix (se houver uma só)
+export function taxasDoPix(carteiras) {
+  const pix = [...((carteiras && carteiras.values()) || [])]
+    .filter(c => c.ativo !== false && /pix/i.test(String(c.tipo_recebimento || '')) && temTaxas(c));
+  return pix.length === 1 ? taxasDeCarteira(pix[0], 'pix') : null;
 }
 // o vencimento como aaaa-mm-dd (a tela calcula os dias sem depender do formato dd/mm/aaaa)
 export const vencIsoIXC = f => { const m = String((f && f.data_vencimento) || '').match(/^(\d{4}-\d{2}-\d{2})/); return m ? m[1] : null; };
@@ -10709,6 +10722,7 @@ async function handler(req, res) {
               vencimento: fmtDataBR(venc),
               venc_iso: vencIsoIXC(f),
               taxas: taxasDaFatura(f, carteiras),
+              taxas_pix: taxasDoPix(carteiras),
               atraso, vencida: atraso > 0,
               tem_linha: !!pick(f, 'linha_digitavel'),
               linha_digitavel: pick(f, 'linha_digitavel'),
