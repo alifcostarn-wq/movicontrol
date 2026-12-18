@@ -207,7 +207,7 @@ const NAO_COMECOU = ['aberta', 'reagendada'];
 export const OS_DE_CAMPO = ['EN', 'AS', 'AG', 'DS', 'EX'];
 const DO_ESCRITORIO = ['A', 'AN'];
 
-export async function importarOsDoIxc(io, { cursor = null, campoAtual = null, diasInicio = 60, tecnicos = [], agora = new Date(), assuntos = null, medirAntigas = false } = {}) {
+export async function importarOsDoIxc(io, { cursor = null, campoAtual = null, diasInicio = 60, tecnicos = [], agora = new Date(), assuntos = null, lerAntigas = false } = {}) {
   const r = { modo: 'ativo', em: agora.toISOString(), criados: 0, atualizados: 0, reatribuidas: 0, retiradas: 0, agendadas: 0 };
   // 1) o que ler: o que mudou desde a última leitura (com folga) ou, na
   //    primeira vez / IXC sem o campo de atualização, os últimos 60 dias.
@@ -231,6 +231,27 @@ export async function importarOsDoIxc(io, { cursor = null, campoAtual = null, di
   }
   const registros = (leitura.registros || []).filter(o => o && o.id);
   r.campo = campo; r.lidas = registros.length; r.total_ixc = leitura.total;
+  const daJanela = new Set(registros.map(o => String(o.id)));
+  // 1b) (a cada 10 min) o que a janela não vê: o IXC não deixa filtrar pela data da última
+  //     mudança, e uma OS aberta antes dos 60 dias e encaminhada a um técnico nunca chegava ao
+  //     celular. Lê pelo status as encaminhadas, assumidas e agendadas (de qualquer data) e relê,
+  //     uma a uma, as que estão no celular em aberto e não vieram em nenhuma leitura (fechar ou
+  //     cancelar no IXC continua tirando do celular).
+  if (lerAntigas && r.leitura === 'periodo') {
+    const ja = new Set(daJanela);
+    const junta = o => { if (o && o.id && !ja.has(String(o.id))) { ja.add(String(o.id)); registros.push(o); return true; } return false; };
+    const porStatus = await Promise.all(['EN', 'AS', 'AG'].map(st => io.ixcListar('su_oss_chamado',
+      { qtype: 'su_oss_chamado.status', query: st, oper: '=', sortname: 'su_oss_chamado.id', sortorder: 'desc' }, { paginas: 2 }).catch(err => ({ registros: [], erro: msg(err) }))));
+    let pelos = 0;
+    for (const l of porStatus) for (const o of (l.registros || [])) if (junta(o)) pelos++;
+    const abertasNoCelular = await io.sb('campo_os?ixc_os_id=not.is.null&status=not.in.(finalizada,concluida,cancelada)&select=ixc_os_id&order=id.asc&limit=300').catch(() => []) || [];
+    let relidas = 0;
+    for (const id of abertasNoCelular.map(x => String(x.ixc_os_id)).filter(id => !ja.has(id)).slice(0, 15)) {
+      const v = await io.ixcListar('su_oss_chamado', { qtype: 'su_oss_chamado.id', query: id, oper: '=' }, { paginas: 1, rp: 1 }).catch(() => null);
+      if (junta(v && v.registros && v.registros[0])) relidas++;
+    }
+    r.antigas = { lidas_pelo_status: pelos, relidas_do_celular: relidas, erros: porStatus.filter(l => l.erro).map(l => String(l.erro).slice(0, 120)) };
+  }
 
   // 2) colaborador do IXC → técnico do moviTec (só os ativos recebem OS)
   const tecDoIxc = new Map((tecnicos || []).filter(t => t && idValido(t.ixc_funcionario_id) && t.status !== 'inativo').map(t => [String(t.ixc_funcionario_id), t]));
@@ -270,24 +291,6 @@ export async function importarOsDoIxc(io, { cursor = null, campoAtual = null, di
     lista: fora.slice(-40).map(o => ({ os: String(o.id), cliente: idValido(o.id_cliente), st: stDe(o), tec: idValido(o.id_tecnico) })),
   };
   if (r.leitura === 'periodo') r.janela_dias = diasInicio;
-  // SÓ MEDE (não cria nada): OS encaminhadas, assumidas ou agendadas abertas há mais tempo que a
-  // janela — a leitura por período não as vê. Quantas são e de quem (só números e a data de abertura).
-  if (medirAntigas && r.leitura === 'periodo') {
-    const ja = new Set(registros.map(o => String(o.id)));
-    const lidas = await Promise.all(['EN', 'AS', 'AG'].map(st => io.ixcListar('su_oss_chamado',
-      { qtype: 'su_oss_chamado.status', query: st, oper: '=', sortname: 'su_oss_chamado.id', sortorder: 'desc' }, { paginas: 2 }).catch(err => ({ registros: [], erro: msg(err) }))));
-    const antigas = [];
-    for (const l of lidas) for (const o of (l.registros || [])) if (o && o.id && !ja.has(String(o.id))) { ja.add(String(o.id)); antigas.push(o); }
-    const noMovitec = new Set(antigas.length
-      ? ((await io.sb(`campo_os?ixc_os_id=in.(${lista(antigas.map(o => o.id))})&select=ixc_os_id`).catch(() => [])) || []).map(x => String(x.ixc_os_id)) : []);
-    r.antigas = {
-      medido_em: agora.toISOString(), total: antigas.length,
-      de_tecnico_do_movitec: antigas.filter(o => tecDoIxc.has(String(idValido(o.id_tecnico)))).length,
-      ja_no_movitec: antigas.filter(o => noMovitec.has(String(o.id))).length,
-      erros: lidas.filter(l => l.erro).map(l => String(l.erro).slice(0, 120)),
-      lista: antigas.slice(0, 60).map(o => ({ os: String(o.id), cliente: idValido(o.id_cliente), st: stDe(o), tec: idValido(o.id_tecnico), abertura: ixcData(o.data_abertura), no_movitec: noMovitec.has(String(o.id)) })),
-    };
-  }
   if (novas.length) {
     const [clientes, logins, cidades, ultima] = await Promise.all([
       io.sb(`clientes?ixc_id=in.(${lista(novas.map(o => idValido(o.id_cliente)))})&select=id,ixc_id,nome,tel1,whatsapp,endereco,numero,complemento,bairro,cidade,uf,referencia,ixc_login`).catch(() => []),
@@ -313,6 +316,7 @@ export async function importarOsDoIxc(io, { cursor = null, campoAtual = null, di
       method: 'POST', body: linhas, prefer: 'resolution=ignore-duplicates,return=representation',
     }) || [];
     r.criados = feitas.length;
+    if (r.antigas) r.antigas.criadas = feitas.filter(f => !daJanela.has(String(f.ixc_os_id))).length;
   }
 
   // 5) as que já estão no moviTec: o que o escritório fez no IXC chega ao celular
