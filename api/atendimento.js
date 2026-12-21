@@ -10751,12 +10751,18 @@ async function handler(req, res) {
         if (!c) return res.status(404).json({ ok: false, error: 'Conversa não encontrada.' });
         { const sem = motivoSemAcesso(user, c); if (sem) return res.status(403).json({ ok: false, error: sem }); }
 
-        const registrar = async (conteudo, tipoMsg = 'texto') => {
+        // wa_id: o id da mensagem no WhatsApp — é por ele que chegam o "entregue" e o
+        // "lido"; midia_url: a cópia do arquivo, que o atendente abre na conversa.
+        // Sem os dois, o PDF e o QR do botão ficavam só como texto e sem confirmação.
+        const registrar = async (conteudo, tipoMsg = 'texto', extra = {}) => {
           await sb(e, 'atend_mensagens', {
             method: 'POST', prefer: 'return=minimal',
-            body: { conversa_id: id, direcao: 'out', conteudo, autor_id: user.id, tipo: tipoMsg, status: 'enviado' },
+            body: { conversa_id: id, direcao: 'out', conteudo, autor_id: user.id, tipo: tipoMsg, status: 'enviado',
+              ...(extra.wa_id ? { wa_id: extra.wa_id } : {}), ...(extra.midia_url ? { midia_url: extra.midia_url } : {}) },
           });
         };
+        // a cópia só se ainda houver folga no prazo da função: guardar nunca segura o envio
+        const copiaDoEnvio = (waId, b64, mime) => resta() > 8e3 ? guardarSaida(e, id, waId, b64, mime) : Promise.resolve(null);
 
         /* Tempo: a função tem 60 s e o IXC às vezes passa de 20 s para gerar o PDF
            ou o Pix. O item principal (PDF, Pix, código de barras) sai primeiro, com o
@@ -10789,16 +10795,18 @@ async function handler(req, res) {
             return res.status(200).json({ ok: false, error: textoFalhaCobranca('pdf', g) });
           }
           const legenda = String(body.legenda || '').trim() || 'Segue sua fatura em PDF. 📄';
+          let waDoc = null;
           try {
-            await waEnviarMidia(e, c.contato_fone, {
+            waDoc = idDaEvolution(await waEnviarMidia(e, c.contato_fone, {
               base64: g.b64, tipo: 'document', mimetype: 'application/pdf',
               nomeArquivo: `fatura-${faturaId}.pdf`, legenda,
-            }, { ms: resta(1e3), tentativas: resta() > 30e3 ? 2 : 1 });
+            }, { ms: resta(1e3), tentativas: resta() > 30e3 ? 2 : 1 }));
           } catch (err) {
             await tentativa('whatsapp', 'WhatsApp: ' + err.message, { resultado: `whatsapp · IXC ${Math.round(g.ms / 1000)} s` });
             throw err;
           }
-          await registrar(`📄 Fatura #${faturaId} enviada em PDF`, 'documento');
+          await registrar(`📄 Fatura #${faturaId} enviada em PDF`, 'documento',
+            { wa_id: waDoc, midia_url: await copiaDoEnvio(waDoc, g.b64, 'application/pdf') });
           await tentativa('ok', null, { resultado: `ok · IXC ${Math.round(g.ms / 1000)} s` });
         }
 
@@ -10813,11 +10821,11 @@ async function handler(req, res) {
           const qr = gp.qr;
           if (qr) {
             try {
-              await waEnviarMidia(e, c.contato_fone, {
+              const waQr = idDaEvolution(await waEnviarMidia(e, c.contato_fone, {
                 base64: qr, tipo: 'image', mimetype: 'image/png',
                 nomeArquivo: 'pix.png', legenda: 'QR Code para pagamento via Pix 💠',
-              });
-              await registrar('💠 QR Code do Pix enviado', 'imagem');
+              }));
+              await registrar('💠 QR Code do Pix enviado', 'imagem', { wa_id: waQr, midia_url: await copiaDoEnvio(waQr, qr, 'image/png') });
             } catch (err) { console.error('[atendimento] qr pix:', err.message); }
           }
           // O código ia colado ao título ("Pix copia e cola 💠…" + código):
@@ -10847,16 +10855,17 @@ async function handler(req, res) {
             await tentativa('sem_qr', 'o IXC gerou o Pix sem a imagem do QR', { resultado: `sem_qr · IXC ${Math.round(gq.ms / 1000)} s` });
             return res.status(200).json({ ok: false, error: 'O IXC gerou o Pix desta fatura, mas não devolveu a imagem do QR Code. Nada foi enviado ao cliente: use "Pix + QR Code" para mandar o código copia e cola.' });
           }
+          let waQr = null;
           try {
-            await waEnviarMidia(e, c.contato_fone, {
+            waQr = idDaEvolution(await waEnviarMidia(e, c.contato_fone, {
               base64: img.b64, tipo: 'image', mimetype: img.mime, nomeArquivo: 'pix.' + img.ext,
               legenda: String(body.legenda || '').trim() || 'QR Code para pagamento via Pix 💠',
-            }, { ms: resta(1e3), tentativas: resta() > 30e3 ? 2 : 1 });
+            }, { ms: resta(1e3), tentativas: resta() > 30e3 ? 2 : 1 }));
           } catch (err) {
             await tentativa('whatsapp', 'WhatsApp: ' + err.message, { resultado: `whatsapp · IXC ${Math.round(gq.ms / 1000)} s` });
             return res.status(200).json({ ok: false, error: 'O WhatsApp não aceitou a imagem do QR Code agora. Nada foi enviado ao cliente: tente de novo.' });
           }
-          await registrar('💠 QR Code do Pix enviado', 'imagem');
+          await registrar('💠 QR Code do Pix enviado', 'imagem', { wa_id: waQr, midia_url: await copiaDoEnvio(waQr, img.b64, img.mime) });
           await tentativa('ok', null, { resultado: `ok · IXC ${Math.round(gq.ms / 1000)} s` });
         }
 
