@@ -844,9 +844,7 @@ function acharPix(obj, prof = 0) {
 // "o link não está abrindo". Não dá para esconder o trecho: qualquer caractere
 // a mais no código é copiado junto e o banco recusa. Então a explicação vai
 // numa mensagem própria, logo ANTES do código, e o código continua sozinho.
-const PIX_ORIENTACAO = [
-  '💠 *Como pagar com Pix copia e cola*',
-  '',
+const PIX_PASSOS = [
   'O código logo abaixo *não é um link*. Se um pedaço dele aparecer em azul, não toque: ele não abre página nenhuma.',
   '',
   '1️⃣ Toque e segure o código e escolha *Copiar*',
@@ -854,23 +852,58 @@ const PIX_ORIENTACAO = [
   '3️⃣ Cole o código e confirme o pagamento',
   '',
   '✅ A baixa é automática após o pagamento.',
-].join('\n');
+];
+export const PIX_ORIENTACAO = ['💠 *Como pagar com Pix copia e cola*', '', ...PIX_PASSOS].join('\n');
 
-// Para o bot: as duas mensagens na ordem certa.
-function mensagensDoPix(pix) {
-  return [{ texto: PIX_ORIENTACAO }, { texto: pix }];
+/* A IMAGEM DO QR NO ROBÔ, NA RÉGUA E NOS AVISOS
+   A explicação vira a LEGENDA da imagem, em vez de uma mensagem a mais: estes
+   envios são automáticos, e cada mensagem extra pesa no número da empresa. O
+   código continua sozinho na mensagem seguinte. A imagem é um extra: uma
+   tentativa, prazo curto e, se não sair, a explicação vai em texto como
+   sempre foi — o código nunca depende dela. */
+export const PIX_ORIENTACAO_QR = [
+  '💠 *QR Code do Pix*',
+  'Para pagar com outro aparelho, leia a imagem no app do seu banco.',
+  '',
+  '*Neste celular, use o Pix copia e cola*',
+  ...PIX_PASSOS,
+].join('\n');
+const QR_EXTRA = Object.freeze({ ms: 10e3, tentativas: 1 });
+const midiaDoQr = img => ({ base64: img.b64, tipo: 'image', mimetype: img.mime, nomeArquivo: 'pix.' + img.ext });
+
+// Para o bot: as duas mensagens na ordem certa. Com o QR, a primeira é a imagem
+// com a explicação na legenda; `opcional` diz ao motor o que mandar sem ela.
+function mensagensDoPix(pix, qr = null) {
+  const img = qr ? imagemDoQr(qr) : null;
+  return [
+    img ? { texto: PIX_ORIENTACAO_QR, midia: { ...midiaDoQr(img), opcional: true, semMidia: PIX_ORIENTACAO } } : { texto: PIX_ORIENTACAO },
+    { texto: pix },
+  ];
 }
 
 // Para quem manda direto pela Evolution (régua, aviso, painel). A orientação
 // falhar não segura o código: sem ela o cliente ainda paga; sem o código, não.
 // Devolve o que saiu, com os ids, para o chamador gravar na conversa.
-async function waEnviarPix(e, fone, pix, pausa) {
+// `qr`: a imagem que o IXC devolveu, para ir junto (o botão "Pix + QR Code" NÃO
+// passa: ele já manda a imagem antes). `limite`: hora em que a rodada acaba —
+// a imagem só vai se couber no que sobra.
+async function waEnviarPix(e, fone, pix, pausa, { qr = null, limite = Infinity } = {}) {
   const saidas = [];
-  try {
-    const r = await waEnviar(e, fone, PIX_ORIENTACAO);
-    saidas.push({ texto: PIX_ORIENTACAO, wa: idDaEvolution(r) });
-    if (pausa) await pausa();
-  } catch (err) { console.error('[pix] orientação:', err.message); }
+  const img = qr ? imagemDoQr(qr) : null;
+  const msQr = Math.min(QR_EXTRA.ms, limite - Date.now());
+  if (img && msQr >= 3e3) {
+    try {
+      const r = await waEnviarMidia(e, fone, { ...midiaDoQr(img), legenda: PIX_ORIENTACAO_QR }, { ...QR_EXTRA, ms: msQr });
+      saidas.push({ texto: PIX_ORIENTACAO_QR, wa: idDaEvolution(r), imagem: img });
+    } catch (err) { console.error('[pix] imagem do QR:', err.message); }
+  }
+  if (!saidas.length) {
+    try {
+      const r = await waEnviar(e, fone, PIX_ORIENTACAO);
+      saidas.push({ texto: PIX_ORIENTACAO, wa: idDaEvolution(r) });
+    } catch (err) { console.error('[pix] orientação:', err.message); }
+  }
+  if (saidas.length && pausa) await pausa();
   try {
     const r = await waEnviar(e, fone, pix);
     saidas.push({ texto: pix, wa: idDaEvolution(r) });
@@ -878,6 +911,14 @@ async function waEnviarPix(e, fone, pix, pausa) {
   } catch (err) {
     return { ok: false, saidas, erro: err };
   }
+}
+
+// O que saiu, como mensagem da conversa. A imagem guarda a cópia, para o
+// atendente ver o QR; é chamada depois do código, para nunca atrasá-lo.
+async function mensagemDaSaida(e, conversaId, s) {
+  if (!s.imagem) return { conteudo: s.texto, tipo: 'texto', wa_id: s.wa, status: 'enviado', midia_url: null };
+  return { conteudo: s.texto, tipo: 'imagem', wa_id: s.wa, status: 'enviado',
+    midia_url: await guardarSaida(e, conversaId, s.wa, s.imagem.b64, s.imagem.mime) };
 }
 
 // ============================================================================
@@ -1628,6 +1669,12 @@ export async function cobrancaDoIxc(e, tipo, faturaId, msMax, chamarIxc = ixc) {
   const pix = acharPix(r);
   if (pix && !pixValido(pix)) return { ok: false, motivo: 'pix_invalido', erro: `o IXC devolveu um código Pix que não confere (${pix.length} caracteres)`, ms: ms() };
   return pix ? { ok: true, pix, qr: acharBase64(r), ms: ms() } : { ok: false, motivo: 'sem_pix', erro: 'o IXC respondeu sem o Pix · ' + formatoRespostaIxc(r), ms: ms() };
+}
+// por que a cobrança ou o aviso foi sem o Pix (vai para o livro e para a tela)
+function motivoSemPix(g, faturaId) {
+  if (g.motivo === 'sem_pix') return 'IXC não devolveu o Pix da fatura ' + faturaId;
+  if (g.motivo === 'pix_invalido') return `IXC devolveu um código Pix que não confere (fatura ${faturaId})`;
+  return 'IXC (get_pix): ' + String(g.erro || '').slice(0, 90);
 }
 // a imagem do QR que o IXC devolve, com o tipo certo. O que não for PDF nem
 // SVG vai como PNG — é como o "Pix + QR Code" sempre mandou (e chegou)
@@ -3258,12 +3305,11 @@ const CONECTORES = {
       }
     } catch (err) { console.error('[atendimento] boleto pdf:', err.message); }
 
-    // 3) Pix copia e cola — orientação e, sozinho na mensagem seguinte, o código
-    try {
-      const g = await ixc(e, 'get_pix', { id_areceber: String(f.id) }, 'listar');
-      const pix = acharPix(g);
-      if (pix) mensagens.push(...mensagensDoPix(pix));
-    } catch (err) { console.error('[atendimento] pix:', err.message); }
+    // 3) Pix — a imagem do QR com a orientação e, sozinho na mensagem seguinte, o
+    // código (conferido: código que não fecha não vai, o cliente não pagaria)
+    const g = await cobrancaDoIxc(e, 'pix', f.id, 20e3);
+    if (g.ok) mensagens.push(...mensagensDoPix(g.pix, g.qr));
+    else console.error('[atendimento] pix:', motivoSemPix(g, f.id));
 
     // 4) código de barras — também isolado
     if (f.linha_digitavel) {
@@ -3313,12 +3359,18 @@ const CONECTORES = {
       if (!ab.length) return { resultado: 'sem_debito', anexoTexto: 'Você não tem faturas em aberto. ✅' };
       faturaId = ab[0].id;
     }
-    const g = await ixc(e, 'get_pix', { id_areceber: String(faturaId) }, 'listar');
-    const pix = acharPix(g);
-    if (!pix) return { resultado: 'erro', anexoTexto: 'Não consegui gerar o Pix agora. Vou te encaminhar para o Financeiro.' };
+    const g = await cobrancaDoIxc(e, 'pix', faturaId, 20e3);
+    // IXC fora do ar segue como falha do bloco (o motor decide a saída); Pix que
+    // não veio ou não confere vai para o Financeiro
+    if (!g.ok && ['erro', 'demorou'].includes(g.motivo)) throw new Error(g.erro);
+    if (!g.ok) {
+      console.error('[atendimento] pix:', motivoSemPix(g, faturaId));
+      return { resultado: 'erro', anexoTexto: 'Não consegui gerar o Pix agora. Vou te encaminhar para o Financeiro.' };
+    }
     // o código vai SOZINHO: colado ao texto do nó, o cliente copiava a frase
-    // junto e o app do banco recusava. A orientação vem na mensagem de antes.
-    return { resultado: 'ok', variaveis: { pix }, mensagens: mensagensDoPix(pix) };
+    // junto e o app do banco recusava. A orientação vem na mensagem de antes,
+    // na legenda da imagem do QR.
+    return { resultado: 'ok', variaveis: { pix: g.pix }, mensagens: mensagensDoPix(g.pix, g.qr) };
   },
 
   // Abre a OS direto no IXC (assunto do robô escolhido nas Configurações do
@@ -4764,13 +4816,19 @@ async function aplicarResultado(e, conversa, out) {
       // item com mídia (PDF do boleto, QR do Pix). Sem isto o bot só sabia
       // mandar texto — era por isso que a 2ª via saía como linha digitável solta.
       if (m.midia) {
-        env = await waEnviarMidia(e, conversa.contato_fone, {
-          base64: m.midia.base64, tipo: m.midia.tipo || 'document',
-          mimetype: m.midia.mimetype, nomeArquivo: m.midia.nomeArquivo, legenda: m.texto || '',
-        });
-      } else {
-        env = await waEnviar(e, conversa.contato_fone, m.texto);
+        try {
+          env = await waEnviarMidia(e, conversa.contato_fone, {
+            base64: m.midia.base64, tipo: m.midia.tipo || 'document',
+            mimetype: m.midia.mimetype, nomeArquivo: m.midia.nomeArquivo, legenda: m.texto || '',
+          }, m.midia.opcional ? QR_EXTRA : undefined);
+        } catch (err) {
+          // imagem que é só um extra (QR do Pix): sem ela, vai o texto
+          if (!m.midia.opcional) throw err;
+          console.error('[atendimento] imagem extra não foi:', err.message);
+          m.texto = m.midia.semMidia || m.texto; m.midia = null;
+        }
       }
+      if (!m.midia) env = await waEnviar(e, conversa.contato_fone, m.texto);
     } catch (err) { erro = err.message; falhas++; console.error('[atendimento] envio falhou:', err.message); }
     // cópia do anexo para o painel poder mostrar o que o bot mandou — só quando
     // o envio deu certo, para não guardar arquivo de mensagem que não saiu
@@ -6074,8 +6132,15 @@ async function entregarCobranca(e, o) {
   } catch { jaTinha = true; }          // 409 do índice: outra execução pegou esta etapa
   if (jaTinha && !o.forcar) return { conversaId: c ? c.id : null, anexos: 0, duplicado: true };
 
-  let env = null, erro = null, erroBruto = '';
+  let env = null, erro = null, erroBruto = '', textoGravado = false;
   const extras = [];
+  const gravarTexto = () => sb(e, 'atend_mensagens', {
+    method: 'POST', prefer: 'return=minimal',
+    body: {
+      conversa_id: c.id, direcao: 'out', conteudo: o.texto, autor_id: o.userId || null,
+      wa_id: idDaEvolution(env), status: 'enviado',
+    },
+  });
   // O que a etapa PEDIU e o que de fato saiu. null = a etapa nem pedia.
   // Sem isto o livro dizia "enviado" sem dizer o quê, e a pergunta "o boleto
   // foi?" só tinha resposta abrindo a conversa do cliente, uma a uma.
@@ -6085,9 +6150,17 @@ async function entregarCobranca(e, o) {
   if (!o.somenteRegistrar) {
     try { env = await waEnviar(e, o.fone, o.texto); }
     catch (err) { erroBruto = String(err.message); erro = erroBruto.slice(0, 250); }
+    // A mensagem entra na conversa ASSIM QUE SAI, antes dos anexos: é ela a prova
+    // de que a cobrança aconteceu (ver RESERVAS ÓRFÃS). Gravada só no fim, uma
+    // rodada cortada no meio dos anexos parecia "nada saiu" e o cliente era
+    // cobrado de novo. Se a gravação falhar aqui, é repetida lá embaixo.
+    if (!erro && c) {
+      try { await gravarTexto(); textoGravado = true; }
+      catch (err) { console.error('[cobranca] mensagem:', err.message); }
+    }
 
     if (!erro && (o.anexarBoleto || o.anexarPix) && /^\d+$/.test(String(o.faturaId))) {
-      let pdf = null, pix = null;
+      let pdf = null, pix = null, qr = null;
       if (o.anexarBoleto) {
         try {
           const b = await ixc(e, 'get_boleto', {
@@ -6104,13 +6177,11 @@ async function entregarCobranca(e, o) {
         }
       }
       if (o.anexarPix) {
-        try {
-          const g = await ixc(e, 'get_pix', { id_areceber: String(o.faturaId) }, 'listar');
-          pix = acharPix(g);
-          if (!pix) falhas.push('IXC não devolveu o Pix da fatura ' + o.faturaId);
-        } catch (err) {
-          falhas.push('IXC (get_pix): ' + String(err.message).slice(0, 90));
-          console.error('[cobranca] pix:', err.message);
+        const g = await cobrancaDoIxc(e, 'pix', o.faturaId, 20e3);
+        if (g.ok) { pix = g.pix; qr = g.qr; }
+        else {
+          falhas.push(motivoSemPix(g, o.faturaId));
+          console.error('[cobranca] pix:', g.motivo, g.erro);
         }
       }
       const pausa = () => new Promise(r => setTimeout(r, 700));
@@ -6135,13 +6206,14 @@ async function entregarCobranca(e, o) {
         // guardar viraria um diagnóstico errado na tela do atendente.
         if (okBoleto) {
           const guardado = await guardarSaida(e, c && c.id, idDoc, pdf, 'application/pdf');
-          extras.push({ texto: leg, tipo: 'documento', wa: idDoc, midia: guardado });
+          extras.push({ conteudo: leg, tipo: 'documento', wa_id: idDoc, status: 'enviado', midia_url: guardado });
         }
       }
       if (pix) {
         await pausa();
-        const r2 = await waEnviarPix(e, o.fone, pix, pausa);
-        for (const s of r2.saidas) extras.push({ texto: s.texto, tipo: 'texto', wa: s.wa });
+        // a imagem do QR é um extra: não ir não é falha da cobrança (okPix é o código)
+        const r2 = await waEnviarPix(e, o.fone, pix, pausa, { qr, limite: o.limiteQr });
+        for (const s of r2.saidas) extras.push(await mensagemDaSaida(e, c && c.id, s));
         if (r2.ok) okPix = true;
         else {
           falhas.push('WhatsApp recusou o Pix: ' + String(r2.erro.message).slice(0, 90));
@@ -6152,20 +6224,11 @@ async function entregarCobranca(e, o) {
   }
 
   if (!erro && !o.somenteRegistrar && c) {
-    await sb(e, 'atend_mensagens', {
-      method: 'POST', prefer: 'return=minimal',
-      body: {
-        conversa_id: c.id, direcao: 'out', conteudo: o.texto, autor_id: o.userId || null,
-        wa_id: idDaEvolution(env), status: 'enviado',
-      },
-    });
+    if (!textoGravado) await gravarTexto();
     for (const x of extras) {
       await sb(e, 'atend_mensagens', {
         method: 'POST', prefer: 'return=minimal',
-        body: {
-          conversa_id: c.id, direcao: 'out', conteudo: x.texto, autor_id: o.userId || null,
-          tipo: x.tipo, wa_id: x.wa, status: 'enviado', midia_url: x.midia || null,
-        },
+        body: { conversa_id: c.id, direcao: 'out', autor_id: o.userId || null, ...x },
       });
     }
     const patch = {
@@ -7656,7 +7719,7 @@ async function cobrancaAutomatica(e, { forcar = false } = {}) {
   const pausa = ms => new Promise(r => setTimeout(r, ms));
   const intervalo = Math.max(1, Number(cfg.intervalo_segundos ?? 8)) * 1000;
   const prazo = Date.now() + COB_ORCAMENTO_MS;
-  let faltouTempo = false;
+  let faltouTempo = false, maiorEntrega = 0;
 
   for (const [chave, grupo] of porContrato) {
     const { cliente: cli, contrato: ctr, abertas } = grupo;
@@ -7668,7 +7731,10 @@ async function cobrancaAutomatica(e, { forcar = false } = {}) {
     // na largada, um orçamento menor que o intervalo travaria a régua em zero
     // envio por rodada, para sempre. Do segundo em diante, só continua se
     // couber a pausa — que é o que impede a rajada de queimar o número.
-    if (enviados.length && Date.now() + intervalo > prazo) { faltouTempo = true; break; }
+    // E só se couber uma entrega como a mais demorada desta rodada: com PDF, QR e
+    // código, uma entrega passa dos 8 s da pausa, e começar a última em cima do
+    // prazo deixava o cliente com a cobrança pela metade.
+    if (enviados.length && Date.now() + Math.max(intervalo, maiorEntrega) > prazo) { faltouTempo = true; break; }
     const p = porId.get(cli) || null;
     // sem perfil não dá para saber que é cancelado; com perfil, respeita
     if (p && p.grupo === 'cancelado') continue;
@@ -7748,12 +7814,15 @@ async function cobrancaAutomatica(e, { forcar = false } = {}) {
       let texto = cobTexto(etapa.tpl, perfil, { ...f, valor: aberto, contrato_rotulo: rotulo }, dias);
       if (varios && !/{contrato}/.test(String(etapa.tpl || ''))) texto += `\n\n📄 ${ctr ? 'Contrato ' : 'Fatura '}${rotulo}`;
       try {
+        const inicioEntrega = Date.now();
         const rc = await entregarCobranca(e, {
           fone, texto, faturaId: String(f.id), etapaId: etapa.etapa_id, etapaNome: etapa.nome,
           ixcId: cli, contratoId: ctr, nome: nomeCli, valor: aberto, vencimento: f.data_vencimento,
           anexarBoleto: etapa.anexar_boleto === true, anexarPix: etapa.anexar_pix === true,
           canal: 'automatico', userId: null,
+          limiteQr: prazo + 2e3,        // a imagem do QR não passa do fim da rodada
         });
+        maiorEntrega = Math.max(maiorEntrega, Date.now() - inicioEntrega);
         feitas.add(f.id + '|' + etapa.etapa_id);
         // outra execução já tinha reservado esta etapa: nada saiu daqui, então
         // não gasta cota do dia nem a pausa entre mensagens
@@ -9754,6 +9823,8 @@ async function marcarEvento(e, tipo, detalhe = null) {
 export { CONECTORES as conectoresDoRobo };
 // o motor do fluxo, para os testes de bloco (sem WhatsApp e sem banco nos blocos simples)
 export { rodarFluxo as rodarFluxoDoRobo };
+// a entrega do que o fluxo decidiu (WhatsApp e conversa), para os testes
+export { aplicarResultado as entregarDoRobo };
 
 async function handler(req, res) {
   const inicioReq = Date.now();   // o prazo da Vercel conta daqui
@@ -12583,7 +12654,7 @@ async function handler(req, res) {
         });
 
         if (querBoleto || querPix) {
-          let pdf = null, pix = null;
+          let pdf = null, pix = null, qr = null;
           if (querBoleto) {
             try {
               const bl = await ixc(e, 'get_boleto', {
@@ -12595,11 +12666,9 @@ async function handler(req, res) {
             } catch (err) { falhas.push('IXC (boleto): ' + String(err.message).slice(0, 80)); }
           }
           if (querPix) {
-            try {
-              const g = await ixc(e, 'get_pix', { id_areceber: faturaId }, 'listar');
-              pix = acharPix(g);
-              if (!pix) falhas.push('o IXC não devolveu o Pix desta fatura');
-            } catch (err) { falhas.push('IXC (pix): ' + String(err.message).slice(0, 80)); }
+            const g = await cobrancaDoIxc(e, 'pix', faturaId, 20e3);
+            if (g.ok) { pix = g.pix; qr = g.qr; }
+            else falhas.push(motivoSemPix(g, faturaId));
           }
           const pausa = () => new Promise(r => setTimeout(r, 700));
           if (pdf) {
@@ -12626,11 +12695,11 @@ async function handler(req, res) {
           }
           if (pix) {
             await pausa();
-            const r2 = await waEnviarPix(e, fone, pix, pausa);
+            const r2 = await waEnviarPix(e, fone, pix, pausa, { qr });
             for (const s of r2.saidas) {
               await sb(e, 'atend_mensagens', {
                 method: 'POST', prefer: 'return=minimal',
-                body: { conversa_id: c.id, direcao: 'out', conteudo: s.texto, autor_id: user.id, wa_id: s.wa, status: 'enviado' },
+                body: { conversa_id: c.id, direcao: 'out', autor_id: user.id, ...(await mensagemDaSaida(e, c.id, s)) },
               });
             }
             if (r2.ok) okPix = true;

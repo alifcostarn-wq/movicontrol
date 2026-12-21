@@ -17461,10 +17461,10 @@ const CONECTORES={
   consultar_bloqueio:{lbl:'Consultar bloqueio',ico:'🔒',desc:'Verifica no IXC se a conexão está bloqueada por débito',
     saidas:['sim','nao'],
     nota:'Ligue também uma saída "erro": se o IXC não responder, o bot escala para um humano em vez de adivinhar.'},
-  enviar_fatura:{lbl:'Enviar 2ª via da fatura',ico:'📄',desc:'Envia PDF do boleto, Pix copia e cola (com o passo a passo de como copiar e colar no banco) e código de barras — cada um em sua mensagem. Com mais de uma fatura em aberto, lista para o cliente escolher qual pagar',
+  enviar_fatura:{lbl:'Enviar 2ª via da fatura',ico:'📄',desc:'Envia PDF do boleto, Pix (a imagem do QR Code com o passo a passo e, em seguida, o código copia e cola) e código de barras — cada um em sua mensagem. Com mais de uma fatura em aberto, lista para o cliente escolher qual pagar',
     saidas:['ok','sem_debito'],
     nota:'A escolha da fatura é tratada dentro do próprio bloco: não precisa criar menu para isso.'},
-  enviar_pix:{lbl:'Enviar Pix copia e cola',ico:'💠',desc:'Gera o código Pix da fatura em aberto: manda antes o passo a passo (o código não é link; segure, copie e cole no app do banco) e depois o código sozinho, para o cliente copiar sem levar texto junto',
+  enviar_pix:{lbl:'Enviar Pix copia e cola',ico:'💠',desc:'Gera o Pix da fatura em aberto: manda antes a imagem do QR Code com o passo a passo (o código não é link; segure, copie e cole no app do banco) e depois o código sozinho, para o cliente copiar sem levar texto junto',
     saidas:['ok','sem_debito','erro']},
   desbloqueio_confianca:{lbl:'Desbloqueio de confiança',ico:'🔓',desc:'⚠ Ainda NÃO libera sozinho: encaminha o pedido para o Financeiro executar',
     saidas:['manual'],
@@ -18544,7 +18544,7 @@ async function abrirAvisoRapido(pre){
       </label>`).join('')
       +`<div id="avAnexos" style="${AV.fatura?'':'display:none'}">
           <label class="cob-check" style="margin-top:8px"><input type="checkbox" id="avBol" checked> 📄 Boleto em PDF</label>
-          <label class="cob-check"><input type="checkbox" id="avPix" checked> 💠 Pix copia e cola</label>
+          <label class="cob-check"><input type="checkbox" id="avPix" checked> 💠 Pix (QR Code e copia e cola)</label>
         </div>`;
     cx.querySelectorAll('.av-fat input').forEach(inp=>inp.onchange=()=>{
       const el=inp.closest('.av-fat'); const i=+el.dataset.f;
