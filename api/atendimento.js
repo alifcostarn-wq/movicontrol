@@ -276,7 +276,7 @@ async function monitorWhatsapp(e) {
   } catch { return null; }
 }
 
-async function evoPost(e, rota, corpo, ms = 30000, tentativas = 3) {
+async function evoPost(e, rota, corpo, ms = 30000, tentativas = 3, diagnostico = true) {
   let ultimo = null;
   for (let i = 1; i <= tentativas; i++) {
     try {
@@ -295,8 +295,9 @@ async function evoPost(e, rota, corpo, ms = 30000, tentativas = 3) {
     }
     await new Promise(r2 => setTimeout(r2, i * 2500));   // espera crescente
   }
-  if (evoFalhaTemporaria(ultimo)) {
+  if (diagnostico && evoFalhaTemporaria(ultimo)) {
     // pergunta à Evolution em que pé está a sessão antes de culpar o acaso
+    // (até 10 s: o envio extra, com prazo curto, pula esta consulta)
     const estado = await evoEstado(e);
     if (estado === 'open') {
       throw new Error('O WhatsApp está conectado, mas o envio falhou três vezes. '
@@ -745,7 +746,7 @@ async function ixc(e, endpoint, params = {}, metodo = 'listar', ms = 20000) {
 // Procura recursivamente qualquer string EMV que comece com "0002".
 // Envio de arquivo (boleto em PDF) e imagem (QR do Pix) pela Evolution.
 // `media` vai em base64 puro, sem o prefixo data:.
-async function waEnviarMidia(e, fone, { base64, tipo = 'document', mimetype, nomeArquivo, legenda }, { ms = 45000, tentativas = 3 } = {}) {
+async function waEnviarMidia(e, fone, { base64, tipo = 'document', mimetype, nomeArquivo, legenda }, { ms = 45000, tentativas = 3, diagnostico = true } = {}) {
   if (!e.EVO_URL || !e.EVO_KEY || !e.EVO_INST) throw new Error('Evolution API não configurada.');
   const limpo = String(base64 || '').replace(/^data:[^;]+;base64,/, '');
   if (!limpo) throw new Error('Arquivo vazio.');
@@ -757,7 +758,7 @@ async function waEnviarMidia(e, fone, { base64, tipo = 'document', mimetype, nom
     media: limpo,
     fileName: nomeArquivo || 'arquivo.pdf',
     caption: legenda || '',
-  }, ms, tentativas);
+  }, ms, tentativas, diagnostico);
 }
 
 /* Áudio de voz tem endpoint PRÓPRIO na Evolution. Mandado por sendMedia, ele
@@ -868,7 +869,7 @@ export const PIX_ORIENTACAO_QR = [
   '*Neste celular, use o Pix copia e cola*',
   ...PIX_PASSOS,
 ].join('\n');
-const QR_EXTRA = Object.freeze({ ms: 10e3, tentativas: 1 });
+const QR_EXTRA = Object.freeze({ ms: 10e3, tentativas: 1, diagnostico: false });
 const midiaDoQr = img => ({ base64: img.b64, tipo: 'image', mimetype: img.mime, nomeArquivo: 'pix.' + img.ext });
 
 // Para o bot: as duas mensagens na ordem certa. Com o QR, a primeira é a imagem
@@ -3309,7 +3310,7 @@ const CONECTORES = {
     // código (conferido: código que não fecha não vai, o cliente não pagaria)
     const g = await cobrancaDoIxc(e, 'pix', f.id, 20e3);
     if (g.ok) mensagens.push(...mensagensDoPix(g.pix, g.qr));
-    else console.error('[atendimento] pix:', motivoSemPix(g, f.id));
+    const aviso = g.ok ? null : 'foi sem o Pix: ' + motivoSemPix(g, f.id);
 
     // 4) código de barras — também isolado
     if (f.linha_digitavel) {
@@ -3346,6 +3347,7 @@ const CONECTORES = {
         faturas_opcoes: null,   // zera: nova 2ª via nesta sessão pergunta de novo
       },
       mensagens,
+      aviso,
     };
   },
 
@@ -3363,10 +3365,7 @@ const CONECTORES = {
     // IXC fora do ar segue como falha do bloco (o motor decide a saída); Pix que
     // não veio ou não confere vai para o Financeiro
     if (!g.ok && ['erro', 'demorou'].includes(g.motivo)) throw new Error(g.erro);
-    if (!g.ok) {
-      console.error('[atendimento] pix:', motivoSemPix(g, faturaId));
-      return { resultado: 'erro', anexoTexto: 'Não consegui gerar o Pix agora. Vou te encaminhar para o Financeiro.' };
-    }
+    if (!g.ok) return { resultado: 'erro', aviso: motivoSemPix(g, faturaId), anexoTexto: 'Não consegui gerar o Pix agora. Vou te encaminhar para o Financeiro.' };
     // o código vai SOZINHO: colado ao texto do nó, o cliente copiava a frase
     // junto e o app do banco recusava. A orientação vem na mensagem de antes,
     // na legenda da imagem do QR.
@@ -4565,7 +4564,9 @@ async function rodarFluxo(e, { fluxo, sessao, conversa, texto, pesquisaLiberada,
           // código de barras). Cada uma vai separada para o cliente conseguir
           // copiar o código certo sem levar texto junto.
           for (const m of (r.mensagens || [])) out.enviar.push({ ...m, node: no.id });
-          out.logs.push({ node_id: no.id, node_tipo: 'acao', conector: no.conector, entrada: texto, resultado, ms: Date.now() - t0 });
+          // `aviso`: o bloco seguiu, mas algo não foi (ex.: 2ª via sem o Pix)
+          out.logs.push({ node_id: no.id, node_tipo: 'acao', conector: no.conector, entrada: texto, resultado, ms: Date.now() - t0,
+            ...(r.aviso ? { erro: String(r.aviso).slice(0, 300) } : {}) });
 
           // conector pediu um dado do cliente: para e espera a resposta.
           // 'invalido' também espera (ex.: CPF com dígito errado), mas conta
@@ -6132,15 +6133,21 @@ async function entregarCobranca(e, o) {
   } catch { jaTinha = true; }          // 409 do índice: outra execução pegou esta etapa
   if (jaTinha && !o.forcar) return { conversaId: c ? c.id : null, anexos: 0, duplicado: true };
 
-  let env = null, erro = null, erroBruto = '', textoGravado = false;
-  const extras = [];
-  const gravarTexto = () => sb(e, 'atend_mensagens', {
+  let env = null, erro = null, erroBruto = '', anexos = 0;
+  // Cada mensagem entra na conversa ASSIM QUE SAI: é a prova do que o cliente
+  // recebeu (ver RESERVAS ÓRFÃS). Gravadas só no fim, uma rodada cortada no meio
+  // dos anexos parecia "nada saiu" e o cliente era cobrado de novo. A que falhar
+  // ao gravar é repetida lá embaixo.
+  const porGravar = [];
+  const inserir = msg => sb(e, 'atend_mensagens', {
     method: 'POST', prefer: 'return=minimal',
-    body: {
-      conversa_id: c.id, direcao: 'out', conteudo: o.texto, autor_id: o.userId || null,
-      wa_id: idDaEvolution(env), status: 'enviado',
-    },
+    body: { conversa_id: c.id, direcao: 'out', autor_id: o.userId || null, status: 'enviado', ...msg },
   });
+  const gravar = async msg => {
+    if (!c) return;
+    try { await inserir(msg); }
+    catch (err) { console.error('[cobranca] mensagem:', err.message); porGravar.push(msg); }
+  };
   // O que a etapa PEDIU e o que de fato saiu. null = a etapa nem pedia.
   // Sem isto o livro dizia "enviado" sem dizer o quê, e a pergunta "o boleto
   // foi?" só tinha resposta abrindo a conversa do cliente, uma a uma.
@@ -6150,14 +6157,7 @@ async function entregarCobranca(e, o) {
   if (!o.somenteRegistrar) {
     try { env = await waEnviar(e, o.fone, o.texto); }
     catch (err) { erroBruto = String(err.message); erro = erroBruto.slice(0, 250); }
-    // A mensagem entra na conversa ASSIM QUE SAI, antes dos anexos: é ela a prova
-    // de que a cobrança aconteceu (ver RESERVAS ÓRFÃS). Gravada só no fim, uma
-    // rodada cortada no meio dos anexos parecia "nada saiu" e o cliente era
-    // cobrado de novo. Se a gravação falhar aqui, é repetida lá embaixo.
-    if (!erro && c) {
-      try { await gravarTexto(); textoGravado = true; }
-      catch (err) { console.error('[cobranca] mensagem:', err.message); }
-    }
+    if (!erro) await gravar({ conteudo: o.texto, wa_id: idDaEvolution(env) });
 
     if (!erro && (o.anexarBoleto || o.anexarPix) && /^\d+$/.test(String(o.faturaId))) {
       let pdf = null, pix = null, qr = null;
@@ -6206,14 +6206,15 @@ async function entregarCobranca(e, o) {
         // guardar viraria um diagnóstico errado na tela do atendente.
         if (okBoleto) {
           const guardado = await guardarSaida(e, c && c.id, idDoc, pdf, 'application/pdf');
-          extras.push({ conteudo: leg, tipo: 'documento', wa_id: idDoc, status: 'enviado', midia_url: guardado });
+          anexos++;
+          await gravar({ conteudo: leg, tipo: 'documento', wa_id: idDoc, midia_url: guardado });
         }
       }
       if (pix) {
         await pausa();
         // a imagem do QR é um extra: não ir não é falha da cobrança (okPix é o código)
         const r2 = await waEnviarPix(e, o.fone, pix, pausa, { qr, limite: o.limiteQr });
-        for (const s of r2.saidas) extras.push(await mensagemDaSaida(e, c && c.id, s));
+        for (const s of r2.saidas) { anexos++; await gravar(await mensagemDaSaida(e, c && c.id, s)); }
         if (r2.ok) okPix = true;
         else {
           falhas.push('WhatsApp recusou o Pix: ' + String(r2.erro.message).slice(0, 90));
@@ -6224,13 +6225,7 @@ async function entregarCobranca(e, o) {
   }
 
   if (!erro && !o.somenteRegistrar && c) {
-    if (!textoGravado) await gravarTexto();
-    for (const x of extras) {
-      await sb(e, 'atend_mensagens', {
-        method: 'POST', prefer: 'return=minimal',
-        body: { conversa_id: c.id, direcao: 'out', autor_id: o.userId || null, ...x },
-      });
-    }
+    for (const msg of porGravar) await inserir(msg);
     const patch = {
       ultima_msg: 'Cobrança: ' + o.texto.slice(0, 160),
       ultima_msg_em: new Date().toISOString(), updated_by: o.userId || null,
@@ -6294,7 +6289,7 @@ async function entregarCobranca(e, o) {
 
   if (erro) throw new Error(erro);
   return {
-    conversaId: c ? c.id : null, anexos: extras.length,
+    conversaId: c ? c.id : null, anexos,
     boleto: okBoleto, pix: okPix,
     anexoErro: falhas.length ? falhas.join(' | ') : null,
   };
@@ -7663,8 +7658,8 @@ async function cobrancaAutomatica(e, { forcar = false } = {}) {
   try {
     const corteOrfa = new Date(Date.now() - 15 * 60000).toISOString();
     const suspeitas = await sb(e,
-      `atend_cobranca_envios?status=eq.enviado&canal=eq.automatico&wa_id=is.null` +
-      `&enviado_em=lt.${corteOrfa}&select=id,conversa_id,enviado_em&limit=50`);
+      `atend_cobranca_envios?status=eq.enviado&canal=eq.automatico&wa_id=is.null&anexo_erro=is.null` +
+      `&enviado_em=lt.${corteOrfa}&select=id,conversa_id,enviado_em,etapa_id,texto&limit=50`);
     const orfas = [];
     for (const x of (suspeitas || [])) {
       if (!x.conversa_id) { orfas.push(x.id); continue; }   // nem conversa houve
@@ -7672,8 +7667,23 @@ async function cobrancaAutomatica(e, { forcar = false } = {}) {
       const ate = new Date(new Date(x.enviado_em).getTime() + 120000).toISOString();
       const msgs = await sb(e,
         `atend_mensagens?conversa_id=eq.${x.conversa_id}&direcao=eq.out` +
-        `&created_at=gte.${de}&created_at=lte.${ate}&select=id&limit=1`);
-      if (!msgs || !msgs.length) orfas.push(x.id);
+        `&created_at=gte.${de}&created_at=lte.${ate}&select=wa_id,tipo,conteudo&order=id.asc&limit=20`);
+      if (!msgs || !msgs.length) { orfas.push(x.id); continue; }
+      // A cobrança saiu e a rodada morreu antes de fechar o livro. Não se cobra
+      // de novo; o livro passa a dizer o que a conversa prova, e o que faltou
+      // aparece no painel (📄✕ / 💠✕) para alguém reenviar.
+      const et = regua.find(r => String(r.etapa_id) === String(x.etapa_id)) || {};
+      const boleto = et.anexar_boleto === true ? msgs.some(m => m.tipo === 'documento') : null;
+      const pix = et.anexar_pix === true ? msgs.some(m => /^000201/.test(String(m.conteudo || ''))) : null;
+      const faltou = [boleto === false && 'boleto', pix === false && 'Pix'].filter(Boolean).join(' e ');
+      await sb(e, `atend_cobranca_envios?id=eq.${x.id}`, {
+        method: 'PATCH', prefer: 'return=minimal',
+        body: {
+          wa_id: (msgs.find(m => m.conteudo === x.texto) || msgs[0]).wa_id || null, anexo_boleto: boleto, anexo_pix: pix,
+          anexo_erro: faltou ? `Rodada interrompida no meio: ${faltou} sem confirmação de envio. Confira a conversa e reenvie se faltar.` : null,
+        },
+      });
+      if (faltou) console.error(`[cobranca auto] envio ${x.id} interrompido no meio: ${faltou} sem confirmação`);
     }
     if (orfas.length) {
       await sb(e, `atend_cobranca_envios?id=in.(${orfas.join(',')})`, {
