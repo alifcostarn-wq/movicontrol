@@ -19102,6 +19102,40 @@ const VERSAO_INTERVALO = 2*60*1000, VERSAO_FOLGA = 60*1000;
 
 /* o render inicial acontece depois do login, em entrar() */
 </script>
+<style id="movitalk-celular">
+/* celular em pé: tabelas de equipe, relatórios e acessos viram cartões; filtros quebram a linha */
+@media (max-width:600px){
+  .ctr-filtros{flex-wrap:wrap}
+  table.cel-cartoes,table.cel-cartoes>tbody{display:block;width:100%;min-width:0!important}
+  table.cel-cartoes>thead{display:none}
+  table.cel-cartoes>tbody>tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 12px;padding:12px 2px;border-bottom:1px solid var(--line)}
+  table.cel-cartoes>tbody>tr>td{display:block;min-width:0;width:auto;padding:0;border:0;overflow-wrap:anywhere;text-align:left;white-space:normal}
+  table.cel-cartoes>tbody>tr>td::before{content:attr(data-col);display:block;margin-bottom:3px;font-size:9.5px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;opacity:.6}
+  table.cel-cartoes>tbody>tr>td:first-child,table.cel-cartoes>tbody>tr>td[colspan]{grid-column:1/-1}
+  table.cel-cartoes>tbody>tr>td:first-child::before,table.cel-cartoes>tbody>tr>td[colspan]::before{display:none}
+  table.cel-cartoes .eq-sel{max-width:100%}
+  table.cel-cartoes .eq-msel-lista{min-width:0}
+}
+</style>
+<script>
+// cada célula ganha o nome da coluna, para o cartão do celular (CSS acima)
+(function(){
+  const emPe=window.matchMedia('(max-width:600px)');
+  let marcado=0;
+  function arrumar(){
+    marcado=0; if(!emPe.matches) return;
+    document.querySelectorAll('table.rel-tab,table.acs-tab').forEach(tb=>{
+      if(!tb.tHead) return;
+      const nomes=[...tb.tHead.rows[tb.tHead.rows.length-1].cells].map(th=>th.textContent.replace(/[▲▼]/g,'').trim());
+      tb.classList.add('cel-cartoes');
+      for(const corpo of tb.tBodies) for(const tr of corpo.rows) [...tr.cells].forEach((td,i)=>{ if(td.dataset.col!==nomes[i]) td.dataset.col=nomes[i]||''; });
+    });
+  }
+  const pedir=()=>{ if(!marcado) marcado=requestAnimationFrame(arrumar); };
+  new MutationObserver(pedir).observe(document.body,{childList:true,subtree:true});
+  emPe.addEventListener?.('change',pedir); pedir();
+})();
+</script>
 <script src="/acessos-tela.js" defer></script>
 </body>
 </html>
