@@ -10584,6 +10584,81 @@ function abrirIncidenteDoMapa(){
 </script>
 
 <!-- o aviso encosta na direita: o rodapé do meio já é do #hint do mapa -->
+<style id="movifiber-celular">
+/* celular: o menu lateral vira gaveta, aberta pelo ☰ */
+.mf-topo,#mf-fundo{display:none}
+@media (max-width:820px), (max-width:940px) and (max-height:500px){
+  #shell{height:100vh;height:100dvh}
+  #sidebar{position:fixed;top:0;bottom:0;left:0;width:272px;z-index:1400;overflow-y:auto;transform:translateX(-102%);transition:transform .24s ease;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
+  body.mf-menu #sidebar{transform:none;box-shadow:0 0 40px rgba(0,0,0,.4)}
+  body.mf-menu #mf-fundo{display:block;position:fixed;inset:0;background:rgba(5,7,10,.55);z-index:1390}
+  #main{min-width:0;width:100%}
+  .mf-topo{display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:50;background:var(--sidebar-bg);border-bottom:1px solid var(--border);padding:8px 12px;padding-top:max(8px,env(safe-area-inset-top));font-weight:700}
+  .mf-topo button{width:40px;height:40px;border-radius:10px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-size:19px;line-height:1;cursor:pointer}
+  .pg{padding:14px 12px 28px}
+  .pg-head{margin-bottom:14px;gap:10px}
+  .pg-head h1{font-size:19px}
+  /* mapa: ferramentas embaixo, deslizando para o lado; nada passa da tela */
+  #tela-editor{overflow:hidden}
+  #toolbar{top:auto;bottom:calc(8px + env(safe-area-inset-bottom));left:8px;right:8px;transform:none;overflow-x:auto;justify-content:flex-start}
+  #toolbar.min{right:auto}
+  #toolbar>*{flex-shrink:0}
+  #hint{bottom:calc(92px + env(safe-area-inset-bottom));width:max-content;max-width:92%}
+  #tela-editor .leaflet-bottom{bottom:calc(84px + env(safe-area-inset-bottom))}
+}
+/* celular em pé: tabelas de cadastro e acessos viram cartões */
+@media (max-width:600px){
+  #main table.cel-cartoes,#main table.cel-cartoes>tbody{display:block;width:100%;min-width:0!important}
+  #main table.cel-cartoes>thead,#main table.cel-cartoes tr.cel-cab{display:none}
+  #cad-form{grid-template-columns:1fr 1fr!important}
+  #main table.cel-cartoes>tbody>tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;padding:12px 2px;border-bottom:1px solid var(--border)}
+  #main table.cel-cartoes>tbody>tr>td{display:block;min-width:0;width:auto;padding:0;border:0;overflow-wrap:anywhere;text-align:left;white-space:normal}
+  #main table.cel-cartoes>tbody>tr>td::before{content:attr(data-col);display:block;margin-bottom:2px;font-size:9.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--text-dim)}
+  #main table.cel-cartoes>tbody>tr>td:first-child,#main table.cel-cartoes>tbody>tr>td[colspan]{grid-column:1/-1}
+  #main table.cel-cartoes>tbody>tr>td:first-child::before,#main table.cel-cartoes>tbody>tr>td[colspan]::before,#main table.cel-cartoes>tbody>tr>td[data-col=""]::before{display:none}
+}
+</style>
+<script>
+(function(){
+  const main=document.getElementById('main'), menu=document.getElementById('sidebar'); if(!main||!menu) return;
+  const topo=document.createElement('div'); topo.className='mf-topo';
+  topo.innerHTML='<button type="button" aria-label="Abrir menu" aria-expanded="false">☰</button><span>MoviFiber</span>';
+  const botao=topo.querySelector('button');
+  const abrir=sim=>{ document.body.classList.toggle('mf-menu',sim); botao.setAttribute('aria-expanded',String(sim)); };
+  const fundo=document.createElement('div'); fundo.id='mf-fundo'; fundo.onclick=()=>abrir(false);
+  botao.onclick=()=>abrir(true);
+  menu.addEventListener('click',ev=>{ if(ev.target.closest('.nav-i,.btn')) abrir(false); });
+  document.addEventListener('keydown',ev=>{ if(ev.key==='Escape') abrir(false); });
+  main.prepend(topo); document.body.appendChild(fundo);
+
+  // mapa: no celular o painel começa fechado e fecha ao escolher uma ferramenta dele
+  const cel=window.matchMedia('(max-width:820px), (max-width:940px) and (max-height:500px)');
+  const editor=document.getElementById('tela-editor'), painel=document.getElementById('drawer');
+  if(editor&&painel){
+    let visivel=false;
+    new MutationObserver(()=>{ const agora=getComputedStyle(editor).display!=='none'; if(agora&&!visivel&&cel.matches) painel.classList.add('fechado'); visivel=agora; })
+      .observe(editor,{attributes:true,attributeFilter:['style','class']});
+    painel.addEventListener('click',ev=>{ if(cel.matches&&ev.target.closest('.dr-item')) painel.classList.add('fechado'); });
+  }
+  // cada célula ganha o nome da coluna, para o cartão do celular (CSS acima)
+  const emPe=window.matchMedia('(max-width:600px)');
+  let marcado=0;
+  function arrumar(){
+    marcado=0; if(!emPe.matches) return;
+    main.querySelectorAll('table').forEach(tb=>{
+      // nos Cadastros o cabeçalho é a primeira linha (só <th>), sem <thead>
+      const cab=tb.tHead?tb.tHead.rows[tb.tHead.rows.length-1]:(tb.rows[0]&&[...tb.rows[0].cells].every(c=>c.tagName==='TH')?tb.rows[0]:null);
+      if(!cab) return;
+      const nomes=[...cab.cells].map(th=>th.textContent.replace(/[▲▼]/g,'').trim());
+      tb.classList.add('cel-cartoes'); if(!tb.tHead) cab.classList.add('cel-cab');
+      for(const corpo of tb.tBodies) for(const tr of corpo.rows) [...tr.cells].forEach((td,i)=>{ if(td.tagName==='TD'&&td.dataset.col!==nomes[i]) td.dataset.col=nomes[i]||''; });
+    });
+  }
+  const pedir=()=>{ if(!marcado) marcado=requestAnimationFrame(arrumar); };
+  new MutationObserver(pedir).observe(main,{childList:true,subtree:true});
+  emPe.addEventListener?.('change',pedir); pedir();
+})();
+</script>
 <script src="/acessos-tela.js" defer></script>
 <script src="/versao.js" data-app="MoviFiber" data-canto="direita" defer></script>
 </body>
