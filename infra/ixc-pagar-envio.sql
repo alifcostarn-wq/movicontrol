@@ -347,3 +347,14 @@ begin
   where a.lancamento_id = p_lancamento;
   return jsonb_build_object('ok', true);
 end $$;
+
+-- Registro dos testes do estorno no IXC (22/12/2026). Só o servidor grava e lê
+-- (token do agendador, ação pagar.teste); não aparece em tela.
+create table if not exists public.ixc_pagar_testes (
+  passo         text primary key,
+  em            timestamptz not null default now(),
+  atualizado_em timestamptz not null default now(),
+  estado        jsonb not null default '{}'::jsonb
+);
+alter table public.ixc_pagar_testes enable row level security;
+revoke all on public.ixc_pagar_testes from anon, authenticated;
