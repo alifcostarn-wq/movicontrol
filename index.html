@@ -8368,7 +8368,7 @@ function navTo(page,btn){
   // tela não liberada para o usuário (Usuários › Módulos): fica onde está
   if(window._usuario && !podeTela(page)){ showToast('Seu usuário não tem acesso a esta tela.', true); return; }
   if(page!=='frota' && document.getElementById('page-frota').classList.contains('active')) window.Frota?.fechar();
-  _fxPosChave=''; window._celNovaTela?.();
+  _celVisita++;
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(i=>i.classList.remove('active'));
   document.getElementById('page-'+page).classList.add('active');
@@ -10130,19 +10130,37 @@ function fxLigarArraste(base){
 // Total, % rec. e Tendência ficam presos à direita: a distância de cada um até a borda
 // é a largura real das colunas à direita dele (a tabela se ajusta aos valores)
 // no celular cabem só dois períodos: a tabela abre no mês (ou dia) atual, com o anterior ao lado.
-// Só quando a visão muda ou se volta à tela, para não puxar quem arrastou para outro mês.
-var _fxPosChave='';   // zerada ao trocar de tela (navTo): voltando, abre de novo no mês atual
-function fxIrAoAtual(chave){
-  const base=document.getElementById('fx-dre-scroll');
+// Mede a posição na tela (o offsetLeft conta a margem da página e escondia parte do mês) e realinha
+// quando a largura das colunas muda — a fonte e os valores chegam depois —, até a pessoa arrastar.
+var _celVisita=0;   // sobe a cada troca de tela (navTo): voltando, abre de novo no mês atual
+function celAbrirNoMes(base, achar, chave){
   if(!base || !base.clientWidth || base.clientWidth>=480) return;
-  if(chave===_fxPosChave) return;
-  _fxPosChave=chave;
-  const conta=base.querySelector('thead th'), atual=base.querySelector('thead th.fx-mesatual');
-  if(!conta || !atual){ base.scrollLeft=0; return; }
-  const ant=atual.previousElementSibling;
-  let x=atual.offsetLeft-conta.offsetWidth;
-  if(ant && ant!==conta && ant.offsetWidth+atual.offsetWidth<=base.clientWidth-conta.offsetWidth) x-=ant.offsetWidth;
-  base.scrollLeft=Math.max(0,x);
+  let e=base._noMes;
+  if(!e){
+    e=base._noMes={};
+    new ResizeObserver(()=>celAlinhar(base)).observe(base.querySelector('table'));
+  }
+  chave=_celVisita+'|'+chave;
+  const nova=e.chave!==chave;
+  e.chave=chave; e.achar=achar;
+  celAlinhar(base, nova);
+}
+function celAlinhar(base, nova){
+  const e=base._noMes;
+  if(!e || !base.clientWidth || base.clientWidth>=480) return;
+  if(!nova && Math.abs(base.scrollLeft-e.x)>2) return;   // a pessoa arrastou: fica onde ela deixou
+  const conta=base.querySelector('thead th'), atual=e.achar(base);
+  if(conta && atual){
+    const ant=atual.previousElementSibling;
+    const cabe=ant && ant!==conta && ant.offsetWidth+atual.offsetWidth<=base.clientWidth-conta.offsetWidth;
+    const posicao=c=>base.scrollLeft+c.getBoundingClientRect().left-conta.getBoundingClientRect().right;
+    // perto do fim a tabela não rola tanto: recua uma coluna inteira em vez de deixar uma pela metade
+    let col=cabe?ant:atual;
+    const max=base.scrollWidth-base.clientWidth;
+    while(posicao(col)>max+1 && col.previousElementSibling && col.previousElementSibling!==conta) col=col.previousElementSibling;
+    base.scrollLeft=posicao(col);
+  } else base.scrollLeft=0;
+  e.x=base.scrollLeft;
 }
 function fxFixarDireita(){
   const pg=document.getElementById('page-fluxo');
@@ -10779,7 +10797,7 @@ function renderFluxo(){
   // os meses que passam da largura: arrastar a tabela com o mouse
   fxLigarArraste(document.getElementById('fx-dre-scroll'));
   fxFixarDireita(); document.fonts?.ready?.then(fxFixarDireita);
-  fxIrAoAtual([ano, view, _fxMesSel, comparar].join('|'));
+  celAbrirNoMes(document.getElementById('fx-dre-scroll'), c=>c.querySelector('thead th.fx-mesatual'), [ano, view, _fxMesSel, comparar].join('|'));
 
   // análise automática da IA — assíncrona, não trava a tela.
   // Só no modo realizado (é o retrato do que de fato aconteceu).
@@ -34013,22 +34031,12 @@ function menuCel(abrir){
     }
   }
   // tabelas largas que continuam tabela (DRE do painel e Planejamento): abrem no mês atual
-  let posicao=new WeakMap();
-  window._celNovaTela=()=>{ posicao=new WeakMap(); };
   function irAoMes(){
     for(const [seletor,achar] of [
       ['#page-painel.active .dre-scroll', c=>{ const ano=parseInt(document.getElementById('f-ano')?.value)||0; return ano===new Date().getFullYear()?c.querySelectorAll('thead th')[new Date().getMonth()+1]:null; }],
       ['#page-planejamento.active .dre-scroll', c=>[...c.querySelectorAll('thead th.mh')].find(th=>th.textContent.includes('●'))]
     ]){
-      const c=document.querySelector(seletor); if(!c||!c.clientWidth||c.clientWidth>=480) continue;
-      const th=c.querySelector('thead th'), mes=achar(c); if(!th||!mes) continue;
-      const chave=c.querySelector('thead').textContent;
-      if(posicao.get(c)===chave) continue;
-      posicao.set(c,chave);
-      const ant=mes.previousElementSibling, livre=c.clientWidth-th.offsetWidth;
-      let x=mes.offsetLeft-th.offsetWidth;
-      if(ant&&ant!==th&&ant.offsetWidth+mes.offsetWidth<=livre) x-=ant.offsetWidth;
-      c.scrollLeft=Math.max(0,x);
+      const c=document.querySelector(seletor); if(c && achar(c)) celAbrirNoMes(c, achar, c.querySelector('thead').textContent);
     }
   }
   const emPe=window.matchMedia('(max-width:600px)');
