@@ -12,6 +12,8 @@
 //  * baixar   POST botao_pagar_26409 (baixa manual; valores com vírgula; o
 //             id_conta é a conta do razão da conta de pagamento).
 //  * estornar desfaz no IXC a baixa que o MoviOne fez (pela linha do pagamento).
+//             Só pelo botão, nunca sozinho. Provado no IXC de verdade em
+//             22/12/2026 com um título de R$ 1,00 (tabela ixc_pagar_testes).
 //  * cancelar tira do IXC o título que o MoviOne criou, se ninguém pagou.
 // Texto livre (observação, histórico) vai sem acento, por garantia: houve IXC
 // que gravou o UTF-8 como Latin-1. A forma de pagamento vai com o rótulo exato
@@ -21,6 +23,9 @@
 import { linhaTituloPagar } from './_ixc_pagar.js';
 
 export const OPERACOES_QUE_VAO = ['criar', 'baixar', 'estornar', 'cancelar'];
+// no modo ativo, o que vai sem ninguém clicar. O estorno mexe em dinheiro já baixado:
+// é sempre o administrador, no botão, um por um.
+export const OPERACOES_SOZINHAS = ['criar', 'baixar', 'cancelar'];
 const FOLGA_POR_ITEM_MS = 9e3;          // o que um envio leva no pior caso (3 chamadas ao IXC)
 
 export const semAcento = s => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '')
@@ -100,7 +105,7 @@ export function corpoBaixa(it, titulo, { fornecedor = '', conta = '' } = {}) {
 }
 
 // ---------- leitura no IXC ----------
-export async function lerTituloIxc(io, id) {
+async function lerTituloIxc(io, id) {
   if (!idOk(id)) return null;
   const v = await io.ixcListar('fn_apagar', { qtype: 'fn_apagar.id', query: String(id), oper: '=' }, { paginas: 1, rp: 1 });
   const r = v && v.registros && v.registros[0];
@@ -120,7 +125,7 @@ export async function procurarPelaMarca(io, lancId) {
    id_movim_finan dela: D quando o título nasce, P quando é pago. Esta lista não
    traz a coluna do crédito: a principal aparece com débito 0.00, mas vale o valor
    cheio. Sem o histórico (traz o nome de quem recebeu). */
-export async function baixasDoTitulo(io, id) {
+async function baixasDoTitulo(io, id) {
   const v = await io.ixcListar('fn_apagar_baixas', { qtype: 'fn_movim_finan.id_pagar', query: String(id), oper: '=', sortname: 'fn_movim_finan.id', sortorder: 'asc' },
     { paginas: 1, rp: 50 });
   return ((v && v.registros) || []).filter(b => String(b.id_pagar) === String(id)).map(linhaBaixa);
@@ -289,7 +294,8 @@ async function baixarNoIxc(io, it, ctx) {
    só a metade do crédito, marcou o título como estornado e deixou o pagamento
    preso, sem que nem a tela do IXC conseguisse desfazer.
    Uma chamada só, com o par inteiro conferido antes e o título relido depois.
-   Qualquer coisa fora do esperado vira erro e fica para o IXC, à mão. */
+   Qualquer coisa fora do esperado vira erro, e a fila passa o título para "à mão
+   no IXC". Só quem nem conseguiu ler o IXC (de_novo) pode tentar outra vez. */
 async function estornarNoIxc(io, it, ctx) {
   const base = { lancamento_id: it.lancamento_id, ixc_apagar_id: it.ixc_apagar_id, modo: ctx.modo, feito_por: ctx.quem };
   const falhou = async (erro, extra = {}) => { await registrar(io, { ...base, operacao: 'estornar', situacao: 'erro', erro, ...extra }); return { ok: false, erro }; };
@@ -301,7 +307,7 @@ async function estornarNoIxc(io, it, ctx) {
 
   let titulo, agora;
   try { [titulo, agora] = await Promise.all([lerTituloIxc(io, it.ixc_apagar_id), baixasDoTitulo(io, it.ixc_apagar_id)]); }
-  catch (err) { return falhou(`não deu para ler o título e as baixas no IXC: ${limparMsg(err.message)}`); }
+  catch (err) { return falhou(`não deu para ler o título e as baixas no IXC: ${limparMsg(err.message)}`, { resposta: { de_novo: true } }); }
   if (!titulo) return falhou('o título não foi achado no IXC');
   const situacao = String(titulo.status || '').toUpperCase();
   const naTela = new Map(agora.map(b => [String(b.id), b]));
@@ -318,7 +324,7 @@ async function estornarNoIxc(io, it, ctx) {
   if (linha.debito !== pag.debito || linha.data !== pag.data || linha.conta !== pag.conta) return falhou('o pagamento foi alterado no IXC depois da baixa do MoviOne: estorne no IXC', { resposta: { baixas: agora } });
   let grupo;
   try { grupo = await linhasDoGrupo(io, pag.id_movim_finan); }
-  catch (err) { return falhou(`não deu para conferir as linhas da baixa no IXC: ${limparMsg(err.message)}`); }
+  catch (err) { return falhou(`não deu para conferir as linhas da baixa no IXC: ${limparMsg(err.message)}`, { resposta: { de_novo: true } }); }
   if (grupo.total !== 2 || grupo.linhas.length !== 2 || grupo.linhas.some(b => b.id_pagar !== String(it.ixc_apagar_id) || !par.has(b.id))) {
     return falhou('há outras linhas junto dessa baixa no IXC: estorne no IXC', { resposta: { grupo: String(pag.id_movim_finan), linhas: grupo.total } });
   }
@@ -403,11 +409,11 @@ export async function enviarUm(io, { lancamento_id, operacao }, ctx) {
   return enviarItem(io, it, ctx);
 }
 
-// modo ativo: o que estiver pronto vai sozinho, até o lote e o tempo da rodada
+// modo ativo: o que estiver pronto vai sozinho (menos o estorno), até o lote e o tempo da rodada
 export async function rodarEnvioPagar(io, { modo, lote = 10, ate, agora = new Date(), quem = 'automático' }) {
   const ini = Date.now();
   const itens = await io.sbRpc('ixc_pagar_envio_itens', {});
-  const prontos = (Array.isArray(itens) ? itens : []).filter(x => x.grupo === 'pronto' && OPERACOES_QUE_VAO.includes(x.operacao));
+  const prontos = (Array.isArray(itens) ? itens : []).filter(x => x.grupo === 'pronto' && OPERACOES_SOZINHAS.includes(x.operacao));
   const res = { ok: true, em: agora.toISOString(), prontos: prontos.length, enviados: 0, erros: 0, ficou_para_depois: 0, detalhes: [] };
   for (const it of prontos.slice(0, Math.max(1, Math.min(50, Number(lote) || 10)))) {
     if (ate && ate - Date.now() < FOLGA_POR_ITEM_MS) { res.ficou_para_depois++; continue; }

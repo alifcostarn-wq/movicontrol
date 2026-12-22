@@ -4,7 +4,9 @@
 -- O MoviOne é o controle. O que a equipe faz aqui vai para o pagar do IXC:
 --   criar   título novo do MoviOne vira título no IXC (fn_apagar), pelo de-para
 --   baixar  título pago no MoviOne baixa no IXC (botao_pagar_26409)
---   estornar estorno no MoviOne desfaz a baixa que o MoviOne mandou ao IXC
+--   estornar a baixa que o MoviOne mandou não vale mais (título reaberto,
+--           apagado, cancelado ou com o pagamento mudado aqui): desfaz no IXC.
+--           Nunca vai sozinho: espera o administrador no botão
 --   cancelar título cancelado/apagado no MoviOne sai do IXC, se foi o MoviOne
 --           que o criou lá e ninguém pagou
 --   editar  (só aviso por enquanto) o título mudou depois de criado no IXC
@@ -105,7 +107,7 @@ language sql stable security definer set search_path = public as $$
     group by f.parcial_de
   ),
   t as (
-    select l.id, l.data, l.status, l.plano, l.conta_id, l.historico, l.data_efetivacao, l.created_at, l.estornado,
+    select l.id, l.data, l.status, l.plano, l.conta_id, l.historico, l.data_efetivacao, l.created_at, l.estornado, l.estornado_em,
            coalesce(l.pago, 0) as pago,
            round(coalesce(nullif(l.valor_total_titulo, 0),
                  case when l.status = 'Pago' then coalesce(l.pago, 0) else coalesce(l.a_pagar, 0) end + coalesce(fi.pago, 0)), 2) as valor,
@@ -128,8 +130,19 @@ language sql stable security definer set search_path = public as $$
     select e.lancamento_id,
            max(e.ixc_apagar_id) filter (where e.operacao in ('criar', 'vincular') and e.situacao = 'enviado') as ixc_criado,
            max(e.criado_em) filter (where e.operacao = 'baixar' and e.situacao = 'enviado') as baixou_em,
-           max(e.criado_em) filter (where e.operacao = 'estornar' and e.situacao = 'enviado') as estornou_em
+           max(e.criado_em) filter (where e.operacao = 'estornar' and e.situacao = 'enviado') as estornou_em,
+           -- de_novo: a tentativa nem conseguiu ler o IXC, nada foi mandado, pode repetir
+           max(e.criado_em) filter (where e.operacao = 'estornar' and e.situacao = 'erro'
+                                      and coalesce(e.resposta->>'de_novo', '') <> 'true') as estorno_falhou_em
     from ixc_pagar_envios e group by e.lancamento_id
+  ),
+  -- a última baixa que o MoviOne mandou: em que título do IXC e com que dados
+  ub as (
+    select distinct on (e.lancamento_id) e.lancamento_id, e.ixc_apagar_id as baixa_ixc,
+           e.pedido->>'data' as baixa_data, e.pedido->>'debito' as baixa_valor, e.pedido->>'conta_' as baixa_conta
+    from ixc_pagar_envios e
+    where e.operacao = 'baixar' and e.situacao = 'enviado'
+    order by e.lancamento_id, e.criado_em desc, e.id desc
   ),
   cand as (select distinct c.lanc_id from cfg, public.ixc_pagar_candidatos(cfg.desde) c),
   par as (
@@ -166,7 +179,17 @@ language sql stable security definer set search_path = public as $$
            sc.ixc_conta_id as sg_conta, sf.ixc_fornecedor_id as sg_forn,
            cb.id_planejamento as razao, (cb.tipo_conta = 'C') as caixa,
            coalesce(nullif(aj.tipo_pagamento, ''), st.tipo_pagamento, case when cb.tipo_conta = 'C' then 'Dinheiro' else 'Transferencia' end) as tipo_pag,
-           env.ixc_criado, env.baixou_em, env.estornou_em,
+           env.ixc_criado, env.baixou_em, env.estornou_em, ub.baixa_ixc,
+           -- a baixa do MoviOne segue valendo no IXC (nenhum estorno nosso depois dela)
+           (env.baixou_em is not null and (env.estornou_em is null or env.estornou_em < env.baixou_em)) as baixa_viva,
+           coalesce(env.estorno_falhou_em > env.baixou_em, false) as estorno_falhou,
+           coalesce(t.estornado_em > env.baixou_em, false) as reabriu_aqui,
+           -- o pagamento daqui não é mais o que foi mandado (texto com texto, do jeito que o
+           -- servidor manda: um registro torto não derruba a fila nem gera aviso). A conta só
+           -- entra se o título foi reaberto: mudar o de-para não mexe no que já foi pago
+           coalesce(ub.baixa_data <> to_char(t.data_efetivacao, 'DD/MM/YYYY'), false)
+             or coalesce(ub.baixa_valor <> replace(to_char(t.pago, 'FM999999999990.00'), '.', ','), false)
+             or coalesce(t.estornado_em > env.baixou_em and ub.baixa_conta <> coalesce(aj.ixc_contas_id, dc.ixc_contas_id)::text, false) as pagamento_mudou,
            (cand.lanc_id is not null) as em_duvida,
            (t.data >= cfg.inicio_dia or t.created_at >= cfg.inicio) as novo,
            (t.data <= cfg.hoje + cfg.dias) as no_prazo,
@@ -183,6 +206,7 @@ language sql stable security definer set search_path = public as $$
     left join sg_forn sf on sf.plano = t.plano
     left join sg_tipo st on st.plano = t.plano
     left join env on env.lancamento_id = t.id
+    left join ub on ub.lancamento_id = t.id
     left join cand on cand.lanc_id = t.id
   ),
   ops as (
@@ -211,12 +235,14 @@ language sql stable security definer set search_path = public as $$
     -- nunca é "antigo": quem lançou já pago hoje com pagamento de ontem tem a baixa)
     select b.*, 'baixar',
       case when b.ignorar then 'ignorado'
+           when b.baixa_viva and not b.reabriu_aqui then 'manual'
            when b.vinc_tipo = 'grupo' or b.n_no_ixc > 1 or b.parcial then 'manual'
            when abs(b.pago - b.a_aberto) > 0.01 then 'manual'
            when not (coalesce(b.pago_depois, false) or coalesce(b.ixc_criado = b.ixc_apagar_id, false)) and not b.forcar then 'antigo'
            when b.contas is null or b.razao is null then 'pendente'
            else 'pronto' end,
       case when b.ignorar then 'marcado para não mandar ao IXC'
+           when b.baixa_viva and not b.reabriu_aqui then 'a baixa que o MoviOne mandou foi estornada no IXC: estorne aqui também ou dê a baixa lá'
            when b.vinc_tipo = 'grupo' or b.n_no_ixc > 1 then 'vínculo em grupo: dê a baixa no IXC'
            when b.parcial then 'baixa parcial: dê a baixa no IXC'
            when abs(b.pago - b.a_aberto) > 0.01 then 'valor pago diferente do aberto no IXC: dê a baixa no IXC'
@@ -228,15 +254,28 @@ language sql stable security definer set search_path = public as $$
     where b.ixc_apagar_id is not null and not b.fora and b.status = 'Pago' and b.data_efetivacao is not null
       and b.a_status = 'A' and not b.a_removido
     union all
-    -- estornar: reaberto no MoviOne, pago no IXC
+    -- estornar: pago no IXC, e aqui o título foi reaberto, apagado ou cancelado, ou o
+    -- pagamento mudou depois da baixa. O MoviOne só desfaz a baixa que ele mesmo mandou,
+    -- pelo botão, um por um (nem no modo ativo vai sozinho). O que não deu certo uma vez
+    -- fica à mão: o servidor não insiste.
     select b.*, 'estornar',
-      -- DESLIGADO (teste de 22/12): o DELETE fn_apagar_baixas apagou só a linha principal
-      -- da baixa e o título ficou preso no IXC. Religar só com um estorno confirmado.
-      'manual',
-      'estorne no IXC: o estorno pelo MoviOne está desligado'
+      case when b.ignorar then 'ignorado'
+           when not b.baixa_viva or b.estorno_falhou then 'manual'
+           when b.a_status <> 'F' or b.baixa_ixc is distinct from b.ixc_apagar_id or b.vinc_tipo = 'grupo' or b.n_no_ixc > 1 then 'manual'
+           else 'pronto' end,
+      case when b.ignorar then 'marcado para não mandar ao IXC'
+           when not b.baixa_viva then 'baixa lançada no IXC à mão: estorne lá'
+           when b.estorno_falhou then 'o estorno pelo MoviOne não deu certo: resolva no IXC'
+           when b.a_status <> 'F' then 'pago só em parte no IXC: estorne lá'
+           when b.baixa_ixc is distinct from b.ixc_apagar_id or b.vinc_tipo = 'grupo' or b.n_no_ixc > 1 then 'o vínculo com o IXC mudou depois da baixa: estorne lá'
+           when b.fora then 'apagado ou cancelado no MoviOne, mas segue pago no IXC'
+           when b.status = 'Pago' then 'o pagamento mudou no MoviOne: estorna o antigo no IXC, e depois vai a baixa nova'
+           else 'reaberto no MoviOne, mas segue pago no IXC' end
     from b
-    where b.ixc_apagar_id is not null and not b.fora and b.status = 'A Pagar' and b.estornado
-      and b.a_status in ('F', 'P') and not b.a_removido
+    where b.ixc_apagar_id is not null and b.a_status in ('F', 'P') and not b.a_removido
+      and ((not b.fora and b.status = 'A Pagar' and b.estornado)
+        or (b.fora and b.baixa_viva)
+        or (not b.fora and b.status = 'Pago' and b.data_efetivacao is not null and b.baixa_viva and b.pagamento_mudou))
     union all
     -- cancelar: cancelado/apagado no MoviOne, ainda aberto no IXC
     select b.*, 'cancelar',
@@ -348,8 +387,9 @@ begin
   return jsonb_build_object('ok', true);
 end $$;
 
--- Registro dos testes do estorno no IXC (22/12/2026). Só o servidor grava e lê
--- (token do agendador, ação pagar.teste); não aparece em tela.
+-- Registro dos testes do estorno no IXC (22/12/2026): a tentativa no título 9467 e o
+-- ciclo de um título de R$ 1,00 (criar, pagar, estornar e excluir), passo a passo.
+-- A ação que gravava aqui já saiu do servidor; a tabela fica como prova.
 create table if not exists public.ixc_pagar_testes (
   passo         text primary key,
   em            timestamptz not null default now(),

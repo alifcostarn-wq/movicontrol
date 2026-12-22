@@ -29349,7 +29349,8 @@ function ixpRenderContas(d){
 /* ── Envio ao IXC (Etapa 2) ──────────────────────────────────────────────────
    A fila sai do banco (ixc_pagar_envio_painel, em infra/ixc-pagar-envio.sql) e
    quem grava no IXC é o servidor (api/_ixc_pagar_envio.js, ação pagar.enviar):
-   no modo teste o administrador manda um título por vez; no ativo vai sozinho.
+   no modo teste o administrador manda um título por vez; no ativo vai sozinho,
+   menos o estorno, que é sempre o administrador no botão.
    Aqui a equipe resolve o que falta (fornecedor, conta contábil), marca o que
    não deve ir e manda mesmo assim o que é de antes do início do envio. */
 const IXP_OP = { criar:'Criar no IXC', baixar:'Dar a baixa no IXC', estornar:'Estornar a baixa no IXC', cancelar:'Tirar do IXC',
@@ -29357,11 +29358,13 @@ const IXP_OP = { criar:'Criar no IXC', baixar:'Dar a baixa no IXC', estornar:'Es
 const IXP_GRUPOS = [
   ['pronto', 'Prontos para ir ao IXC', 'ok', 'Tudo certo para gravar no IXC.'],
   ['pendente', 'Pendentes: falta uma escolha', 'alerta', 'Resolva o que está indicado em cada um e ele passa para Prontos.'],
-  ['manual', 'Para ajustar à mão no IXC', 'alerta', 'Casos que o MoviOne não grava sozinho (baixa parcial, vínculo em grupo, título lançado lá à mão). Faça no IXC.'],
+  ['manual', 'Para ajustar à mão no IXC', 'alerta', 'Casos que o MoviOne não grava no IXC (baixa parcial, vínculo em grupo, título ou pagamento lançado lá à mão, estorno que não deu certo). Faça no IXC.'],
   ['antigo', 'De antes do início do envio', '', 'Lançados ou pagos antes do início do envio: não vão sozinhos, para não duplicar o que a equipe já lançou no IXC. Mande um deles só se tiver certeza de que não está lá.'],
   ['ignorado', 'Marcados para não mandar', '', 'A equipe marcou para não ir ao IXC.'],
 ];
 const IXP_POR_GRUPO = 25;
+// no estorno vale o que está no IXC: o título cancelado aqui fica zerado
+const ixpValor = i => Number((i.op === 'estornar' && i.ixc_valor) || i.valor) || 0;
 
 async function ixpCarregarEnvio(){
   _ixp.envCarregando = true;
@@ -29393,6 +29396,7 @@ function ixpRenderEnvio(){
   const itens = e.itens || [];
   const caixa = modo === 'ativo'
       ? `<b>Modo ativo:</b> o que estiver pronto vai ao IXC sozinho, a cada 15 minutos no horário comercial${c.desde ? `, para o que foi lançado ou pago desde ${fmtData(String(c.desde).slice(0, 10))}` : ''}.
+         O estorno não vai sozinho: espera o administrador em “Mandar ao IXC”.
          A atendente não precisa mais lançar no IXC o que lança aqui.`
         + (c.em ? `<br>Último envio automático: ${_ixaHora(c.em)} · ${ixpEnvioResumo(c.resultado)}` : '')
     : modo === 'teste'
@@ -29401,7 +29405,7 @@ function ixpRenderEnvio(){
          Enquanto estiver em teste, a atendente continua lançando no IXC como sempre.`
       : `O envio ao IXC está desligado. A lista mostra o que iria ao IXC.${ixpAdmin() ? ' Para testar, escolha “Teste: manda um por um” no seletor acima.' : ' Peça ao administrador para ligar o modo teste.'}`;
   const kpi = (l, v, s, cls = '') => `<div class="ixp-kpi ${cls}"><div class="l">${l}</div><div class="v">${v}</div>${s ? `<div class="s">${s}</div>` : ''}</div>`;
-  const soma = lst => lst.reduce((t, i) => t + (Number(i.valor) || 0), 0);
+  const soma = lst => lst.reduce((t, i) => t + ixpValor(i), 0);
   const kpis = `<div class="ixp-kpis">${IXP_GRUPOS.map(([g, nome, cls]) => {
       const lst = itens.filter(i => i.grupo === g);
       return kpi(nome.split(':')[0].replace('Para ajustar à mão no IXC', 'À mão no IXC').replace('De antes do início do envio', 'De antes do início')
@@ -29431,7 +29435,7 @@ function ixpRenderEnvio(){
 function ixpItemEnvio(i, e, envia){
   const lanc = Number(i.lanc), op = String(i.op || ''), g = i.grupo;
   const pode = !!e.pode_editar && podeEditarTela('contas');
-  const pago = op === 'baixar' || (op === 'criar' && i.status === 'Pago');
+  const pago = op === 'baixar' || (['criar', 'estornar'].includes(op) && i.status === 'Pago');
   const alvo = (op === 'criar' || op === 'baixar') ? [
       i.forn_nome ? `fornecedor ${ctxEsc(i.forn_nome)}` : (op === 'criar' ? '<span class="ixp-aviso">sem fornecedor</span>' : ''),
       op === 'criar' ? (i.conta_nome ? `conta contábil ${ctxEsc(i.conta_nome)}` : '<span class="ixp-aviso">sem conta contábil</span>') : '',
@@ -29453,6 +29457,7 @@ function ixpItemEnvio(i, e, envia){
   }
   if(pode && g === 'antigo') b.push(`<button class="btn ixp-btn-p" onclick="ixpAjustar(${lanc},{forcar:true},'mandar mesmo sendo de antes do início')">Mandar mesmo assim</button>`);
   if(pode && op === 'criar' && ['pronto', 'pendente', 'antigo'].includes(g)) b.push(`<button class="btn ixp-btn-p" onclick="ixpAjustar(${lanc},{ignorar:true},'não mandar ao IXC')">Não mandar</button>`);
+  if(pode && op === 'estornar' && ['pronto', 'manual'].includes(g)) b.push(`<button class="btn ixp-btn-p" onclick="ixpAjustar(${lanc},{ignorar:true},'deixar o pagamento como está no IXC','estornar')">Deixar como está</button>`);
   if(pode && g === 'ignorado') b.push(`<button class="btn ixp-btn-p" onclick="ixpAjustar(${lanc},{ignorar:false},'voltar a mandar ao IXC')">Voltar a mandar</button>`);
   const editando = _ixp.envEdit === lanc && pode;
   const fornSel = editando ? `<div class="ixp-picker"><div class="ixp-lin">
@@ -29463,8 +29468,8 @@ function ixpItemEnvio(i, e, envia){
       <button class="btn ixp-btn-p" onclick="ixpEnvioEditar(null)">Cancelar</button></div></div>` : '';
   return `<div class="ixp-card">
     <div class="ixp-lin"><span class="ixp-lado mov">MoviOne #${lanc}</span> <b>${ctxEsc(IXP_OP[op] || op)}</b>
-      <span class="d">venc. ${fmtData(i.venc)}</span> <b>${brlTxt(i.valor)}</b>
-      ${pago ? `<span class="sub">pago ${brlTxt(i.pago)}${i.pago_em ? ' em ' + fmtData(i.pago_em) : ''}</span>` : ''}
+      <span class="d">venc. ${fmtData(i.venc)}</span> <b>${brlTxt(ixpValor(i))}</b>
+      ${pago ? `<span class="sub">${op === 'estornar' ? 'agora ' : ''}pago ${brlTxt(i.pago)}${i.pago_em ? ' em ' + fmtData(i.pago_em) : ''}</span>` : ''}
       ${i.ixc ? `<span class="ixp-lado ixc">IXC #${Number(i.ixc)}</span>` : ''}
       ${i.plano ? `<span>${ctxEsc(i.plano)}</span>` : ''}
       ${i.hist ? `<span class="sub">${ctxEsc(i.hist)}</span>` : ''}</div>
@@ -29485,9 +29490,11 @@ function ixpEnvioFornSalvar(lanc){
   ixpAjustar(lanc, { ixc_fornecedor_id: v }, 'fornecedor ' + nome);
 }
 
-async function ixpAjustar(lanc, campos, msg){
+async function ixpAjustar(lanc, campos, msg, op){
   if(soVerBarra() || _ixp.ocupado) return;
-  if(campos && campos.ignorar === true && !confirm(`Não mandar o título #${lanc} ao IXC?\n\nEle fica em “Marcados para não mandar” e pode voltar quando quiser.`)) return;
+  if(campos && campos.ignorar === true && !confirm(op === 'estornar'
+    ? `Deixar o pagamento do título #${lanc} como está no IXC?\n\nEle continua pago lá, e o aviso vai para “Marcados para não mandar”. Pode voltar quando quiser.`
+    : `Não mandar o título #${lanc} ao IXC?\n\nEle fica em “Marcados para não mandar” e pode voltar quando quiser.`)) return;
   if(campos && campos.forcar === true && !confirm(`Mandar o título #${lanc} mesmo sendo de antes do início do envio?\n\nConfira antes no IXC se ele já não foi lançado lá à mão, para não ficar em dobro.`)) return;
   _ixp.ocupado = true;
   try{
@@ -29505,9 +29512,9 @@ async function ixpEnviar(lanc, op){
   if(!ixpAdmin() || _ixp.ocupado) return;
   const it = ((_ixp.env && _ixp.env.itens) || []).find(x => Number(x.lanc) === Number(lanc) && x.op === op);
   const pergunta = { criar: 'Criar este título no IXC agora?', baixar: 'Dar a baixa deste título no IXC agora?',
-    estornar: 'Estornar no IXC a baixa que o MoviOne mandou?', cancelar: 'Tirar do IXC o título que o MoviOne criou?' }[op];
+    estornar: 'Estornar no IXC a baixa que o MoviOne mandou? O título volta a ficar em aberto lá.', cancelar: 'Tirar do IXC o título que o MoviOne criou?' }[op];
   if(!pergunta) return;
-  const quem = it ? `\n\nMoviOne #${lanc} · ${it.hist || it.plano || ''} · ${brlTxt(it.valor)}${it.status === 'Pago' && op === 'criar' ? '\n(já pago aqui: o IXC recebe o título e a baixa)' : ''}` : '';
+  const quem = it ? `\n\nMoviOne #${lanc} · ${it.hist || it.plano || ''} · ${brlTxt(ixpValor(it))}${it.status === 'Pago' && op === 'criar' ? '\n(já pago aqui: o IXC recebe o título e a baixa)' : ''}` : '';
   if(!confirm(`${pergunta}${quem}\n\nIsto grava no IXC de verdade.`)) return;
   _ixp.ocupado = true;
   const btn = document.getElementById(`ixp-env-${lanc}-${op}`);
@@ -29604,7 +29611,7 @@ async function ixpModo(modo){
   if(!ixpAdmin() || _ixp.ocupado) return;
   const atual = ((_ixp.d && _ixp.d.config) || {}).modo || 'desligado';
   if(modo === atual) return;
-  if(modo === 'ativo' && !confirm('Ligar o modo ATIVO?\n\nO MoviOne passa a criar, dar a baixa, estornar e cancelar no IXC sozinho, a cada 15 minutos no horário comercial, o que estiver pronto na aba Envio ao IXC (lançado ou pago a partir de hoje).\n\nDaí em diante a atendente não deve mais lançar no IXC o que lança no MoviOne, senão o título fica em dobro.')){ ixpRender(); return; }
+  if(modo === 'ativo' && !confirm('Ligar o modo ATIVO?\n\nO MoviOne passa a criar, dar a baixa e cancelar no IXC sozinho, a cada 15 minutos no horário comercial, o que estiver pronto na aba Envio ao IXC (lançado ou pago a partir de hoje). O estorno não vai sozinho: espera o administrador em “Mandar ao IXC”.\n\nDaí em diante a atendente não deve mais lançar no IXC o que lança no MoviOne, senão o título fica em dobro.')){ ixpRender(); return; }
   if(modo === 'teste' && atual !== 'ativo' && !confirm('Ligar o modo TESTE?\n\nO servidor continua lendo o IXC e a aba Envio ao IXC ganha o botão “Mandar ao IXC”, para o administrador mandar um título por vez. Nada vai sozinho.')){ ixpRender(); return; }
   _ixp.ocupado = true;
   let ok = false;
@@ -29615,7 +29622,7 @@ async function ixpModo(modo){
       desligado: 'Leitura do contas a pagar do IXC desligada', previa: 'Leitura do contas a pagar do IXC ligada (prévia, só leitura)',
       teste: 'Envio do contas a pagar ao IXC em modo teste (o administrador manda um por um)', ativo: 'Envio do contas a pagar ao IXC ATIVO (automático)' }[modo]);
     showToast({ desligado: 'Leitura do IXC desligada.', previa: 'Prévia ligada: o servidor só lê o IXC.',
-      teste: 'Modo teste ligado: mande um título por vez na aba Envio ao IXC.', ativo: 'Modo ativo ligado: o que estiver pronto vai ao IXC sozinho.' }[modo]);
+      teste: 'Modo teste ligado: mande um título por vez na aba Envio ao IXC.', ativo: 'Modo ativo ligado: o que estiver pronto vai ao IXC sozinho, menos o estorno.' }[modo]);
   }catch(e){ showToast(e.message, true); }
   finally{ _ixp.ocupado = false; }
   _ixp.env = null;
@@ -33942,6 +33949,8 @@ function mtrLigarDicas(raiz){
 /* no toque não existe "passar o mouse": editar/excluir ficam sempre à vista */
 .txt-toque{display:none}
 @media (hover:none){
+  /* Contas a pagar no IXC: "Mandar ao IXC" e "Deixar como está" lado a lado pedem alvo para o dedo */
+  html .ixp-btn-p{min-height:38px!important;padding:8px 13px!important;font-size:12.5px!important}
   .txt-mouse{display:none} .txt-toque{display:inline}
   .plano-actions,.plano-l0-actions,.banco-card .banco-actions,#page-clientes .t tbody tr .action-btns{opacity:1}
 }
