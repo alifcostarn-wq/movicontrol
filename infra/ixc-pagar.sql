@@ -201,8 +201,10 @@ $$;
 
 -- ---------- conciliação ----------
 -- Candidatos: títulos ainda sem vínculo confirmado dos dois lados, mesmo valor
--- (o do título, ou o que foi pago no IXC) e vencimento a até 7 dias, sem os
--- pares que a equipe recusou. Sem "security definer" (vale a política das tabelas).
+-- (o do título, ou o que foi pago no IXC, se ele já está quitado: num título pago
+-- em parte, o pago até agora bate por acaso com outra conta) e vencimento a até 7
+-- dias, sem os pares que a equipe recusou. Sem "security definer" (vale a política
+-- das tabelas).
 create or replace function public.ixc_pagar_candidatos(p_desde date)
 returns table (ixc_id bigint, lanc_id bigint, dias integer)
 language sql stable set search_path = public as $$
@@ -211,7 +213,7 @@ language sql stable set search_path = public as $$
     where t.valor > 0
       and not exists (select 1 from ixc_apagar_vinculos v where v.lancamento_id = t.id and v.situacao = 'confirmado')
   ), i as (
-    select a.id, a.data_vencimento as data, a.valor, a.valor_total_pago as pago from public.ixc_pagar_titulos_ixc(p_desde) a
+    select a.id, a.data_vencimento as data, a.valor, case when a.status = 'F' then a.valor_total_pago else 0 end as pago from public.ixc_pagar_titulos_ixc(p_desde) a
     where not exists (select 1 from ixc_apagar_vinculos v where v.ixc_apagar_id = a.id and v.situacao = 'confirmado')
   )
   select i.id, m.id, abs(m.data - i.data)
