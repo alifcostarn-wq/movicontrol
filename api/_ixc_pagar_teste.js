@@ -1,11 +1,7 @@
 // ============================================================================
 // TESTE DO ESTORNO NO IXC DE VERDADE (temporário: sai do sistema depois)
 // ----------------------------------------------------------------------------
-// Autorizado pelo administrador em 22/12/2026. Só o servidor chama (token do
-// agendador), uma ação por vez, e uma nunca puxa a outra:
-//  * preso   UMA tentativa de estornar o título 9467, o do teste da manhã, que
-//            ficou preso. Os números são fixos aqui, nada vem no pedido, e só
-//            manda se o IXC ainda estiver exatamente como ficou.
+// Só o servidor chama (token do agendador), e só com o sim do administrador:
 //  * ciclo   cria, paga, estorna e exclui um título de R$ 1,00 com as MESMAS
 //            funções do envio. Confere o título depois de cada passo e para no
 //            primeiro resultado diferente do esperado.
@@ -13,11 +9,14 @@
 //            e sem pagamento.
 // Cada passo fica gravado em ixc_pagar_testes na hora. Nada entra em
 // lançamentos, vínculos, espelho ou envios do MoviOne.
+// Já feito (22/12/2026, linha "preso" da tabela): uma tentativa no título 9467,
+// que ficou com a baixa pela metade no teste da manhã. O IXC devolveu o mesmo
+// erro da tela ("Erro ao deletar registro %s") e nada mudou: a API e o botão
+// "Estornar" passam pela mesma rotina.
 // ============================================================================
-import { enviarItem, diaFortaleza, marcaMoviOne, lerTituloIxc, baixasDoTitulo, recusou, msgIxc } from './_ixc_pagar_envio.js';
+import { enviarItem, diaFortaleza, marcaMoviOne, lerTituloIxc, baixasDoTitulo } from './_ixc_pagar_envio.js';
 
 export const LANC_TESTE = 999999999;
-const PRESO = { titulo: 9467, lancamento: 2154, pagamento: '235212', linhas: 'D235210>235209 M235209>235209 P235212>235211' };
 const PASSOS = ['criar', 'baixar', 'estornar', 'cancelar'];
 const RESERVA_MS = 15e3;                 // tempo que um passo precisa ter pela frente
 const n = v => Number(String(v ?? '0').replace(',', '.')) || 0;
@@ -35,26 +34,6 @@ export async function foto(io, id, lancamento) {
 }
 const assinatura = f => f.linhas.map(l => `${l.tipo}${l.id}>${l.par}`).sort().join(' ');
 const aberto = f => f.existe && f.status === 'A' && f.aberto === f.valor && f.pago === 0;
-
-export async function estornarPreso(io) {
-  const antes = await foto(io, PRESO.titulo, PRESO.lancamento);
-  if (!antes.existe || !antes.e_do_teste || antes.status !== 'F' || antes.estornado !== 'S' || antes.valor !== 1 || assinatura(antes) !== PRESO.linhas) {
-    return { ok: false, resultado: 'nada enviado', motivo: 'o título não está mais como ficou no teste da manhã', antes };
-  }
-  let envio;
-  try {
-    const r = await io.ixcPagarHttp('DELETE', `fn_apagar_baixas/${PRESO.pagamento}`);
-    envio = { http: r.status, tipo: (r.d && r.d.type) || null, mensagem: msgIxc(r), aceitou: !recusou(r) };
-  } catch (err) { envio = { http: null, tipo: null, mensagem: curto(err), aceitou: false, sem_resposta: true }; }
-  let depois = null;
-  for (let i = 0; i < 2 && !depois; i++) depois = await foto(io, PRESO.titulo, PRESO.lancamento).catch(() => null);
-  // quem decide é o título relido, não a mensagem
-  const resultado = !depois ? 'sem releitura'
-    : aberto(depois) && !depois.linhas.some(l => l.id === PRESO.pagamento) ? 'reabriu'
-      : JSON.stringify(depois) === JSON.stringify(antes) ? `${envio.sem_resposta ? 'sem resposta' : envio.aceitou ? 'aceitou' : 'recusou'}, nada mudou`
-        : depois.status === 'F' ? 'mexeu, mas segue pago' : 'outro';
-  return { ok: resultado === 'reabriu', resultado, envio, antes, depois };
-}
 
 // o que tem de estar no IXC depois de cada passo (devolve o que veio diferente)
 const ESPERADO = {
@@ -111,21 +90,10 @@ export async function cicloPagar(io, e, { agora = new Date(), ate, salvar }) {
 }
 
 export async function rodarTestePagar({ passo, io, prazo, pegarTrava, soltarTrava, agora = new Date() }) {
-  if (!['preso', 'ciclo', 'excluir'].includes(passo)) return { ok: false, erro: 'passo inválido' };
+  if (!['ciclo', 'excluir'].includes(passo)) return { ok: false, erro: 'passo inválido' };
   if (!(await pegarTrava())) return { ok: false, erro: 'há uma leitura ou um envio do contas a pagar em andamento: nada foi enviado' };
-  const chave = passo === 'preso' ? 'preso' : 'ciclo';
-  const salvar = estado => io.sb(`ixc_pagar_testes?passo=eq.${chave}`, { method: 'PATCH', prefer: 'return=minimal', body: { estado, atualizado_em: new Date().toISOString() } });
-  const abrir = estado => io.sb('ixc_pagar_testes', { method: 'POST', prefer: 'return=minimal', body: { passo: chave, estado } });
+  const salvar = estado => io.sb('ixc_pagar_testes?passo=eq.ciclo', { method: 'PATCH', prefer: 'return=minimal', body: { estado, atualizado_em: new Date().toISOString() } });
   try {
-    if (passo === 'preso') {
-      // uma vez na vida: a chave é única no banco, a segunda chamada não passa daqui
-      try { await abrir({ resultado: 'começou' }); }
-      catch { return { ok: false, erro: 'esta tentativa já foi feita: nada foi enviado' }; }
-      let r;
-      try { r = await estornarPreso(io); } catch (err) { r = { ok: false, resultado: 'nada enviado', motivo: `não deu para ler o título antes: ${curto(err)}` }; }
-      await salvar(r);
-      return r;
-    }
     const lido = await io.sb('ixc_pagar_testes?passo=eq.ciclo&select=estado');
     const e = (Array.isArray(lido) && lido[0] && lido[0].estado) || null;
     if (passo === 'excluir') {
@@ -138,7 +106,7 @@ export async function rodarTestePagar({ passo, io, prazo, pegarTrava, soltarTrav
       await salvar(e);
       return e.limpeza;
     }
-    if (!e) await abrir({ passos: [] });
+    if (!e) await io.sb('ixc_pagar_testes', { method: 'POST', prefer: 'return=minimal', body: { passo: 'ciclo', estado: { passos: [] } } });
     const fim = await cicloPagar(io, e || {}, { agora, ate: prazo, salvar });
     return { ok: fim.fim === 'completo', ...fim };
   } finally { await soltarTrava().catch(() => null); }
