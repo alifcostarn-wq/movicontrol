@@ -1469,6 +1469,8 @@ body.dark-mode #page-fluxo[data-fxv2]{
 :root body #page-fluxo[data-fxv2] .dre thead tr:nth-child(2) th{top:38px}
 :root body #page-fluxo[data-fxv2] .dre thead th:first-child{left:0;z-index:9;padding-left:13px}
 :root body #page-fluxo[data-fxv2] .dre thead th.fx-mesatual{background-color:var(--fx-mes-th-bg);color:var(--fx-mes-th-tx)}
+/* Real × Previsto: o 1º título da 2ª linha é "Real" do primeiro mês, não a coluna Conta */
+:root body #page-fluxo[data-fxv2][data-fxview][data-fxcomp="1"] .dre thead tr:nth-child(2) th:first-child{left:auto;z-index:6;width:auto;min-width:0!important;max-width:none;padding-left:8px;box-shadow:none}
 /* Total, % e tendência presos à direita quando a tabela passa da largura */
 :root body #page-fluxo[data-fxv2][data-fxcomp="0"] .dre :is(th,td).fx-col-spark{position:sticky;right:0;z-index:2}
 :root body #page-fluxo[data-fxv2][data-fxcomp="0"] .dre :is(th,td).fx-col-pct{position:sticky;right:var(--fx-dir-pct,104px);z-index:2}
@@ -1484,7 +1486,13 @@ body.dark-mode #page-fluxo[data-fxv2]{
 }
 @container (max-width:479px){
   :root body #page-fluxo[data-fxv2][data-fxview] .dre th:first-child,
-  :root body #page-fluxo[data-fxv2][data-fxview] .dre td:first-child{width:136px;min-width:136px}
+  :root body #page-fluxo[data-fxv2][data-fxview] .dre td:first-child{width:136px;min-width:136px!important;max-width:136px}
+  :root body #page-fluxo[data-fxv2] .dre td.cn{padding-left:8px;padding-right:6px;font-size:12px;line-height:1.3}
+  :root body #page-fluxo[data-fxv2] .dre td.cn.i1{padding-left:14px}
+  :root body #page-fluxo[data-fxv2] .dre td.cn.i2{padding-left:20px;font-size:11.5px}
+  :root body #page-fluxo[data-fxv2] .dre .cn-txt{white-space:normal;overflow-wrap:break-word}
+  :root body #page-fluxo[data-fxv2] .dre tr.dn0 td.cn{letter-spacing:0;font-size:11px;padding-left:9px}
+  :root body #page-fluxo[data-fxv2][data-fxview] .dre .cv{font-size:12px;padding:6px 5px}
 }
 /* números: valor completo em reais, algarismos alinhados */
 :root body #page-fluxo[data-fxv2] .dre .cv{font-family:'DM Sans',system-ui,sans-serif;font-variant-numeric:tabular-nums;font-weight:600;padding:6px 8px;font-size:13px}
@@ -4191,6 +4199,9 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
 <!-- ========== MAIN ========== -->
 <main class="main">
   <div class="topbar">
+    <button type="button" class="menu-cel-btn" id="menu-cel-btn" onclick="toggleSidebar()" aria-label="Abrir menu" aria-expanded="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
+    </button>
     <div class="topbar-left">
       <div class="page-title" id="page-title">Painel de Controle</div>
       <div class="page-sub" id="page-sub">Visão geral financeira da empresa</div>
@@ -4213,7 +4224,7 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
         </svg>
         <span id="txt-ocultar-vals">Ocultar</span>
       </button>
-      <button class="btn btn-primary" onclick="abrirModalLancamento()">+ Lançamento</button>
+      <button class="btn btn-primary" onclick="abrirModalLancamento()" title="Novo lançamento">+<span class="txt-longo"> Lançamento</span></button>
     </div>
   </div>
 
@@ -8391,8 +8402,8 @@ function navTo(page,btn){
     </svg>
     <span id="txt-ocultar-vals">${oculto?'Mostrar':'Ocultar'}</span>
   </button>`;
-  if(page==='painel'||page==='diario') tr.innerHTML=btnTema+btnOcultar+'<button class="btn btn-primary" onclick="abrirModalLancamento()">+ Lançamento</button>';
-  else if(page==='contas') tr.innerHTML=btnTema+btnOcultar+'<button class="btn btn-primary" onclick="abrirModalLancamento()">+ Lançamento</button>';
+  if(page==='painel'||page==='diario') tr.innerHTML=btnTema+btnOcultar+'<button class="btn btn-primary" onclick="abrirModalLancamento()" title="Novo lançamento">+<span class="txt-longo"> Lançamento</span></button>';
+  else if(page==='contas') tr.innerHTML=btnTema+btnOcultar+'<button class="btn btn-primary" onclick="abrirModalLancamento()" title="Novo lançamento">+<span class="txt-longo"> Lançamento</span></button>';
   else if(page==='clientes') tr.innerHTML=btnTema+btnOcultar+'<button class="btn" onclick="syncIXC()" id="btn-sync-ixc" title="Sincronizar agora">⟳ Sync</button><button class="btn" onclick="exportarCadastroCSV(\'clientes\')">↓ CSV</button><button class="btn btn-primary" onclick="abrirModalCadastro(\'clientes\')">+ Novo Cliente</button>';
   else if(page==='fornecedores') tr.innerHTML=btnTema+btnOcultar+'<button class="btn" onclick="exportarCadastroCSV(\'fornecedores\')">↓ CSV</button><button class="btn btn-primary" onclick="abrirModalCadastro(\'fornecedores\')">+ Novo Fornecedor</button>';
   else if(page==='bancos') tr.innerHTML=btnTema+btnOcultar+'<button class="btn perm-edit" onclick="abrirModalTransferencia()">⇄ Transferir</button><button class="btn perm-edit" onclick="abrirModalAjusteBanco(null,\'entrada\')">+ Entrada</button><button class="btn perm-edit" style="color:var(--danger);border-color:var(--danger)" onclick="abrirModalAjusteBanco(null,\'saida\')">− Saída</button><button class="btn btn-primary" onclick="abrirModalBanco()">+ Nova Conta</button>';
@@ -10117,6 +10128,21 @@ function fxLigarArraste(base){
 }
 // Total, % rec. e Tendência ficam presos à direita: a distância de cada um até a borda
 // é a largura real das colunas à direita dele (a tabela se ajusta aos valores)
+// no celular cabem só dois períodos: a tabela abre no mês (ou dia) atual, com o anterior ao lado.
+// Só quando a visão muda ou está no começo, para não puxar quem arrastou para outro mês.
+let _fxPosChave='';
+function fxIrAoAtual(chave){
+  const base=document.getElementById('fx-dre-scroll');
+  if(!base || !base.clientWidth || base.clientWidth>=480) return;
+  if(chave===_fxPosChave && base.scrollLeft>0) return;
+  _fxPosChave=chave;
+  const conta=base.querySelector('thead th'), atual=base.querySelector('thead th.fx-mesatual');
+  if(!conta || !atual){ base.scrollLeft=0; return; }
+  const ant=atual.previousElementSibling;
+  let x=atual.offsetLeft-conta.offsetWidth;
+  if(ant && ant!==conta && ant.offsetWidth+atual.offsetWidth<=base.clientWidth-conta.offsetWidth) x-=ant.offsetWidth;
+  base.scrollLeft=Math.max(0,x);
+}
 function fxFixarDireita(){
   const pg=document.getElementById('page-fluxo');
   const sp=document.querySelector('#dre-thead-f th.fx-col-spark'), pc=document.querySelector('#dre-thead-f th.fx-col-pct');
@@ -10752,6 +10778,7 @@ function renderFluxo(){
   // os meses que passam da largura: arrastar a tabela com o mouse
   fxLigarArraste(document.getElementById('fx-dre-scroll'));
   fxFixarDireita(); document.fonts?.ready?.then(fxFixarDireita);
+  fxIrAoAtual([ano, view, _fxMesSel, comparar].join('|'));
 
   // análise automática da IA — assíncrona, não trava a tela.
   // Só no modo realizado (é o retrato do que de fato aconteceu).
@@ -21456,6 +21483,7 @@ window.addEventListener('storage', ev=>{
 });
 // ============================================================
 function toggleSidebar(){
+  if(MENU_CEL.matches){ menuCel(!document.body.classList.contains('menu-cel-aberto')); return; }
   const sb=document.getElementById('sidebar');
   sb.classList.toggle('collapsed');
   localStorage.setItem('sidebarCollapsed',sb.classList.contains('collapsed')?'1':'0');
@@ -33799,5 +33827,201 @@ function mtrLigarDicas(raiz){
 }
 </script>
 <script src="/versao.js" data-app="MoviOne" data-canto="centro" defer></script>
+<!-- ============================================================
+     MOVIONE NO CELULAR (até 820 px, e celular deitado)
+     Fica no fim do arquivo para valer por cima dos estilos das telas.
+     No computador nada muda.
+============================================================ -->
+<style id="movione-celular">
+.menu-cel-btn{display:none}
+#menu-cel-fundo{display:none}
+@media (max-width:820px), (max-width:940px) and (max-height:500px){
+  /* menu: vira gaveta, a tela usa a largura toda */
+  .sidebar{width:272px!important;z-index:400;height:100vh;height:100dvh;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);
+    transform:translateX(-102%);transition:transform .24s ease;box-shadow:0 0 40px rgba(0,0,0,.45)}
+  body.menu-cel-aberto .sidebar{transform:none}
+  body.menu-cel-aberto #menu-cel-fundo{display:block;position:fixed;inset:0;background:rgba(8,9,28,.55);z-index:390}
+  body.menu-cel-aberto{overflow:hidden}
+  .main,.sidebar.collapsed~.main{margin-left:0!important;width:100%}
+  /* topo: ☰, título e botões compactos */
+  .topbar{height:auto;min-height:56px;flex-wrap:wrap;gap:8px;padding:8px 10px;padding-top:max(8px,env(safe-area-inset-top))}
+  .menu-cel-btn{display:flex;align-items:center;justify-content:center;width:40px;height:40px;flex-shrink:0;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text);cursor:pointer;position:relative}
+  .menu-cel-btn svg{width:20px;height:20px}
+  body:has(#sidebar .nav-badge[data-alerta]) .menu-cel-btn::after{content:'';position:absolute;top:6px;right:6px;width:8px;height:8px;border-radius:50%;background:#ff5a3c}
+  .topbar-left{flex:1;min-width:0}
+  .page-title{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .page-sub{display:none}
+  .topbar-right{flex-wrap:wrap;justify-content:flex-end;gap:6px!important;margin-left:auto}
+  .topbar-right .btn{padding:8px 11px;white-space:nowrap}
+  #txt-ocultar-vals,.txt-longo{display:none}
+  .content{padding:14px 12px calc(24px + env(safe-area-inset-bottom));min-width:0;max-width:100%}
+  /* janelas: ocupam a largura */
+  .modal-overlay{padding:10px 8px}
+  .modal-body{padding:14px}
+  .modal-header{padding:14px 16px}
+  .modal-footer{padding:12px 14px;flex-wrap:wrap}
+  .topbar-left{flex:1 1 140px}
+  /* Veículos tinha um botão "Menu" próprio: agora o ☰ vale em todas as telas */
+  .frota-menu-movel,.frota-fundo-menu{display:none!important}
+  body:has(#page-frota.active) #sidebar{visibility:visible!important}
+
+  /* Painel: modo, cartões do resultado e faixas de contas */
+  .painel-modo-bar{flex-wrap:wrap;gap:10px}
+  .painel-modo-esq{flex:1 1 100%}
+  .painel-modo-desc{display:none}
+  .painel-modo-tabs{flex:1 1 100%}
+  .painel-modo-tab{flex:1;justify-content:center}
+  .kpi-destaque-strip{grid-template-columns:1fr;gap:10px;margin-bottom:20px}
+  .kd-card{display:grid;grid-template-columns:40px minmax(0,1fr);column-gap:12px;padding:14px 16px}
+  .kd-card>.kd-icon{grid-column:1;grid-row:1/span 3;align-self:center;margin:0;width:40px;height:40px}
+  .kd-card>.kd-label,.kd-card>.kd-val,.kd-card>.kd-sub{grid-column:2}
+  .kd-card>.kd-label{padding-right:104px}
+  .kd-card>.kd-val{font-size:25px;white-space:nowrap}
+  .kd-card>.kd-bar-track{grid-column:1/-1;margin-top:10px}
+  .kd-delta{top:12px;right:12px}
+  .kpi-mini-strip{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .km-card{padding:11px 12px}
+  .km-val{font-size:16px}
+  #page-painel .mid-grid{grid-template-columns:minmax(0,1fr)}
+  #caixa-resumo-meses{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+
+  /* Livro Diário: os 5 cartões do dia em duas colunas */
+  .diario-kpi-cards{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .diario-kpi-cards>:last-child:nth-child(odd){grid-column:1/-1}
+
+  /* Contas a Pagar/Receber, Contas Bancárias, Simulador */
+  .ctx-linha2{grid-template-columns:minmax(0,1fr)!important}
+  .extrato-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .extrato-line{grid-template-columns:70px minmax(0,1fr) auto!important;gap:8px!important;padding:10px 12px!important}
+  #sim-grid-base{grid-template-columns:minmax(0,1fr)!important}
+
+  /* Diagnóstico: abas rolam para o lado; medidor em cima, critérios embaixo */
+  .main-tabs{width:100%;max-width:100%;overflow-x:auto;justify-content:flex-start}
+  .main-tab{flex:0 0 auto;white-space:nowrap}
+  .score-widget{grid-template-columns:minmax(0,1fr);gap:18px;padding:18px 16px}
+
+  /* Fluxo de caixa: a margem negativa acompanha a do conteúdo (senão sobra para os lados) */
+  .content>#page-fluxo[data-fxv2]{margin:-14px -12px;padding:14px 12px}
+  /* Clientes e Fornecedores: indicadores em duas colunas */
+  .kpi-strip{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kpi-strip>:last-child:nth-child(odd){grid-column:1/-1}
+  /* DRE do painel e Planejamento: coluna Conta estreita */
+  #page-painel .dre th:first-child,#page-painel .dre td:first-child{width:128px!important;min-width:128px!important;max-width:128px;white-space:normal!important;font-size:11px}
+  #page-painel .dre td,#page-painel .dre th{padding-left:6px;padding-right:6px;white-space:nowrap}
+  #page-planejamento .plan th:first-child,#page-planejamento .plan td:first-child{width:128px!important;min-width:128px!important;max-width:128px;white-space:normal}
+  #page-planejamento .plan .pcn{font-size:11px;padding:6px 6px}
+  #page-planejamento .plan .pcv,#page-planejamento .plan th{padding-left:4px;padding-right:4px}
+  #page-planejamento .plan .pcv,#page-planejamento .pcv-input,#page-planejamento .pl-dif{font-size:11px}
+}
+/* tabelas de lista viram cartões no celular em pé: nada fica escondido à direita */
+@media (max-width:600px){
+  .ctx-scroll,body.ctx-compacto .ctx-scroll{max-height:none}
+  .page table.cel-cartoes,.page table.cel-cartoes>tbody{display:block;width:100%!important;min-width:0!important;table-layout:auto!important}
+  .page table.cel-cartoes>colgroup,.page table.cel-cartoes>thead{display:none}
+  /* cabeçalho com ordenação ou "marcar todos": vira uma faixa que desliza */
+  .page table.cel-cartoes.cel-ordena>thead{display:block;overflow-x:auto;width:100%}
+  .page table.cel-cartoes.cel-ordena>thead>tr{display:flex;width:max-content;gap:6px;padding:8px 10px;align-items:center}
+  .page table.cel-cartoes.cel-ordena>thead th{display:block;position:static!important;width:auto!important;min-width:0!important;padding:5px 9px!important;border:1px solid var(--border)!important;border-radius:14px;white-space:nowrap;box-shadow:none!important}
+  .page table.cel-cartoes.cel-ordena>thead th:empty{display:none}
+  .page table.cel-cartoes>tbody>tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;position:relative;padding:12px 14px;border-bottom:1px solid var(--border);height:auto!important}
+  .page table.cel-cartoes>tbody>tr>td{display:block;position:static!important;width:auto!important;min-width:0!important;max-width:none!important;height:auto!important;padding:0!important;border:0!important;box-shadow:none!important;background:transparent!important;text-align:left!important;white-space:normal!important;overflow:visible!important;overflow-wrap:anywhere;text-overflow:clip!important}
+  .page table.cel-cartoes>tbody>tr>td::before{content:attr(data-col);display:block;margin-bottom:2px;font-family:'DM Sans',system-ui,sans-serif;font-size:9.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--text3)}
+  .page table.cel-cartoes>tbody>tr>td[data-col=""]::before,.page table.cel-cartoes>tbody>tr>td.cel-titulo::before{display:none}
+  .page table.cel-cartoes>tbody>tr>td.cel-titulo{grid-column:1/-1;grid-row:1;font-size:13.5px;font-weight:700;padding-right:34px!important}
+  .page table.cel-cartoes>tbody>tr>td.cel-valor{font-size:15px;font-weight:700}
+  .page table.cel-cartoes>tbody>tr>td.cel-larga{grid-column:1/-1}
+  .page table.cel-cartoes>tbody>tr>td.cel-acoes{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px}
+  .page table.cel-cartoes>tbody>tr>td.cel-marca{position:absolute!important;top:10px;right:12px;z-index:1}
+  .page table.cel-cartoes>tbody>tr>td.cel-vazio{display:none}
+  .page table.cel-cartoes>tbody>tr.ctx-marcado{background:var(--accent2)}
+  .page table.cel-cartoes .ctx-chk{width:22px;height:22px}
+}
+</style>
+<script>
+/* gaveta do menu no celular. O "recolhido" do computador não vale na gaveta
+   (nela o menu aparece com os nomes); ao voltar para tela larga, volta a valer */
+var MENU_CEL = window.matchMedia('(max-width:820px), (max-width:940px) and (max-height:500px)');
+function menuCel(abrir){
+  document.body.classList.toggle('menu-cel-aberto', !!abrir);
+  document.getElementById('menu-cel-btn')?.setAttribute('aria-expanded', String(!!abrir));
+}
+(function(){
+  const sb = document.getElementById('sidebar'); if(!sb) return;
+  const fundo = document.createElement('div'); fundo.id = 'menu-cel-fundo';
+  fundo.onclick = () => menuCel(false); document.body.appendChild(fundo);
+  sb.addEventListener('click', ev => { if(MENU_CEL.matches && ev.target.closest('.nav-item')) menuCel(false); });
+  document.addEventListener('keydown', ev => { if(ev.key === 'Escape') menuCel(false); });
+  function ajustar(){
+    if(MENU_CEL.matches) sb.classList.remove('collapsed');
+    else { menuCel(false); sb.classList.toggle('collapsed', localStorage.getItem('sidebarCollapsed') === '1'); }
+    if(typeof navRotuloToggle === 'function') navRotuloToggle();
+  }
+  MENU_CEL.addEventListener?.('change', ajustar);
+  ajustar();
+})();
+
+// Tabelas de lista no celular: cada célula ganha o nome da coluna e a linha vira um cartão (CSS acima).
+(function(){
+  const fora='.dre,.plan,.mdre,.mtr-tab,.ts-tbl';
+  const ehTitulo=/^(cliente|fornecedor|nome|nome fantasia|peça|técnico|documento|requisição)$/i;
+  const ehValor=/(valor|total|saldo|a receber|recebido|a pagar|^pago|deveria|contado|diferença)/i;
+  const ehLarga=/(histórico|plano|descrição|motivo|endereço|módulos|itens|origem|decisão|aconteceu)/i;
+  const limpo=t=>(t||'').replace(/[▲▼⇅↕▴▾]/g,'').trim();
+  function marcar(tb){
+    const cab=tb.tHead&&tb.tHead.rows[tb.tHead.rows.length-1];
+    if(!cab||!tb.tBodies.length) return;
+    const nomes=[...cab.cells].map(th=>limpo(th.textContent));
+    tb.classList.add('cel-cartoes');
+    if(cab.querySelector('input,[onclick],.sort-ic')||[...cab.cells].some(c=>c.hasAttribute('onclick')||c.dataset.sort)) tb.classList.add('cel-ordena');
+    for(const corpo of tb.tBodies) for(const tr of corpo.rows){
+      let col=0, temTitulo=false;
+      for(const td of tr.cells){
+        const nome=td.colSpan>1?'':(nomes[col]||''); col+=td.colSpan;
+        if(td.dataset.col!==nome) td.dataset.col=nome;
+        const txt=td.textContent.trim(), ctl=td.querySelector('button,a,input,select,img,svg,.badge');
+        const marca=!!td.querySelector('input[type=checkbox],.ctx-chk')&&!txt;
+        const acoes=/^ações?$/i.test(nome)||(!nome&&td.colSpan===1&&!!td.querySelector('button'));
+        const vazio=(!ctl&&(txt===''||txt==='—'||txt==='–'||txt==='-'))||(!nome&&td.colSpan===1&&!marca&&!acoes);
+        const titulo=!temTitulo&&!vazio&&ehTitulo.test(nome); if(titulo) temTitulo=true;
+        td.classList.toggle('cel-marca',marca);
+        td.classList.toggle('cel-acoes',acoes);
+        td.classList.toggle('cel-vazio',vazio&&!marca);
+        td.classList.toggle('cel-titulo',titulo);
+        td.classList.toggle('cel-valor',!vazio&&ehValor.test(nome));
+        td.classList.toggle('cel-larga',td.colSpan>1||ehLarga.test(nome));
+      }
+    }
+  }
+  // tabelas largas que continuam tabela (DRE do painel e Planejamento): abrem no mês atual
+  const posicao=new WeakMap();
+  function irAoMes(){
+    for(const [seletor,achar] of [
+      ['#page-painel.active .dre-scroll', c=>{ const ano=parseInt(document.getElementById('f-ano')?.value)||0; return ano===new Date().getFullYear()?c.querySelectorAll('thead th')[new Date().getMonth()+1]:null; }],
+      ['#page-planejamento.active .dre-scroll', c=>[...c.querySelectorAll('thead th.mh')].find(th=>th.textContent.includes('●'))]
+    ]){
+      const c=document.querySelector(seletor); if(!c||!c.clientWidth||c.clientWidth>=480) continue;
+      const th=c.querySelector('thead th'), mes=achar(c); if(!th||!mes) continue;
+      const chave=c.querySelector('thead').textContent;
+      if(posicao.get(c)===chave&&c.scrollLeft>0) continue;
+      posicao.set(c,chave);
+      const ant=mes.previousElementSibling, livre=c.clientWidth-th.offsetWidth;
+      let x=mes.offsetLeft-th.offsetWidth;
+      if(ant&&ant!==th&&ant.offsetWidth+mes.offsetWidth<=livre) x-=ant.offsetWidth;
+      c.scrollLeft=Math.max(0,x);
+    }
+  }
+  const emPe=window.matchMedia('(max-width:600px)');
+  let marcado=0;
+  function arrumar(){
+    marcado=0;
+    if(emPe.matches) document.querySelectorAll('.content .page.active table').forEach(t=>{ if(!t.matches(fora)) marcar(t); });
+    if(MENU_CEL.matches) irAoMes();
+  }
+  const pedir=()=>{ if(!marcado) marcado=requestAnimationFrame(arrumar); };
+  const area=document.querySelector('.content');
+  if(area) new MutationObserver(pedir).observe(area,{childList:true,subtree:true});
+  emPe.addEventListener?.('change',pedir); pedir();
+})();
+</script>
 </body>
 </html>
