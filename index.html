@@ -6714,8 +6714,9 @@ table.ctx-table{border-collapse:separate;border-spacing:0;width:100%;min-width:1
 .ctx-atraso-d{font-size:9.5px;color:var(--danger);font-weight:700}
 /* ===== v24: análise (colunas contextuais, agrupamento, densidade) ===== */
 /* aviso de colunas ocultas */
-.ctx-avisocol{display:flex;align-items:center;gap:7px;background:var(--info-bg);color:var(--info);
+.ctx-avisocol{display:flex;flex-wrap:wrap;align-items:center;gap:7px;background:var(--info-bg);color:var(--info);
   border:1px solid var(--border);border-top:none;padding:6px 14px;font-size:11px;font-weight:600;line-height:1.5}
+.ctx-avisocol .tx{flex:1 1 220px;min-width:0}
 .ctx-avisocol .x{margin-left:auto;cursor:pointer;text-decoration:underline;text-underline-offset:2px;white-space:nowrap}
 .ctx-avisocol b{font-weight:800}
 /* popover genérico */
@@ -6777,7 +6778,7 @@ body.ctx-compacto .ctxg-head{padding:6px 14px}
 .ctxg-body tr[data-st="aberto"]   td.ctx-fix{box-shadow:inset 3px 0 0 #C40000}
 .ctxg-body tr[data-st="quitado"]  td.ctx-fix{box-shadow:inset 3px 0 0 #3C9D23}
 .ctxg-body tr[data-st="parcial"]  td.ctx-fix{box-shadow:inset 3px 0 0 #004E98}
-.ctxg-body tr[data-st="cancelado"]td.ctx-fix{box-shadow:inset 3px 0 0 var(--text3)}
+.ctxg-body tr[data-st="cancelado"] td.ctx-fix{box-shadow:inset 3px 0 0 var(--text3)}
 .ctxg-body td.ctx-mono{font-family:'DM Mono',monospace;font-variant-numeric:tabular-nums}
 .ctxg-body td.ctx-txt{color:var(--text2);max-width:240px;overflow:hidden;text-overflow:ellipsis}
 .ctxg-body td.ctx-dim{color:var(--text3)}
@@ -6809,6 +6810,7 @@ body.ctx-compacto .ctxg-head{padding:6px 14px}
    visualmente com os títulos que exigem ação. */
 .ct-badge-cancelado{background:transparent;color:var(--text3);border:1px dashed var(--border);
                     text-decoration:line-through;font-weight:700;text-shadow:none}
+.ct-badge-cancelado.resto{text-decoration:none;margin-left:4px}
 body.dark-mode .ct-badge{text-shadow:0 1px 1px rgba(0,0,0,.35)}
 body.dark-mode .ct-badge-aberto  {background:#FF8C2E;border-color:#22223B;color:#22223B}
 body.dark-mode .ct-badge-hoje    {background:#4DA3E8;border-color:#004E98}
@@ -6828,7 +6830,7 @@ body.dark-mode .ct-badge-parcial {background:#004E98;border-color:#FFFFFF}
 .kd-res-neg .kd-sub,.dk-orange .dk-sub{color:rgba(34,34,59,.68)}
 
 /* progresso da baixa parcial ao lado do badge */
-.ct-parcial-prog{font-family:'DM Mono',monospace;font-size:9.5px;color:var(--text3);margin-left:5px;font-weight:600}
+.ct-parcial-prog{display:inline-block;padding:3px 0;font-family:'DM Mono',monospace;font-size:9.5px;color:var(--text3);margin-left:5px;font-weight:600}
 
 /* ---- Faixa colorida na linha inteira, por status ---- */
 .ctx-table tbody tr td.ctx-fix{box-shadow:inset 3px 0 0 transparent}
@@ -6837,7 +6839,7 @@ body.dark-mode .ct-badge-parcial {background:#004E98;border-color:#FFFFFF}
 .ctx-table tbody tr[data-st="aberto"]   td.ctx-fix{box-shadow:inset 3px 0 0 #C40000}
 .ctx-table tbody tr[data-st="quitado"]  td.ctx-fix{box-shadow:inset 3px 0 0 #3C9D23}
 .ctx-table tbody tr[data-st="parcial"]  td.ctx-fix{box-shadow:inset 3px 0 0 #004E98}
-.ctx-table tbody tr[data-st="cancelado"]td.ctx-fix{box-shadow:inset 3px 0 0 var(--text3)}
+.ctx-table tbody tr[data-st="cancelado"] td.ctx-fix{box-shadow:inset 3px 0 0 var(--text3)}
 
 /* Atrasado ganha um fundo levemente mais forte (era .04, quase invisível) */
 .ct-row-atrasado{background:rgba(208,0,0,.07)}
@@ -6899,7 +6901,7 @@ body.dark-mode .ctx-atraso-d{background:#D00000}
 .ctxd-foot .esq{font-size:11.5px;color:var(--text3)}
 .ctxd-foot .dir{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
 .ctxd-irmaos{display:flex;flex-direction:column;gap:4px}
-.ctxd-irmao{display:flex;align-items:center;gap:10px;padding:7px 10px;border:1px solid var(--border);border-radius:8px;font-size:12px;cursor:pointer;background:var(--surface2)}
+.ctxd-irmao{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:7px 10px;border:1px solid var(--border);border-radius:8px;font-size:12px;cursor:pointer;background:var(--surface2)}
 .ctxd-irmao:hover{border-color:var(--accent)}
 .ctxd-irmao.atual{border-color:var(--accent);background:var(--accent2);font-weight:600}
 .ctxd-irmao .n{font-family:'DM Mono',monospace;color:var(--text3);min-width:42px}
@@ -13144,7 +13146,14 @@ function sortCR(col){if(crSort.col===col)crSort.dir=crSort.dir==='asc'?'desc':'a
 function crNavPag(p){if(p<1)return;crPag=p;renderContas();}
 
 function _ctBadge(l,h){
-  if(l.cancelado||l.status==='Cancelado') return '<span class="ct-badge ct-badge-cancelado">Cancelado</span>';
+  if(ctxCancelado(l)){
+    // Só o RESTO foi cancelado: o que já tinha sido pago em partes continua valendo
+    const pg=ctxPagoAntesDeCancelar(l);
+    if(!pg) return '<span class="ct-badge ct-badge-cancelado">Cancelado</span>';
+    return `<span class="ct-badge ct-badge-parcial">${ctxLado(l)==='receber'?'Recebido Parcial':'Pago Parcial'}</span>`
+      + `<span class="ct-parcial-prog">${brl(pg,true)}${l.valorTotalTitulo?'/'+brl(l.valorTotalTitulo,true):''}</span>`
+      + '<span class="ct-badge ct-badge-cancelado resto">Resto cancelado</span>';
+  }
   if(l.status==='Pago') return '<span class="ct-badge ct-badge-pago">Pago</span>';
   if(l.status==='Recebido') return '<span class="ct-badge ct-badge-recebido">Recebido</span>';
   // Título com baixa parcial: ainda em aberto pelo restante, mas marcado como parcial
@@ -13187,9 +13196,42 @@ function ctxChave(l){ return l.id!=null ? 'id:'+l.id : 'ix:'+l._idx; }
 function _ctEhBaixaEfetivada(l){
   return l.parcialDe!=null;
 }
+function ctxCancelado(l){ return !!(l.cancelado||l.status==='Cancelado'); }
+// De que lado o título é. O cancelamento zera os valores, então depois dele só o
+// tipo diz se era a pagar ou a receber (pelos valores, tudo virava "a receber").
+function ctxLado(l){
+  if(l.tipo==='pagar'||l.tipo==='receber') return l.tipo;
+  return (l.aPagar||l.pago||l.status==='A Pagar'||l.status==='Pago') ? 'pagar' : 'receber';
+}
+// Quanto cada título já teve de baixa parcial que continua valendo (título → soma).
+// Refeito a cada desenho da grade e a cada abertura dos detalhes.
+let ctxPartes=new Map();
+function ctxSomarPartes(lc){
+  ctxPartes=new Map();
+  for(const b of lc){
+    if(b.parcialDe==null || ctxCancelado(b) || (b.status!=='Pago'&&b.status!=='Recebido')) continue;
+    ctxPartes.set(b.parcialDe, +((ctxPartes.get(b.parcialDe)||0)+(+(b.pago||b.recebido)||0)).toFixed(2));
+  }
+}
+// O que um título cancelado já tinha pago em partes. Cancelar derruba só o resto.
+function ctxPagoAntesDeCancelar(l){
+  if(!ctxCancelado(l)) return 0;
+  const s = l.id!=null ? ctxPartes.get(l.id) : null;
+  return s!=null ? s : (l.parcial ? (+l.jaQuitado||0) : 0);
+}
+// Situação da linha (cor da faixa e contagem da legenda) — a mesma que o selo mostra.
+// Urgência vence: título parcial que também venceu fica como atrasado.
+function ctxSituacaoLinha(l,lado,h){
+  if(ctxCancelado(l)) return ctxPagoAntesDeCancelar(l) ? 'parcial' : 'cancelado';
+  if(l.status===(lado==='pagar'?'Pago':'Recebido')) return 'quitado';
+  if(l.status===(lado==='pagar'?'A Pagar':'A Receber') && (l.data||'')<h) return 'atrasado';
+  if((l.data||'')===h) return 'hoje';
+  return l.parcial ? 'parcial' : 'aberto';
+}
 function ctxVTitulo(l,lado){ return l.valorTotalTitulo || (lado==='pagar'?(l.aPagar||l.pago):(l.aReceber||l.recebido)) || 0; }
 function ctxVAberto(l,lado){ return (lado==='pagar'? l.aPagar : l.aReceber) || 0; }
 function ctxVBaixado(l,lado){
+  if(ctxCancelado(l)) return ctxPagoAntesDeCancelar(l);
   // Com histórico de baixa parcial, o total baixado é o título menos o que
   // sobrou em aberto. O campo pago/recebido guarda só a ÚLTIMA baixa, então
   // usá-lo direto mostraria 358,10 num título de 6.000 já quitado.
@@ -13333,7 +13375,7 @@ async function ctxAcao(acao){
   if(acao==='editar'){ abrirModalLancamento(null, sel[0].idx); ctxLimparSelecao(lado); renderContas(); return; }
   const rot = acao==='estornar'?'estornar':(acao==='cancelar'?'cancelar':'excluir');
   if(sel.length>1){
-    if(!confirm(`Você vai ${rot} ${sel.length} títulos (${brl(K.total,true)}).\n\n`
+    if(!confirm(`Você vai ${rot} ${sel.length} títulos (${brlTxt(K.total)}).\n\n`
       +`O sistema pedirá uma confirmação para cada título, uma de cada vez.\n\nContinuar?`)) return;
   }
   for(const s of sel){
@@ -13461,8 +13503,10 @@ function _ctxdHistPagamentos(lc, l, lado, stFeito){
     });
   }
 
-  // só vale mostrar quando houve mais de um movimento
-  if(itens.length < 2) return '';
+  // só vale mostrar quando houve mais de um movimento — ou quando o resto do
+  // título foi cancelado, para ficar claro o que foi pago antes disso
+  const canc = ctxCancelado(l);
+  if(itens.length < (canc ? 1 : 2)) return '';
 
   itens.sort((a,b)=> String(a.d).localeCompare(String(b.d)));
 
@@ -13491,9 +13535,18 @@ function _ctxdHistPagamentos(lc, l, lado, stFeito){
       <span style="color:var(--text2)">Total baixado de ${brl(total,true)}</span>
       <span class="mono" style="font-weight:700;color:${Math.abs(falta)<0.01?'var(--verde-txt)':'var(--text)'}">${brl(acum,true)}</span>
     </div>
-    ${Math.abs(falta)>=0.01?`<div style="font-size:11.5px;color:var(--text3);margin-top:4px">Restam ${brl(falta,true)} em aberto.</div>`:''}`;
+    ${Math.abs(falta)>=0.01?`<div style="font-size:11.5px;color:var(--text3);margin-top:4px">${canc
+        ? `O resto, de ${brl(falta,true)}, foi cancelado. ${acum?'O que já foi baixado continua valendo.':''}`
+        : `Restam ${brl(falta,true)} em aberto.`}</div>`:''}`;
 }
 
+// Dia (aaaa-mm-dd) de um carimbo com hora, no horário daqui
+function ctxDiaDe(ts){
+  if(!ts) return '';
+  if(!/T/.test(ts)) return ts;
+  const d=new Date(ts);
+  return isNaN(d) ? '' : d.toLocaleDateString('en-CA',{timeZone:'America/Fortaleza'});
+}
 function ctxAbrirDetalhe(idx, id=null){
   const lc=gd('sf_lancamentos');
   // usa o mesmo resolvedor das ações, p/ não pegar índice trocado pelo Realtime
@@ -13503,7 +13556,8 @@ function ctxAbrirDetalhe(idx, id=null){
   _ctxdIdx=i; _ctxdId=(l.id==null?null:l.id);
 
   const h=hoje();
-  const ehPagar = !!(l.aPagar||l.pago) || l.status==='A Pagar' || l.status==='Pago';
+  const ehPagar = ctxLado(l)==='pagar';
+  ctxSomarPartes(lc);
   const lado = ehPagar?'pagar':'receber';
   const cor  = ehPagar?'var(--danger)':'var(--accent)';
   const stAberto = ehPagar?'A Pagar':'A Receber';
@@ -13531,7 +13585,7 @@ function ctxAbrirDetalhe(idx, id=null){
   const secDatas = [
     linha('Emissão', fmtData(l.dataOriginal||l.data), true),
     linha('Vencimento', `${fmtData(l.data)}${atrasado?` <span class="ctx-atraso-d">(${dAtr}d de atraso)</span>`:''}`, true),
-    linha('Data da baixa', l.dataEfetivacao?fmtData(l.dataEfetivacao):'— (em aberto)', true),
+    linha('Data da baixa', l.dataEfetivacao?fmtData(l.dataEfetivacao):ctxCancelado(l)?'— (cancelado)':'— (em aberto)', true),
   ].join('');
 
   // ---- Parcelamento / recorrência ----
@@ -13567,13 +13621,13 @@ function ctxAbrirDetalhe(idx, id=null){
   if(l.status===stFeito && l.dataEfetivacao)
     eventos.push({d:l.dataEfetivacao, t:`${ehPagar?'Pago':'Recebido'} — ${brl(vBx,true)}`, c:'ok'});
   if(l.estornado)
-    eventos.push({d:l.estornadoEm||'', t:`Estornado${l.estornadoPor?' por '+ctxEsc(l.estornadoPor):''}`, c:'bad'});
+    eventos.push({d:ctxDiaDe(l.estornadoEm), t:`Estornado${l.estornadoPor?' por '+ctxEsc(l.estornadoPor):''}`, c:'bad'});
   if(l.estornoDe!=null)
     eventos.push({d:'', t:`Este lançamento é o estorno do título #${l.estornoDe}`, c:'bad'});
   if(l.parcialDe!=null)
     eventos.push({d:'', t:`Saldo remanescente do título #${l.parcialDe}`, c:'warn'});
-  if(l.cancelado||l.status==='Cancelado')
-    eventos.push({d:l.canceladoEm||'', t:`Cancelado${l.canceladoPor?' por '+ctxEsc(l.canceladoPor):''}`, c:'bad'});
+  if(ctxCancelado(l))
+    eventos.push({d:ctxDiaDe(l.canceladoEm), t:`${vBx?'Resto cancelado':'Cancelado'}${l.canceladoPor?' por '+ctxEsc(l.canceladoPor):''}`, c:'bad'});
   if(atrasado)
     eventos.push({d:l.data, t:`Venceu há ${dAtr} dia${dAtr!==1?'s':''}`, c:'bad'});
 
@@ -13593,12 +13647,13 @@ function ctxAbrirDetalhe(idx, id=null){
   ].filter(Boolean).join('');
 
   const nome=(ehPagar?l.fornecedor:l.cliente)||'—';
+  const hist=ctxEsc(String(l.historico||'').replace(/<\/?span[^>]*>/g,''));
   document.getElementById('ctxd-modal').innerHTML = `
     <div class="ctxd-head">
       <div>
         <div class="ctxd-kicker">${ehPagar?'Conta a pagar':'Conta a receber'}${l.id!=null?' · #'+l.id:''}</div>
         <div class="ctxd-title">${ctxEsc(nome)}</div>
-        <div class="ctxd-sub">${_ctBadge(l,h)} ${ctxEsc(l.historico||'')}</div>
+        <div class="ctxd-sub">${_ctBadge(l,h)} ${hist}</div>
       </div>
       <button class="ctxd-x" onclick="ctxFecharDetalhe()" title="Fechar (Esc)">✕</button>
     </div>
@@ -13613,7 +13668,7 @@ function ctxAbrirDetalhe(idx, id=null){
       <div class="ctxd-grid">${secId}</div>
       <div class="ctxd-sec">Datas</div>
       <div class="ctxd-grid">${secDatas}</div>
-      ${l.historico?`<div class="ctxd-sec">Histórico</div><div style="font-size:12.5px;line-height:1.6">${ctxEsc(l.historico)}</div>`:''}
+      ${l.historico?`<div class="ctxd-sec">Histórico</div><div style="font-size:12.5px;line-height:1.6">${hist}</div>`:''}
       ${secGrupo}
       ${secHist}
       ${secTL}
@@ -13698,10 +13753,12 @@ function ctxRenderAviso(fora, lado){
   const auto=Object.entries(fora).filter(([k])=>ctxColsManual[k]===undefined);
   if(!auto.length){ el.innerHTML=''; return; }
   const defs=ctxCols(lado);
-  el.innerHTML=`<div class="ctx-avisocol">▦ ${auto.length} coluna${auto.length!==1?'s':''} `
+  // o texto vai num bloco só: solto, cada pedaço virava uma coluna que não quebrava
+  // linha e alargava a página inteira no celular
+  el.innerHTML=`<div class="ctx-avisocol"><span class="tx">▦ ${auto.length} coluna${auto.length!==1?'s':''} `
     +`oculta${auto.length!==1?'s':''} automaticamente — `
     + auto.map(([k,m])=>`<b>${(defs.find(c=>c.id===k)||{}).lbl||k}</b> (${m})`).join(', ')
-    + `<span class="x" onclick="ctxMostrarTudo()">mostrar mesmo assim</span></div>`;
+    + `</span><span class="x" onclick="ctxMostrarTudo()">mostrar mesmo assim</span></div>`;
 }
 function ctxMostrarTudo(){
   const lado=_ctActiveTab;
@@ -13770,8 +13827,8 @@ function ctxAgrupar(lista, lado){
   const h=hoje();
   const stAb = lado==='pagar' ? 'A Pagar' : 'A Receber';
   const grupos=Object.entries(mapa).map(([plano,itens])=>{
-    const total   = itens.filter(l=>!(l.cancelado||l.status==='Cancelado'))
-                         .reduce((s,l)=>s+ctxVTitulo(l,lado),0);
+    // do cancelado só entra o que tinha sido pago em partes, como no rodapé
+    const total   = itens.reduce((s,l)=>s+(ctxCancelado(l)?ctxPagoAntesDeCancelar(l):ctxVTitulo(l,lado)),0);
     const aberto  = itens.reduce((s,l)=>s+ctxVAberto(l,lado),0);
     const baixado = itens.reduce((s,l)=>s+ctxVBaixado(l,lado),0);
     const atr     = itens.filter(l=>l.status===stAb && !l.cancelado && (l.data||'')<h);
@@ -13840,12 +13897,9 @@ function ctxRenderGrupos(lado, lista, cols){
       <div class="ctxg-body"><table><tbody>
         ${g.itens.map(l=>{
           const k=ctxChave(l);
-          const atr=(l.status===(lado==='pagar'?'A Pagar':'A Receber'))&&(l.data||'')<h&&!l.cancelado;
-          const canc=(l.cancelado||l.status==='Cancelado')?' ct-row-cancelado':'';
+          const st=ctxSituacaoLinha(l,lado,h);
+          const canc=st==='cancelado'?' ct-row-cancelado':'';
           const marc=ctxSel[lado][k]?' ctx-marcado':'';
-          const st=(l.cancelado||l.status==='Cancelado')?'cancelado'
-                 :(l.status===(lado==='pagar'?'Pago':'Recebido'))?'quitado'
-                 :atr?'atrasado':((l.data||'')===h)?'hoje':l.parcial?'parcial':'aberto';
           return `<tr data-st="${st}" class="${canc}${marc}" onclick="ctxToggleItem(event,'${k}')" ondblclick="ctxAbrirDetalhe(${l._idx},${l.id??null})">
             <td class="ctx-fix"><span class="ctx-chk${ctxSel[lado][k]?' on':''}"></span></td>
             ${cd.map(c=>`<td class="${c.cls}">${c.get(l)}</td>`).join('')}
@@ -13933,17 +13987,8 @@ function ctxRenderGrade(lado, lista, pagAtual, porPag){
   // contagem por status, para a legenda bater com a lista exibida
   if(lado===_ctActiveTab){
     const hh=hoje();
-    const stAb2 = lado==='pagar' ? 'A Pagar' : 'A Receber';
-    const stFe2 = lado==='pagar' ? 'Pago'    : 'Recebido';
     const cont={atrasado:0,hoje:0,aberto:0,quitado:0,parcial:0,cancelado:0};
-    lista.forEach(l=>{
-      const k=(l.cancelado||l.status==='Cancelado')?'cancelado'
-             :(l.status===stFe2)?'quitado'
-             :(l.status===stAb2&&(l.data||'')<hh)?'atrasado'
-             :((l.data||'')===hh)?'hoje'
-             :l.parcial?'parcial':'aberto';
-      cont[k]++;
-    });
+    lista.forEach(l=>{ cont[ctxSituacaoLinha(l,lado,hh)]++; });
     ctxContStatus=cont;
   }
   // 2) visão agrupada por plano de contas
@@ -13989,19 +14034,10 @@ function ctxRenderGrade(lado, lista, pagAtual, porPag){
   const tbody=pagina.map(l=>{
     const k=ctxChave(l);
     const atr=(l.status===stAberto)&&(l.data||'')<h&&!l.cancelado;
-    const canc=(l.cancelado||l.status==='Cancelado')?' ct-row-cancelado':'';
+    // Serve só para colorir a linha; não entra em nenhum filtro ou cálculo.
+    const st=ctxSituacaoLinha(l,lado,h);
+    const canc=st==='cancelado'?' ct-row-cancelado':'';
     const marc=ctxSel[lado][k]?' ctx-marcado':'';
-    // Rótulo visual da linha — espelha exatamente o que _ctBadge() já decide.
-    // Serve só para colorir a faixa lateral; não entra em nenhum filtro ou cálculo.
-    // Precedência: urgência vence. Um título parcial QUE TAMBÉM está vencido
-    // recebe faixa vermelha, porque o _ctBadge já mostra os dois selos
-    // ("Pago Parcial" + "Atrasado") e o que exige ação é o atraso.
-    const st = (l.cancelado||l.status==='Cancelado') ? 'cancelado'
-             : (l.status===stFeito)                  ? 'quitado'
-             : atr                                   ? 'atrasado'
-             : ((l.data||'')===h)                    ? 'hoje'
-             : l.parcial                             ? 'parcial'
-             : 'aberto';
     return `<tr data-st="${st}" class="${atr?'ct-row-atrasado':''}${canc}${marc}" onclick="ctxToggleItem(event,'${k}')" ondblclick="ctxAbrirDetalhe(${l._idx},${l.id??null})" title="Clique para selecionar · duplo clique para ver detalhes">`
       + `<td class="ctx-fix"><span class="ctx-chk${ctxSel[lado][k]?' on':''}"></span></td>`
       + cols.map(c=>`<td class="${c.cls}">${c.get(l)}</td>`).join('')
@@ -14013,7 +14049,8 @@ function ctxRenderGrade(lado, lista, pagAtual, porPag){
   // totais do rodapé — sobre a lista filtrada
   let tv=0, ta=0, tb=0, tc=0;
   lista.forEach(l=>{
-    if(l.cancelado||l.status==='Cancelado'){ tc++; return; }
+    // do cancelado, só soma o que já tinha sido pago em partes
+    if(ctxCancelado(l)){ const pg=ctxPagoAntesDeCancelar(l); tc++; tv+=pg; tb+=pg; return; }
     tv+=ctxVTitulo(l,lado); ta+=ctxVAberto(l,lado); tb+=ctxVBaixado(l,lado);
   });
   const setTxt=(id,v)=>{ const e=document.getElementById(id); if(e) e.innerHTML=v; };
@@ -14026,6 +14063,7 @@ function ctxRenderGrade(lado, lista, pagAtual, porPag){
 }
 function renderContas(){
   const lc=gd('sf_lancamentos');
+  ctxSomarPartes(lc);
   const h=hoje();
   // Garante que o select de status esteja populado conforme a aba ativa
   const _fs=document.getElementById('cp-fstatus');
@@ -14043,7 +14081,7 @@ function renderContas(){
   function matchStatus(l){
     if(!fstatus) return true;
     if(fstatus==='Cancelado') return l.cancelado||l.status==='Cancelado';
-    if(fstatus==='parcial') return !!l.parcial && !l.cancelado;
+    if(fstatus==='parcial') return l.cancelado ? ctxPagoAntesDeCancelar(l)>0 : !!l.parcial;
     if(fstatus==='A Receber') return l.status==='A Receber' && !l.parcial;
     if(fstatus==='A Pagar') return l.status==='A Pagar' && !l.parcial;
     // legados (aberto/efetivado) mantidos por compatibilidade
@@ -14198,7 +14236,7 @@ function renderContas(){
   // Baixa parcial nunca entra na grade: é movimento de caixa do título-pai,
   // e o pai já mostra Valor / Baixado / Aberto, como no IXC.
   // Estornada, ela é cancelada e o valor volta ao pai — também não vira linha.
-  let pagar=lc.map((l,i)=>({...l,_idx:i})).filter(l=>(l.aPagar||l.pago||l.cancelado)&&!_ctEhBaixaEfetivada(l)&&matchPeriodoTabela(l));
+  let pagar=lc.map((l,i)=>({...l,_idx:i})).filter(l=>(l.aPagar||l.pago||(l.cancelado&&ctxLado(l)==='pagar'))&&!_ctEhBaixaEfetivada(l)&&matchPeriodoTabela(l));
   pagar=pagar.filter(l=>matchBusca(l,[l.fornecedor||'',l.historico||'',l.plano||'',String(l.id||'')])&&matchStatus(l)&&matchSituacao(l));
   pagar.sort((a,b)=>{
     const va=ctxChaveOrd(a,cpSort.col,'pagar'), vb=ctxChaveOrd(b,cpSort.col,'pagar');
@@ -14218,7 +14256,7 @@ function renderContas(){
   if(cpb){let b=`<button onclick="cpNavPag(${cpPag-1})" ${cpPag===1?'disabled':''}>‹</button>`;for(let i=1;i<=tpP;i++){if(i===1||i===tpP||Math.abs(i-cpPag)<=1)b+=`<button class="${i===cpPag?'active':''}" onclick="cpNavPag(${i})">${i}</button>`;else if(Math.abs(i-cpPag)===2)b+='<button disabled>…</button>';}b+=`<button onclick="cpNavPag(${cpPag+1})" ${cpPag===tpP?'disabled':''}>›</button>`;cpb.innerHTML=b;}
 
   // ----- CONTAS A RECEBER -----
-  let receber=lc.map((l,i)=>({...l,_idx:i})).filter(l=>(l.aReceber||l.recebido||l.cancelado)&&!_ctEhBaixaEfetivada(l)&&matchPeriodoTabela(l));
+  let receber=lc.map((l,i)=>({...l,_idx:i})).filter(l=>(l.aReceber||l.recebido||(l.cancelado&&ctxLado(l)==='receber'))&&!_ctEhBaixaEfetivada(l)&&matchPeriodoTabela(l));
   receber=receber.filter(l=>matchBusca(l,[l.cliente||'',l.historico||'',l.plano||'',String(l.id||'')])&&matchStatus(l)&&matchSituacao(l));
   receber.sort((a,b)=>{
     const va=ctxChaveOrd(a,crSort.col,'receber'), vb=ctxChaveOrd(b,crSort.col,'receber');
@@ -14544,20 +14582,23 @@ async function cancelarLancamento(idx, id=null){
     showToast('Só é possível cancelar títulos em aberto (A Receber / A Pagar). Para efetivados, use Estornar.',true); return;
   }
   const valor = (l.aReceber||0)+(l.aPagar||0);
-  if(!confirm(`Cancelar este título de ${brl(valor,true)}?\n\nFica registrado como "Cancelado" (não é excluído) e sai dos totais de A Receber/A Pagar e do DRE previsto.`))return;
+  const jaPago = l.parcial ? (+l.jaQuitado||0) : 0;
+  if(!confirm((jaPago>0
+      ? `Cancelar o resto de ${brlTxt(valor)} deste título?\n\nOs ${brlTxt(jaPago)} já ${l.status==='A Receber'?'recebidos':'pagos'} em partes continuam valendo.\n\n`
+      : `Cancelar este título de ${brlTxt(valor)}?\n\n`)+`Fica registrado como "Cancelado" (não é excluído) e sai dos totais de A Receber/A Pagar e do DRE previsto.`))return;
   const u=window._usuario||{};
   const isRec = l.tipo==='receber' || l.status==='A Receber';
   const novo={...l,
     status:'Cancelado', cancelado:true,
     canceladoEm:new Date().toISOString(), canceladoPor:(u.email||u.nome||'sistema'),
     aReceber:0, aPagar:0, valorLiquido:0,
-    historico:(l.historico||'')+` [CANCELADO ${fmtData(hoje())} — era ${brl(valor,true)}]`,
+    historico:(l.historico||'')+` [CANCELADO ${fmtData(hoje())} — era ${brlTxt(valor)}]`,
   };
   lc[idx]=novo;
   sd('sf_lancamentos',lc);
   registrarAuditoria('cancelamento', isRec?'Contas a Receber':'Contas a Pagar','lancamentos', l.id, (l.cliente||l.fornecedor||'')+' — '+brl(valor,true));
   refreshFinanceiro();
-  showToast('Título cancelado (mantido no histórico).');
+  showToast(jaPago>0 ? 'Resto cancelado. O que já foi baixado continua valendo.' : 'Título cancelado (mantido no histórico).');
 }
 
 function estornarLancamento(idx, id=null){
