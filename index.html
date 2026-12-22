@@ -8368,6 +8368,7 @@ function navTo(page,btn){
   // tela não liberada para o usuário (Usuários › Módulos): fica onde está
   if(window._usuario && !podeTela(page)){ showToast('Seu usuário não tem acesso a esta tela.', true); return; }
   if(page!=='frota' && document.getElementById('page-frota').classList.contains('active')) window.Frota?.fechar();
+  _fxPosChave=''; window._celNovaTela?.();
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(i=>i.classList.remove('active'));
   document.getElementById('page-'+page).classList.add('active');
@@ -10129,12 +10130,12 @@ function fxLigarArraste(base){
 // Total, % rec. e Tendência ficam presos à direita: a distância de cada um até a borda
 // é a largura real das colunas à direita dele (a tabela se ajusta aos valores)
 // no celular cabem só dois períodos: a tabela abre no mês (ou dia) atual, com o anterior ao lado.
-// Só quando a visão muda ou está no começo, para não puxar quem arrastou para outro mês.
-let _fxPosChave='';
+// Só quando a visão muda ou se volta à tela, para não puxar quem arrastou para outro mês.
+var _fxPosChave='';   // zerada ao trocar de tela (navTo): voltando, abre de novo no mês atual
 function fxIrAoAtual(chave){
   const base=document.getElementById('fx-dre-scroll');
   if(!base || !base.clientWidth || base.clientWidth>=480) return;
-  if(chave===_fxPosChave && base.scrollLeft>0) return;
+  if(chave===_fxPosChave) return;
   _fxPosChave=chave;
   const conta=base.querySelector('thead th'), atual=base.querySelector('thead th.fx-mesatual');
   if(!conta || !atual){ base.scrollLeft=0; return; }
@@ -33902,6 +33903,13 @@ function mtrLigarDicas(raiz){
 
   /* Fluxo de caixa: a margem negativa acompanha a do conteúdo (senão sobra para os lados) */
   .content>#page-fluxo[data-fxv2]{margin:-14px -12px;padding:14px 12px}
+  /* Diagnóstico: Equilíbrio, Geração de Caixa e Endividamento em uma coluna */
+  .diag-scores-grid,#diag-panel-endivid>div[style*="grid-template-columns"],#diag-panel-endivid div[style*="1fr 1fr"]{grid-template-columns:minmax(0,1fr)!important}
+  .divida-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .aging-bars{grid-template-columns:repeat(2,minmax(0,1fr))}
+  /* Métricas: os filtros de saída deslizam para o lado */
+  .mtr-seg{max-width:100%;overflow-x:auto}
+  .mtr-seg>*{flex:0 0 auto}
   /* Clientes e Fornecedores: indicadores em duas colunas */
   .kpi-strip{grid-template-columns:repeat(2,minmax(0,1fr))}
   .kpi-strip>:last-child:nth-child(odd){grid-column:1/-1}
@@ -33974,14 +33982,14 @@ function menuCel(abrir){
 
 // Tabelas de lista no celular: cada célula ganha o nome da coluna e a linha vira um cartão (CSS acima).
 (function(){
-  const fora='.dre,.plan,.mdre,.mtr-tab,.ts-tbl';
+  const fora='.dre,.plan,.mdre,.mtr-tab,.ts-tbl,.cmp-mat';
   const ehTitulo=/^(cliente|fornecedor|nome|nome fantasia|peça|técnico|documento|requisição)$/i;
   const ehValor=/(valor|total|saldo|a receber|recebido|a pagar|^pago|deveria|contado|diferença)/i;
   const ehLarga=/(histórico|plano|descrição|motivo|endereço|módulos|itens|origem|decisão|aconteceu)/i;
   const limpo=t=>(t||'').replace(/[▲▼⇅↕▴▾]/g,'').trim();
   function marcar(tb){
     const cab=tb.tHead&&tb.tHead.rows[tb.tHead.rows.length-1];
-    if(!cab||!tb.tBodies.length) return;
+    if(!cab||!tb.tBodies.length||tb.tFoot||tb.querySelector(':scope>tbody>tr>th')) return;
     const nomes=[...cab.cells].map(th=>limpo(th.textContent));
     tb.classList.add('cel-cartoes');
     if(cab.querySelector('input,[onclick],.sort-ic')||[...cab.cells].some(c=>c.hasAttribute('onclick')||c.dataset.sort)) tb.classList.add('cel-ordena');
@@ -34005,7 +34013,8 @@ function menuCel(abrir){
     }
   }
   // tabelas largas que continuam tabela (DRE do painel e Planejamento): abrem no mês atual
-  const posicao=new WeakMap();
+  let posicao=new WeakMap();
+  window._celNovaTela=()=>{ posicao=new WeakMap(); };
   function irAoMes(){
     for(const [seletor,achar] of [
       ['#page-painel.active .dre-scroll', c=>{ const ano=parseInt(document.getElementById('f-ano')?.value)||0; return ano===new Date().getFullYear()?c.querySelectorAll('thead th')[new Date().getMonth()+1]:null; }],
@@ -34014,7 +34023,7 @@ function menuCel(abrir){
       const c=document.querySelector(seletor); if(!c||!c.clientWidth||c.clientWidth>=480) continue;
       const th=c.querySelector('thead th'), mes=achar(c); if(!th||!mes) continue;
       const chave=c.querySelector('thead').textContent;
-      if(posicao.get(c)===chave&&c.scrollLeft>0) continue;
+      if(posicao.get(c)===chave) continue;
       posicao.set(c,chave);
       const ant=mes.previousElementSibling, livre=c.clientWidth-th.offsetWidth;
       let x=mes.offsetLeft-th.offsetWidth;
