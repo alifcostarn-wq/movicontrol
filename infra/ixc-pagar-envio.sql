@@ -230,9 +230,10 @@ language sql stable security definer set search_path = public as $$
     union all
     -- estornar: reaberto no MoviOne, pago no IXC
     select b.*, 'estornar',
-      case when b.baixou_em is not null and (b.estornou_em is null or b.estornou_em < b.baixou_em) then 'pronto' else 'manual' end,
-      case when b.baixou_em is not null and (b.estornou_em is null or b.estornou_em < b.baixou_em) then null
-           else 'baixa lançada no IXC à mão: estorne lá' end
+      -- DESLIGADO (teste de 22/12): o DELETE fn_apagar_baixas apagou só a linha principal
+      -- da baixa e o título ficou preso no IXC. Religar só com um estorno confirmado.
+      'manual',
+      'estorne no IXC: o estorno pelo MoviOne está desligado'
     from b
     where b.ixc_apagar_id is not null and not b.fora and b.status = 'A Pagar' and b.estornado
       and b.a_status in ('F', 'P') and not b.a_removido
