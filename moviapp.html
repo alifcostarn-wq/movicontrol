@@ -295,7 +295,8 @@ body{font-family:'DM Sans',sans-serif;font-size:14px;-webkit-font-smoothing:anti
 .speed-gauge{flex:1;text-align:center;background:var(--bg);border-radius:12px;padding:14px 8px}
 .speed-gauge-val{font-family:'DM Mono',monospace;font-size:24px;font-weight:500;line-height:1}
 .speed-gauge-unit{font-size:11px;color:var(--text2);margin-top:2px}
-.speed-gauge-label{font-size:10px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.04em;margin-top:6px;display:flex;align-items:center;justify-content:center;gap:3px}
+.speed-gauge-label{font-size:10px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.04em;margin-top:6px;display:flex;align-items:center;justify-content:center;gap:3px;white-space:nowrap}
+@media (max-width:380px){.speed-gauges{gap:8px}.speed-gauge{padding:12px 4px}.speed-gauge-label{font-size:9px;letter-spacing:0}}
 .speed-down{color:#22C47A}
 .speed-up{color:#3B3ED8}
 .speed-ping{color:#F59E0B}
@@ -446,7 +447,8 @@ let _confiancaBusy = false;
 let _lotesAssinatura = [];    // lotes de assinatura eletrônica do cliente
 
 // ── Helpers ───────────────────────────────────
-const fmtNome = n => n ? n.toLowerCase().replace(/\b\w/g, c => c.toUpperCase()) : '';
+// \b\w tratava letra acentuada como separador ("GraçAs"): a maiúscula vai só no começo de cada palavra
+const fmtNome = n => n ? n.toLowerCase().replace(/(^|[\s\-\/('.])(\p{L})/gu, (_, a, l) => a + l.toUpperCase()) : '';
 const iniciais = n => (n||'').split(' ').filter(Boolean).map(p=>p[0]).slice(0,2).join('').toUpperCase();
 const fmtReal  = v => 'R$ '+Number(v||0).toFixed(2).replace('.',',').replace(/\B(?=(\d{3})+(?!\d))/g,'.');
 const fmtData  = d => { if(!d) return '—'; try{ return new Date(d+'T12:00:00').toLocaleDateString('pt-BR'); }catch{return d;} };
