@@ -136,10 +136,13 @@ language sql stable security definer set search_path = public as $$
                                       and coalesce(e.resposta->>'de_novo', '') <> 'true') as estorno_falhou_em
     from ixc_pagar_envios e group by e.lancamento_id
   ),
-  -- a última baixa que o MoviOne mandou: em que título do IXC e com que dados
+  -- a última baixa que o MoviOne mandou: em que título do IXC e com que dados (o que
+  -- não estiver no formato que o servidor grava vira nulo, e nulo não se compara)
   ub as (
     select distinct on (e.lancamento_id) e.lancamento_id, e.ixc_apagar_id as baixa_ixc,
-           e.pedido->>'data' as baixa_data, e.pedido->>'debito' as baixa_valor, e.pedido->>'conta_' as baixa_conta
+           substring(e.pedido->>'data' from '^\d{2}/\d{2}/\d{4}$') as baixa_data,
+           substring(e.pedido->>'debito' from '^\d+,\d{2}$') as baixa_valor,
+           substring(e.pedido->>'conta_' from '^\d+$') as baixa_conta
     from ixc_pagar_envios e
     where e.operacao = 'baixar' and e.situacao = 'enviado'
     order by e.lancamento_id, e.criado_em desc, e.id desc
