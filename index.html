@@ -6073,7 +6073,7 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px">
         <div>
           <div style="font-size:13px;font-weight:600">Plano de Contas</div>
-          <div style="font-size:11px;color:var(--text3);margin-top:2px">Passe o mouse sobre uma linha para editar ou excluir</div>
+          <div style="font-size:11px;color:var(--text3);margin-top:2px"><span class="txt-mouse">Passe o mouse sobre uma linha para editar ou excluir</span><span class="txt-toque">Use o lápis para editar e a lixeira para excluir</span></div>
         </div>
         <div style="display:flex;gap:8px">
           <input type="text" id="plano-search" placeholder="Buscar conta..." oninput="renderPlano()"
@@ -33912,6 +33912,17 @@ function mtrLigarDicas(raiz){
   #page-planejamento .plan .pcn{font-size:11px;padding:6px 6px}
   #page-planejamento .plan .pcv,#page-planejamento .plan th{padding-left:4px;padding-right:4px}
   #page-planejamento .plan .pcv,#page-planejamento .pcv-input,#page-planejamento .pl-dif{font-size:11px}
+}
+/* no toque não existe "passar o mouse": editar/excluir ficam sempre à vista */
+.txt-toque{display:none}
+@media (hover:none){
+  .txt-mouse{display:none} .txt-toque{display:inline}
+  .plano-actions,.plano-l0-actions,.banco-card .banco-actions,#page-clientes .t tbody tr .action-btns{opacity:1}
+}
+@media (max-width:420px){
+  .plano-l0-cod{min-width:50px;padding:11px 8px}
+  .plano-l0-nome{min-width:0;padding:11px 8px;font-size:11.5px}
+  .plano-l0-tag{margin-right:2px;padding:3px 7px}
 }
 /* tabelas de lista viram cartões no celular em pé: nada fica escondido à direita */
 @media (max-width:600px){
