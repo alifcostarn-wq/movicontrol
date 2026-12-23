@@ -29516,12 +29516,12 @@ function ixpRenderContas(d){
    Aqui a equipe resolve o que falta (fornecedor, conta contábil), marca o que
    não deve ir e manda mesmo assim o que é de antes do início do envio. */
 const IXP_OP = { criar:'Criar no IXC', baixar:'Dar a baixa no IXC', estornar:'Estornar a baixa no IXC', cancelar:'Tirar do IXC',
-  editar:'Ajustar no IXC', vincular:'Vincular (já estava no IXC)' };
+  editar:'Ajustar no IXC', vincular:'Vincular (já estava no IXC)', repetida:'Repetida no IXC?' };
 const IXP_GRUPOS = [
   ['falhou', 'Não foi: confira e tente de novo', 'alerta', 'O MoviOne tentou e o IXC não aceitou, ou respondeu diferente do esperado. Não vai mais sozinho: confira o motivo (e o título no IXC, se for o caso) e use “Tentar de novo”.'],
   ['pronto', 'Prontos para ir ao IXC', 'ok', 'Tudo certo para gravar no IXC.'],
   ['pendente', 'Pendentes: falta uma escolha', 'alerta', 'Resolva o que está indicado em cada um e ele passa para Prontos.'],
-  ['manual', 'Para ajustar à mão no IXC', 'alerta', 'Casos que o MoviOne não grava no IXC (conta que não bate dos dois lados, vínculo em grupo, título ou pagamento lançado lá à mão, estorno que não deu certo). Faça no IXC: a linha some na próxima leitura.'],
+  ['manual', 'Para ajustar à mão no IXC', 'alerta', 'Casos que o MoviOne não grava no IXC (conta digitada também lá, conta que não bate dos dois lados, vínculo em grupo, título ou pagamento lançado lá à mão, estorno que não deu certo). Faça no IXC: a linha some na próxima leitura.'],
   ['antigo', 'De antes do início do envio', '', 'Lançados ou pagos antes do início do envio: não vão sozinhos, para não duplicar o que a equipe já lançou no IXC. Mande um deles só se tiver certeza de que não está lá.'],
   ['ignorado', 'Marcados para não mandar', '', 'A equipe marcou para não ir ao IXC.'],
 ];
@@ -29630,8 +29630,9 @@ function ixpItemEnvio(i, e, envia){
   }
   if(pode && g === 'antigo') b.push(`<button class="btn ixp-btn-p" onclick="ixpAjustar(${lanc},{forcar:true},'mandar mesmo sendo de antes do início')">Mandar mesmo assim</button>`);
   if(pode && op === 'criar' && ['pronto', 'pendente', 'antigo', 'falhou'].includes(g)) b.push(`<button class="btn ixp-btn-p" onclick="ixpAjustar(${lanc},{ignorar:true},'não mandar ao IXC')">Não mandar</button>`);
+  if(pode && op === 'repetida' && i.repetida) b.push(`<button class="btn ixp-btn-p" onclick="ixpDecidir(${Number(i.repetida)},[${lanc}],'nao_repetida')">Não é repetida</button>`);
   // (a baixa que a equipe faz à mão no IXC some da fila sozinha: não precisa de saída)
-  if(pode && (op === 'estornar' ? ['pronto', 'manual'].includes(g) : g === 'manual' && op !== 'criar' && !/^(baixa parcial|valor pago diferente)/.test(i.motivo || ''))) b.push(`<button class="btn ixp-btn-p" onclick="ixpAjustar(${lanc},{ignorar:true},'deixar como está no IXC','${op}')">Deixar como está</button>`);
+  if(pode && (op === 'estornar' ? ['pronto', 'manual'].includes(g) : g === 'manual' && !['criar', 'repetida'].includes(op) && !/^(baixa parcial|valor pago diferente)/.test(i.motivo || ''))) b.push(`<button class="btn ixp-btn-p" onclick="ixpAjustar(${lanc},{ignorar:true},'deixar como está no IXC','${op}')">Deixar como está</button>`);
   if(pode && g === 'ignorado') b.push(`<button class="btn ixp-btn-p" onclick="ixpAjustar(${lanc},{ignorar:false},'voltar a mandar ao IXC')">Voltar a mandar</button>`);
   const iguaisHTML = iguais.length ? `<div class="ixp-cands">${iguais.map(x => `<div class="ixp-cand">
         <div class="ixp-lin">${ixpLinIxc(x)} <span class="sub">· ${ixpDifValor(x.valor, i.valor)}</span></div>
@@ -29788,8 +29789,9 @@ async function ixpDecidir(ixcId, lancs, decisao){
     registrarAuditoria('alteracao', 'Contas a Pagar', 'ixc_apagar_vinculos', String(ixcId),
       decisao === 'confirmar' ? `Título #${ixcId} do IXC vinculado a ${(lancs || []).map(x => '#' + x).join(', ')} do MoviOne`
       : decisao === 'recusar' ? `Título #${ixcId} do IXC: nenhum candidato do MoviOne é o mesmo`
+      : decisao === 'nao_repetida' ? `Título #${ixcId} do IXC não é repetição do título ${(lancs || []).map(x => '#' + x).join(', ')} do MoviOne`
       : `Vínculo do título #${ixcId} do IXC desfeito`);
-    showToast(decisao === 'confirmar' ? 'Vinculado ✓' : decisao === 'recusar' ? 'Anotado: não é nenhum destes.' : 'Vínculo desfeito.');
+    showToast(decisao === 'confirmar' ? 'Vinculado ✓' : decisao === 'recusar' ? 'Anotado: não é nenhum destes.' : decisao === 'nao_repetida' ? 'Anotado: não é repetida.' : 'Vínculo desfeito.');
     _ixp.vinc = null;
     if(_ixp.aba === 'envio') _ixp.env = null;   // decidido na fila: a fila é montada de novo
     await ixpCarregar();

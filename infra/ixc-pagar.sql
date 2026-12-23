@@ -497,6 +497,12 @@ begin
     on conflict (ixc_apagar_id, lancamento_id) do update
       set situacao = 'recusado', regra = 'manual', decidido_em = now(), decidido_por = v_quem
       where ixc_apagar_vinculos.situacao <> 'confirmado';
+  elsif p_decisao = 'nao_repetida' then
+    -- a fila perguntou se a equipe digitou de novo no IXC uma conta que o MoviOne criou: não é
+    insert into ixc_apagar_vinculos (ixc_apagar_id, lancamento_id, tipo, situacao, regra, decidido_em, decidido_por)
+      select p_ixc_apagar_id, l.id, 'par', 'recusado', 'não é repetida', now(), v_quem
+      from lancamentos l where l.id = any (p_lancamentos) and l.tipo = 'pagar' and l.parcial_de is null
+    on conflict (ixc_apagar_id, lancamento_id) do nothing;
   elsif p_decisao = 'desfazer' then
     update ixc_apagar_vinculos set situacao = 'recusado', decidido_em = now(), decidido_por = v_quem
      where ixc_apagar_id = p_ixc_apagar_id and situacao = 'confirmado'

@@ -440,6 +440,19 @@ language sql stable security definer set search_path = public as $$
            or coalesce(u.baixa_valor <> replace(to_char(f.pago, 'FM999999999990.00'), '.', ','), false))
     order by f.parcial_de, e.baixou_em desc, f.id desc
   ),
+  -- a equipe digitou no IXC uma conta que o MoviOne já tinha criado lá: mesmo valor, nome
+  -- parecido, vencimento até 5 dias de diferença, lançada depois e sem par no MoviOne
+  repetidas as (
+    select distinct on (b.id) b.id as titulo, x.id as ixc_id, x.data_vencimento, x.obs
+    from b
+    join ixc_apagar x on x.id > b.ixc_apagar_id and abs(x.valor - b.a_valor) <= 0.01 and abs(x.data_vencimento - b.a_venc) <= 5
+    where b.ixc_criado = b.ixc_apagar_id and not b.a_removido and b.a_status <> 'C' and not b.ignorar
+      and x.status <> 'C' and not coalesce(x.removido_no_ixc, false) and coalesce(x.previsao, 'N') <> 'S'
+      and coalesce(x.obs, '') !~ '\[MoviOne #\d+\]'
+      and not exists (select 1 from ixc_apagar_vinculos vx where vx.ixc_apagar_id = x.id and (vx.situacao = 'confirmado' or vx.lancamento_id = b.id))
+      and public.ixc_pagar_semelhanca(public.ixc_pagar_palavras(b.historico), public.ixc_pagar_palavras(x.obs)) >= 0.5
+    order by b.id, x.id
+  ),
   -- os títulos que iriam para o IXC agora
   vao as (
     select b.id, b.data, b.valor, b.plano, b.mensal, b.historico, coalesce(b.caixa, false) as do_caixa, b.tipo_escolhido
@@ -648,6 +661,13 @@ language sql stable security definer set search_path = public as $$
     cross join cfg
     where b.ixc_apagar_id is not null and not b.fora and b.status = 'A Pagar' and b.a_status in ('A', 'P') and not b.a_removido
       and b.ixc_criado = b.ixc_apagar_id and (abs(b.valor - b.a_valor) > 0.01 or b.data <> b.a_venc)
+    union all
+    -- repetida: aviso para a equipe apagar no IXC a que foi digitada à mão
+    select b.*, 'repetida', 'manual',
+      'parece digitada também no IXC: #' || r.ixc_id || ' (' || coalesce(nullif(btrim(left(r.obs, 40)), '') || ', ', '') || 'vence ' || to_char(r.data_vencimento, 'DD/MM/YYYY')
+        || '). Se for a mesma conta, exclua lá a #' || r.ixc_id || '; a #' || b.ixc_apagar_id || ' é a que o MoviOne criou', false
+    from b
+    join repetidas r on r.titulo = b.id
   )
   select coalesce(vz.pag_id, d.pag_id, o.id), o.op,
          case when fa.lancamento_id is not null then 'falhou' else o.grp end,
@@ -714,6 +734,7 @@ begin
         'sug_forn', i.sug_fornecedor_id, 'sug_forn_nome', coalesce(nullif(sf.fantasia, ''), sf.razao), 'varios', i.varios_fornecedores,
         'ixc_status', i.ixc_status, 'ixc_valor', i.ixc_valor, 'ixc_aberto', i.ixc_aberto, 'ixc_venc', i.ixc_vencimento,
         'parte_de', (select l.parcial_de from lancamentos l where l.id = i.lancamento_id),
+        'repetida', case when i.operacao = 'repetida' then substring(i.motivo from '#(\d+)')::bigint end,
         -- no estorno, o valor da baixa que será desfeita (a que o MoviOne mandou por último)
         'desfaz', case when i.operacao = 'estornar' then (
                     select replace(substring(e.pedido->>'debito' from '^\d+,\d{2}$'), ',', '.')::numeric from ixc_pagar_envios e
