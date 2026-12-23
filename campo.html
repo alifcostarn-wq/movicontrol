@@ -1181,6 +1181,51 @@ body:has(#pt-ov.open) .toast{top:calc(var(--safe-top) + 74px);bottom:auto}
 .pt-linha .t{flex:1;min-width:0;color:var(--tx2);font-weight:600}
 .pt-linha .t small{display:block;color:var(--tx3);font-weight:500;margin-top:2px;font-size:11.5px}
 .pt-linha button{border:1px solid var(--bd);background:var(--sf2);color:var(--tx2);border-radius:10px;padding:6px 9px;font:700 11.5px/1 inherit;font-family:inherit;cursor:pointer}
+/* meu ponto: espelho do mês */
+.pt-abas{display:flex;gap:4px;padding:4px;margin:0 0 12px;border-radius:15px;background:var(--sf2)}
+.pt-abas button{flex:1;min-height:42px;border:0;border-radius:12px;background:none;color:var(--tx2);font-family:inherit;font-size:13.5px;font-weight:700;cursor:pointer}
+.pt-abas button[aria-selected="true"]{background:var(--sf);color:var(--tx);box-shadow:0 0 0 1px var(--vidro-bd)}
+.pt-abas i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--amb);margin-left:7px;vertical-align:1px}
+.pt-abas i[hidden]{display:none}
+.pe-mes{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px}
+.pe-mes b{flex:1;text-align:center;font-family:'Archivo',sans-serif;font-size:17px;font-weight:800;letter-spacing:-.03em}
+.pe-mes button{width:44px;height:44px;border-radius:13px;border:1px solid var(--bd);background:var(--sf);color:var(--tx);font-size:20px;line-height:1;cursor:pointer}
+.pe-mes button:disabled{opacity:.35;cursor:default}
+.pe-tot{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 10px}
+.pe-tot>div{background:var(--sf);border-radius:16px;padding:11px 13px;box-shadow:var(--sombra-c),0 0 0 1px var(--vidro-bd)}
+.pe-tot span{display:block;font-size:12px;font-weight:600;color:var(--tx2)}
+.pe-tot b{display:block;margin-top:2px;font:700 21px/1.2 'JetBrains Mono',monospace;letter-spacing:-.04em}
+.pe-mais{color:var(--ac)}
+.pe-menos{color:var(--amb)}
+.pe-nota{margin:0 0 10px;font-size:12.5px;line-height:1.45;color:var(--tx2)}
+.pe-fech{background:var(--sf);border-radius:18px;padding:14px;margin:0 0 10px;box-shadow:var(--sombra-c),0 0 0 1.5px var(--amb)}
+.pe-fech.ok{box-shadow:var(--sombra-c),0 0 0 1.5px var(--ac)}
+.pe-fech b{font-size:15px;font-weight:700}
+.pe-fech p{margin:4px 0 0;font-size:13px;line-height:1.45;color:var(--tx2);overflow-wrap:anywhere}
+.pe-bts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.pe-bts .btn-full{margin-top:0}
+.pe-dia{display:grid;grid-template-columns:34px 1fr auto;column-gap:10px;padding:10px 0;border-top:1px solid var(--bd)}
+.pe-dia:first-of-type{border-top:0}
+.pe-dia .d{text-align:center}
+.pe-dia .d b{display:block;font:700 15px/1.2 'JetBrains Mono',monospace}
+.pe-dia small{display:block;margin-top:2px;font-size:12px;font-weight:600;line-height:1.35;color:var(--tx2)}
+.pe-dia .t b{font:700 13.5px/1.35 'JetBrains Mono',monospace;letter-spacing:-.03em;word-spacing:-.05em}
+.pe-dia .v{text-align:right}
+.pe-dia .v b{font:700 14px/1.3 'JetBrains Mono',monospace;letter-spacing:-.03em}
+.pe-dia .v small,.pr-resumo b{font-family:'JetBrains Mono',monospace}
+.pe-dia small.pe-mais{color:var(--ac)}
+.pe-dia small.pe-menos{color:var(--amb)}
+.pe-dia.fraco{padding:7px 0}
+.pe-dia.fraco .d b{color:var(--tx3)}
+.pt-aviso{display:block;border:0;background:none;padding:7px 0 3px;font-family:inherit;font-size:12.5px;font-weight:700;line-height:1.35;text-align:left;color:var(--amb);cursor:pointer}
+.pr-resumo{display:grid;grid-template-columns:1fr auto;gap:7px 12px;font-size:13.5px;color:var(--tx2)}
+.pr-resumo b{color:var(--tx);text-align:right}
+.pr-resumo~div{margin-top:16px}
+.pr-quadro{position:relative;border:1px solid var(--bd);border-radius:14px;background:#fff;overflow:hidden}
+.pr-quadro canvas{display:block;width:100%;height:170px;touch-action:none}
+.pr-quadro span{position:absolute;inset:0;display:grid;place-items:center;color:#8A938E;font-size:14px;pointer-events:none}
+.pr-quadro.tem span{display:none}
+.pr-limpar{margin-top:8px;min-height:36px;padding:6px 14px;border-radius:10px;border:1px solid var(--bd);background:var(--sf2);color:var(--tx);font-family:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
 </style>
 </head>
 <body>
@@ -1329,19 +1374,26 @@ body:has(#pt-ov.open) .toast{top:calc(var(--safe-top) + 74px);bottom:auto}
       <div id="ab-recentes"></div>
     </div>
 
-    <!-- MEU PONTO: bater o ponto (selfie + localização) e as batidas dos últimos 7 dias -->
+    <!-- MEU PONTO: bater o ponto (selfie + localização), as batidas dos últimos 7 dias e o espelho do mês -->
     <div id="view-ponto" style="display:none">
       <div class="ms-volta"><button onclick="trocarView('mais')">‹ Mais</button><b>Meu ponto</b></div>
       <button class="bx-cta" onclick="pontoAbrir()"><span aria-hidden="true">🤳</span><span>Bater ponto<small>Selfie e localização na hora</small></span></button>
-      <div class="alert">🕐 A hora que vale é a do servidor. A selfie e a localização ficam gravadas com cada batida e só o escritório vê. Esqueceu de bater ou bateu errado? Fale com o escritório: o ajuste é feito no NexoPonto.</div>
-      <div id="pt-lista"></div>
+      <div class="pt-abas" role="tablist" aria-label="Meu ponto">
+        <button type="button" role="tab" id="pt-ab-batidas" aria-controls="pt-bl-batidas" aria-selected="true" onclick="pontoAba('batidas')">Batidas</button>
+        <button type="button" role="tab" id="pt-ab-mes" aria-controls="pt-bl-mes" aria-selected="false" onclick="pontoAba('mes')">Espelho do mês<i id="pt-ab-novo" hidden></i></button>
+      </div>
+      <div id="pt-bl-batidas" role="tabpanel" aria-labelledby="pt-ab-batidas">
+        <div class="alert">🕐 A hora que vale é a do servidor. A selfie e a localização ficam gravadas com cada batida e só o escritório vê. Esqueceu de bater ou bateu errado? Fale com o escritório: o ajuste é feito no NexoPonto.</div>
+        <div id="pt-lista"></div>
+      </div>
+      <div id="pt-bl-mes" role="tabpanel" aria-labelledby="pt-ab-mes" hidden></div>
     </div>
 
     <!-- MAIS: o que não é do dia a dia -->
     <div id="view-mais" style="display:none">
       <div class="ms-perfil"><span class="ms-av" id="ms-av">–</span><div><b id="ms-nome">—</b><span>Técnico de campo</span></div></div>
       <div class="ms-grupo">
-        <button class="ms-it" onclick="trocarView('ponto')"><span class="ms-ic verde"><svg class="ic"><use href="#i-relogio"/></svg></span><div><b>Meu ponto</b><small>Bater ponto e ver as batidas</small></div><span class="ms-bd" id="ms-bd-ponto" style="display:none"></span><svg class="ic"><use href="#i-seta"/></svg></button>
+        <button class="ms-it" onclick="trocarView('ponto')"><span class="ms-ic verde"><svg class="ic"><use href="#i-relogio"/></svg></span><div><b>Meu ponto</b><small>Bater ponto, espelho do mês e banco de horas</small></div><span class="ms-bd" id="ms-bd-ponto" style="display:none"></span><svg class="ic"><use href="#i-seta"/></svg></button>
         <button class="ms-it" onclick="trocarView('os')"><span class="ms-ic verde"><svg class="ic"><use href="#i-lista"/></svg></span><div><b>Minhas OS</b><small>Abertas, reagendadas e finalizadas</small></div><span class="ms-bd" id="ms-bd-os" style="display:none"></span><svg class="ic"><use href="#i-seta"/></svg></button>
         <button class="ms-it" onclick="trocarView('rede')"><span class="ms-ic azul"><svg class="ic"><use href="#i-cto"/></svg></span><div><b>CTOs por perto</b><small>Portas livres, sinal e clientes</small></div><svg class="ic"><use href="#i-seta"/></svg></button>
         <button class="ms-it" onclick="trocarView('veiculo')"><span class="ms-ic amb"><svg class="ic"><use href="#i-veiculo"/></svg></span><div><b>Veículo</b><small>Abastecimento do carro</small></div><svg class="ic"><use href="#i-seta"/></svg></button>
@@ -1533,6 +1585,33 @@ body:has(#pt-ov.open) .toast{top:calc(var(--safe-top) + 74px);bottom:auto}
       <button class="btn-full" id="ab-ok" style="background:var(--ac);color:#fff" onclick="confirmarAbastecer()" disabled>Lançar abastecimento</button>
       <div class="bx-falta" id="ab-falta"></div>
       <button class="btn-full btn-ghost" onclick="fecharAbastecer()" style="margin-top:6px">Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: RESPOSTA DO MÊS FECHADO (MEU PONTO) -->
+<div class="ov" id="ov-pt-resp" onclick="if(event.target===this)espelhoRespFechar()">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="pr-titulo">
+    <div class="sheet-handle"></div>
+    <button class="sheet-close" onclick="espelhoRespFechar()" aria-label="Fechar">✕</button>
+    <div class="sheet-head">
+      <div class="sheet-title" id="pr-titulo"></div>
+      <div class="sheet-sub" id="pr-sub"></div>
+    </div>
+    <div class="sheet-body">
+      <div class="pr-resumo" id="pr-resumo"></div>
+      <div id="pr-assina">
+        <label class="flabel">Sua assinatura</label>
+        <div class="pr-quadro" id="pr-quadro"><canvas id="pr-canvas" aria-label="Quadro para assinar com o dedo"></canvas><span>Assine aqui com o dedo</span></div>
+        <button type="button" class="pr-limpar" onclick="espelhoRespLimpar()">Limpar</button>
+      </div>
+      <div id="pr-motivo">
+        <label class="flabel" for="pr-texto">Conte ao escritório</label>
+        <textarea class="finput" id="pr-texto" rows="4" maxlength="1000" placeholder="Ex.: dia 12 eu saí às 18:30 e está 17:30"></textarea>
+      </div>
+      <div class="alert red" id="pr-erro" role="alert" style="margin:12px 0 0" hidden></div>
+      <button class="btn-full btn-green" id="pr-ok" onclick="espelhoRespEnviar()"></button>
+      <button class="btn-full btn-ghost" onclick="espelhoRespFechar()" style="margin-top:6px">Cancelar</button>
     </div>
   </div>
 </div>
@@ -2598,6 +2677,7 @@ async function atualizar(manual=false, smart=false){
   render();
   renderMeuEstoque();
   if(_view==='veiculo') carregarFrotaCampo(true);
+  if(_view==='ponto' && manual){ pontoCarregar(true); espelhoCarregar(true); }
   // Na tela Hoje, re-renderiza (sem recalcular, só atualiza status); sem rota, monta uma
   if(_view==='rota'){ _renderRota(); _hjAutoRota(); } else _hjCabecalho();
   if(_view==='mais') renderMais();
@@ -2933,7 +3013,7 @@ function trocarView(v){
   if(v==='mapa') iniciarTelaMapa();
   if(v==='rede') iniciarTelaRede();
   if(v==='veiculo') carregarFrotaCampo();
-  if(v==='ponto') pontoCarregar(true);
+  if(v==='ponto'){ pontoCarregar(true); espelhoCarregar(); }
   if(v==='mais') renderMais();
 }
 
@@ -7774,8 +7854,8 @@ function _ptItens(){
 }
 const _ptDoDia = dia => _ptItens().filter(b => b.data === dia).sort((a, b) => a.hora.localeCompare(b.hora));
 function pontoPintar(){
-  _ptPintarHoje(); _ptPintarLista();
-  const bd = $('ms-bd-ponto'); if(bd){ const n = PT.fila.length; bd.textContent = n; bd.style.display = n ? '' : 'none'; }
+  _ptPintarHoje(); _ptPintarLista(); _pePintar();
+  const bd = $('ms-bd-ponto'); if(bd){ const n = PT.fila.length + _peSemResposta().length; bd.textContent = n; bd.style.display = n ? '' : 'none'; }
 }
 function _ptPintarHoje(){
   const el = $('pt-hoje'); if(!el) return;
@@ -7783,10 +7863,11 @@ function _ptPintarHoje(){
   const hj = _ptDoDia(_ptDia()), n = hj.length;
   const marcas = hj.map((b, i) => `<span class="pt-marca${b.fila ? ' fila' : b.offline ? ' off' : ''}" title="${_ptTipo(i)}${b.fila ? ' · esperando internet' : b.offline ? ' · feita sem internet' : ''}">${b.fila ? '⏳ ' : ''}${_escR(b.hora.slice(0, 5))}</span>`).join('');
   const sub = n ? '' : (PT.carregando && !PT.carregado ? 'Conferindo suas batidas…' : 'Você ainda não bateu o ponto hoje.');
-  const nf = PT.fila.length;
+  const nf = PT.fila.length, fechados = _peSemResposta();
+  const aviso = fechados.length ? `<button type="button" class="pt-aviso" onclick="espelhoAbrir(0)">${_escR(_peNomeMes(fechados[0].mes, false))} foi fechado: confira seu ponto ›</button>` : '';
   el.hidden = false;
   el.innerHTML = `<span class="pt-hoje-ic">${_ic('relogio')}</span>
-    <span class="pt-hoje-tx"><b>Ponto de hoje</b>${sub ? `<small>${sub}</small>` : ''}${n ? `<span class="pt-marcas">${marcas}</span>` : ''}${nf ? `<small class="alerta">${nf === 1 ? '1 batida esperando internet' : nf + ' batidas esperando internet'}</small>` : ''}</span>
+    <span class="pt-hoje-tx"><b>Ponto de hoje</b>${sub ? `<small>${sub}</small>` : ''}${n ? `<span class="pt-marcas">${marcas}</span>` : ''}${nf ? `<small class="alerta">${nf === 1 ? '1 batida esperando internet' : nf + ' batidas esperando internet'}</small>` : ''}${aviso}</span>
     <button type="button" class="pt-bater" onclick="pontoAbrir()">Bater ${_ptTipo(n) === 'Entrada' ? 'entrada' : 'saída'}</button>`;
 }
 function _ptNomeDia(dia){
@@ -8046,12 +8127,256 @@ async function pontoDescartar(id){
   if(!confirm(`Descartar a batida das ${_ptHora(new Date(it.em_aparelho))} guardada no aparelho? Ela não vai para o escritório.`)) return;
   await PTDB.tirar(id); await _ptFilaLer(); pontoPintar();
 }
-function pontoIniciar(){ pontoCarregar(true).then(() => pontoFilaEnviar(true)); }
+/* ---- espelho do mês: o cartão de ponto do NexoPonto, só do próprio técnico ----
+   O escritório liga o técnico a um funcionário do NexoPonto, e a função ponto_meu_ponto devolve só
+   os dados dele. A conta é a mesma do escritório (/ponto-nucleo.js), então os números batem.
+   Batida que o escritório ainda não importou entra na conta e aparece marcada no dia.
+   Mês fechado: o técnico responde "está certo" (com assinatura) ou "não confere" (com o motivo), e a
+   resposta aparece no Fechamento do NexoPonto. */
+const PE_DIAS = 62;                         // batidas que o servidor devolve de uma vez
+const PE_ASSINA_MAX = 80000;                // tamanho da assinatura que o servidor aceita
+const PE_AVISO_MS = 60 * 864e5;             // fechamento mais antigo que isso não chama a atenção
+const PE = { aba: 'batidas', vinculos: null, batidas: [], em: 0, guardado: false, carregando: false, erro: '', erroConta: '', empresa: '', mes: '', resp: null };
+
+let _peConta = null;
+function _peAbrirConta(){
+  return _peConta || (_peConta = new Promise((ok, falha) => {
+    const s = document.createElement('script');
+    s.src = '/ponto-nucleo.js';
+    s.onload = () => {
+      if(!window.PontoNucleo){ _peConta = null; falha(new Error('conta indisponível')); return; }
+      // a data e a hora do ponto são as de Fortaleza, mesmo com o celular em outro fuso
+      PontoNucleo.usarRelogio(() => new Date(new Date().toLocaleString('sv-SE', { timeZone: PT_TZ }).replace(' ', 'T')));
+      ok(PontoNucleo);
+    };
+    s.onerror = () => { _peConta = null; s.remove(); falha(new Error('sem internet')); };
+    document.head.appendChild(s);
+  }));
+}
+const _peNomeMes = (mes, ano = true) => {
+  const t = new Date(mes + '-15T12:00:00').toLocaleDateString('pt-BR', { month: 'long', ...(ano ? { year: 'numeric' } : {}) });
+  return t[0].toUpperCase() + t.slice(1);
+};
+const _peQuando = em => new Date(em).toLocaleString('pt-BR', { timeZone: PT_TZ, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', ' às');
+const _peVinculo = () => (PE.vinculos || []).find(v => v.empresa === PE.empresa) || (PE.vinculos || [])[0];
+const _peFechado = (v, mes) => v.closed[mes] && v.closed[mes].people.length ? v.closed[mes] : null;
+// a resposta só vale para o fechamento em que foi dada: se o escritório reabrir e fechar de novo, pergunta outra vez
+const _peResposta = (v, mes) => v.conferencias.filter(f => f.mes === mes && f.fechado_em === v.closed[mes].at).pop();
+function _peSemResposta(){
+  const desde = new Date(Date.now() - PE_AVISO_MS).toISOString();
+  return (PE.vinculos || []).flatMap(v => Object.keys(v.closed)
+    .filter(mes => _peFechado(v, mes) && v.closed[mes].at > desde && !_peResposta(v, mes)).map(mes => ({ empresa: v.empresa, mes })))
+    .sort((a, b) => b.mes.localeCompare(a.mes));
+}
+
+async function espelhoCarregar(forcar){
+  if(!_tec || PE.carregando) return;
+  if(!forcar && PE.vinculos && !PE.guardado && Date.now() - PE.em < 60000){ pontoPintar(); return; }
+  const ger = PT.geracao, pedir = (nome, args) => _comPrazo(sb.rpc(nome, args), 20000).catch(e => ({ error: e }));
+  PE.carregando = true; pontoPintar();
+  const [meu, bat] = await Promise.all([pedir('ponto_meu_ponto'), pedir('ponto_minhas_batidas', { p_dias: PE_DIAS })]);
+  if(ger !== PT.geracao) return;                                            // saiu da conta no meio
+  const erro = meu.error || bat.error;
+  if(!erro){
+    PE.vinculos = (meu.data || []).filter(v => v.pessoa);
+    PE.batidas = (bat.data || []).map(b => ({ id: b.id, data: b.data, hora: b.hora }));
+    PE.em = Date.now(); PE.guardado = false; PE.erro = '';
+    MTDB.gravar('espelho', { em: PE.em, vinculos: PE.vinculos, batidas: PE.batidas });   // para abrir sem sinal
+  } else {
+    if(!PE.vinculos){
+      const g = await MTDB.ler('espelho');
+      if(ger !== PT.geracao) return;
+      if(g){ PE.vinculos = g.vinculos; PE.batidas = g.batidas; PE.em = g.em; }
+    }
+    PE.guardado = !!PE.vinculos;
+    PE.erro = _ehErroDeRede(erro) ? 'Sem internet.' : (erro.message || 'Não foi possível carregar o espelho.');
+  }
+  PE.carregando = false;
+  pontoPintar();
+}
+
+/* a conta do mês: os dias, os totais e as batidas do técnico que ficaram fora do espelho */
+function _peCalcular(N, v, mes){
+  const base = { id: v.empresa, name: v.nome, people: [v.pessoa], shifts: v.shifts, scales: v.scales, settings: v.settings, holidays: v.holidays || [], nacionais: v.nacionais,
+    leaves: v.leaves, movements: v.movements, entries: v.entries, closed: v.closed, original: [], imports: [], costs: [], departments: [],
+    movitecLinks: { ['movitec:' + _tec.id]: { id: v.pessoa.id } } };
+  const c = N.comBatidas(base, PE.batidas.map(b => ({ ...b, tecnico_id: _tec.id })));
+  const hoje = _ptDia(), fim = [N.monthDays(mes).at(-1), hoje].sort()[0];
+  const linhas = N.rows(c, v.pessoa, mes).filter(r => r.d <= hoje);
+  const horas = d => (c.entries[N.key(v.pessoa, d)] || {}).times || [];
+  const fora = new Map();
+  for(const b of PE.batidas){
+    const h = b.hora.slice(0, 5);
+    if(b.data.slice(0, 7) !== mes || horas(b.data).includes(h) || horas(N.plus(b.data, -1)).includes(h)) continue;   // a saída da madrugada fica no dia anterior
+    fora.set(b.data, [...(fora.get(b.data) || []), h].sort());
+  }
+  const resumo = { trabalhadas: N.sum(linhas, 'worked'), extras: N.sum(linhas, 'extra'), debitos: N.sum(linhas, 'debit'), saldo: N.sum(linhas, 'balance'),
+    banco: N.sum(N.extrato(c, v.pessoa).filter(a => a.d <= fim), 'value') };
+  const esperando = new Set(linhas.map(r => r.d).filter(d => c.entries[N.key(v.pessoa, d)] !== base.entries[N.key(v.pessoa, d)]));
+  return { linhas, resumo, fora, esperando };
+}
+
+function _pePintar(){
+  const sem = _peSemResposta(), novo = $('pt-ab-novo');
+  if(novo) novo.hidden = !sem.length;
+  const el = $('pt-bl-mes'); if(!el || el.hidden) return;
+  const girando = '<div class="empty"><span class="hj-girando"></span></div>';
+  const denovo = '<button type="button" class="btn-full btn-ghost" onclick="espelhoDeNovo()">Tentar de novo</button>';
+  if(!PE.vinculos){ el.innerHTML = PE.erro ? `<div class="alert warn">${_escR(PE.erro)}</div>${denovo}` : girando; return; }
+  const topo = PE.erro ? `<div class="alert warn">${_escR(PE.erro)} Este é o espelho de ${_escR(_peQuando(PE.em))}.</div>` : '';
+  if(!PE.vinculos.length){
+    el.innerHTML = topo + '<div class="empty"><div class="empty-ico">🗓️</div>O escritório ainda não ligou você a um funcionário no NexoPonto.<br>Peça para ele fazer essa ligação. Suas batidas já estão guardadas.</div>';
+    return;
+  }
+  const N = window.PontoNucleo;
+  if(!N){
+    el.innerHTML = PE.erroConta ? `<div class="alert warn">${_escR(PE.erroConta)}</div>${denovo}` : girando;
+    if(!PE.erroConta) _peAbrirConta().then(_pePintar, () => { PE.erroConta = 'Não deu para montar o espelho sem internet.'; _pePintar(); });
+    return;
+  }
+  const v = _peVinculo(), atual = _ptDia().slice(0, 7);
+  const primeiro = [atual, ...Object.keys(v.entries).map(k => k.slice(-10, -3)), ...Object.keys(v.closed), ...PE.batidas.map(b => b.data.slice(0, 7))].sort()[0];
+  if(!PE.mes || PE.mes > atual || PE.mes < primeiro) PE.mes = atual;
+  const mes = PE.mes;
+  let conta;
+  try{ conta = _peCalcular(N, v, mes); }
+  catch(e){ el.innerHTML = topo + `<div class="alert red">Não deu para montar o espelho: ${_escR(e.message)}</div>`; return; }
+  const { linhas, resumo } = conta;
+  const total = (nome, valor, cor = '') => `<div><span>${nome}</span><b class="${cor}">${valor}</b></div>`;
+  el.innerHTML = topo +
+    (PE.vinculos.length > 1 ? `<label class="flabel" for="pe-empresa">Empresa</label><select class="finput" id="pe-empresa" onchange="espelhoEmpresa(this.value)" style="margin-bottom:12px">${PE.vinculos.map(x =>
+      `<option value="${_escR(x.empresa)}"${x === v ? ' selected' : ''}>${_escR(x.nome)}</option>`).join('')}</select>` : '') +
+    `<div class="pe-mes"><button type="button" onclick="espelhoMes(-1)" aria-label="Mês anterior"${mes <= primeiro ? ' disabled' : ''}>‹</button><b>${_escR(_peNomeMes(mes))}</b>
+      <button type="button" onclick="espelhoMes(1)" aria-label="Próximo mês"${mes >= atual ? ' disabled' : ''}>›</button></div>` +
+    `<div class="pe-tot">${total('Trabalhadas', N.hm(resumo.trabalhadas))}${total('Horas extras', N.hm(resumo.extras), resumo.extras ? 'pe-mais' : '')}${
+      total('Débitos', N.hm(resumo.debitos), resumo.debitos ? 'pe-menos' : '')}${
+      total(mes === atual ? 'Banco de horas hoje' : 'Banco no fim do mês', N.hm(resumo.banco, true), resumo.banco > 0 ? 'pe-mais' : resumo.banco < 0 ? 'pe-menos' : '')}</div>` +
+    _peCartao(v, mes, atual) +
+    (linhas.length ? `<div class="pt-dia">${linhas.slice().reverse().map(r => _peLinha(N, r, conta)).join('')}</div>`
+      : '<div class="empty"><div class="empty-ico">🗓️</div>Nenhum dia neste mês.</div>');
+}
+function _peCartao(v, mes, atual){
+  const f = _peFechado(v, mes);
+  if(!f) return `<p class="pe-nota">${mes === atual ? 'Mês em andamento: os números mudam a cada batida e com os ajustes do escritório.' : 'O escritório ainda não fechou este mês.'}</p>`;
+  const r = _peResposta(v, mes), nome = _peNomeMes(mes, false);
+  if(!r) return `<div class="pe-fech"><b>${nome} foi fechado pelo escritório</b><p>Confira os dias e diga se está certo.</p>
+    <div class="pe-bts"><button type="button" class="btn-full btn-green" onclick="espelhoResposta('ciente')">Está certo</button><button type="button" class="btn-full btn-ghost" onclick="espelhoResposta('contestou')">Não confere</button></div></div>`;
+  if(r.tipo === 'ciente') return `<div class="pe-fech ok"><b>✓ Você confirmou este mês</b><p>Assinado em ${_escR(_peQuando(r.em))}.</p></div>`;
+  return `<div class="pe-fech"><b>Você avisou que não confere</b><p>“${_escR(r.texto)}”</p><p>Enviado em ${_escR(_peQuando(r.em))}. O escritório vê o aviso no fechamento.</p>
+    <button type="button" class="btn-full btn-ghost" onclick="espelhoResposta('ciente')">Já resolvemos, está certo</button></div>`;
+}
+function _peLinha(N, r, { fora, esperando }){
+  const motivo = r.entry.reason || (r.leave && r.leave.name) || (r.holiday && r.holiday.name) || '';
+  const parado = !r.ts.length && !r.debit && !r.adjust;
+  let texto = r.status;
+  if(r.future) texto = 'Nenhuma batida ainda';                              // só o dia de hoje chega aqui
+  else if(r.entry.minuteReview) texto = 'Duas batidas no mesmo minuto';
+  else if(r.pending) texto = 'Falta uma batida';
+  else if(r.debit){ const o = N.ocorrencia(r); texto = o[0].toUpperCase() + o.slice(1); }
+  else if(motivo && (r.leave || r.holiday || r.adjust)) texto += ': ' + motivo;
+  const notas = [];
+  if(esperando.has(r.d)) notas.push('⏳ O escritório ainda não importou');
+  if(r.entry.edited) notas.push('Ajustado pelo escritório' + (motivo && !texto.includes(motivo) ? ': ' + motivo : ''));
+  if(fora.has(r.d)){ const h = fora.get(r.d); notas.push(h.length === 1 ? `Sua batida das ${h[0]} não está no espelho` : `Suas batidas das ${h.join(', ')} não estão no espelho`); }
+  const valor = r.pending ? '—' : N.hm(r.worked);
+  const saldo = r.extra ? `<small class="pe-mais">${N.hm(r.extra, true)}</small>` : r.debit ? `<small class="pe-menos">${N.hm(-r.debit)}</small>` : '';
+  return `<div class="pe-dia${parado ? ' fraco' : ''}"><span class="d"><b>${r.d.slice(8)}</b><small>${N.weekday[N.week(r.d)].toLowerCase()}</small></span>
+    <span class="t">${r.ts.length ? `<b>${r.ts.map(_escR).join(' ')}</b>` : ''}<small class="${r.debit || r.pending ? 'pe-menos' : ''}">${_escR(texto)}</small>${notas.map(n => `<small>${_escR(n)}</small>`).join('')}</span>
+    <span class="v">${parado ? '' : `<b>${valor}</b>${saldo}`}</span></div>`;
+}
+function pontoAba(aba){
+  PE.aba = aba;
+  for(const a of ['batidas', 'mes']){ $('pt-ab-' + a).setAttribute('aria-selected', String(a === aba)); $('pt-bl-' + a).hidden = a !== aba; }
+  if(aba === 'mes') espelhoCarregar(); else pontoPintar();
+}
+function espelhoMes(n){ PE.mes = PontoNucleo.monthAdd(PE.mes, n); _pePintar(); }
+function espelhoEmpresa(id){ PE.empresa = id; PE.mes = ''; _pePintar(); }
+function espelhoDeNovo(){ PE.erroConta = ''; espelhoCarregar(true); }
+// do aviso na tela Hoje: abre direto o mês que espera resposta
+function espelhoAbrir(i){
+  const p = _peSemResposta()[i]; if(!p) return;
+  PE.empresa = p.empresa; PE.mes = p.mes;
+  trocarView('ponto'); pontoAba('mes');
+}
+
+/* resposta do mês fechado */
+function _quadroAssinatura(canvas, aoMudar){
+  const r = canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1, ctx = canvas.getContext('2d');
+  canvas.width = Math.round(r.width * dpr); canvas.height = Math.round(r.height * dpr);
+  ctx.scale(dpr, dpr);
+  let antes = null, traco = 0;
+  const onde = e => { const q = canvas.getBoundingClientRect(); return { x: e.clientX - q.left, y: e.clientY - q.top }; };
+  const limpar = () => { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, r.width, r.height); traco = 0; aoMudar(false); };
+  canvas.onpointerdown = e => { e.preventDefault(); canvas.setPointerCapture(e.pointerId); antes = onde(e); };
+  canvas.onpointermove = e => {
+    if(!antes) return;
+    e.preventDefault();
+    const p = onde(e);
+    ctx.lineWidth = 2.4; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#111';
+    ctx.beginPath(); ctx.moveTo(antes.x, antes.y); ctx.lineTo(p.x, p.y); ctx.stroke();
+    traco += Math.hypot(p.x - antes.x, p.y - antes.y); antes = p;
+    aoMudar(traco > 40);                                                    // um toque sem querer não é assinatura
+  };
+  canvas.onpointerup = canvas.onpointercancel = () => { antes = null; };
+  limpar();
+  return { limpar, tem: () => traco > 40,
+    // reduz até caber no tamanho que o servidor aceita
+    png: () => {
+      for(const largura of [640, 420, 300]){
+        const k = Math.min(1, largura / canvas.width), t = document.createElement('canvas');
+        t.width = Math.round(canvas.width * k); t.height = Math.round(canvas.height * k);
+        t.getContext('2d').drawImage(canvas, 0, 0, t.width, t.height);
+        const url = t.toDataURL('image/png');
+        if(url.length <= PE_ASSINA_MAX) return url;
+      }
+      return null;
+    } };
+}
+function espelhoResposta(tipo){
+  const v = _peVinculo(), N = window.PontoNucleo, f = v && _peFechado(v, PE.mes);
+  if(!N || !f) return;
+  const { resumo } = _peCalcular(N, v, PE.mes), certo = tipo === 'ciente';
+  PE.resp = { tipo, empresa: v.empresa, mes: PE.mes, fechado: f.at, resumo, enviando: false, quadro: null };
+  $('pr-titulo').textContent = certo ? 'Confirmar o ponto' : 'O que não confere?';
+  $('pr-sub').textContent = _peNomeMes(PE.mes).toUpperCase();
+  $('pr-resumo').innerHTML = [['Horas trabalhadas', N.hm(resumo.trabalhadas)], ['Horas extras', N.hm(resumo.extras)], ['Débitos', N.hm(resumo.debitos)], ['Banco de horas no fim do mês', N.hm(resumo.banco, true)]]
+    .map(([n, h]) => `<span>${n}</span><b>${h}</b>`).join('');
+  $('pr-assina').hidden = !certo; $('pr-motivo').hidden = certo;
+  $('pr-texto').value = ''; $('pr-erro').hidden = true;
+  const ok = $('pr-ok'); ok.disabled = false; ok.textContent = certo ? 'Assinar e confirmar' : 'Enviar ao escritório';
+  $('ov-pt-resp').classList.add('open');
+  $('ov-pt-resp').querySelector('.sheet').scrollTop = 0;
+  if(certo) PE.resp.quadro = _quadroAssinatura($('pr-canvas'), tem => { $('pr-quadro').classList.toggle('tem', tem); if(tem) $('pr-erro').hidden = true; });
+}
+function espelhoRespLimpar(){ if(PE.resp && PE.resp.quadro) PE.resp.quadro.limpar(); }
+function espelhoRespFechar(){ if(PE.resp && PE.resp.enviando) return; PE.resp = null; $('ov-pt-resp').classList.remove('open'); }
+async function espelhoRespEnviar(){
+  const p = PE.resp; if(!p || p.enviando) return;
+  const texto = $('pr-texto').value.trim(), caixa = $('pr-erro'), ok = $('pr-ok'), rotulo = ok.textContent;
+  const recusar = m => { caixa.textContent = m; caixa.hidden = false; caixa.scrollIntoView({ block: 'nearest' }); };
+  if(p.tipo === 'ciente' && !p.quadro.tem()) return recusar('Assine no quadro com o dedo para confirmar.');
+  if(p.tipo === 'contestou' && texto.length < 3) return recusar('Conte o que não confere: o dia e o que está errado.');
+  const assinatura = p.tipo === 'ciente' ? p.quadro.png() : null;
+  if(p.tipo === 'ciente' && !assinatura) return recusar('A assinatura ficou grande demais. Limpe o quadro e assine de novo.');
+  p.enviando = true; caixa.hidden = true; ok.disabled = true; ok.textContent = 'Enviando…';
+  const r = await _comPrazo(sb.rpc('ponto_conferir_mes', { p_empresa: p.empresa, p_mes: p.mes, p_fechado_em: p.fechado, p_tipo: p.tipo, p_resumo: p.resumo,
+    p_texto: p.tipo === 'contestou' ? texto : null, p_assinatura: assinatura, p_aparelho: _ptAparelho() }), 20000).catch(e => ({ error: e }));
+  if(PE.resp !== p) return;                                                 // saiu da conta no meio
+  p.enviando = false; ok.disabled = false; ok.textContent = rotulo;
+  if(r.error) return recusar(_ehErroDeRede(r.error) ? 'Sem internet. Sua resposta não foi enviada: tente de novo quando o sinal voltar.' : (r.error.message || 'Não deu para enviar. Tente de novo.'));
+  espelhoRespFechar();
+  toast(p.tipo === 'ciente' ? '✓ Ponto confirmado' : '✓ Aviso enviado ao escritório', 3500);
+  await espelhoCarregar(true);
+}
+
+function pontoIniciar(){ pontoCarregar(true).then(() => pontoFilaEnviar(true)); espelhoCarregar(true); }
 // saiu da conta: nada do técnico anterior fica na tela (as batidas guardadas continuam no aparelho, só dele)
 function pontoZerar(){
   if(_pt) _ptFecharOv();
   PT.geracao++;                               // o que ainda estiver carregando ou subindo não pinta nem grava mais nada
   PT.lista = []; PT.fila = []; PT.carregado = false; PT.carregando = false; PT.enviando = false; PT.erro = '';
+  PE.resp = null; $('ov-pt-resp').classList.remove('open');
+  Object.assign(PE, { vinculos: null, batidas: [], em: 0, guardado: false, carregando: false, erro: '', empresa: '', mes: '' });
   pontoPintar();
 }
 // antes de sair da conta: com sinal, sobe o que ficou guardado; o que sobrar fica para quando ele entrar de novo

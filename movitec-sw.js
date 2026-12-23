@@ -21,9 +21,9 @@
 
    Notificações: o servidor só manda o que o técnico precisa saber (e só o
    número da OS); aqui SEMPRE aparece uma notificação para cada envio. */
-const VERSAO = 'movitec-v3';
+const VERSAO = 'movitec-v4';
 const PAGINA = '/campo.html';
-const LOCAIS = ['/campo.html', '/inatividade.js', '/movitec-favicon.svg', '/movitec-icon.svg', '/movitec-icon-32.png', '/movitec-icon-180.png',
+const LOCAIS = ['/campo.html', '/inatividade.js', '/ponto-nucleo.js', '/movitec-favicon.svg', '/movitec-icon.svg', '/movitec-icon-32.png', '/movitec-icon-180.png',
   '/movitec.webmanifest', '/movitec-icon-192.png', '/movitec-icon-512.png', '/movitec-icon-maskable-512.png', '/movitec-badge-96.png'];
 const FONTES_CSS = 'https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap';
 const EXTERNOS = [
