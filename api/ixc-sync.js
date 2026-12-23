@@ -424,7 +424,7 @@ async function rodarPagar(cfg, prazo, { manual = null } = {}) {
   // modo ativo: depois da leitura automática, vai ao IXC o que estiver pronto
   let envio = null;
   if (modo === 'ativo' && resultado.ok && !manual) {
-    try { envio = await rodarEnvioPagar(io, { modo, lote: cfg.pagar_envio_lote || 10, ate: prazo - 3e3, agora: new Date() }); }
+    try { envio = await rodarEnvioPagar(io, { modo, partes: cfg.pagar_partes === true, lote: cfg.pagar_envio_lote || 10, ate: prazo - 3e3, agora: new Date() }); }
     catch (err) { envio = { ok: false, em: new Date().toISOString(), erro: semDadosDoCliente(err.message || err) }; }
     if (!envio.ok) console.error('[ixc-sync] envio do contas a pagar:', envio.erro);
   }
@@ -940,7 +940,7 @@ async function handler(req, res) {
           if (!lido || !lido.ok) throw new Error('não deu para ler o contas a pagar do IXC agora: nada foi enviado');
         }
         r = await enviarUm(ioPagar(prazo), { lancamento_id: b.lancamento_id, operacao: String(b.operacao || '') },
-          { modo: cfg.pagar_modo, quem: quem.nome, agora: new Date(agora), ate: prazo });
+          { modo: cfg.pagar_modo, partes: cfg.pagar_partes === true, quem: quem.nome, agora: new Date(agora), ate: prazo });
       } catch (err) { erro = semDadosDoCliente(err.message || err); }
       // solta a trava antes de responder (a função pode ser congelada logo depois da resposta)
       await sb('ixc_sync_config?id=eq.1', { method: 'PATCH', prefer: 'return=minimal', body: { pagar_rodando_desde: null } }).catch(() => null);

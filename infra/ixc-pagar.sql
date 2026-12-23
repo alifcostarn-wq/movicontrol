@@ -118,6 +118,8 @@ comment on table public.ixc_depara_contas is 'Banco do MoviOne -> conta de pagam
 
 -- ---------- configuração ----------
 alter table public.ixc_sync_config add column if not exists pagar_modo text not null default 'desligado';
+-- desde quando o envio automático vale (o resto do envio está em ixc-pagar-envio.sql)
+alter table public.ixc_sync_config add column if not exists pagar_envio_desde timestamptz;
 alter table public.ixc_sync_config add column if not exists pagar_desde date not null default date '2026-01-01';
 alter table public.ixc_sync_config add column if not exists pagar_em timestamptz;
 alter table public.ixc_sync_config add column if not exists pagar_resultado jsonb;
@@ -187,7 +189,10 @@ language sql stable set search_path = public as $$
   where l.tipo = 'pagar' and not l.deletado and l.parcial_de is null
     and coalesce(l.status, '') <> 'Cancelado' and not coalesce(l.cancelado, false)
     and l.data >= p_desde
-    and coalesce(l.historico, '') !~* '^\s*(juros|multa)\s+ref'
+    -- juros e multa separados na hora de pagar: antes do envio automático iam dentro da baixa
+    -- à mão no IXC (não são título); desde o início dele, cada um é uma conta lá
+    and (coalesce(l.historico, '') !~* '^\s*(juros|multa)\s+ref'
+         or l.created_at >= (select c.pagar_envio_desde from ixc_sync_config c where c.id = 1))
 $$;
 
 -- Títulos do IXC que contam: não cancelados, não previsão, ainda no IXC.

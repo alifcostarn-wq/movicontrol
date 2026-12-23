@@ -24,6 +24,9 @@ alter table public.ixc_contas_bancarias add column if not exists id_planejamento
 alter table public.ixc_sync_config add column if not exists pagar_envio_desde timestamptz;
 alter table public.ixc_sync_config add column if not exists pagar_envio_dias integer not null default 35;
 alter table public.ixc_sync_config add column if not exists pagar_envio_lote integer not null default 10;
+-- pagamento em partes, conta que mudou de valor e estorno de uma parte: ligado, o MoviOne
+-- faz no IXC; desligado, a fila mostra como "à mão"
+alter table public.ixc_sync_config add column if not exists pagar_partes boolean not null default false;
 alter table public.ixc_sync_config add column if not exists pagar_envio_em timestamptz;
 alter table public.ixc_sync_config add column if not exists pagar_envio_resultado jsonb;
 
@@ -162,6 +165,13 @@ language sql immutable set search_path = public as $$
                1 - p_nota, abs(p_valor_mov - p_valor_ixc), abs(p_data_mov - p_data_ixc)]::numeric[]
 $$;
 
+-- valor em reais, para os textos da fila
+create or replace function public.ixc_pagar_rs(p_valor numeric)
+returns text
+language sql immutable set search_path = public as $$
+  select 'R$ ' || translate(to_char(coalesce(p_valor, 0), 'FM999,999,999,990.00'), ',.', '.,')
+$$;
+
 -- ======================= parte 9: a fila (o que mandar) ======================
 -- Uma linha por operação, com o grupo:
 --   pronto    pode ir ao IXC (no teste, pelo botão; no ativo, sozinho)
@@ -185,7 +195,7 @@ language sql stable security definer set search_path = public as $$
     -- sem início gravado (modo teste), vale o começo de hoje (horário de Fortaleza)
     select coalesce(c.pagar_desde, date '2026-01-01') as desde,
            coalesce(c.pagar_envio_desde, date_trunc('day', now() at time zone 'America/Fortaleza') at time zone 'America/Fortaleza') as inicio,
-           coalesce(c.pagar_envio_dias, 35) as dias,
+           coalesce(c.pagar_envio_dias, 35) as dias, c.pagar_partes as partes,
            (now() at time zone 'America/Fortaleza')::date as hoje
     from ixc_sync_config c where c.id = 1
   ),
@@ -202,16 +212,19 @@ language sql stable security definer set search_path = public as $$
            coalesce(l.pago, 0) as pago,
            round(coalesce(nullif(l.valor_total_titulo, 0),
                  case when l.status = 'Pago' then coalesce(l.pago, 0) else coalesce(l.a_pagar, 0) end + coalesce(fi.pago, 0)), 2) as valor,
-           (coalesce(l.parcial, false) or fi.pai is not null) as parcial,
            (l.deletado or coalesce(l.cancelado, false) or coalesce(l.status, '') = 'Cancelado') as fora,
-           (l.rec_group_id is not null) as mensal
+           (l.rec_group_id is not null) as mensal,
+           l.deletado as apagado, coalesce(l.a_pagar, 0) as a_pagar, l.cancelado_em
     from lancamentos l
     left join filhos fi on fi.pai = l.id
     cross join cfg
     where public.ixc_pagar_pode_ler()
       and l.tipo = 'pagar' and l.parcial_de is null and l.data >= cfg.desde
-      and coalesce(l.historico, '') !~* '^\s*(juros|multa)\s+ref'
-      and (p_lancamento is null or l.id = p_lancamento)
+      -- juros e multa que o MoviOne separa na hora de pagar: na baixa à mão iam junto do
+      -- título no IXC; com a baixa mandada daqui, vão como conta própria
+      and (coalesce(l.historico, '') !~* '^\s*(juros|multa)\s+ref' or l.created_at >= cfg.inicio)
+      -- a parte paga (parcial_de) é procurada pelo título dela
+      and (p_lancamento is null or l.id = coalesce((select x.parcial_de from lancamentos x where x.id = p_lancamento), p_lancamento))
   ),
   v as (
     select vv.lancamento_id, vv.ixc_apagar_id, vv.tipo,
@@ -237,6 +250,16 @@ language sql stable security definer set search_path = public as $$
            substring(e.pedido->>'conta_' from '^\d+$') as baixa_conta
     from ixc_pagar_envios e
     where e.operacao = 'baixar' and e.situacao = 'enviado'
+    order by e.lancamento_id, e.criado_em desc, e.id desc
+  ),
+  -- o valor e o vencimento que o MoviOne mandou por último: se aqui segue igual e lá está
+  -- diferente, quem mudou foi alguém no IXC
+  um as (
+    select distinct on (e.lancamento_id) e.lancamento_id,
+           substring(e.pedido->>'valor' from '^\d+\.\d{2}$') as foi_valor,
+           substring(e.pedido->>'data_vencimento' from '^\d{2}/\d{2}/\d{4}$') as foi_venc
+    from ixc_pagar_envios e
+    where e.operacao in ('criar', 'editar') and e.situacao = 'enviado'
     order by e.lancamento_id, e.criado_em desc, e.id desc
   ),
   -- as tentativas que não deram certo desde a última que deu (a que nem chegou a mandar nada
@@ -306,10 +329,17 @@ language sql stable security definer set search_path = public as $$
            coalesce(ub.baixa_data <> to_char(t.data_efetivacao, 'DD/MM/YYYY'), false)
              or coalesce(ub.baixa_valor <> replace(to_char(t.pago, 'FM999999999990.00'), '.', ','), false)
              or coalesce(t.estornado_em > env.baixou_em and ub.baixa_conta <> coalesce(aj.ixc_contas_id, dc.ixc_contas_id)::text, false) as pagamento_mudou,
+           -- ao estornar uma parte de um título já quitado, o último pagamento (mandado pelo
+           -- número do título) vira baixa parcial aqui, e continua valendo
+           (env.baixou_em is not null and exists (select 1 from lancamentos f
+              where f.parcial_de = t.id and f.tipo = 'pagar' and f.status = 'Pago' and not f.deletado and not coalesce(f.cancelado, false)
+                and to_char(f.data_efetivacao, 'DD/MM/YYYY') = ub.baixa_data and replace(to_char(f.pago, 'FM999999999990.00'), '.', ',') = ub.baixa_valor
+                and not exists (select 1 from ixc_pagar_envios x where x.lancamento_id = f.id and x.operacao = 'baixar' and x.situacao = 'enviado'))) as virou_parte,
            (cand.lanc_id is not null) as em_duvida,
            (t.data >= cfg.inicio_dia or t.created_at >= cfg.inicio) as novo,
            (t.data <= cfg.hoje + cfg.dias) as no_prazo,
-           (t.data_efetivacao >= cfg.inicio_dia) as pago_depois
+           (t.data_efetivacao >= cfg.inicio_dia) as pago_depois,
+           coalesce(um.foi_valor = to_char(t.valor, 'FM999999999990.00') and um.foi_venc = to_char(t.data, 'DD/MM/YYYY'), false) as igual_ao_mandado
     from t
     cross join cfg
     left join v on v.lancamento_id = t.id
@@ -323,7 +353,92 @@ language sql stable security definer set search_path = public as $$
     left join sg_tipo st on st.plano = t.plano
     left join env on env.lancamento_id = t.id
     left join ub on ub.lancamento_id = t.id
+    left join um on um.lancamento_id = t.id
     left join cand on cand.lanc_id = t.id
+  ),
+  -- os pagamentos que valem em cada título ligado: cada parte é um lançamento com parcial_de,
+  -- e o último (ou único) pagamento fica no próprio título
+  pag as (
+    select b.id as titulo, f.id as pag_id, coalesce(f.pago, 0) as pago, f.data_efetivacao, f.conta_id, f.historico, false as ultimo,
+           (f.data_efetivacao >= cfg.inicio_dia or f.created_at >= cfg.inicio) as novo
+    from b
+    cross join cfg
+    join lancamentos f on f.parcial_de = b.id
+    where b.ixc_apagar_id is not null and not b.apagado
+      and f.tipo = 'pagar' and not f.deletado and f.status = 'Pago' and not coalesce(f.cancelado, false)
+      and f.data_efetivacao is not null and coalesce(f.pago, 0) > 0
+    union all
+    select b.id, b.id, b.pago, b.data_efetivacao, b.conta_id, b.historico, true,
+           coalesce(b.pago_depois, false)
+           -- pago com data de antes do início, mas registrado depois dele (a auditoria diz quando)
+           or (b.a_status in ('A', 'P') and exists (select 1 from auditoria au
+                 where au.modulo = 'Contas a Pagar' and au.registro_id = b.id::text and au.acao = 'pagamento' and au.created_at >= cfg.inicio))
+    from b
+    cross join cfg
+    where b.ixc_apagar_id is not null and not b.fora and b.status = 'Pago' and b.data_efetivacao is not null and b.pago > 0
+  ),
+  pg as (
+    select p.*,
+           -- a baixa deste pagamento já foi mandada e continua valendo
+           coalesce(e.baixou_em is not null and (e.estornou_em is null or e.estornou_em < e.baixou_em)
+                    and not (p.ultimo and (b.virou_parte or coalesce(b.estornado_em > e.baixou_em, false))), false) as mandada,
+           (p.novo or coalesce(b.ixc_criado = b.ixc_apagar_id, false) or b.forcar) as pode
+    from pag p
+    join b on b.id = p.titulo
+    left join env e on e.lancamento_id = p.pag_id
+  ),
+  -- o que o IXC tem pago além do que o MoviOne mandou foi baixado lá à mão (a_mao). Ele cobre
+  -- os pagamentos mais antigos daqui, se a conta fecha centavo por centavo num deles; o que
+  -- vem depois é o que falta mandar
+  pf as (
+    select x.*, coalesce(not x.mandada and x.acumulado > x.a_mao + 0.01, false) as falta,
+           (abs(x.a_mao) <= 0.01 or coalesce(abs(x.acumulado - x.a_mao) <= 0.01, false)) as fecha
+    from (
+      select pg.*,
+             round(b.a_pago - coalesce(sum(pg.pago) filter (where pg.mandada) over (partition by pg.titulo), 0), 2) as a_mao,
+             case when not pg.mandada then round(sum(pg.pago) filter (where not pg.mandada)
+               over (partition by pg.titulo order by pg.ultimo, pg.data_efetivacao, pg.pag_id), 2) end as acumulado
+      from pg
+      join b on b.id = pg.titulo
+    ) x
+  ),
+  -- por título: quanto já se pagou aqui e quantos pagamentos faltam mandar
+  soma as (
+    select pf.titulo, sum(pf.pago) as pago_aqui, bool_or(not pf.ultimo) as em_partes, bool_or(pf.fecha) as bate,
+           count(*) filter (where pf.falta) as n_falta, count(*) filter (where pf.falta and not pf.pode) as n_antigos
+    from pf group by pf.titulo
+  ),
+  -- a vez é do pagamento mais antigo que falta mandar; os seguintes vão um depois do outro
+  vez as (
+    select distinct on (x.titulo) x.titulo, x.pag_id, x.pago, x.data_efetivacao, x.conta_id, x.historico, x.ultimo,
+           case when x.ultimo then b.contas else dc.ixc_contas_id end as contas,
+           case when x.ultimo then b.razao else cb.id_planejamento end as razao,
+           case when x.ultimo then b.caixa else cb.tipo_conta = 'C' end as caixa
+    from pf x
+    join b on b.id = x.titulo
+    left join ixc_depara_contas dc on dc.banco_id = x.conta_id
+    left join ixc_contas_bancarias cb on cb.id = dc.ixc_contas_id
+    order by x.titulo, x.falta desc, x.pode desc, case when x.falta then x.ultimo else not x.ultimo end, x.data_efetivacao, x.pag_id
+  ),
+  -- a parte que o MoviOne mandou e que aqui foi estornada, apagada ou mudou (a mais recente).
+  -- Quando o estorno fica para a tela do IXC (falhou, ou está desligado), a linha some assim
+  -- que a conta dos dois lados fecha sem ela
+  desfeita as (
+    select distinct on (f.parcial_de) f.parcial_de as titulo, f.id as pag_id, u.baixa_ixc, f.historico,
+           (f.deletado or coalesce(f.cancelado, false) or f.status <> 'Pago') as saiu,
+           coalesce(e.estorno_falhou_em > e.baixou_em, false) as falhou
+    from env e
+    cross join cfg
+    join lancamentos f on f.id = e.lancamento_id and f.parcial_de is not null
+    join b on b.id = f.parcial_de and b.ixc_apagar_id is not null and b.a_status in ('F', 'P') and not b.a_removido
+    left join ub u on u.lancamento_id = f.id
+    left join soma s on s.titulo = b.id
+    where e.baixou_em is not null and (e.estornou_em is null or e.estornou_em < e.baixou_em)
+      and not ((coalesce(e.estorno_falhou_em > e.baixou_em, false) or not cfg.partes) and coalesce(s.bate, false))
+      and (f.deletado or coalesce(f.cancelado, false) or f.status <> 'Pago'
+           or coalesce(u.baixa_data <> to_char(f.data_efetivacao, 'DD/MM/YYYY'), false)
+           or coalesce(u.baixa_valor <> replace(to_char(f.pago, 'FM999999999990.00'), '.', ','), false))
+    order by f.parcial_de, e.baixou_em desc, f.id desc
   ),
   -- os títulos que iriam para o IXC agora
   vao as (
@@ -379,41 +494,60 @@ language sql stable security definer set search_path = public as $$
            when not b.novo and not b.forcar then 'lançado antes do início do envio'
            when pa.id is not null then 'parece a conta #' || pa.id || ' do IXC ('
              || coalesce(nullif(btrim(left(pa.obs, 40)), '') || ', ', '')
-             || 'R$ ' || translate(to_char(pa.valor, 'FM999,999,999,990.00'), ',.', '.,')
-             || ', vence ' || to_char(pa.data_vencimento, 'DD/MM/YYYY') || '): é a mesma?'
+             || public.ixc_pagar_rs(pa.valor) || ', vence ' || to_char(pa.data_vencimento, 'DD/MM/YYYY') || '): é a mesma?'
            when b.plano is null then 'título sem plano de contas'
            when b.conta is null then 'confirme a conta contábil do plano (aba De-para)'
            when b.forn is null and b.varios then 'plano com vários fornecedores: escolha o fornecedor'
            when b.forn is null then 'confirme o fornecedor do plano (aba De-para)'
            when b.contas is null then 'banco sem par no IXC (aba Contas bancárias)'
-           else case when b.status = 'Pago' then 'cria e já dá a baixa' else null end end as mot
+           else case when b.status = 'Pago' then 'cria e já dá a baixa' else null end end as mot,
+      false as da_parte
     from b
     left join parece on parece.lanc_id = b.id
     left join ixc_apagar pa on pa.id = parece.ixc_id
     where b.ixc_apagar_id is null and not b.fora and b.valor > 0 and (b.no_prazo or b.forcar)
     union all
-    -- baixar: pago no MoviOne, aberto no IXC (o título que o próprio MoviOne criou
-    -- nunca é "antigo": quem lançou já pago hoje com pagamento de ontem tem a baixa)
+    -- baixar: pago no MoviOne (tudo ou uma parte) e ainda não no IXC. O título que o próprio
+    -- MoviOne criou nunca é "antigo": quem lançou já pago hoje com pagamento de ontem tem a baixa.
+    -- Só vai o que explica a diferença entre o pago aqui e o pago lá, centavo por centavo.
     select b.*, 'baixar',
       case when b.ignorar then 'ignorado'
-           when b.baixa_viva and not b.reabriu_aqui then 'manual'
-           when b.vinc_tipo = 'grupo' or b.n_no_ixc > 1 or b.parcial then 'manual'
-           when abs(b.pago - b.a_aberto) > 0.01 then 'manual'
-           when not (coalesce(b.pago_depois, false) or coalesce(b.ixc_criado = b.ixc_apagar_id, false)) and not b.forcar then 'antigo'
-           when b.contas is null or b.razao is null then 'pendente'
+           when b.vinc_tipo = 'grupo' or b.n_no_ixc > 1 then 'manual'
+           when s.n_falta = 0 then 'manual'
+           when s.n_antigos = s.n_falta then 'antigo'
+           when b.a_status = 'F' or not s.bate or s.n_antigos > 0 then 'manual'
+           when not cfg.partes and (s.em_partes or not vz.ultimo) then 'manual'
+           when not cfg.partes and abs(vz.pago - b.a_aberto) > 0.01 then 'manual'
+           when vz.contas is null or vz.razao is null then 'pendente'
            else 'pronto' end,
       case when b.ignorar then 'marcado para não mandar ao IXC'
-           when b.baixa_viva and not b.reabriu_aqui then 'a baixa que o MoviOne mandou foi estornada no IXC: estorne aqui também ou dê a baixa lá'
            when b.vinc_tipo = 'grupo' or b.n_no_ixc > 1 then 'vínculo em grupo: dê a baixa no IXC'
-           when b.parcial then 'baixa parcial: dê a baixa no IXC'
-           when abs(b.pago - b.a_aberto) > 0.01 then 'valor pago diferente do aberto no IXC: dê a baixa no IXC'
-           when not (coalesce(b.pago_depois, false) or coalesce(b.ixc_criado = b.ixc_apagar_id, false)) and not b.forcar then 'pago antes do início do envio'
-           when b.contas is null then 'banco sem par no IXC (aba Contas bancárias)'
-           when b.razao is null then 'a conta do IXC ainda não tem a conta do razão: aguarde a próxima leitura'
-           else null end
+           when s.n_falta = 0 then 'a baixa que o MoviOne mandou foi estornada no IXC: estorne aqui também ou dê a baixa lá'
+           when s.n_antigos = s.n_falta then 'pago antes do início do envio'
+           when b.a_status = 'F' then 'já está fechado no IXC com ' || public.ixc_pagar_rs(b.a_pago) || ', e aqui foram pagos ' || public.ixc_pagar_rs(s.pago_aqui) || ': confira lá'
+           when not s.bate or s.n_antigos > 0
+             then 'pago aqui ' || public.ixc_pagar_rs(s.pago_aqui) || ' e no IXC ' || public.ixc_pagar_rs(b.a_pago) || ': não bate com o que falta mandar, confira e dê a baixa lá'
+           when not cfg.partes and (s.em_partes or not vz.ultimo) then 'baixa parcial: dê a baixa no IXC'
+             || case when s.n_falta > 1 then ' (são ' || s.n_falta || ' pagamentos deste título)' else '' end
+           when not cfg.partes and abs(vz.pago - b.a_aberto) > 0.01 then 'valor pago diferente do aberto no IXC: dê a baixa no IXC'
+           when vz.contas is null then 'banco sem par no IXC (aba Contas bancárias)'
+           when vz.razao is null then 'a conta do IXC ainda não tem a conta do razão: aguarde a próxima leitura'
+           else nullif(concat_ws(' · ',
+             case when not vz.ultimo then 'parte do título #' || b.id end,
+             case when (vz.ultimo and abs(b.a_pago + vz.pago - b.a_valor) > 0.01) or (not vz.ultimo and vz.pago > b.a_aberto - 0.005)
+                  then 'antes, o valor no IXC passa de ' || public.ixc_pagar_rs(b.a_valor) || ' para '
+                       || public.ixc_pagar_rs(case when vz.ultimo then b.a_pago + vz.pago else b.valor end) end,
+             case when s.n_falta > 1 then 'depois ' || case when s.n_falta = 2 then 'vai mais 1 pagamento' else 'vão mais ' || (s.n_falta - 1) || ' pagamentos' end || ' deste título' end), '') end,
+      false
     from b
-    where b.ixc_apagar_id is not null and not b.fora and b.status = 'Pago' and b.data_efetivacao is not null
-      and b.a_status = 'A' and not b.a_removido
+    cross join cfg
+    join soma s on s.titulo = b.id
+    join vez vz on vz.titulo = b.id
+    where b.ixc_apagar_id is not null and not b.apagado and b.a_status in ('A', 'P', 'F') and not b.a_removido
+      and s.pago_aqui - b.a_pago > 0.01
+      -- com um estorno a fazer neste título, a baixa nova espera por ele
+      and not exists (select 1 from desfeita d where d.titulo = b.id)
+      and not (b.a_status = 'F' and b.baixa_viva and b.pagamento_mudou)
     union all
     -- estornar: pago no IXC, e aqui o título foi reaberto, apagado ou cancelado, ou o
     -- pagamento mudou depois da baixa. O MoviOne só desfaz a baixa que ele mesmo mandou,
@@ -422,50 +556,119 @@ language sql stable security definer set search_path = public as $$
     select b.*, 'estornar',
       case when b.ignorar then 'ignorado'
            when not b.baixa_viva or b.estorno_falhou then 'manual'
-           when b.a_status <> 'F' or b.baixa_ixc is distinct from b.ixc_apagar_id or b.vinc_tipo = 'grupo' or b.n_no_ixc > 1 then 'manual'
+           when (b.a_status <> 'F' or s.titulo is not null) and not cfg.partes then 'manual'
+           when b.baixa_ixc is distinct from b.ixc_apagar_id or b.vinc_tipo = 'grupo' or b.n_no_ixc > 1 then 'manual'
            else 'pronto' end,
       case when b.ignorar then 'marcado para não mandar ao IXC'
            when not b.baixa_viva then 'baixa lançada no IXC à mão: estorne lá'
            when b.estorno_falhou then 'o estorno pelo MoviOne não deu certo: resolva no IXC'
-           when b.a_status <> 'F' then 'pago só em parte no IXC: estorne lá'
+           when (b.a_status <> 'F' or s.titulo is not null) and not cfg.partes then 'pago só em parte no IXC: estorne lá'
            when b.baixa_ixc is distinct from b.ixc_apagar_id or b.vinc_tipo = 'grupo' or b.n_no_ixc > 1 then 'o vínculo com o IXC mudou depois da baixa: estorne lá'
            when b.fora then 'apagado ou cancelado no MoviOne, mas segue pago no IXC'
            when b.status = 'Pago' then 'o pagamento mudou no MoviOne: estorna o antigo no IXC, e depois vai a baixa nova'
-           else 'reaberto no MoviOne, mas segue pago no IXC' end
+           else 'reaberto no MoviOne, mas segue pago no IXC' end,
+      false
     from b
+    cross join cfg
+    left join soma s on s.titulo = b.id and s.em_partes
     where b.ixc_apagar_id is not null and b.a_status in ('F', 'P') and not b.a_removido
-      and ((not b.fora and b.status = 'A Pagar' and b.estornado)
-        or (b.fora and b.baixa_viva)
-        or (not b.fora and b.status = 'Pago' and b.data_efetivacao is not null and b.baixa_viva and b.pagamento_mudou))
+      -- reaberto aqui: só interessa se no IXC está pago mais do que as partes que valem aqui
+      and ((not b.fora and b.status = 'A Pagar' and b.a_pago - coalesce(s.pago_aqui, 0) > 0.01
+            and (b.estornado or (b.baixa_viva and not exists (select 1 from desfeita d where d.titulo = b.id))))
+        or (b.fora and b.baixa_viva and not b.virou_parte)
+        or (not b.fora and b.status = 'Pago' and b.data_efetivacao is not null and b.baixa_viva and b.pagamento_mudou and not b.virou_parte))
+    union all
+    -- estornar uma parte: o MoviOne mandou a baixa dela, e aqui ela foi estornada, apagada ou mudou
+    select b.*, 'estornar',
+      case when b.ignorar then 'ignorado'
+           when d.falhou or not cfg.partes or d.baixa_ixc is distinct from b.ixc_apagar_id or b.vinc_tipo = 'grupo' or b.n_no_ixc > 1 then 'manual'
+           else 'pronto' end,
+      case when b.ignorar then 'marcado para não mandar ao IXC'
+           when d.falhou then 'o estorno pelo MoviOne não deu certo: resolva no IXC'
+           when d.baixa_ixc is distinct from b.ixc_apagar_id or b.vinc_tipo = 'grupo' or b.n_no_ixc > 1 then 'o vínculo com o IXC mudou depois da baixa: estorne lá'
+           when not cfg.partes then 'parte estornada no MoviOne, mas segue paga no IXC: estorne lá'
+           when d.saiu then 'parte do título #' || b.id || ' estornada no MoviOne, mas segue paga no IXC'
+           else 'parte do título #' || b.id || ': o pagamento mudou no MoviOne; estorna o antigo no IXC, e depois vai a baixa nova' end,
+      true
+    from b
+    cross join cfg
+    join desfeita d on d.titulo = b.id
+    union all
+    -- a parte estornada aqui que no IXC foi baixada à mão: quem lançou lá estorna lá
+    select b.*, 'estornar', case when b.ignorar then 'ignorado' else 'manual' end,
+      case when b.ignorar then 'marcado para não mandar ao IXC'
+           else 'parte estornada no MoviOne, mas o IXC segue com ' || public.ixc_pagar_rs(b.a_pago - coalesce(s.pago_aqui, 0))
+                || ' a mais de pagamento (baixa lançada lá à mão): estorne lá' end,
+      false
+    from b
+    cross join cfg
+    left join soma s on s.titulo = b.id
+    where b.ixc_apagar_id is not null and not b.apagado and b.a_status in ('F', 'P') and not b.a_removido
+      and b.vinc_tipo <> 'grupo' and b.n_no_ixc <= 1 and not b.baixa_viva and not (b.status = 'A Pagar' and b.estornado)
+      and b.a_pago - coalesce(s.pago_aqui, 0) > 0.01
+      and exists (select 1 from lancamentos f where f.parcial_de = b.id and f.tipo = 'pagar' and f.estornado and f.estornado_em >= cfg.inicio)
+      and not exists (select 1 from desfeita d where d.titulo = b.id)
     union all
     -- cancelar: cancelado/apagado no MoviOne, ainda aberto no IXC
     select b.*, 'cancelar',
       case when b.ixc_criado = b.ixc_apagar_id and b.a_pago = 0 then 'pronto' else 'manual' end,
       case when b.ixc_criado = b.ixc_apagar_id and b.a_pago = 0 then 'tira do IXC o título que o MoviOne criou'
-           else 'título lançado no IXC à mão: cancele lá' end
+           else 'título lançado no IXC à mão: cancele lá' end,
+      false
     from b
     where b.ixc_apagar_id is not null and b.fora and b.a_status = 'A' and not b.a_removido
+      and not exists (select 1 from soma s where s.titulo = b.id and s.pago_aqui - b.a_pago > 0.01)
     union all
-    -- editar: mudou no MoviOne depois de criado no IXC (por enquanto, aviso)
-    select b.*, 'editar', 'manual', 'valor ou vencimento mudou no MoviOne depois de criado no IXC: ajuste lá'
+    -- pago em partes, e o resto foi cancelado aqui: no IXC, o resto se cancela na tela dele
+    select b.*, 'cancelar', case when b.ignorar then 'ignorado' else 'manual' end,
+      case when b.ignorar then 'marcado para não mandar ao IXC'
+           else 'o resto foi cancelado no MoviOne: cancele no IXC os ' || public.ixc_pagar_rs(b.a_aberto) || ' que ficaram em aberto' end,
+      false
     from b
-    where b.ixc_apagar_id is not null and not b.fora and b.status = 'A Pagar' and b.a_status = 'A' and not b.a_removido
+    cross join cfg
+    where b.ixc_apagar_id is not null and b.fora and not b.apagado and b.a_status = 'P' and b.a_aberto > 0.01 and not b.a_removido
+      and b.cancelado_em >= cfg.inicio
+      and not exists (select 1 from soma s where s.titulo = b.id and s.pago_aqui - b.a_pago > 0.01)
+    union all
+    -- editar: mudou no MoviOne depois de criado no IXC. Só o título que o MoviOne criou: o que a
+    -- equipe lançou lá à mão pode ter outro vencimento de propósito
+    select b.*, 'editar',
+      case when b.ignorar then 'ignorado' when cfg.partes and not b.igual_ao_mandado then 'pronto' else 'manual' end,
+      case when b.ignorar then 'marcado para não mandar ao IXC'
+           when b.igual_ao_mandado then 'mudou no IXC, e não aqui (' || concat_ws(' e ',
+             case when abs(b.valor - b.a_valor) > 0.01 then 'valor ' || public.ixc_pagar_rs(b.a_valor) || ' lá, ' || public.ixc_pagar_rs(b.valor) || ' aqui' end,
+             case when b.data <> b.a_venc then 'vencimento ' || to_char(b.a_venc, 'DD/MM/YYYY') || ' lá, ' || to_char(b.data, 'DD/MM/YYYY') || ' aqui' end)
+             || '): acerte num dos dois lados'
+           when cfg.partes then 'mudou no MoviOne: ' || concat_ws(' e ',
+             case when abs(b.valor - b.a_valor) > 0.01 then 'valor de ' || public.ixc_pagar_rs(b.a_valor) || ' para ' || public.ixc_pagar_rs(b.valor) end,
+             case when b.data <> b.a_venc then 'vencimento de ' || to_char(b.a_venc, 'DD/MM/YYYY') || ' para ' || to_char(b.data, 'DD/MM/YYYY') end)
+           else 'valor ou vencimento mudou no MoviOne depois de criado no IXC: ajuste lá' end,
+      false
+    from b
+    cross join cfg
+    where b.ixc_apagar_id is not null and not b.fora and b.status = 'A Pagar' and b.a_status in ('A', 'P') and not b.a_removido
       and b.ixc_criado = b.ixc_apagar_id and (abs(b.valor - b.a_valor) > 0.01 or b.data <> b.a_venc)
   )
-  select o.id, o.op,
+  select coalesce(vz.pag_id, d.pag_id, o.id), o.op,
          case when fa.lancamento_id is not null then 'falhou' else o.grp end,
          case when fa.lancamento_id is not null
               then 'não foi ao IXC' || case when fa.n > 1 then ' em ' || fa.n || ' tentativas' else '' end || ': ' || coalesce(fa.erro, 'sem detalhe')
               else o.mot end,
          o.ixc_apagar_id,
-         o.data, o.status, o.valor, o.pago, o.data_efetivacao, o.plano, o.historico,
-         o.conta_id, o.created_at,
-         o.forn, o.conta, o.contas, o.razao, coalesce(o.caixa, false),
+         -- "Pago" na baixa quer dizer que este pagamento fecha o título; a parte deixa em aberto
+         o.data, case when vz.titulo is null then o.status when vz.ultimo then 'Pago' else 'A Pagar' end,
+         case when vz.titulo is not null and vz.ultimo then (select s.pago_aqui from soma s where s.titulo = o.id) else o.valor end,
+         coalesce(vz.pago, o.pago), coalesce(vz.data_efetivacao, o.data_efetivacao), o.plano, coalesce(vz.historico, d.historico, o.historico),
+         coalesce(vz.conta_id, o.conta_id), o.created_at,
+         o.forn, o.conta, case when vz.titulo is null then o.contas else vz.contas end, case when vz.titulo is null then o.razao else vz.razao end,
+         coalesce(case when vz.titulo is null then o.caixa else vz.caixa end, false),
          coalesce(o.tipo_escolhido, tn.tipo_pagamento, o.tipo_pag), o.sg_conta, o.sg_forn, o.varios,
          o.a_status, o.a_valor, o.a_aberto, o.a_venc
   from ops o
   left join tipo_nome tn on tn.id = o.id
-  left join falhas fa on fa.lancamento_id = o.id and fa.operacao = o.op and o.grp = 'pronto' and (fa.parar or fa.n >= 3)
+  left join vez vz on o.op = 'baixar' and vz.titulo = o.id
+  left join desfeita d on o.da_parte and d.titulo = o.id
+  left join falhas fa on fa.lancamento_id = coalesce(vz.pag_id, d.pag_id, o.id) and fa.operacao = o.op and o.grp = 'pronto' and (fa.parar or fa.n >= 3)
   order by case when fa.lancamento_id is not null then 0 else case o.grp when 'pronto' then 1 when 'pendente' then 2 when 'manual' then 3 when 'antigo' then 4 else 5 end end,
            o.data, o.id
 $$;
@@ -496,7 +699,7 @@ begin
   )
   select jsonb_build_object(
     'config', (select jsonb_build_object('modo', c.pagar_modo, 'desde', c.pagar_envio_desde, 'dias', c.pagar_envio_dias,
-                 'lote', c.pagar_envio_lote, 'em', c.pagar_envio_em, 'resultado', c.pagar_envio_resultado)
+                 'lote', c.pagar_envio_lote, 'em', c.pagar_envio_em, 'resultado', c.pagar_envio_resultado, 'partes', c.pagar_partes)
                from ixc_sync_config c where c.id = 1),
     'pode_editar', public.ixc_pagar_pode_editar(),
     'itens', coalesce((
@@ -510,6 +713,12 @@ begin
         'tipo_pag', i.tipo_pagamento, 'sug_conta', i.sug_conta_id, 'sug_conta_nome', sc.descricao,
         'sug_forn', i.sug_fornecedor_id, 'sug_forn_nome', coalesce(nullif(sf.fantasia, ''), sf.razao), 'varios', i.varios_fornecedores,
         'ixc_status', i.ixc_status, 'ixc_valor', i.ixc_valor, 'ixc_aberto', i.ixc_aberto, 'ixc_venc', i.ixc_vencimento,
+        'parte_de', (select l.parcial_de from lancamentos l where l.id = i.lancamento_id),
+        -- no estorno, o valor da baixa que será desfeita (a que o MoviOne mandou por último)
+        'desfaz', case when i.operacao = 'estornar' then (
+                    select replace(substring(e.pedido->>'debito' from '^\d+,\d{2}$'), ',', '.')::numeric from ixc_pagar_envios e
+                    where e.lancamento_id = i.lancamento_id and e.operacao = 'baixar' and e.situacao = 'enviado'
+                    order by e.criado_em desc, e.id desc limit 1) end,
         'parecidos', (select jsonb_agg(jsonb_build_object('id', x.id, 'valor', x.valor, 'pago', x.valor_total_pago, 'status', x.status,
                                'venc', x.data_vencimento, 'obs', left(coalesce(x.obs, ''), 90)) order by x.n)
                       from pc3 x where x.lanc_id = i.lancamento_id and i.operacao = 'criar' and x.n <= 3)))
@@ -540,11 +749,13 @@ declare
   v_quem text;
   v_c jsonb := coalesce(p_campos, '{}'::jsonb);
   v_forn bigint; v_conta bigint; v_contas bigint;
+  -- na fila, a linha pode ser de uma parte paga: a escolha vale para o título dela
+  v_lanc bigint := coalesce((select l.parcial_de from lancamentos l where l.id = p_lancamento), p_lancamento);
 begin
   if not public.ixc_pagar_pode_editar() then
     raise exception 'Seu usuário não pode alterar o contas a pagar' using errcode = '42501';
   end if;
-  if not exists (select 1 from lancamentos where id = p_lancamento and tipo = 'pagar' and parcial_de is null) then
+  if not exists (select 1 from lancamentos where id = v_lanc and tipo = 'pagar' and parcial_de is null) then
     raise exception 'Título do MoviOne não encontrado';
   end if;
   select coalesce(nullif(p.nome, ''), p.email) into v_quem from perfis p where p.id = auth.uid();
@@ -557,7 +768,7 @@ begin
   if v_contas is not null and not exists (select 1 from ixc_contas_bancarias where id = v_contas) then raise exception 'Conta de pagamento do IXC não encontrada'; end if;
   if length(coalesce(v_c->>'tipo_pagamento', '')) > 30 then raise exception 'Forma de pagamento inválida'; end if;
 
-  insert into ixc_pagar_ajustes (lancamento_id, atualizado_em, atualizado_por) values (p_lancamento, now(), v_quem)
+  insert into ixc_pagar_ajustes (lancamento_id, atualizado_em, atualizado_por) values (v_lanc, now(), v_quem)
   on conflict (lancamento_id) do nothing;
   update ixc_pagar_ajustes a set
     ixc_fornecedor_id = case when v_c ? 'ixc_fornecedor_id' then v_forn else a.ixc_fornecedor_id end,
@@ -567,7 +778,7 @@ begin
     ignorar = case when v_c ? 'ignorar' then coalesce((v_c->>'ignorar')::boolean, false) else a.ignorar end,
     forcar = case when v_c ? 'forcar' then coalesce((v_c->>'forcar')::boolean, false) else a.forcar end,
     atualizado_em = now(), atualizado_por = v_quem
-  where a.lancamento_id = p_lancamento;
+  where a.lancamento_id = v_lanc;
   return jsonb_build_object('ok', true);
 end $$;
 
