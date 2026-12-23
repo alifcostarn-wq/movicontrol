@@ -2645,10 +2645,6 @@ body.dark-mode .hub-ico{color:color-mix(in srgb,var(--c) 55%,#fff)}
   .hub-nm,.hub-sair span{display:none}
 }
 @media (max-width:700px){
-  .hub-app[data-app=ponto] .hub-abrir{min-height:28px;min-width:44px;justify-content:center}
-  .hub-app[data-app=ponto] .hub-abrir span{display:inline}
-  .hub-app[data-app=ponto] .hub-pe{min-height:28px}
-  .hub-app[data-app=ponto] .hub-sel{display:none}
   .hub-app[data-app=ponto] .hub-cab{gap:8px}.hub-app[data-app=ponto] h3{white-space:nowrap}
 }
 @media (min-width:341px) and (max-width:400px){
@@ -2832,6 +2828,8 @@ body.tela-so-ver #page-title::after{content:"👁 só ver";margin-left:10px;font
 
 .cp-status{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;padding:3px 9px;border-radius:20px;white-space:nowrap}
 .cp-status-dot{width:6px;height:6px;border-radius:50%;background:currentColor}
+.cp-ponto-elo{font-size:12px;font-weight:600;color:var(--info);text-decoration:none}
+.cp-ponto-elo:hover{text-decoration:underline}
 .cp-st-novo{background:var(--info-bg);color:var(--info)}
 .cp-st-atribuido{background:var(--warn-bg);color:var(--warn)}
 .cp-st-andamento{background:rgba(107,47,187,0.1);color:var(--info)}
@@ -4371,7 +4369,7 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
         </div>
         <div class="cp-tbl-wrap">
           <table class="cp-tbl">
-            <thead><tr><th>Técnico</th><th>E-mail (login)</th><th>Telefone</th><th>OS Abertas</th><th>OS Concluídas</th><th>Status</th><th>Ações</th></tr></thead>
+            <thead><tr><th>Técnico</th><th>E-mail (login)</th><th>Telefone</th><th>OS Abertas</th><th>OS Concluídas</th><th id="tec-col-ponto" hidden>NexoPonto</th><th>Status</th><th>Ações</th></tr></thead>
             <tbody id="tb-tecnicos"></tbody>
           </table>
         </div>
@@ -20383,7 +20381,7 @@ const HUB_ICO={
    `abre`: página do MoviOne. `url`: outro sistema, numa aba própria. */
 const HUB_APPS=[
   { id:'movione',    nome:'MoviOne',    desc:'Financeiro, cobrança, clientes e campo',     cor:'#5056E0', ico:'grade',    logo:'/movione-icon.svg', abre:'painel', pode:u=>!!primeiraTela(u) },
-  { id:'ponto',      nome:'NexoPonto', desc:'Relógio de ponto, jornadas e banco de horas', cor:'#285EE3', ico:'grade', logo:'/nexoponto-icon.svg', url:'/nexoponto.html', somenteExterno:true, pode:u=>podeTela('ponto',u), semSelo:true },
+  { id:'ponto',      nome:'NexoPonto', desc:'Relógio de ponto, jornadas e banco de horas', cor:'#285EE3', ico:'grade', logo:'/nexoponto-icon.svg', url:'/nexoponto.html', somenteExterno:true, pode:u=>podeTela('ponto',u) },
   { id:'movitalk',   nome:'MoviTalk',   desc:'Atendimento pelo WhatsApp',                  cor:'#00A859', ico:'chat',     logo:'/movitalk-icon.svg', url:'/atendimento.html', pode:u=>u.perfil==='admin'||u.atendimento },
   { id:'movitec',    nome:'moviTec',    desc:'Assinaturas, fotos, técnicos e estoque do campo',  cor:'#004E98', ico:'chave',    logo:'/movitec-icon.svg', abre:'cp-registros', pode:u=>!!primeiraTela(u,'cp-') },
   { id:'movifiber',  nome:'MoviFiber',  desc:'Projetos e viabilidade FTTH',                cor:'#3C9D23', ico:'antena',   logo:'/movifiber-icon.svg', url:'/movifiber.html', pode:u=>u.perfil==='admin'||u.movifiber, semSelo:true },
@@ -20489,6 +20487,30 @@ async function hubSeloMoviApp(){
   }catch(e){ console.warn('[menu inicial] MoviApp:',e.message); hubSelo('moviapp',''); }
 }
 
+// NexoPonto: o que falta tratar desde o mês passado, com a mesma conta do ponto (/ponto-nucleo.js)
+let _pontoNucleo=null;
+function carregarPontoNucleo(){
+  return _pontoNucleo||(_pontoNucleo=new Promise((ok,falha)=>{
+    const s=document.createElement('script');
+    s.src='/ponto-nucleo.js';
+    s.onload=()=>ok(window.PontoNucleo);
+    s.onerror=()=>{ _pontoNucleo=null; s.remove(); falha(new Error('a conta do ponto não carregou')); };
+    document.head.appendChild(s);
+  }));
+}
+async function hubSeloPonto(){
+  try{
+    const N=await carregarPontoNucleo();
+    const {data,error}=await sbClient.rpc('ponto_recente',{p_de:N.monthAdd(hoje().slice(0,7),-1)+'-01'});
+    if(error) throw error;
+    const s=N.situacaoDoPonto(data);
+    if(!s.pessoas) hubSelo('ponto','Equipe não cadastrada','cinza');
+    else if(s.pendentes) hubSelo('ponto',hubPlural(s.pendentes,'1 pendência','pendências'),'lar');
+    else if(s.novas) hubSelo('ponto',hubPlural(s.novas,'1 batida a importar','batidas a importar'),'azul');
+    else hubSelo('ponto','Ponto em dia','verde');
+  }catch(e){ console.warn('[menu inicial] NexoPonto:',e.message); hubSelo('ponto',''); }
+}
+
 function hubAbrir(){
   const u=window._usuario;
   if(!u) return;
@@ -20508,13 +20530,13 @@ function hubAbrir(){
   hubBalaoFechar();
   hubRender();
   hubAtalhosPorModulo(u);
-  if(podeTela('ponto',u)) hubSelo('ponto',podeEditarTela('ponto',u)?'Gestão':'Só ver','azul');
   hubSeloMoviOne();
   if(_hubCampoPronto) hubSeloCampo();
   else setTimeout(()=>{ if(!_hubCampoPronto) hubSelo('movitec',''); },20000);
   const pode=id=>hubPode(HUB_APPS.find(a=>a.id===id),u);
   if(pode('movitalk')) hubSeloMoviTalk();
   if(pode('roteadores')) hubSeloRoteadores();
+  if(pode('ponto')) hubSeloPonto();
   hubSeloMoviApp();
 
   document.getElementById('hub-screen').classList.add('visible');
@@ -22166,15 +22188,33 @@ async function excluirTecnico(id){
   showToast('Técnico removido.');
 }
 
+// de qual funcionário do NexoPonto é cada técnico (o vínculo é feito lá, em Importações › moviTec)
+let _cpPonto = null, _cpPontoEm = 0;
+async function carregarVinculosPonto(){
+  _cpPontoEm = Date.now();
+  const { data, error } = await sbClient.rpc('ponto_vinculos');
+  if(error){ console.warn('[técnicos] NexoPonto:', error.message); return; }
+  _cpPonto = new Map((data||[]).map(v=>[String(v.tecnico_id), v]));
+  if(telaAtiva()==='cp-tecnicos') renderTecnicos();
+}
+function cpPontoCelula(t){
+  const v = _cpPonto && _cpPonto.get(String(t.id));
+  if(v) return `<a class="cp-ponto-elo" href="/nexoponto.html" target="ponto" title="Abrir o NexoPonto">${escHtml(v.nome||v.codigo)}</a>${v.provisorio?'<div style="font-size:11px;color:var(--warn)">cadastro a completar</div>':''}`;
+  return `<span style="font-size:12px;color:var(--text3)">${_cpPonto?'sem vínculo':'…'}</span>`;
+}
+
 function renderTecnicos(){
   const tb = document.getElementById('tb-tecnicos');
   if(!tb) return;
+  const comPonto = podeTela('ponto');
+  document.getElementById('tec-col-ponto').hidden = !comPonto;
+  if(comPonto && Date.now()-_cpPontoEm>30000) carregarVinculosPonto();
   const hoje_ = cpHoje();
   document.getElementById('kpi-tec-total').textContent = _cpTecnicos.filter(t=>t.status==='ativo').length;
   document.getElementById('kpi-tec-os').textContent = _cpOS.filter(o=>['aberta','assumida','executando','andamento'].includes(o.status)).length;
   document.getElementById('kpi-tec-ociosos').textContent = _cpTecnicos.filter(t=>t.status==='ativo' && !_cpOS.some(o=>o.tecnico_id==t.id && o.data===hoje_)).length;
 
-  if(!_cpTecnicos.length){ tb.innerHTML=`<tr><td colspan="7" class="cp-empty-row"><div class="cp-empty-ico">👷</div>Nenhum técnico cadastrado</td></tr>`; return; }
+  if(!_cpTecnicos.length){ tb.innerHTML=`<tr><td colspan="8" class="cp-empty-row"><div class="cp-empty-ico">👷</div>Nenhum técnico cadastrado</td></tr>`; return; }
 
   tb.innerHTML = _cpTecnicos.map((t,i)=>{
     const osAb = _cpOS.filter(o=>o.tecnico_id==t.id && ['aberta','assumida','executando','andamento'].includes(o.status)).length;
@@ -22188,6 +22228,7 @@ function renderTecnicos(){
       <td style="font-size:12px">${t.telefone||'—'}</td>
       <td><span style="font-weight:600;color:${osAb>0?'var(--warn)':'var(--text3)'}">${osAb}</span></td>
       <td><span style="font-weight:600;color:var(--accent)">${osCo}</span></td>
+      ${comPonto?`<td>${cpPontoCelula(t)}</td>`:''}
       <td>${t.status==='ativo'
         ?'<span class="cp-status cp-st-concluido"><span class="cp-status-dot"></span>Ativo</span>'
         :'<span class="cp-status cp-st-cancelado"><span class="cp-status-dot"></span>Inativo</span>'}</td>
