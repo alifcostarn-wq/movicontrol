@@ -503,7 +503,8 @@ language sql stable security definer set search_path = public as $$
            when b.acrescimo and not cfg.juros then 'manual'
            when b.em_duvida then 'pendente'
            when not b.novo and not b.forcar then 'antigo'
-           when pa.id is not null then 'pendente'
+           -- (juros e multa têm o nome da conta principal, mas nunca são ela: não se pergunta)
+           when pa.id is not null and not b.acrescimo then 'pendente'
            when b.plano is null or b.conta is null or b.forn is null or b.contas is null then 'pendente'
            else 'pronto' end as grp,
       case when b.ignorar then 'marcado para não mandar ao IXC'
@@ -511,7 +512,7 @@ language sql stable security definer set search_path = public as $$
            when b.acrescimo and not cfg.juros then 'juros ou multa do pagamento: ainda não vai sozinho. Lance no IXC e marque “Já lancei no IXC”'
            when b.em_duvida then 'há um título parecido no IXC: resolva a dúvida na aba Títulos do mês'
            when not b.novo and not b.forcar then 'lançado antes do início do envio'
-           when pa.id is not null then 'parece a conta #' || pa.id || ' do IXC ('
+           when pa.id is not null and not b.acrescimo then 'parece a conta #' || pa.id || ' do IXC ('
              || coalesce(nullif(btrim(left(pa.obs, 40)), '') || ', ', '')
              || public.ixc_pagar_rs(pa.valor) || ', vence ' || to_char(pa.data_vencimento, 'DD/MM/YYYY') || '): é a mesma?'
            when b.plano is null then 'título sem plano de contas'
