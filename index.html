@@ -2281,7 +2281,6 @@ html:has(#auth-screen.visible),html:has(#auth-screen.visible) body{overflow:hidd
 .au-ponto{grid-column:1/-1;display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:10px 12px;color:white;text-decoration:none}
 .au-ponto span:last-child{margin-left:auto}
 .au-ponto:hover,.au-ponto:focus-visible{background:rgba(255,255,255,.16)}
-#auth-screen.acesso-ponto .au-ponto{display:none}
 @media(min-width:861px) and (max-height:745px){
  .au-marca{padding-block:22px}.au-meio{padding:14px 0}.au-meio h2{font-size:27px}
  .au-apps>div,.au-ponto{padding-block:7px}.au-apps{gap:8px}
@@ -2379,7 +2378,6 @@ html:has(#auth-screen.visible),html:has(#auth-screen.visible) body{overflow:hidd
   .au-apps{margin-top:14px}
   .au-ponto{padding:9px 12px;min-height:44px}
   .au-ponto span:first-of-type{display:flex;align-items:baseline;gap:2px 8px;flex-wrap:wrap}
-  #auth-screen.acesso-ponto .au-apps{display:none}
   .au-form{padding:26px 20px 34px;align-items:flex-start}
   .au-sistema{margin-bottom:22px}
   .au-sistema img{width:46px;height:46px;border-radius:12px}
@@ -19959,14 +19957,8 @@ function authLembrarEmail(email){
   }catch(e){}
 }
 
-const entradaPonto = new URLSearchParams(location.search).get('abrir')==='nexoponto';
-if(entradaPonto){
-  document.getElementById('auth-screen').classList.add('acesso-ponto');
-  document.querySelector('.au-sistema img').src='/nexoponto-icon.svg';
-  document.querySelector('.au-sis-nome').innerHTML='Nexo<em>Ponto</em>';
-  document.querySelector('.au-sistema small').textContent='Acesso pela conta MoviOne';
-  document.querySelector('#auth-login-page .au-sub').textContent='Use sua conta MoviOne para entrar no NexoPonto.';
-}
+const destinoMovi = new URLSearchParams(location.search).get('abrir');
+if(destinoMovi==='nexoponto') location.replace('/nexoponto.html');
 function authMostrarTela(){
   document.getElementById('auth-screen').classList.add('visible');
   if(document.getElementById('auth-login-page').classList.contains('ativa')){
@@ -20020,14 +20012,6 @@ async function authEntrarCom(authUser,msgId){
     modulos: Array.isArray(perfil?.modulos) ? perfil.modulos.map(String) : null,
     modulos_ver: Array.isArray(perfil?.modulos_ver) ? perfil.modulos_ver.map(String) : null,
   };
-  if(entradaPonto){
-    if(podeTela('ponto',user)){
-      inativGravar(Date.now());
-      location.replace('/nexoponto.html');
-      return true;
-    }
-    history.replaceState(null,'',location.pathname);
-  }
   await entrarNoSistema(user);
   return true;
 }
@@ -20119,6 +20103,7 @@ function podeTela(page, u){
   if(!u) return false;
   if(u.perfil==='admin') return true;
   const p = modTela(page);
+  if(p==='usuarios') return false;
   if(p==='ponto') return ['operador','visualizador'].includes(u.perfil) && Array.isArray(u.modulos) && u.modulos.includes('ponto');
   if(p==='frota' && !['operador','visualizador'].includes(u.perfil)) return false;
   if(p==='roteadores') return !!u.roteadores;           // a chave própria
@@ -20341,8 +20326,14 @@ async function entrarNoSistema(user){
   // Menu inicial: na entrada (login ou aba nova); um F5 na mesma aba vai direto
   let hubVisto=false;
   try{ hubVisto=sessionStorage.getItem(HUB_VISTO_KEY)==='1'; }catch(e){}
-  if(!hubVisto || entradaPonto || (!primeiraTela(user) && podeTela('ponto',user))) hubAbrir();
-  if(entradaPonto) showToast('Seu perfil ainda não tem acesso ao NexoPonto.',true);
+  if(destinoMovi==='usuarios-nexoponto'){
+    history.replaceState(null,'',location.pathname);
+    if(user.perfil==='admin'){ navTo('usuarios'); return; }
+    hubAbrir();
+    showToast('Somente administradores podem gerenciar usuários.',true);
+    return;
+  }
+  if(!hubVisto || (!primeiraTela(user) && podeTela('ponto',user))) hubAbrir();
 }
 
 // ============================================================

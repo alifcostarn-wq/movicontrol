@@ -36,18 +36,102 @@ iframe{border:0;width:100%;height:100%;display:block}
 </style>
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script defer src="/inatividade.js"></script>
+<link rel="stylesheet" href="/nexoponto-login.css">
 <script defer src="/ponto.js"></script>
 <script defer src="/versao.js" data-app="NexoPonto" data-canto="direita"></script>
 </head>
-<body>
+<body class="acesso">
+<section id="entrada" aria-label="Acesso ao NexoPonto">
+  <aside class="capa">
+    <div class="marca"><img src="/nexoponto-icon.svg" alt="" width="46" height="46">Nexo<span>Ponto</span></div>
+    <div class="relogio" aria-hidden="true">
+      <svg viewBox="0 0 420 420" fill="none" stroke="currentColor">
+        <circle cx="210" cy="210" r="202" stroke-opacity=".18" stroke-dasharray="2 7"/>
+        <circle cx="210" cy="210" r="184" stroke-opacity=".18"/>
+        <path d="M26 210 A184 184 0 0 1 210 26" stroke="#68ebd8" stroke-width="3" stroke-linecap="round"/>
+        <circle cx="210" cy="26" r="6" fill="#68ebd8" stroke="none"/>
+        <circle cx="210" cy="210" r="156" fill="#eff5ff" fill-opacity=".06" stroke-opacity=".24"/>
+        <g id="minutos"></g>
+        <g stroke-linecap="round">
+          <path id="hora" d="M210 210V134" stroke-width="10" stroke="#fff"/>
+          <path id="minuto" d="M210 210V98" stroke-width="7" stroke="#8dffde"/>
+          <path id="segundo" d="M210 236V91" stroke-width="2" stroke="#93adff"/>
+        </g>
+        <circle cx="210" cy="210" r="10" fill="#eff5ff" stroke="none"/>
+        <circle cx="210" cy="210" r="4" fill="#395bd9" stroke="none"/>
+      </svg>
+      <time id="agora"></time><div id="hoje"></div>
+    </div>
+    <div class="rodape-marca">Controle de jornada <span>·</span> MoviOne</div>
+  </aside>
+  <div class="login-caixa">
+    <div class="login-conteudo">
+      <a href="/" class="retorno"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>Voltar ao MoviOne</a>
+      <div id="aguarde" role="status"><span class="giro"></span> Conferindo sua sessão…</div>
+      <div id="login-painel" hidden>
+        <h1 id="titulo-login">Entrar no NexoPonto</h1>
+        <p class="apoio" id="sub-login">Use o e-mail e a senha da sua conta MoviOne.</p>
+        <form id="form-login" method="post" hidden>
+          <label for="login-email">E-mail</label>
+          <div class="campo">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/></svg>
+            <input id="login-email" name="email" type="email" autocomplete="username" autocapitalize="none" inputmode="email" spellcheck="false" placeholder="seu@email.com" required>
+          </div>
+          <div id="senha-grupo">
+            <div class="rotulo"><label for="login-senha">Senha</label><button class="link" type="button" id="esqueci">Esqueci minha senha</button></div>
+            <div class="campo">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/></svg>
+              <input id="login-senha" name="senha" type="password" autocomplete="current-password" placeholder="Sua senha" required>
+              <button type="button" class="olho" id="exibir" aria-label="Mostrar senha" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12c5-10 15-10 20 0-5 10-15 10-20 0Z"/><circle cx="12" cy="12" r="3"/><path class="riscado" d="M4 4l16 16"/></svg></button>
+            </div>
+          </div>
+          <button class="primaria" type="submit" id="entrar"><span>Entrar</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+          <button class="link central" id="voltar-login" type="button" hidden>Voltar ao login</button>
+        </form>
+        <div id="identidade" hidden>
+          <div class="pessoa"><span class="sigla" id="iniciais"></span><div><b id="meu-nome"></b><small id="meu-email"></small></div></div>
+          <button id="continuar" class="primaria" type="button">Continuar</button>
+          <button id="trocar" class="link central" type="button">Usar outra conta</button>
+        </div>
+        <p role="alert" id="login-msg" hidden></p>
+        <button type="button" id="repetir" class="primaria" hidden>Tentar novamente</button>
+        <div class="protegido"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6c0 5 4 9 8 11 4-2 8-6 8-11V5z"/><path d="m9 12 2 2 4-5"/></svg><span>Acesso restrito a usuários cadastrados. Para solicitar acesso, fale com o administrador.</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+<noscript>Ative o JavaScript para entrar no NexoPonto.</noscript>
+
 <header>
   <a href="/" id="voltar" title="Voltar ao menu do MoviOne"><svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>MoviOne</a>
   <span id="ponto-status" role="status">Abrindo NexoPonto…</span>
   <span id="conta"></span>
+  <button id="usuarios" hidden title="Usuários do NexoPonto" aria-label="Usuários do NexoPonto"><svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a6 6 0 0 1 6-5h2a6 6 0 0 1 6 5v2m-1-17a4 4 0 0 1 0 8m2 2a6 6 0 0 1 5 5v2"/></svg><span>Usuários</span></button>
   <button id="sair" hidden aria-label="Sair da conta MoviOne" title="Sair da conta MoviOne"><svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><path d="M10 4H4v16h6m-1-8h12m-5-5 5 5-5 5"/></svg><span>Sair</span></button>
 </header>
 <main id="ponto-area">
   <div class="aviso"><img src="/nexoponto-icon.svg" alt=""><h1>NexoPonto</h1><p>Conferindo o acesso pelo MoviOne…</p></div>
 </main>
+<dialog id="equipe" aria-labelledby="tit-equipe">
+  <div class="topo-equipe"><h2 id="tit-equipe">Usuários do NexoPonto</h2><button id="fechar-equipe" aria-label="Fechar" type="button">×</button></div>
+  <p id="aviso-equipe" role="alert" hidden></p>
+  <div id="lista-equipe">
+    <p class="apoio">O acesso inclui todas as empresas cadastradas no ponto.</p>
+    <button type="button" id="novo" class="primaria">+ Novo usuário</button>
+    <p class="apoio">Para liberar uma conta existente ou alterar permissões, acesse <a href="/?abrir=usuarios-nexoponto" target="_blank" rel="noopener">Usuários do MoviOne</a> e escolha Módulos › Outros sistemas.</p>
+    <label for="busca">Usuários autorizados</label>
+    <input id="busca" type="search" placeholder="Buscar por nome ou e-mail" autocomplete="off">
+    <div id="autorizados" aria-live="polite"></div>
+  </div>
+  <form id="cadastro" method="post" hidden>
+    <p class="apoio">A nova conta MoviOne começa com o NexoPonto como única tela liberada. O acesso vale para todas as empresas do ponto.</p>
+    <label for="nome-novo">Nome</label><input id="nome-novo" required maxlength="120" autocomplete="off">
+    <label for="email-novo">E-mail</label><input id="email-novo" type="email" autocomplete="off" autocapitalize="none" spellcheck="false" required maxlength="254">
+    <label for="senha-nova">Senha inicial</label><input id="senha-nova" type="password" placeholder="Mínimo de 8 caracteres" autocomplete="new-password" minlength="8" required>
+    <label for="acesso-novo">Permissão</label><select id="acesso-novo"><option value="ver">Só ver</option><option value="editar">Ver e editar</option></select>
+    <button type="submit" id="gravar" class="primaria">Cadastrar usuário</button>
+    <button type="button" id="cancelar" class="link central">Cancelar</button>
+  </form>
+</dialog>
 </body>
 </html>
