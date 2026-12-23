@@ -198,7 +198,7 @@ language sql stable security definer set search_path = public as $$
     -- sem início gravado (modo teste), vale o começo de hoje (horário de Fortaleza)
     select coalesce(c.pagar_desde, date '2026-01-01') as desde,
            coalesce(c.pagar_envio_desde, date_trunc('day', now() at time zone 'America/Fortaleza') at time zone 'America/Fortaleza') as inicio,
-           coalesce(c.pagar_envio_dias, 35) as dias, c.pagar_partes as partes, c.pagar_juros as juros,
+           coalesce(c.pagar_envio_dias, 35) as dias, c.pagar_partes as partes, c.pagar_juros as juros, c.pagar_conta_desde as conta_desde,
            (now() at time zone 'America/Fortaleza')::date as hoje
     from ixc_sync_config c where c.id = 1
   ),
@@ -706,10 +706,13 @@ language sql stable security definer set search_path = public as $$
          coalesce(o.tipo_escolhido, tn.tipo_pagamento, o.tipo_pag), o.sg_conta, o.sg_forn, o.varios,
          o.a_status, o.a_valor, o.a_aberto, o.a_venc
   from ops o
+  cross join cfg
   left join tipo_nome tn on tn.id = o.id
   left join vez vz on o.op = 'baixar' and vz.titulo = o.id
   left join desfeita d on o.da_parte and d.titulo = o.id
   left join falhas fa on fa.lancamento_id = coalesce(vz.pag_id, d.pag_id, o.id) and fa.operacao = o.op and o.grp = 'pronto' and (fa.parar or fa.n >= 3)
+  -- começando do zero, o que é de antes da data combinada e não vai ao IXC sai da lista
+  where cfg.conta_desde is null or o.data >= cfg.conta_desde or o.grp not in ('antigo', 'ignorado')
   order by case when fa.lancamento_id is not null then 0 else case o.grp when 'pronto' then 1 when 'pendente' then 2 when 'manual' then 3 when 'antigo' then 4 else 5 end end,
            o.data, o.id
 $$;
@@ -740,7 +743,7 @@ begin
   )
   select jsonb_build_object(
     'config', (select jsonb_build_object('modo', c.pagar_modo, 'desde', c.pagar_envio_desde, 'dias', c.pagar_envio_dias,
-                 'lote', c.pagar_envio_lote, 'em', c.pagar_envio_em, 'resultado', c.pagar_envio_resultado, 'partes', c.pagar_partes, 'juros', c.pagar_juros)
+                 'lote', c.pagar_envio_lote, 'em', c.pagar_envio_em, 'resultado', c.pagar_envio_resultado, 'partes', c.pagar_partes, 'juros', c.pagar_juros, 'conta_desde', c.pagar_conta_desde)
                from ixc_sync_config c where c.id = 1),
     'pode_editar', public.ixc_pagar_pode_editar(),
     'itens', coalesce((

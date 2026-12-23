@@ -29605,6 +29605,7 @@ function ixpRenderEnvio(){
   const itens = e.itens || [];
   const caixa = modo === 'ativo'
       ? `<b>Modo ativo:</b> o que estiver pronto vai ao IXC sozinho, em até 2 minutos no horário comercial (segunda a sexta das 7h às 19h, sábado das 8h às 12h)${c.desde ? `, para o que foi lançado ou pago desde ${fmtData(String(c.desde).slice(0, 10))}` : ''}.
+         ${c.conta_desde ? `A partir de ${fmtData(c.conta_desde)}, todas as contas do IXC saem do MoviOne; o que é de antes não aparece mais nas listas.` : ''}
          O estorno não vai sozinho: espera o administrador em “Mandar ao IXC”.
          A atendente não precisa mais lançar no IXC o que lança aqui.`
         + (c.partes && c.juros ? '' : `<br><b>Ainda à mão no IXC:</b> ${c.partes ? 'juros e multa. Lance lá; eles aparecem'
@@ -29621,7 +29622,7 @@ function ixpRenderEnvio(){
       const lst = itens.filter(i => i.grupo === g);
       return kpi(nome.split(':')[0].replace('Para ajustar à mão no IXC', 'À mão no IXC').replace('De antes do início do envio', 'De antes do início')
         .replace('Marcados para não mandar', 'Não mandar').replace('Prontos para ir ao IXC', 'Prontos'), ixpNum(lst.length), brlTxt(soma(lst)), lst.length ? cls : '');
-    }).filter((x, k) => IXP_GRUPOS[k][0] !== 'falhou' || itens.some(i => i.grupo === 'falhou')).join('')}</div>`;
+    }).filter((x, k) => !['falhou', 'antigo'].includes(IXP_GRUPOS[k][0]) || itens.some(i => i.grupo === IXP_GRUPOS[k][0])).join('')}</div>`;
   const secoes = IXP_GRUPOS.map(([g, nome, , nota]) => {
     const lst = itens.filter(i => i.grupo === g);
     const todos = !!(_ixp.envTodos || {})[g];
@@ -29629,7 +29630,7 @@ function ixpRenderEnvio(){
     const corpo = lst.length ? `<div class="ixp-nota">${nota}</div>${vis.map(i => ixpItemEnvio(i, e, envia)).join('')}
         ${lst.length > vis.length ? `<button class="btn ixp-btn-p" onclick="ixpEnvioTodos('${g}')">Ver todos (${ixpNum(lst.length)})</button>` : ''}`
       : '<div class="ixp-vazio">Nenhum.</div>';
-    if(g === 'falhou' && !lst.length) return '';
+    if((g === 'falhou' || g === 'antigo') && !lst.length) return '';
     if(g === 'antigo' || g === 'ignorado') return `<details class="ixp-det" ${lst.length && lst.length <= 5 ? 'open' : ''}><summary>${nome} · ${ixpNum(lst.length)}</summary>${corpo}</details>`;
     return `<div class="ixp-sec"><span>${nome}</span><span>${ixpNum(lst.length)}</span></div>${corpo}`;
   }).join('');

@@ -121,6 +121,10 @@ alter table public.ixc_sync_config add column if not exists pagar_modo text not 
 -- desde quando o envio automático vale (o resto do envio está em ixc-pagar-envio.sql)
 alter table public.ixc_sync_config add column if not exists pagar_envio_desde timestamptz;
 alter table public.ixc_sync_config add column if not exists pagar_desde date not null default date '2026-01-01';
+-- "começar do zero" (escolha do administrador em 23/12/2026: 01/01/2027, quando todas as contas
+-- do IXC passam a sair do MoviOne): os meses de antes e as listas do que é de antes somem da
+-- tela. O que ainda está aberto de antes continua sendo lido, ligado e baixado
+alter table public.ixc_sync_config add column if not exists pagar_conta_desde date;
 alter table public.ixc_sync_config add column if not exists pagar_em timestamptz;
 alter table public.ixc_sync_config add column if not exists pagar_resultado jsonb;
 alter table public.ixc_sync_config add column if not exists pagar_rodando_desde timestamptz;
@@ -308,7 +312,7 @@ begin
   if not public.ixc_pagar_pode_ler() then
     raise exception 'Seu usuário não vê o financeiro' using errcode = '42501';
   end if;
-  select pagar_modo, pagar_desde, pagar_em, pagar_resultado, pagar_apoio_em into v_cfg from ixc_sync_config where id = 1;
+  select pagar_modo, pagar_desde, pagar_conta_desde, pagar_em, pagar_resultado, pagar_apoio_em into v_cfg from ixc_sync_config where id = 1;
   v_desde := coalesce(v_cfg.pagar_desde, date '2026-01-01');
   v_ini := case when coalesce(p_mes, '') ~ '^\d{4}-(0[1-9]|1[0-2])$' then to_date(p_mes || '-01', 'YYYY-MM-DD')
                 else date_trunc('month', v_hoje)::date end;
@@ -332,7 +336,10 @@ begin
                  'obs', left(coalesce(i.obs, ''), 90)) as j, i.data_vencimento as data, i.valor from i),
   ult as (select greatest(date_trunc('month', v_hoje)::date + 31,
                           coalesce((select max(data_vencimento) from i), v_desde)) as d),
-  meses as (select generate_series(date_trunc('month', v_desde)::date, (select d from ult), interval '1 month')::date as mes),
+  -- os meses da tela: desde a leitura ou, começando do zero, desde a data combinada (até ela
+  -- chegar, desde o mês de hoje)
+  meses as (select generate_series(date_trunc('month', greatest(v_desde, least(coalesce(v_cfg.pagar_conta_desde, v_desde), date_trunc('month', v_hoje)::date)))::date,
+                                   (select d from ult), interval '1 month')::date as mes),
   resumo as (
     select to_char(ms.mes, 'YYYY-MM') as mes,
       (select count(*) from i where date_trunc('month', i.data_vencimento) = ms.mes) as ixc,
@@ -385,7 +392,7 @@ begin
   )
   select jsonb_build_object(
     'mes', to_char(v_ini, 'YYYY-MM'),
-    'config', jsonb_build_object('modo', coalesce(v_cfg.pagar_modo, 'desligado'), 'desde', v_desde, 'em', v_cfg.pagar_em,
+    'config', jsonb_build_object('modo', coalesce(v_cfg.pagar_modo, 'desligado'), 'desde', v_desde, 'conta_desde', v_cfg.pagar_conta_desde, 'em', v_cfg.pagar_em,
                                  'resultado', v_cfg.pagar_resultado, 'apoio_em', v_cfg.pagar_apoio_em),
     'pode_editar', public.ixc_pagar_pode_editar(),
     'meses', coalesce((select jsonb_agg(to_jsonb(r) order by r.mes) from resumo r), '[]'),
