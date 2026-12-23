@@ -18,7 +18,9 @@
 //             se o valor do título lá não é o daqui, ele é acertado antes da primeira
 //             baixa (depois dela o IXC não deixa: provado em 23/12/2026).
 //  * editar   PUT fn_apagar/{id}: o valor ou o vencimento mudou no MoviOne.
-//             (partes, acerto de valor e editar: só com ixc_sync_config.pagar_partes)
+//             (partes, acerto de valor e editar: com ixc_sync_config.pagar_partes. Provados
+//             no IXC de verdade em 23/12/2026 com um título de R$ 1,00: mudar valor e
+//             vencimento, três pagamentos, três estornos um por um e excluir)
 //  * estornar desfaz no IXC a baixa que o MoviOne fez (pela linha do pagamento).
 //             Só pelo botão, nunca sozinho. Provado no IXC de verdade em
 //             22/12/2026 com um título de R$ 1,00 (tabela ixc_pagar_testes).

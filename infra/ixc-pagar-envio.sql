@@ -819,8 +819,10 @@ begin
   return jsonb_build_object('ok', true);
 end $$;
 
--- Registro dos testes do estorno no IXC (22/12/2026): a tentativa no título 9467 e o
--- ciclo de um título de R$ 1,00 (criar, pagar, estornar e excluir), passo a passo.
+-- Registro dos testes no IXC de verdade, passo a passo: em 22/12/2026, a tentativa de
+-- estorno no título 9467 e o ciclo de um título de R$ 1,00 (criar, pagar, estornar e
+-- excluir); em 23/12/2026, o pagamento em partes (título 9480: mudar valor e vencimento,
+-- três pagamentos, três estornos e excluir; com parte paga, o IXC recusou mudar o valor).
 -- A ação que gravava aqui já saiu do servidor; a tabela fica como prova.
 create table if not exists public.ixc_pagar_testes (
   passo         text primary key,
