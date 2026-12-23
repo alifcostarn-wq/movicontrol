@@ -4,8 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#111e38">
-<meta name="application-name" content="nexo-movione-v1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-OqSywNdvzTZKLspSLI7d1fSRRZwR0ZWxmAh4X+qqjSc='; font-src data:; img-src data:; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<meta name="application-name" content="nexo-movione-v2">
+<!-- Aberto pelo ponto.js, que a cada abertura libera na regra abaixo só este script e o ponto-nucleo.js, pelo
+     hash exato dos dois: não há hash para manter aqui. Aberta direto, esta página não executa nada. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; font-src data:; img-src data:; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
 <title>Nexo Ponto · Gestão de jornada</title>
 <style>@font-face {
   font-family: Inter;
@@ -1809,7 +1811,7 @@ dialog .search {
   color: var(--muted);
 }
 
-.consulta :is([data-do^="edit:"],[data-do^="delete:"],[data-do="addMark"],[data-do="newCompany"],[data-do="saveConfig"],[data-do="applyImport"],[data-do="acceptClock"],[data-do^="undoClock:"],[data-do="batch"],[data-do="closeMonth"],[data-do="reopen"],[data-do="move"],label:has(#restore),[data-do="importMarks"],[data-do="importPeople"],[data-do="go:import"]){display:none!important}
+.consulta :is([data-do^="edit:"],[data-do^="delete:"],[data-do="addMark"],[data-do="saveConfig"],[data-do="applyImport"],[data-do="acceptClock"],[data-do^="undoClock:"],[data-do="mtcImportar"],[data-do="mtcVincular"],[data-do="batch"],[data-do="closeMonth"],[data-do="reopen"],[data-do="move"],label:has(#restore),[data-do="importMarks"],[data-do="importPeople"],[data-do="go:import"]){display:none!important}
 .consulta #settings :is(input,select,textarea){pointer-events:none;opacity:.75}
 
 .mobile-nav { display:none }
@@ -1986,1060 +1988,219 @@ dialog .search {
 .mtcMini figcaption small{color:var(--muted)}
 .mtcMini figcaption button{justify-content:flex-start;padding:0;min-height:0}
 @media (max-width:640px){.mtcVerGrid{grid-template-columns:1fr}.mtcFoto{max-width:260px;margin:0 auto;width:100%}}
+/* ---- Integração com o MoviOne: histórico, equipe, Ponto × OS, avisos, valores e custo ---- */
+.semCriar [data-do="newCompany"] {
+  display: none !important;
+}
+.mudou {
+  white-space: normal;
+  min-width: 180px;
+  max-width: 560px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.mudou details p {
+  margin: 4px 0;
+  color: var(--muted);
+}
+.mudou summary {
+  cursor: pointer;
+  color: var(--blue);
+  font-weight: 560;
+  margin-top: 3px;
+}
+.reviewNote {
+  margin-bottom: 18px;
+}
+.nacionais {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 6px;
+  margin-top: 14px;
+}
+.nacionais button {
+  justify-content: flex-start;
+  text-align: left;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 11px;
+  white-space: normal;
+  color: var(--muted);
+}
+.nacionais .marcado {
+  color: var(--text);
+}
+.nacionais .caixa {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid #b9c5da;
+  border-radius: 5px;
+  color: #fff;
+}
+.nacionais .marcado .caixa {
+  background: var(--blue);
+  border-color: var(--blue);
+}
+.nacionais .caixa svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: 3.2;
+}
+.dias {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  align-items: center;
+}
+.dias legend {
+  padding: 0;
+  margin-bottom: 7px;
+  font-weight: 560;
+}
+.equipe {
+  display: grid;
+  gap: 8px;
+  max-height: 46vh;
+  overflow: auto;
+  margin-top: 4px;
+}
+.equipeLinha {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) 118px;
+  gap: 4px 12px;
+  align-items: end;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 10px 12px;
+}
+.equipeLinha > .check {
+  align-self: center;
+}
+.equipeLinha > div,
+.equipeLinha > small {
+  grid-column: 2 / -1;
+}
+.equipeLinha > div small {
+  display: block;
+  color: var(--muted);
+}
+.equipeLinha > small {
+  color: var(--muted);
+}
+.invisivel {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+input.valor {
+  max-width: 130px;
+  text-align: right;
+}
+.assinatura {
+  display: block;
+  max-width: 100%;
+  max-height: 220px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+}
+.semRede {
+  max-width: 440px;
+}
+.consulta :is([data-do="equipe"], [data-do="nacionais"], [data-do="custoLancar"]) {
+  display: none !important;
+}
+.consulta [data-do^="nacionalDia:"] {
+  pointer-events: none;
+}
+@media (max-width: 740px) {
+  .equipeLinha {
+    grid-template-columns: 24px minmax(0, 1fr);
+  }
+  .equipeLinha > * {
+    grid-column: 2;
+  }
+  .equipeLinha > .check {
+    grid-column: 1;
+    grid-row: 1 / span 3;
+  }
+  .mudou {
+    max-width: none;
+  }
+}
 </style>
 </head>
 <body>
-<div id="app"></div>
+<div id="app">Abra o NexoPonto pelo menu do MoviOne.</div>
 <dialog id="modal"></dialog><div id="toast" role="status"></div>
 <script>"use strict";
-const pad = (n) => String(n).padStart(2, "0"),
-  iso = (d) =>
-    [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join("-"),
-  today = () => iso(new Date()),
-  date = (s) => new Date(s + "T12:00:00"),
-  week = (d) => date(d).getDay(),
-  days = (a, b) => Math.round((date(b) - date(a)) / 86400000),
-  plus = (s, n) => {
-    let d = date(s);
-    d.setDate(d.getDate() + n);
-    return iso(d);
-  },
-  monthAdd = (m, n) =>
-    iso(new Date(+m.slice(0, 4), Number(m.slice(5)) - 1 + n, 1)).slice(0, 7),
-  monthDays = (m) =>
-    Array.from(
-      { length: new Date(+m.slice(0, 4), +m.slice(5), 0).getDate() },
-      (_, i) => m + "-" + pad(i + 1),
-    ),
-  fmt = (d) => (d ? d.split("-").reverse().join("/") : "—"),
-  mins = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3)),
-  hm = (n, sign = false) =>
-    (n < 0 ? "−" : n > 0 && sign ? "+" : "") +
-    pad(Math.floor(Math.abs(n) / 60)) +
-    ":" +
-    pad(Math.abs(n) % 60),
-  id = () => crypto.randomUUID(),
-  validTime = (s) => /^([01]\d|2[0-3]):[0-5]\d$/.test(s),
-  validDate = (s) => /^\d{4}-\d\d-\d\d$/.test(s) && iso(date(s)) === s,
-  active = (p, d) => p.start <= d && (!p.end || p.end >= d),
-  overlap = (a, b, c, d) => a <= d && b >= c,
-  get = (xs, k) => xs.find((x) => x.id === k),
-  key = (p, d) => p.id + "_" + d,
-  sum = (arr, k) => arr.reduce((v, x) => v + (x[k] || 0), 0),
-  weekday = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
-function ensure(ok, msg) {
-  if (!ok) throw Error(msg);
-}
-function timeline(ts) {
-  let last = -1,
-    offset = 0;
-  return ts.map((t) => {
-    ensure(validTime(t), "Horário inválido. Use HH:MM.");
-    let n = mins(t) + offset;
-    if (n < last) {
-      offset += 1440;
-      n += 1440;
-    }
-    ensure(
-      n > last && n - mins(ts[0]) < 1440,
-      "Revise a ordem das marcações. O intervalo deve ser menor que 24 horas e sem repetições.",
-    );
-    return (last = n);
-  });
-}
-function duration(ns) {
-  let v = 0;
-  for (let i = 1; i < ns.length; i += 2) v += ns[i] - ns[i - 1];
-  return v;
-}
-function night(ns, a, b) {
-  let total = 0;
-  for (let i = 1; i < ns.length; i += 2) {
-    for (let off = -1440; off <= 2880; off += 1440)
-      total += Math.max(
-        0,
-        Math.min(ns[i], b + off + (b < a ? 1440 : 0)) -
-          Math.max(ns[i - 1], a + off),
-      );
-  }
-  return total;
-}
-function schedule(c, p, d, entry = {}) {
-  if (p.provisional) return { expected: 0 };
-  const s = get(c.scales, p.scale),
-    wd = week(d);
-  const i =
-    s?.type === "cycle"
-      ? ((days(s.base, d) % s.seq.length) + s.seq.length) % s.seq.length
-      : wd;
-  const shift = get(c.shifts, entry.shift ?? s?.seq[i]);
-  const leave = c.leaves.find((l) => l.person === p.id && active(l, d)),
-    holiday = p.holidays !== false && c.holidays.find((x) => x.day === d);
-  return {
-    shift,
-    leave,
-    holiday,
-    expected: shift && !leave && !holiday ? duration(timeline(shift.times)) : 0,
-  };
-}
-function calculate(c, p, d) {
-  const frozen = c.closed?.[d.slice(0, 7)];
-  const historical = frozen ? get(frozen.people, p.id) : p;
-  const source = frozen
-    ? {
-        holidays: c.holidays,
-        leaves: c.leaves,
-        settings: frozen.settings,
-        shifts: frozen.shifts,
-        scales: frozen.scales,
-      }
-    : c;
-  const entry = c.entries[key(p, d)] || {},
-    ts = entry.times || [],
-    h = schedule(source, historical || p, d, entry),
-    cfg = source.settings,
-    ns = timeline(ts),
-    worked = duration(ns),
-    pending = !!(ts.length % 2) || !!entry.minuteReview,
-    future = d >= today() && !ts.length,
-    off = !historical || !active(historical, d);
-  const planned = h.shift ? timeline(h.shift.times) : [],
-    target = h.expected;
-  const diff = worked - target,
-    excess = Math.max(0, diff);
-  let absent = 0,
-    late = 0,
-    early = 0,
-    rest = 0,
-    extra = 0,
-    adjust = 0,
-    missing = 0;
-  const count = !future && !pending && !off;
-  if (count && !p.provisional) {
-    if (!ts.length) absent = target;
-    else if (target && diff < 0) {
-      let left = -diff;
-      const take = (value, tol) => {
-        const n = Math.min(left, Math.max(0, value));
-        left -= n;
-        return n > tol ? n : 0;
-      };
-      late = take(ns[0] - planned[0], cfg.late);
-      early = take(planned.at(-1) - ns.at(-1), cfg.early);
-      rest = take(left, cfg.rest);
-    }
-    extra = excess > cfg.extra ? excess : 0;
-    missing = absent + late + early + rest;
-    adjust =
-      entry.excuse === "all"
-        ? missing
-        : Math.min(missing, Number(entry.excuse) || 0);
-  }
-  const debit = missing - adjust,
-    balance = extra - debit;
-  let status = off
-    ? "Inativo"
-    : pending
-      ? "Incompleto"
-      : h.leave && !worked
-        ? "Afastado"
-        : h.holiday && !worked
-          ? "Feriado"
-          : !target && !worked
-            ? "Folga"
-            : future
-              ? "Previsto"
-              : adjust && debit === 0
-                ? "Abonado"
-                : absent
-                  ? "Falta"
-                  : debit
-                    ? "Débito"
-                    : extra
-                      ? "Hora extra"
-                      : "Regular";
-  if (p.provisional && !pending)
-    status = ts.length ? "Sem escala" : "Sem registro";
-  if (entry.minuteReview) status = "Conferir batidas";
-  const rate = h.holiday
-    ? cfg.holiday
-    : week(d) === 0
-      ? cfg.sunday
-      : week(d) === 6
-        ? cfg.saturday
-        : !target
-          ? cfg.off
-          : cfg.normal;
-  const bankMode =
-    entry.bank ??
-    (active(cfg, d) && (balance > 0 ? cfg.credits : cfg.debits)
-      ? "all"
-      : "none");
-  const bank =
-    bankMode === "all"
-      ? balance
-      : bankMode === "none"
-        ? 0
-        : Math.sign(balance) *
-          Math.min(Math.abs(balance), Number(bankMode) || 0);
-  return {
-    ...h,
-    p,
-    d,
-    entry,
-    ts,
-    status,
-    rate,
-    off,
-    pending,
-    future,
-    worked: count ? worked : 0,
-    planned: off ? 0 : target,
-    night:
-      count && !p.provisional ? night(ns, mins(cfg.from), mins(cfg.to)) : 0,
-    extra,
-    late,
-    early,
-    rest,
-    absent,
-    adjust,
-    debit,
-    balance,
-    bank,
-    payable: extra - Math.max(0, bank),
-    discount: debit + Math.min(0, bank),
-  };
-}
-function rows(c, p, m) {
-  return monthDays(m)
-    .map((d) => calculate(c, p, d))
-    .filter((r) => !r.off);
-}
-function company(name) {
-  return {
-    id: id(),
-    name,
-    cnpj: "",
-    address: "",
-    people: [],
-    shifts: [
-      {
-        id: "s1",
-        name: "Comercial",
-        times: ["08:00", "12:00", "13:00", "17:00"],
-      },
-    ],
-    scales: [
-      {
-        id: "w1",
-        name: "Segunda a sexta",
-        type: "week",
-        base: today(),
-        seq: ["", "s1", "s1", "s1", "s1", "s1", ""],
-      },
-    ],
-    departments: [],
-    sectors: [],
-    costs: [],
-    reasons: [
-      "Atestado médico",
-      "Ausência justificada",
-      "Serviço externo",
-      "Esquecimento",
-      "Ajuste de ponto",
-    ].map((name) => ({ id: id(), name })),
-    holidays: [],
-    leaves: [],
-    devices: [],
-    entries: {},
-    original: [],
-    audit: [],
-    movements: [],
-    settings: {
-      late: 5,
-      early: 5,
-      rest: 5,
-      extra: 5,
-      from: "22:00",
-      to: "05:00",
-      normal: 50,
-      sunday: 100,
-      saturday: 50,
-      off: 100,
-      holiday: 100,
-      start: "2000-01-01",
-      end: "2099-12-31",
-      credits: true,
-      debits: true,
-      payCode: "",
-      code50: "050",
-      code100: "100",
-      codeNight: "025",
-      codeDebit: "010",
-    },
-  };
-}
-function decodeClock(bytes) {
-  const b = new Uint8Array(bytes);
-  if (b[0] === 255 && b[1] === 254)
-    return new TextDecoder("utf-16le").decode(b);
-  if (b[0] === 254 && b[1] === 255)
-    return new TextDecoder("utf-16be").decode(b);
-  try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(b);
-  } catch {
-    if (
-      new TextDecoder()
-        .decode(b.slice(0, 100))
-        .toLowerCase()
-        .startsWith(aglHeader)
-    )
-      return new TextDecoder().decode(b);
-    return new TextDecoder("windows-1252").decode(b);
-  }
-}
-function txtStamp(raw) {
-  const d = raw.trim();
-  if (/^\d{2}\/\d{2}\/\d{4}$/.test(d)) return d.split("/").reverse().join("-");
-  return d;
-}
-// AGL usa tabulações. O número sequencial não é o NSR de um AFD.
-const aglHeader = "no\ttmno\tenno\tname\tgmno\tmode\tdatetime";
-function readAGL(line) {
-  const fields = line.split("\t").map((v) => v.trim());
-  if (fields.map((v) => v.toLowerCase()).join("\t") === aglHeader)
-    return { ignore: true, header: "agl" };
-  ensure(fields.length === 7, "AGL precisa das sete colunas do relógio.");
-  const [seq, terminal, employee, rawName, group, method, stamp] = fields;
-  ensure(
-    [seq, terminal, employee, group, method].every((v) => /^\d{1,20}$/.test(v)),
-    "Código AGL inválido",
-  );
-  const parts = /^(\d{4})\/(\d\d)\/(\d\d) (\d\d:\d\d):([0-5]\d)$/.exec(stamp);
-  ensure(parts, "Data ou horário AGL inválido");
-  const damaged = /[\u0080-\u009f\uFFFD]/.test(rawName);
-  const label = (damaged ? rawName.replace(/[^\x20-\x7e].*$/, "") : rawName)
-    .replace(/\s+/g, " ")
-    .trim();
-  return {
-    mode: "agl",
-    identifier: terminal + ":" + employee,
-    terminal,
-    employee,
-    seq,
-    group,
-    method,
-    label: label || "Código " + employee,
-    damaged: damaged || !label,
-    d: parts.slice(1, 4).join("-"),
-    t: parts[4],
-    sec: parts[5],
-    format: "AGL TXT",
-  };
-}
-function aglRoster(c, files, links, range) {
-  const roster = new Map(),
-    codes = new Set(c.people.map((x) => x.code));
-  for (const file of files) {
-    let reading = false;
-    for (const raw of file.text.replace(/^\uFEFF/, "").split(/\r\n?|\n/)) {
-      if (raw.trim().toLowerCase() === aglHeader) {
-        reading = true;
-        continue;
-      }
-      if (!reading || !raw.trim()) continue;
-      let a;
-      try {
-        a = readAGL(raw);
-      } catch {
-        continue;
-      }
-      if (
-        !validDate(a.d) ||
-        !validTime(a.t) ||
-        a.d < "1900-01-01" ||
-        a.d > "2200-12-31" ||
-        a.d < range.from ||
-        a.d > range.to
-      )
-        continue;
-      const ref = "agl:" + a.identifier;
-      if (!roster.has(ref))
-        roster.set(ref, {
-          ref,
-          terminal: a.terminal,
-          employee: a.employee,
-          label: a.label,
-          damaged: a.damaged,
-          first: a.d,
-          last: a.d,
-          n: 0,
-        });
-      const rec = roster.get(ref);
-      rec.n++;
-      if (a.d < rec.first) rec.first = a.d;
-      if (a.d > rec.last) rec.last = a.d;
-      if (rec.label !== a.label) rec.conflict = true;
-    }
-  }
-  for (const r of roster.values()) {
-    const previous = c.aglLinks?.[r.ref];
-    let choice = links.get(r.ref) ?? previous?.id;
-    if (
-      r.conflict ||
-      (previous && previous.label !== r.label && !links.has(r.ref))
-    ) {
-      r.message = "Nome divergente para o código. Confira a origem.";
-      continue;
-    }
-    if (choice === "skip") {
-      r.excluded = true;
-      continue;
-    }
-    if (choice && choice !== "create") {
-      r.person = get(c.people, choice);
-      if (!r.person) r.message = "Escolha outro cadastro.";
-      continue;
-    }
-    if (previous) {
-      r.message = "Vínculo existente. Confira o cadastro.";
-      continue;
-    }
-    let code = r.employee;
-    if (codes.has(code)) code = "AGL-" + r.terminal + "-" + r.employee;
-    while (codes.has(code)) code += "A";
-    codes.add(code);
-    r.create = true;
-    r.person = {
-      id: id(),
-      name: r.label,
-      code,
-      start: r.first,
-      end: "",
-      scale: "",
-      provisional: true,
-      holidays: true,
-      aglCode: r.identifier,
-      damaged: r.damaged,
-    };
-    try {
-      checkPersonPeriod(c, r.person, null);
-    } catch (e) {
-      r.message = e.message;
-    }
-  }
-  return roster;
-}
-
-function readRecord(line, hint) {
-  if (hint === "agl" || line.trim().toLowerCase() === aglHeader)
-    return readAGL(line);
-  // Só interpreta registros de ponto com posições reconhecidas.
-  if (/^\d{10}/.test(line) && !/[;,\t]/.test(line.slice(0, 10))) {
-    const type = line[9],
-      nsr = line.slice(0, 9);
-    if (!["3", "7"].includes(type)) {
-      if (
-        ["1", "2", "4", "5", "6", "8", "9"].includes(type) &&
-        line.length > 20 &&
-        !/^\d{10,12}[\s;,\t]+(?:\d{2}\/|\d{4}-)/.test(line)
-      )
-        return { ignore: true };
-    } else {
-      const isoMatch = line
-        .slice(10)
-        .match(
-          /^(\d{4}-\d{2}-\d{2})T(\d\d:\d\d):([0-5]\d)([+-]\d{2}:?\d{2}|Z)([\d ]{12})/,
-        );
-      if (isoMatch) {
-        const [, d, t, sec, zone, doc] = isoMatch;
-        ensure(/^\d{11,12}$/.test(doc.trim()), "CPF incompleto");
-        return {
-          mode: "cpf",
-          identifier: doc.trim(),
-          d,
-          t,
-          sec,
-          zone,
-          nsr,
-          format: "AFD 671 · " + type,
-        };
-      }
-      if (type === "3" && /^\d{34}\s*$/.test(line))
-        return {
-          mode: "pis",
-          identifier: line.slice(22, 34),
-          d:
-            line.slice(14, 18) +
-            "-" +
-            line.slice(12, 14) +
-            "-" +
-            line.slice(10, 12),
-          t: line.slice(18, 20) + ":" + line.slice(20, 22),
-          nsr,
-          format: "AFD 1510 · 3",
-        };
-    }
-  }
-  const plain = line.replaceAll('"', "").trim();
-  const head = plain
-    .split(/[;,\s|]+/)[0]
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
-  if (["matricula", "codigo", "pis", "cpf", "identificador"].includes(head))
-    return {
-      header: ["pis", "cpf"].includes(head) ? head : "code",
-      ignore: true,
-    };
-  if (/^(?:assinatura|-----BEGIN |-----END )/i.test(plain))
-    return { ignore: true };
-  const pieces = plain.split(/[;,\s|]+/);
-  if (pieces.length === 2 && pieces[1].includes("T"))
-    pieces.splice(1, 1, ...pieces[1].split("T"));
-  ensure(pieces.length === 3, "Formato não reconhecido");
-  let [identifier, d, t] = pieces;
-  if (/^\d{2}\/\d{2}\/\d{4}$|^\d{4}-\d{2}-\d{2}$/.test(identifier))
-    [d, t, identifier] = pieces;
-  ensure(
-    /^[\w.-]{1,40}$/.test(identifier) && /^\d\d:\d\d(?::[0-5]\d)?$/.test(t),
-    "Use identificador, data e HH:MM",
-  );
-  return {
-    mode: hint || "code",
-    identifier,
-    d: txtStamp(d),
-    t: t.slice(0, 5),
-    sec: t.slice(6),
-    format: "TXT / CSV",
-  };
-}
-function personLookup(c) {
-  const map = new Map();
-  for (const x of c.people)
-    for (const mode of ["code", "pis", "cpf"]) {
-      if (!x[mode]) continue;
-      const id = clockIdentity(mode, x[mode]);
-      if (!map.has(id)) map.set(id, []);
-      map.get(id).push(x);
-    }
-  return map;
-}
-function clockIdentity(mode, v) {
-  const raw = String(v);
-  return (
-    mode +
-    ":" +
-    (mode === "code"
-      ? raw
-      : raw.replace(/\D/g, "").replace(/^0(?=\d{11}$)/, ""))
-  );
-}
-function assignShift(c, p, civil, t) {
-  const before = plus(civil, -1);
-  const shiftAt = (d) =>
-    schedule(c, p, d, c.entries[key(p, d)]).shift?.times || [];
-  const prior = shiftAt(before),
-    now = shiftAt(civil);
-  const overnight = (ts) => ts.length > 1 && ts[0] > ts.at(-1);
-  if (
-    overnight(prior) &&
-    active(p, before) &&
-    mins(t) <= mins(prior.at(-1)) + 120 &&
-    (!now.length || mins(t) < mins(now[0]) - 120)
-  ) {
-    return before;
-  }
-  if (overnight(now) && mins(t) < mins(now[0]) - 120)
-    throw Error("Virada de dia ambígua. Confira na planilha.");
-  return civil;
-}
-function parseClock(c, files, links = new Map(), hint = "code", range = {}) {
-  const roster = aglRoster(c, files, links, range),
-    exact = new Set(),
-    lookup = personLookup(c),
-    known = new Map(),
-    records = [],
-    unknown = new Map(),
-    formats = new Set(),
-    changes = {},
-    original = [],
-    errors = [],
-    people = new Set(),
-    groups = new Map();
-  let skipped = 0,
-    ignored = 0,
-    excluded = 0;
-  for (const a of c.original) {
-    const sig = [a.person, a.civil || a.d, a.t].join("|");
-    known.set(sig, a);
-    if (a.agl) exact.add(sig + "|" + a.sec + "|" + a.agl.ref);
-  }
-  for (let index = 0; index < files.length; index++) {
-    const file = files[index];
-    let mode = hint;
-    for (const [j, raw] of file.text
-      .replace(/^\uFEFF/, "")
-      .split(/\r\n?|\n/)
-      .entries()) {
-      if (!raw.trim()) continue;
-      const item = { line: j + 1, file: file.name, index };
-      try {
-        const a = readRecord(raw, mode);
-        if (a.ignore) {
-          if (a.header) mode = a.header;
-          ignored++;
-          continue;
-        }
-        formats.add(a.format);
-        Object.assign(item, a);
-        ensure(
-          validDate(a.d) &&
-            validTime(a.t) &&
-            a.d >= "1900-01-01" &&
-            a.d <= "2200-12-31",
-          "Data ou horário inválido",
-        );
-        if ((range.from && a.d < range.from) || (range.to && a.d > range.to)) {
-          excluded++;
-          delete item.format;
-          continue;
-        }
-        const agl = a.mode === "agl",
-          ref = "agl:" + a.identifier,
-          record = agl ? roster.get(ref) : null;
-        if (record?.excluded) {
-          excluded++;
-          delete item.format;
-          continue;
-        }
-        if (agl)
-          ensure(
-            record?.person && !record.message,
-            record?.message || "Confira o código AGL.",
-          );
-        const match = clockIdentity(a.mode, a.identifier);
-        const found = lookup.get(match) || [];
-        let p = agl
-          ? record.person
-          : found.length === 1
-            ? found[0]
-            : get(c.people, links.get(match));
-        if (!p) {
-          unknown.set(match, (unknown.get(match) || 0) + 1);
-          throw Error(
-            found.length > 1
-              ? "Identificação ambígua"
-              : "Funcionário não vinculado",
-          );
-        }
-        item.person = p.id;
-        item.name = p.name;
-        item.code = p.code;
-        const sig = [p.id, a.d, a.t].join("|"),
-          seen = known.get(sig);
-        const stamp = sig + "|" + a.sec + "|" + ref;
-        if (agl && exact.has(stamp)) {
-          item.state = "duplicate";
-          skipped++;
-          continue;
-        }
-        const repeatedMinute = agl && seen?.agl?.ref === ref;
-        if (seen && !repeatedMinute) {
-          ensure(
-            !(a.nsr && seen.nsr && seen.nsr !== a.nsr) &&
-              !(a.sec && seen.sec && seen.sec !== a.sec),
-            "Batidas diferentes no mesmo minuto. Confira os originais.",
-          );
-          item.state = "duplicate";
-          skipped++;
-          continue;
-        }
-        const d = assignShift(c, p, a.d, a.t);
-        item.day = d;
-        ensure(active(p, d), "Fora do vínculo");
-        assertOpen(c, d);
-        const k = key(p, d),
-          entry = c.entries[k] || {};
-        ensure(!entry.edited, "Dia com ajustes manuais. Confira na planilha.");
-        ensure(
-          repeatedMinute || !entry.times?.includes(a.t),
-          "Horário existente no cartão",
-        );
-        const row = {
-          ...(agl
-            ? {
-                agl: {
-                  ref,
-                  seq: a.seq,
-                  terminal: a.terminal,
-                  employee: a.employee,
-                  group: a.group,
-                  method: a.method,
-                },
-              }
-            : {}),
-          person: p.id,
-          d,
-          civil: a.d,
-          t: a.t,
-          sec: a.sec,
-          zone: a.zone,
-          nsr: a.nsr,
-          source: a.format,
-          file: file.name,
-          line: j + 1,
-        };
-        if (!groups.has(k)) groups.set(k, []);
-        groups.get(k).push({ item, row });
-        known.set(sig, row);
-        if (agl) exact.add(stamp);
-      } catch (e) {
-        item.state = "error";
-        item.msg = e.message;
-      } finally {
-        if (item.state || item.format) records.push(item);
-      }
-    }
-  }
-  for (const [k, rows] of groups) {
-    const x = c.entries[k] || {},
-      rawTimes = [...(x.times || []), ...rows.map((v) => v.row.t)],
-      ts = [...new Set(rawTimes)];
-    const collision = ts.length !== rawTimes.length;
-    if (collision) for (const v of rows) v.item.conflictMinute = true;
-    try {
-      ensure(
-        ts.length <= 8,
-        "Mais de oito horários no dia. Grupo não importado.",
-      );
-      if (
-        rows.some((v) => v.row.d !== v.row.civil) ||
-        x.times?.some((t, i) => i && t < x.times[i - 1])
-      ) {
-        const p = get(c.people, rows[0].row.person);
-        const shift = schedule(c, p, rows[0].row.d, x).shift;
-        const split = mins(shift.times[0]) - 120;
-        const order = (t) => mins(t) + (mins(t) < split ? 1440 : 0);
-        ts.sort((a, b) => order(a) - order(b));
-        ensure(
-          order(ts[0]) < 1440,
-          "Saída noturna sem entrada no dia anterior.",
-        );
-      } else ts.sort();
-      timeline(ts);
-      changes[k] = {
-        ...x,
-        times: ts,
-        ...(collision ? { minuteReview: true } : {}),
-      };
-      for (const { row, item } of rows) {
-        item.state = "new";
-        people.add(row.person);
-        original.push(row);
-      }
-    } catch (e) {
-      for (const { item } of rows) {
-        item.state = "error";
-        item.msg = e.message;
-      }
-    }
-  }
-  for (const r of records)
-    if (r.state === "error")
-      errors.push(r.file + " · " + r.line + " · " + r.msg);
-  const dates = original.map((x) => x.d).sort();
-  return {
-    roster: [...roster.values()],
-    minuteDays: Object.values(changes).filter((x) => x.minuteReview).length,
-    records,
-    changes,
-    original,
-    added: original,
-    errors,
-    skipped,
-    ignored,
-    excluded,
-    unknown,
-    formats: [...formats],
-    employees: people.size,
-    from: dates[0],
-    to: dates.at(-1),
-  };
-}
-function commitClock(c, result, names, device) {
-  ensure(result.added.length, "Não há novos registros.");
-  const identifier = id(),
-    count = result.added.length;
-  const before = {},
-    after = {};
-  for (const [k, entry] of Object.entries(result.changes)) {
-    assertOpen(c, k.slice(-10));
-    before[k] = c.entries[k] || null;
-    after[k] = JSON.stringify(entry);
-  }
-  const batch = {
-    id: identifier,
-    excluded: result.excluded,
-    device,
-    at: new Date().toISOString(),
-    names,
-    count,
-    errors: result.errors.length,
-    duplicates: result.skipped,
-    employees: result.employees,
-    from: result.from,
-    to: result.to,
-    before,
-    after,
-  };
-  if (result.roster?.length) {
-    const used = new Set(result.original.map((a) => a.agl?.ref));
-    const selected = result.roster.filter((v) => used.has(v.ref));
-    for (const rec of selected) {
-      if (rec.create) checkPersonPeriod(c, rec.person, null);
-      ensure(
-        !c.aglLinks?.[rec.ref] || c.aglLinks[rec.ref].id === rec.person.id,
-        "O vínculo AGL já existe. Confira os cadastros.",
-      );
-    }
-    c.aglLinks ??= {};
-    for (const rec of selected) {
-      if (rec.create) c.people.push(rec.person);
-      c.aglLinks[rec.ref] = { id: rec.person.id, label: rec.label };
-    }
-    batch.minuteDays = result.minuteDays;
-    batch.roster = selected.map((v) => ({ id: v.person.id, ref: v.ref }));
-  }
-  Object.assign(c.entries, result.changes);
-  c.original = c.original.concat(
-    result.original.map((a) => ({ ...a, batch: identifier })),
-  );
-  c.imports ??= [];
-  c.imports.unshift(batch);
-  return batch;
-}
-function undoClock(c, b, reason) {
-  ensure(b && !b.undone && reason.trim(), "Informe o motivo do cancelamento.");
-  for (const [k, x] of Object.entries(b.after)) {
-    assertOpen(c, k.slice(-10));
-    ensure(
-      JSON.stringify(c.entries[k]) === x,
-      "Há alterações posteriores nesse lote. Revise os dias individualmente.",
-    );
-  }
-  for (const [k, x] of Object.entries(b.before)) {
-    if (x === null) delete c.entries[k];
-    else c.entries[k] = x;
-  }
-  b.undone = new Date().toISOString();
-  b.reason = reason;
-  b.archived = c.original.filter((a) => a.batch === b.id);
-  c.original = c.original.filter((a) => a.batch !== b.id);
-}
-function parseMarks(c, text) {
-  return parseClock(c, [{ name: "Marcações", text }]);
-}
-
-// Todas as decisões de revisão são invalidadas se a apuração relevante mudar.
-function reviewKey(r) {
-  return JSON.stringify([
-    r.ts,
-    r.planned,
-    r.debit,
-    r.adjust,
-    r.bank,
-    r.shift?.times,
-    r.status,
-  ]);
-}
-function reviewed(r) {
-  return (
-    r.debit > 0 && !r.pending && r.entry.review?.signature === reviewKey(r)
-  );
-}
-function issue(r) {
-  return r.pending || (r.debit > 0 && !reviewed(r));
-}
-function issueType(r) {
-  return r.pending ? "missing" : r.absent ? "absent" : "late";
-}
-function assertOpen(c, d) {
-  const month = d.slice(0, 7);
-  ensure(
-    !c.closed?.[month],
-    "Competência " +
-      month.split("-").reverse().join("/") +
-      " encerrada. Reabra em Fechamento para fazer alterações.",
-  );
-}
-function assertPeriod(c, a, b) {
-  for (const k of Object.keys(c.closed || {}))
-    if (overlap(a, b, k + "-01", monthDays(k).at(-1))) assertOpen(c, k);
-}
-function checkPersonPeriod(c, x, old) {
-  for (const k of Object.keys(c.closed || {})) {
-    const bounds = (a) =>
-      a
-        ? monthDays(k)
-            .filter((d) => active(a, d))
-            .join(",")
-        : "";
-    if (bounds(x) !== bounds(old)) assertOpen(c, k);
-  }
-}
-function periodStats(c, m) {
-  const all = c.people.flatMap((x) => rows(c, x, m));
-  const people = [...new Set(all.map((r) => r.p))];
-  const open = all
-    .filter(issue)
-    .sort(
-      (a, b) =>
-        Number(b.pending) - Number(a.pending) ||
-        b.d.localeCompare(a.d) ||
-        a.p.name.localeCompare(b.p.name, "pt-BR"),
-    );
-  const debits = open.filter((r) => !r.pending),
-    incomplete = open.length - debits.length;
-  const present = all.filter(
-    (r) => !r.future && (r.planned > 0 || r.ts.length > 0),
-  );
-  return { all, people, open, debits, incomplete, present };
-}
-function closedSnapshot(c, m, stats, note) {
-  ensure(m < today().slice(0, 7), "Aguarde o término do mês para fechar.");
-  ensure(stats.people.length, "Sem vínculos no mês.");
-  ensure(
-    !stats.people.some((x) => x.provisional),
-    "Complete os cadastros AGL antes de encerrar.",
-  );
-  ensure(!stats.open.length, "Resolva todas as pendências antes de fechar.");
-  ensure(!c.closed?.[m], "Competência já encerrada.");
-  const people = stats.people.map(
-    ({ id, code, name, dept, scale, cost, holidays, start, end }) => ({
-      id,
-      code,
-      name,
-      dept,
-      scale,
-      cost,
-      holidays,
-      start,
-      end,
-    }),
-  );
-  return structuredClone({
-    at: new Date().toISOString(),
-    note,
-    people,
-    settings: c.settings,
-    shifts: c.shifts,
-    scales: c.scales,
-    costs: c.costs,
-    departments: c.departments,
-  });
-}
-function validatePeriods(x, invalid) {
-  if (x.closed === undefined) return;
-  ensure(
-    x.closed && typeof x.closed === "object" && !Array.isArray(x.closed),
-    invalid,
-  );
-  for (const [month, rec] of Object.entries(x.closed)) {
-    ensure(
-      /^\d{4}-(0[1-9]|1[0-2])$/.test(month) &&
-        month < today().slice(0, 7) &&
-        rec &&
-        typeof rec.at === "string" &&
-        typeof rec.note === "string",
-      invalid,
-    );
-    for (const k of ["people", "shifts", "scales", "departments", "costs"])
-      ensure(Array.isArray(rec[k]), invalid);
-    for (const [k, v] of Object.entries(company("").settings))
-      ensure(typeof rec.settings[k] === typeof v, invalid);
-    for (const person of rec.people)
-      ensure(
-        get(x.people, person.id) &&
-          get(rec.scales, person.scale) &&
-          typeof person.code === "string" &&
-          typeof person.name === "string",
-        invalid,
-      );
-    for (const a of rec.scales)
-      ensure(
-        Array.isArray(a.seq) && a.seq.length && a.seq.length <= 14,
-        invalid,
-      );
-    for (const a of rec.shifts) timeline(a.times);
-    ensure(!periodStats(x, month).open.length, invalid);
-  }
-}
-function resolveBatch(c, items, mode, reason) {
-  ensure(reason.trim(), "Informe uma justificativa.");
-  ensure(
-    items.length && ["excuse", "keep"].includes(mode),
-    "Selecione débitos para revisar.",
-  );
-  const next = {};
-  for (const row of items) {
-    const r = calculate(c, row.p, row.d);
-    assertOpen(c, r.d);
-    ensure(
-      r.debit > 0 &&
-        !r.pending &&
-        reviewKey(row) === reviewKey(r) &&
-        !reviewed(r),
-      "Seleção desatualizada. Confira os débitos.",
-    );
-    let v = { ...r.entry, times: r.ts, edited: true };
-    if (mode === "excuse") {
-      v.excuse = "all";
-      v.reason = reason;
-      delete v.review;
-    } else
-      v.review = {
-        reason,
-        signature: reviewKey(r),
-        at: new Date().toISOString(),
-      };
-    next[key(r.p, r.d)] = v;
-  }
-  Object.assign(c.entries, next);
-}
-
-if (typeof module !== "undefined")
-  module.exports = {
-    reviewKey,
-    reviewed,
-    issue,
-    assertOpen,
-    assertPeriod,
-    checkPersonPeriod,
-    periodStats,
-    closedSnapshot,
-    validatePeriods,
-    resolveBatch,
-    company,
-    calculate,
-    parseMarks,
-    parseClock,
-    readRecord,
-    readAGL,
-    aglRoster,
-    decodeClock,
-    commitClock,
-    undoClock,
-    night,
-    rows,
-    monthDays,
-    hm,
-    timeline,
-    duration,
-    key,
-    week,
-    schedule,
-  };
+// O cálculo da jornada, a leitura dos relógios e a gravação em partes ficam em ponto-nucleo.js.
+// O ponto.js coloca aquele arquivo nesta página, antes deste script, e autoriza os dois na regra de segurança.
+const {
+  ensure,
+  timeline,
+  duration,
+  feriadosNacionais,
+  schedule,
+  calculate,
+  rows,
+  company,
+  decodeClock,
+  parseClock,
+  commitClock,
+  undoClock,
+  reviewed,
+  issue,
+  issueType,
+  assertOpen,
+  assertPeriod,
+  checkPersonPeriod,
+  periodStats,
+  closedSnapshot,
+  validatePeriods,
+  resolveBatch,
+  extrato,
+  descansos,
+  custoHoras,
+  partirEmpresa,
+  juntarEmpresa,
+  partesMudadas,
+  mesclarEmpresa,
+  lerMovitec,
+  pontoOS,
+  pad,
+  today,
+  date,
+  week,
+  days,
+  plus,
+  monthAdd,
+  monthDays,
+  fmt,
+  mins,
+  hm,
+  id,
+  validTime,
+  validDate,
+  active,
+  overlap,
+  get,
+  key,
+  sum,
+  weekday,
+  textoDescanso,
+  SEM_VINCULO,
+  textoPontoOS,
+} = PontoNucleo;
 
 const icons={"layout-dashboard": "<rect width=\"7\" height=\"9\" x=\"3\" y=\"3\" rx=\"1\" />\n  <rect width=\"7\" height=\"5\" x=\"14\" y=\"3\" rx=\"1\" />\n  <rect width=\"7\" height=\"9\" x=\"14\" y=\"12\" rx=\"1\" />\n  <rect width=\"7\" height=\"5\" x=\"3\" y=\"16\" rx=\"1\" />", "calendar-days": "<path d=\"M8 2v3\" />\n  <path d=\"M16 2v3\" />\n  <rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\" />\n  <path d=\"M3 9h18\" />\n  <path d=\"M8 13h.01\" />\n  <path d=\"M12 13h.01\" />\n  <path d=\"M16 13h.01\" />\n  <path d=\"M8 17h.01\" />\n  <path d=\"M12 17h.01\" />\n  <path d=\"M16 17h.01\" />", "calendar-range": "<rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\" />\n  <path d=\"M16 2v3\" />\n  <path d=\"M3 9h18\" />\n  <path d=\"M8 2v3\" />\n  <path d=\"M17 13h-6\" />\n  <path d=\"M13 17H7\" />\n  <path d=\"M7 13h.01\" />\n  <path d=\"M17 17h.01\" />", "clock-3": "<circle cx=\"12\" cy=\"12\" r=\"10\" />\n  <path d=\"M12 6v6h4\" />", "clock-plus": "<path d=\"M12 6v6l3.644 1.822\" />\n  <path d=\"M16 19h6\" />\n  <path d=\"M19 16v6\" />\n  <path d=\"M21.92 13.267a10 10 0 1 0-8.653 8.653\" />", "clock-arrow-up": "<path d=\"M12 6v6l2.229 1.114\" />\n  <path d=\"M18 15v6\" />\n  <path d=\"m21 18-3-3-3 3\" />\n  <path d=\"M21.92 13.265a10 10 0 1 0-8.073 8.565\" />", "clock-arrow-down": "<path d=\"M12 6v6l2.422 1.211\" />\n  <path d=\"m18 21-3-3\" />\n  <path d=\"m21 18-3 3v-6\" />\n  <path d=\"M21.83 13.849a10 10 0 1 0-8.565 8.073\" />", "clock-alert": "<path d=\"M12 6v6l4 2\" />\n  <path d=\"M20 12v5\" />\n  <path d=\"M20 21h.01\" />\n  <path d=\"M21.25 8.2A10 10 0 1 0 16 21.16\" />", "file-clock": "<path d=\"M14 2v5a1 1 0 0 0 1 1h5\" />\n  <path d=\"M14.5 22H18a2 2 0 0 0 2-2V8a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 14 2H6a2 2 0 0 0-2 2v4.512\" />\n  <path d=\"M7 15.5v1.7l1 .625\" />\n  <circle cx=\"7\" cy=\"17\" r=\"5\" />", "users": "<path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\" />\n  <path d=\"M16 3.128a4 4 0 0 1 0 7.744\" />\n  <path d=\"M22 21v-2a4 4 0 0 0-3-3.87\" />\n  <circle cx=\"9\" cy=\"7\" r=\"4\" />", "user-round": "<circle cx=\"12\" cy=\"8\" r=\"5\" />\n  <path d=\"M20 21a8 8 0 0 0-16 0\" />", "user-round-plus": "<path d=\"M2 21a8 8 0 0 1 13.292-6\" />\n  <circle cx=\"10\" cy=\"8\" r=\"5\" />\n  <path d=\"M19 16v6\" />\n  <path d=\"M22 19h-6\" />", "folder-open": "<path d=\"m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2\" />", "building-2": "<path d=\"M10 12h4\" />\n  <path d=\"M10 8h4\" />\n  <path d=\"M14 21v-3a2 2 0 0 0-4 0v3\" />\n  <path d=\"M6 10H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-2\" />\n  <path d=\"M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16\" />", "landmark": "<path d=\"M10 18v-7\" />\n  <path d=\"M11.119 2.205a2 2 0 0 1 1.762 0l7.84 3.846A.5.5 0 0 1 20.5 7h-17a.5.5 0 0 1-.22-.949z\" />\n  <path d=\"M14 18v-7\" />\n  <path d=\"M18 18v-7\" />\n  <path d=\"M3 22h18\" />\n  <path d=\"M6 18v-7\" />", "layers": "<path d=\"M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z\" />\n  <path d=\"M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12\" />\n  <path d=\"M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17\" />", "settings": "<path d=\"M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915\" />\n  <circle cx=\"12\" cy=\"12\" r=\"3\" />", "sliders-horizontal": "<path d=\"M10 5H3\" />\n  <path d=\"M12 19H3\" />\n  <path d=\"M14 3v4\" />\n  <path d=\"M16 17v4\" />\n  <path d=\"M21 12h-9\" />\n  <path d=\"M21 19h-5\" />\n  <path d=\"M21 5h-7\" />\n  <path d=\"M8 10v4\" />\n  <path d=\"M8 12H3\" />", "arrow-up-right": "<path d=\"M7 7h10v10\" />\n  <path d=\"M7 17 17 7\" />", "arrow-down-right": "<path d=\"m7 7 10 10\" />\n  <path d=\"M17 7v10H7\" />", "database": "<ellipse cx=\"12\" cy=\"5\" rx=\"9\" ry=\"3\" />\n  <path d=\"M3 5v14a9 3 0 0 0 18 0V5\" />\n  <path d=\"M3 12a9 3 0 0 0 18 0\" />", "database-backup": "<ellipse cx=\"12\" cy=\"5\" rx=\"9\" ry=\"3\" />\n  <path d=\"M3 12a9 3 0 0 0 5 2.69\" />\n  <path d=\"M21 9.3V5\" />\n  <path d=\"M3 5v14a9 3 0 0 0 6.47 2.88\" />\n  <path d=\"M12 12v4h4\" />\n  <path d=\"M13 20a5 5 0 0 0 9-3 4.5 4.5 0 0 0-4.5-4.5c-1.33 0-2.54.54-3.41 1.41L12 16\" />", "panel-left": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" />\n  <path d=\"M9 3v18\" />", "search": "<path d=\"m21 21-4.34-4.34\" />\n  <circle cx=\"11\" cy=\"11\" r=\"8\" />", "pencil": "<path d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z\" />\n  <path d=\"m15 5 4 4\" />", "chevron-down": "<path d=\"m6 9 6 6 6-6\" />", "chevron-left": "<path d=\"m15 18-6-6 6-6\" />", "chevron-right": "<path d=\"m9 18 6-6-6-6\" />", "chevrons-up-down": "<path d=\"m7 15 5 5 5-5\" />\n  <path d=\"m7 9 5-5 5 5\" />", "chevron-up": "<path d=\"m18 15-6-6-6 6\" />", "arrow-right": "<path d=\"M5 12h14\" />\n  <path d=\"m12 5 7 7-7 7\" />", "arrow-left": "<path d=\"m12 19-7-7 7-7\" />\n  <path d=\"M19 12H5\" />", "plus": "<path d=\"M5 12h14\" />\n  <path d=\"M12 5v14\" />", "minus": "<path d=\"M5 12h14\" />", "check": "<path d=\"M20 6 9 17l-5-5\" />", "x": "<path d=\"M18 6 6 18\" />\n  <path d=\"m6 6 12 12\" />", "trash-2": "<path d=\"M10 11v6\" />\n  <path d=\"M14 11v6\" />\n  <path d=\"M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6\" />\n  <path d=\"M3 6h18\" />\n  <path d=\"M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2\" />", "circle-check": "<circle cx=\"12\" cy=\"12\" r=\"10\" />\n  <path d=\"m16 9-5.5 5.5L8 12\" />", "circle-help": "<circle cx=\"12\" cy=\"12\" r=\"10\" />\n  <path d=\"M9 9.5a3 2.5 0 0 1 6 0c0 2-2 2-3 3.5\" />\n  <path d=\"M12 17h.01\" />", "circle-alert": "<circle cx=\"12\" cy=\"12\" r=\"10\" />\n  <line x1=\"12\" x2=\"12\" y1=\"8\" y2=\"12\" />\n  <line x1=\"12\" x2=\"12.01\" y1=\"16\" y2=\"16\" />", "triangle-alert": "<path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\" />\n  <path d=\"M12 9v4\" />\n  <path d=\"M12 17h.01\" />", "moon": "<path d=\"M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401\" />", "sun": "<circle cx=\"12\" cy=\"12\" r=\"4\" />\n  <path d=\"M12 2v2\" />\n  <path d=\"M12 20v2\" />\n  <path d=\"m4.93 4.93 1.41 1.41\" />\n  <path d=\"m17.66 17.66 1.41 1.41\" />\n  <path d=\"M2 12h2\" />\n  <path d=\"M20 12h2\" />\n  <path d=\"m6.34 17.66-1.41 1.41\" />\n  <path d=\"m19.07 4.93-1.41 1.41\" />", "timer": "<line x1=\"10\" x2=\"14\" y1=\"2\" y2=\"2\" />\n  <line x1=\"12\" x2=\"15\" y1=\"14\" y2=\"11\" />\n  <circle cx=\"12\" cy=\"14\" r=\"8\" />", "timer-reset": "<path d=\"M10 2h4\" />\n  <path d=\"M12 14v-4\" />\n  <path d=\"M4 13a8 8 0 0 1 8-7 8 8 0 1 1-5.3 14L4 17.6\" />\n  <path d=\"M9 17H4v5\" />", "file-text": "<path d=\"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z\" />\n  <path d=\"M14 2v5a1 1 0 0 0 1 1h5\" />\n  <path d=\"M10 9H8\" />\n  <path d=\"M16 13H8\" />\n  <path d=\"M16 17H8\" />", "files": "<path d=\"M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8\" />\n  <path d=\"M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706z\" />\n  <path d=\"M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1\" />", "file-spreadsheet": "<path d=\"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z\" />\n  <path d=\"M14 2v5a1 1 0 0 0 1 1h5\" />\n  <path d=\"M8 13h2\" />\n  <path d=\"M14 13h2\" />\n  <path d=\"M8 17h2\" />\n  <path d=\"M14 17h2\" />", "chart-no-axes-combined": "<path d=\"M12 16v5\" />\n  <path d=\"M16 14.639V21\" />\n  <path d=\"M20 10.656V21\" />\n  <path d=\"m22 3-8.646 8.646a.5.5 0 0 1-.708 0L9.354 8.354a.5.5 0 0 0-.707 0L2 15\" />\n  <path d=\"M4 18.463V21\" />\n  <path d=\"M8 14.656V21\" />", "download": "<path d=\"M12 15V3\" />\n  <path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\" />\n  <path d=\"m7 10 5 5 5-5\" />", "upload": "<path d=\"M12 3v12\" />\n  <path d=\"m17 8-5-5-5 5\" />\n  <path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\" />", "printer": "<path d=\"M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2\" />\n  <path d=\"M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6\" />\n  <rect x=\"6\" y=\"14\" width=\"12\" height=\"8\" rx=\"1\" />", "history": "<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\" />\n  <path d=\"M3 3v5h5\" />\n  <path d=\"M12 7v5l4 2\" />", "list-filter": "<path d=\"M2 5h20\" />\n  <path d=\"M6 12h12\" />\n  <path d=\"M9 19h6\" />", "funnel": "<path d=\"M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z\" />", "refresh-cw": "<path d=\"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8\" />\n  <path d=\"M21 3v5h-5\" />\n  <path d=\"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16\" />\n  <path d=\"M8 16H3v5\" />", "clipboard-list": "<rect width=\"8\" height=\"4\" x=\"8\" y=\"2\" rx=\"1\" ry=\"1\" />\n  <path d=\"M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2\" />\n  <path d=\"M12 11h4\" />\n  <path d=\"M12 16h4\" />\n  <path d=\"M8 11h.01\" />\n  <path d=\"M8 16h.01\" />", "briefcase-business": "<path d=\"M12 12h.01\" />\n  <path d=\"M16 6V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2\" />\n  <path d=\"M22 13a18.15 18.15 0 0 1-20 0\" />\n  <rect width=\"20\" height=\"14\" x=\"2\" y=\"6\" rx=\"2\" />", "calendar-off": "<path d=\"M16 2v3\" />\n  <path d=\"m2 2 20 20\" />\n  <path d=\"M21 9h-5.5\" />\n  <path d=\"M3 9h6\" />\n  <path d=\"M3.586 3.586A2 2 0 0 0 3 5v14a2 2 0 0 0 2 2h14a2 2 0 0 0 1.414-.586\" />\n  <path d=\"M8.656 3H19a2 2 0 0 1 2 2v10.344\" />", "calendar-check": "<path d=\"M8 2v3\" />\n  <path d=\"M16 2v3\" />\n  <rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\" />\n  <path d=\"M3 9h18\" />\n  <path d=\"m9 15 2 2 4-4\" />", "calendar-cog": "<path d=\"m15.228 16.852-.923-.383\" />\n  <path d=\"m15.228 19.148-.923.383\" />\n  <path d=\"M16 2v3\" />\n  <path d=\"m16.47 14.305.382.923\" />\n  <path d=\"m16.852 20.772-.383.924\" />\n  <path d=\"m19.148 15.228.383-.923\" />\n  <path d=\"m19.53 21.696-.382-.924\" />\n  <path d=\"m20.773 16.852.924-.383\" />\n  <path d=\"m20.773 19.148.924.383\" />\n  <path d=\"M21 10.5V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5.5\" />\n  <path d=\"M3 9h18\" />\n  <path d=\"M8 2v3\" />\n  <circle cx=\"18\" cy=\"18\" r=\"3\" />", "hard-drive-download": "<path d=\"M10 18h.01\" />\n  <path d=\"M12 2v8\" />\n  <path d=\"m15 7-3 3-3-3\" />\n  <path d=\"M6 18h.01\" />\n  <rect x=\"2\" y=\"14\" width=\"20\" height=\"8\" rx=\"2\" />", "menu": "<path d=\"M4 5h16\" />\n  <path d=\"M4 12h16\" />\n  <path d=\"M4 19h16\" />", "ellipsis": "<circle cx=\"12\" cy=\"12\" r=\"1\" />\n  <circle cx=\"19\" cy=\"12\" r=\"1\" />\n  <circle cx=\"5\" cy=\"12\" r=\"1\" />", "server": "<rect width=\"20\" height=\"8\" x=\"2\" y=\"2\" rx=\"2\" ry=\"2\" />\n  <rect width=\"20\" height=\"8\" x=\"2\" y=\"14\" rx=\"2\" ry=\"2\" />\n  <line x1=\"6\" x2=\"6.01\" y1=\"6\" y2=\"6\" />\n  <line x1=\"6\" x2=\"6.01\" y1=\"18\" y2=\"18\" />", "cloud-check": "<path d=\"m17 15-5.5 5.5L9 18\" />\n  <path d=\"M5.516 16.07A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 3.501 7.327\" />", "monitor": "<rect width=\"20\" height=\"14\" x=\"2\" y=\"3\" rx=\"2\" />\n  <line x1=\"8\" x2=\"16\" y1=\"21\" y2=\"21\" />\n  <line x1=\"12\" x2=\"12\" y1=\"17\" y2=\"21\" />", "smartphone": "<rect x=\"6\" y=\"2\" width=\"12\" height=\"20\" rx=\"2\" ry=\"2\" />\n  <path d=\"M12 18h.01\" />", "fingerprint": "<path d=\"M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4\" />\n  <path d=\"M14 13.12c0 2.38 0 6.38-1 8.88\" />\n  <path d=\"M17.29 21.02c.12-.6.43-2.3.5-3.02\" />\n  <path d=\"M2 12a10 10 0 0 1 18-6\" />\n  <path d=\"M2 16h.01\" />\n  <path d=\"M21.8 16c.2-2 .131-5.354 0-6\" />\n  <path d=\"M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2\" />\n  <path d=\"M8.65 22c.21-.66.45-1.32.57-2\" />\n  <path d=\"M9 6.8a6 6 0 0 1 9 5.2v2\" />", "shield-check": "<path d=\"M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z\" />\n  <path d=\"m9 12 2 2 4-4\" />", "save": "<path d=\"M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z\" />\n  <path d=\"M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7\" />\n  <path d=\"M7 3v4a1 1 0 0 0 1 1h7\" />", "undo-2": "<path d=\"M9 14 4 9l5-5\" />\n  <path d=\"M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11\" />", "contact-round": "<path d=\"M16 2v2\" />\n  <path d=\"M17.915 21a6 6 0 1 0-12 0\" />\n  <path d=\"M8 2v2\" />\n  <circle cx=\"12\" cy=\"11\" r=\"4\" />\n  <rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\" />", "list-checks": "<path d=\"M13 5h8\" />\n  <path d=\"M13 12h8\" />\n  <path d=\"M13 19h8\" />\n  <path d=\"m3 17 2 2 4-4\" />\n  <path d=\"m3 7 2 2 4-4\" />", "notebook-pen": "<path d=\"M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4\" />\n  <path d=\"M2 6h4\" />\n  <path d=\"M2 10h4\" />\n  <path d=\"M2 14h4\" />\n  <path d=\"M2 18h4\" />\n  <path d=\"M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z\" />", "table-2": "<path d=\"M3 9h18\" />\n  <path d=\"M9 3v18\" />\n  <rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\" />", "calendar-clock": "<path d=\"M16 2v3\" />\n  <path d=\"M17 15.5v1.7l1 .625\" />\n  <path d=\"M21 8.936V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.935\" />\n  <path d=\"M3 9h9.873\" />\n  <path d=\"M8 2v3\" />\n  <circle cx=\"17\" cy=\"17\" r=\"5\" />", "circle-plus": "<circle cx=\"12\" cy=\"12\" r=\"10\" />\n  <path d=\"M8 12h8\" />\n  <path d=\"M12 8v8\" />", "alarm-clock-check": "<circle cx=\"12\" cy=\"13\" r=\"8\" />\n  <path d=\"M5 3 2 6\" />\n  <path d=\"m22 6-3-3\" />\n  <path d=\"M6.38 18.7 4 21\" />\n  <path d=\"M17.64 18.67 20 21\" />\n  <path d=\"m9 13 2 2 4-4\" />", "badge-check": "<path d=\"M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76\" />\n  <path d=\"m16 9-5.5 5.5L8 12\" />", "circle-user-round": "<path d=\"M17.925 20.056a6 6 0 0 0-11.851.001\" />\n  <circle cx=\"12\" cy=\"11\" r=\"4\" />\n  <circle cx=\"12\" cy=\"12\" r=\"10\" />", "message-square-text": "<path d=\"M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z\" />\n  <path d=\"M7 11h10\" />\n  <path d=\"M7 15h6\" />\n  <path d=\"M7 7h8\" />", "arrow-left-right": "<path d=\"M8 3 4 7l4 4\" />\n  <path d=\"M4 7h16\" />\n  <path d=\"m16 21 4-4-4-4\" />\n  <path d=\"M20 17H4\" />", "info": "<circle cx=\"12\" cy=\"12\" r=\"10\" />\n  <path d=\"M12 16v-4\" />\n  <path d=\"M12 8h.01\" />", "log-out": "<path d=\"m16 17 5-5-5-5\" />\n  <path d=\"M21 12H9\" />\n  <path d=\"M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4\" />", "bell": "<path d=\"M10.268 21a2 2 0 0 0 3.464 0\" />\n  <path d=\"M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326\" />", "lock": "<rect width=\"18\" height=\"11\" x=\"3\" y=\"11\" rx=\"2\" ry=\"2\" />\n  <path d=\"M7 11V7a5 5 0 0 1 10 0v4\" />", "lock-open": "<rect width=\"18\" height=\"11\" x=\"3\" y=\"11\" rx=\"2\" ry=\"2\" />\n  <path d=\"M7 11V7a5 5 0 0 1 9.9-1\" />", "lock-keyhole": "<circle cx=\"12\" cy=\"16\" r=\"1\" />\n  <rect x=\"3\" y=\"10\" width=\"18\" height=\"12\" rx=\"2\" />\n  <path d=\"M7 10V7a5 5 0 0 1 10 0v3\" />", "archive": "<rect width=\"20\" height=\"5\" x=\"2\" y=\"3\" rx=\"1\" />\n  <path d=\"M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8\" />\n  <path d=\"M10 12h4\" />", "calendar-check-2": "<path d=\"M19 3H5\" />\n  <path d=\"M21 13V5\" />\n  <path d=\"M21 5a2 2 0 0 0-2-2\" />\n  <path d=\"M3 19a2 2 0 0 0 2 2\" />\n  <path d=\"M3 5v14\" />\n  <path d=\"M5 3a2 2 0 0 0-2 2\" />\n  <path d=\"m16 19 2 2 4-4\" />\n  <path d=\"M16 2v3\" />\n  <path d=\"M3 9h18\" />\n  <path d=\"M5 21h7.5\" />\n  <path d=\"M8 2v3\" />", "chevrons-right": "<path d=\"m6 17 5-5-5-5\" />\n  <path d=\"m13 17 5-5-5-5\" />", "scan-line": "<path d=\"M3 7V5a2 2 0 0 1 2-2h2\" />\n  <path d=\"M17 3h2a2 2 0 0 1 2 2v2\" />\n  <path d=\"M21 17v2a2 2 0 0 1-2 2h-2\" />\n  <path d=\"M7 21H5a2 2 0 0 1-2-2v-2\" />\n  <path d=\"M7 12h10\" />", "chart-column-big": "<path d=\"M3 3v16a2 2 0 0 0 2 2h16\" />\n  <rect x=\"15\" y=\"5\" width=\"4\" height=\"12\" rx=\"1\" />\n  <rect x=\"7\" y=\"8\" width=\"4\" height=\"9\" rx=\"1\" />", "circle-dot": "<circle cx=\"12\" cy=\"12\" r=\"1\" />\n  <circle cx=\"12\" cy=\"12\" r=\"10\" />", "dot": "<circle cx=\"12\" cy=\"12\" r=\"1\" />", "arrow-down-to-line": "<path d=\"M12 17V3\" />\n  <path d=\"m6 11 6 6 6-6\" />\n  <path d=\"M19 21H5\" />", "list-check": "<path d=\"M16 5H3\" />\n  <path d=\"M16 12H3\" />\n  <path d=\"M11 19H3\" />\n  <path d=\"m15 18 2 2 4-4\" />", "clipboard-check": "<rect width=\"8\" height=\"4\" x=\"8\" y=\"2\" rx=\"1\" ry=\"1\" />\n  <path d=\"M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2\" />\n  <path d=\"m9 14 2 2 4-4\" />", "clipboard-clock": "<path d=\"M16 4h2a2 2 0 0 1 2 2v2.512\" />\n  <path d=\"M17 15.5v1.7l1 .625\" />\n  <path d=\"M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.516\" />\n  <circle cx=\"17\" cy=\"17\" r=\"5\" />\n  <rect x=\"8\" y=\"2\" width=\"8\" height=\"4\" rx=\"1\" />", "file-check-2": "<path d=\"M10.5 22H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.706.706l3.588 3.588A2.4 2.4 0 0 1 20 8v6\" />\n  <path d=\"M14 2v5a1 1 0 0 0 1 1h5\" />\n  <path d=\"m14 20 2 2 4-4\" />", "search-check": "<path d=\"m8 11 2 2 4-4\" />\n  <circle cx=\"11\" cy=\"11\" r=\"8\" />\n  <path d=\"m21 21-4.3-4.3\" />", "alarm-clock-minus": "<circle cx=\"12\" cy=\"13\" r=\"8\" />\n  <path d=\"M5 3 2 6\" />\n  <path d=\"m22 6-3-3\" />\n  <path d=\"M6.38 18.7 4 21\" />\n  <path d=\"M17.64 18.67 20 21\" />\n  <path d=\"M9 13h6\" />", "file-down": "<path d=\"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z\" />\n  <path d=\"M14 2v5a1 1 0 0 0 1 1h5\" />\n  <path d=\"M12 18v-6\" />\n  <path d=\"m9 15 3 3 3-3\" />", "arrow-up-down": "<path d=\"m21 16-4 4-4-4\" />\n  <path d=\"M17 20V4\" />\n  <path d=\"m3 8 4-4 4 4\" />\n  <path d=\"M7 4v16\" />", "circle-arrow-right": "<circle cx=\"12\" cy=\"12\" r=\"10\" />\n  <path d=\"m12 16 4-4-4-4\" />\n  <path d=\"M8 12h8\" />", "calendar-fold": "<path d=\"M16 2v3\" />\n  <path d=\"M21 15V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10v-5a1 1 0 0 1 1-1za2.4 2.4 0 0 1-.706 1.706l-3.588 3.588A2.4 2.4 0 0 1 15 21\" />\n  <path d=\"M3 9h18\" />\n  <path d=\"M8 2v3\" />", "corner-down-left": "<path d=\"M20 4v7a4 4 0 0 1-4 4H4\" />\n  <path d=\"m9 10-5 5 5 5\" />", "inbox": "<polyline points=\"22 12 16 12 14 15 10 15 8 12 2 12\" />\n  <path d=\"M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11\" />", "file-input": "<path d=\"M14 2v5a1 1 0 0 0 1 1h5\" />\n  <path d=\"M4 11V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.706.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-1\" />\n  <path d=\"M4 15h8\" />\n  <path d=\"m9 18 3-3-3-3\" />"};
 const $ = (s) => document.querySelector(s),
@@ -3095,7 +2256,7 @@ const $ = (s) => document.querySelector(s),
   tone = (n) =>
     `<span class="${n > 0 ? "pos" : n < 0 ? "neg" : ""}">${hm(n, true)}</span>`,
   badge = (s, color) =>
-    `<span class="pill ${color || { Regular: "green", Incompleto: "orange", Débito: "red", Falta: "red", "Hora extra": "blue", Afastado: "purple", Abonado: "purple", Feriado: "purple" }[s] || "gray"}">${esc(s)}</span>`,
+    `<span class="pill ${color || { Regular: "green", Incompleto: "orange", Débito: "red", Falta: "red", "Hora extra": "blue", "Em jornada": "blue", Afastado: "purple", Abonado: "purple", Feriado: "purple" }[s] || "gray"}">${esc(s)}</span>`,
   tabs = (map, selected, act) =>
     `<div class="tabs">${Object.entries(map)
       .map(([k, v]) =>
@@ -3111,25 +2272,26 @@ const $ = (s) => document.querySelector(s),
     `<div class="period">${ib("prev", "chevron-left", "Mês anterior")}${btn("month", monthName(m), "calendar-days", "plain")}${ib("next", "chevron-right", "Próximo mês")}</div>`,
   byName = (a, b) => a.name.localeCompare(b.name, "pt-BR");
 const nav = {
-  overview: ["Visão geral", "layout-dashboard"],
+  overview: ["Visão geral", "layout-dashboard", "Gestão"],
   review: ["Pendências", "clock-alert"],
   sheet: ["Planilha de ponto", "calendar-days"],
   bank: ["Banco de horas", "clock-3"],
   leaves: ["Afastamentos", "calendar-off"],
+  os: ["Ponto × OS", "briefcase-business"],
   closing: ["Fechamento", "clipboard-check"],
-  people: ["Funcionários", "users"],
+  people: ["Funcionários", "users", "Cadastros"],
   scales: ["Jornadas e escalas", "calendar-range"],
   catalog: ["Outros cadastros", "folder-open"],
-  import: ["Importações", "upload"],
+  import: ["Importações", "upload", "Sistema"],
   agl: ["Conferência AGL", "file-clock"],
   reports: ["Relatórios", "file-text"],
   config: ["Configurações", "settings"],
 };
-let somenteLeitura = true, canal, resolver;
+let somenteLeitura = true,
+  canal;
 let db,
   c,
   p,
-  saved,
   locked = false,
   toastTimer,
   submitFn,
@@ -3152,83 +2314,346 @@ function toast(s) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => (t.className = ""), 3600);
 }
+// ---- Base: cada empresa em partes, no banco do MoviOne ----
+// servidor = o que o banco tem: id da empresa → { versao, nivel, partes: { chave: texto } }.
+// A tela altera as empresas em db. Ao salvar, só as partes diferentes vão para o banco, que guarda quem
+// salvou, quando e o que mudou. Se outra pessoa salvou antes, as duas alterações são juntadas aqui.
+let servidor = new Map(),
+  removidas = {},
+  podeCriar = false,
+  veValores = false,
+  admin = false;
+const espera = (ms) => new Promise((ok) => setTimeout(ok, ms)),
+  nivelDe = (x) => servidor.get(x?.id)?.nivel || (podeCriar ? "editar" : "ver"),
+  daBase = (s) =>
+    juntarEmpresa(
+      Object.fromEntries(
+        Object.entries(s.partes).map(([k, t]) => [k, JSON.parse(t)]),
+      ),
+    );
+// Resposta de ponto_abrir: as empresas que o usuário alcança e as partes que mudaram desde a versão conhecida.
+function receber(dados) {
+  podeCriar = !!dados.pode_criar;
+  veValores = !!dados.ve_valores;
+  removidas = dados.removidas || {};
+  const mapa = new Map();
+  for (const e of dados.empresas) {
+    const partes = { ...(servidor.get(e.id)?.partes || {}) };
+    for (const [k, v] of Object.entries(e.partes || {}))
+      if (v === null) delete partes[k];
+      else partes[k] = JSON.stringify(v);
+    if (!veValores) delete partes.valores;
+    mapa.set(e.id, { versao: e.versao, nivel: e.nivel, partes });
+  }
+  return mapa;
+}
+function montarDb(atual) {
+  const companies = [...servidor.values()].map(daBase);
+  db = {
+    version: 1,
+    companies,
+    current: get(companies, atual) ? atual : companies[0].id,
+  };
+}
+// Empresas trazidas de um arquivo: as linhas do histórico antigo passam a acompanhar a base.
+function deArquivo(x) {
+  if (x.audit.length) x.antigas = x.audit;
+  x.audit = [];
+  return x;
+}
 function sync() {
   c = get(db.companies, db.current) || db.companies[0];
   p = get(c.people, p?.id) || c.people[0];
   if (!get(c.people, who)) who = "";
   if (!get(c.departments, dept)) dept = "";
+  somenteLeitura = nivelDe(c) !== "editar";
+  document.body.classList.toggle("consulta", somenteLeitura);
+  document.body.classList.toggle("semCriar", !podeCriar);
+}
+const mesInicial = () =>
+  c.demo && db.demoMonth ? db.demoMonth : today().slice(0, 7);
+async function iniciar(d) {
+  try {
+    admin = !!d.admin;
+    servidor = receber(d.dados);
+    if (servidor.size) montarDb(d.ultima);
+    else {
+      ensure(
+        !d.dados.em_partes,
+        "Nenhuma empresa do ponto está liberada para o seu usuário. Fale com o administrador do MoviOne.",
+      );
+      if (d.dados.legado) {
+        db = validateBackup(d.dados.legado);
+        db.companies.forEach(deArquivo);
+      } else {
+        const first = company("MoviOne");
+        db = { version: 1, companies: [first], current: first.id };
+      }
+    }
+    sync();
+    if (c.original.some((a) => a.agl)) {
+      page = "agl";
+      m = c.original
+        .filter((a) => a.agl)
+        .map((a) => a.d.slice(0, 7))
+        .sort()
+        .at(-1);
+      p = get(c.people, c.original.find((a) => a.d.startsWith(m))?.person) || p;
+    }
+    render();
+    mtcIniciar();
+    // Base do formato anterior: passa para o novo na primeira vez que alguém com edição abre.
+    if (d.dados.legado && podeCriar)
+      await save("Base trazida do formato anterior").catch(fail);
+  } catch (err) {
+    $("#app").innerHTML = empty("Não foi possível abrir a base", esc(err.message));
+  }
 }
 function start() {
   $("#app").textContent = "Abra o NexoPonto pelo menu do MoviOne.";
   if (window.parent === window) return;
   window.addEventListener("message", (e) => {
-    if (canal || e.source !== window.parent || e.data !== "nexo-movione-v1" || !e.ports[0]) return;
+    if (canal || e.source !== window.parent || e.data !== "nexo-movione-v2" || !e.ports[0]) return;
     canal = e.ports[0];
-    canal.onmessage = ({data}) => {
+    canal.onmessage = ({ data }) => {
       if (respostaPedido(data)) return;
-      if (resolver) return resolver(data);
-      if (db) return;
-      try {
-        somenteLeitura = !data.editar;
-        document.body.classList.toggle("consulta", somenteLeitura);
-        if (data.texto !== null) db = validateBackup(JSON.parse(data.texto));
-        else {
-          const first = company("MoviOne");
-          db = {version:1, companies:[first], current:first.id};
-          if (!somenteLeitura) page = "import";
-        }
-        saved = JSON.stringify(db);
-        sync();
-        if (c.original.some(a=>a.agl)) {
-          page = "agl";
-          m = c.original.filter(a=>a.agl).map(a=>a.d.slice(0,7)).sort().at(-1);
-          p = get(c.people,c.original.find(a=>a.d.startsWith(m))?.person) || p;
-        }
-        render();
-        mtcIniciar();
-      } catch (err) {
-        $("#app").innerHTML = empty("Não foi possível abrir a base", esc(err.message));
-      }
+      if (data?.tipo === "inicio" && !db) return iniciar(data);
+      if (data?.tipo === "versoes") return conferirVersoes(data.versoes || {});
     };
     let ultimo = 0;
-    for (const nome of ["pointerdown","keydown","wheel","touchstart","input"]) {
-      document.addEventListener(nome,(evt)=>{
-        if (!evt.isTrusted || Date.now()-ultimo < 3000) return;
-        ultimo = Date.now();
-        canal.postMessage({tipo:"atividade"});
-      }, {capture:true,passive:true});
+    for (const nome of ["pointerdown", "keydown", "wheel", "touchstart", "input"]) {
+      document.addEventListener(
+        nome,
+        (evt) => {
+          if (!evt.isTrusted || Date.now() - ultimo < 3000) return;
+          ultimo = Date.now();
+          canal.postMessage({ tipo: "atividade" });
+        },
+        { capture: true, passive: true },
+      );
     }
   });
 }
-async function save(message) {
+
+// ---- Salvar ----
+// frase = o que foi feito. Vai para o histórico com o nome de quem salvou. Numa lista, a primeira é o aviso da tela.
+async function save(frase, origem = "edicao") {
   ensure(!locked, "Aguarde o salvamento.");
+  const textos = [].concat(frase);
   locked = true;
   try {
     ensure(!somenteLeitura, "Seu acesso é de consulta.");
-    c.audit.unshift({at:new Date().toISOString(),text:message});
-    const texto = JSON.stringify(validateBackup(db));
-    const resposta = await new Promise(resolve=>{
-      resolver = resolve;
-      canal.postMessage({tipo:"salvar",texto});
-    });
-    ensure(resposta.ok, resposta.erro || "Gravação não confirmada.");
-    saved = texto;
+    const { nada, junto } = await gravar(textos, origem);
     sync();
     modal.close();
     render();
-    toast(message);
+    toast(nada ? "Nada mudou." : textos[0] + (junto ? " · Junto com a alteração de " + junto : ""));
   } catch (e) {
-    db = JSON.parse(saved);
-    sync();
-    clearFiles();
-    render();
-    modal.close();
-    throw Error("Não foi possível salvar. " + e.message);
+    desfazerTela();
+    dialog("A alteração não foi salva", note(esc(e.message), true));
+    e.mostrado = true;
+    throw e;
   } finally {
-    resolver = null;
     locked = false;
   }
 }
+// Volta a tela para o que está no banco.
+function desfazerTela() {
+  if (servidor.size) montarDb(db.current);
+  else {
+    const first = company("MoviOne");
+    db = { version: 1, companies: [first], current: first.id };
+  }
+  sync();
+  clearFiles();
+  modal.close();
+  render();
+}
+async function gravar(textos, origem) {
+  let junto = "";
+  for (let vez = 1; ; vez++) {
+    validateBackup(db);
+    const agora = new Map(),
+      mudancas = [];
+    for (const x of db.companies) {
+      const s = servidor.get(x.id),
+        inteira = partirEmpresa(x),
+        partes = partesMudadas(s?.partes || {}, inteira);
+      agora.set(x.id, inteira);
+      if (s && !Object.keys(partes).length) continue;
+      mudancas.push({
+        empresa: x.id,
+        versao: s?.versao || removidas[x.id] || 0,
+        nome: x.name,
+        textos,
+        partes,
+        inicial: !servidor.size,
+      });
+    }
+    if (origem === "backup")
+      for (const [id, s] of servidor)
+        if (!agora.has(id))
+          mudancas.push({ empresa: id, versao: s.versao, textos, partes: {}, removida: true });
+    if (!mudancas.length) return { nada: vez === 1 && !junto, junto };
+    const r = await enviar({ tipo: "gravar", mudancas, origem });
+    if (r.ok) {
+      for (const [id, versao] of Object.entries(r.empresas))
+        if (agora.has(id))
+          servidor.set(id, { versao, nivel: servidor.get(id)?.nivel || "editar", partes: agora.get(id) });
+        else servidor.delete(id);
+      return { junto };
+    }
+    ensure(vez < 5, "Outras pessoas estão salvando ao mesmo tempo. Tente de novo em instantes.");
+    junto = (await juntar(origem)) || junto;
+  }
+}
+// Pedido que não pode se perder: sem conexão, tenta de novo sozinho e depois pergunta. A alteração fica na tela.
+async function enviar(msg) {
+  for (let vez = 1; ; vez++) {
+    const r = await pedir(msg, 60000);
+    if (!r.erro) return r.dados;
+    ensure(r.rede, r.erro);
+    if (vez < 3) await espera(vez * 1500);
+    else {
+      ensure(await perguntar(), "Você descartou a alteração. A tela voltou para o que está salvo.");
+      vez = 1;
+    }
+  }
+}
+function perguntar() {
+  return new Promise((resolve) => {
+    const caixa = document.createElement("dialog");
+    caixa.className = "semRede";
+    caixa.innerHTML = `<div class="strip"><h2>Sem conexão com o MoviOne</h2></div><div class="body"><p>A sua última alteração <b>ainda não foi salva</b>, mas continua aqui. Confira a internet e tente de novo.</p><div class="actions"><button type="button" class="primary">Tentar de novo</button><button type="button">Descartar a alteração</button></div></div>`;
+    const [de_novo, descartar] = caixa.querySelectorAll("button"),
+      fim = (v) => {
+        canal.postMessage({ tipo: "pendente", valor: false });
+        caixa.remove();
+        resolve(v);
+      };
+    de_novo.onclick = () => fim(true);
+    descartar.onclick = () => fim(false);
+    caixa.addEventListener("cancel", (e) => e.preventDefault());
+    document.body.append(caixa);
+    caixa.showModal();
+    canal.postMessage({ tipo: "pendente", valor: true });
+  });
+}
+
+// ---- Duas pessoas ao mesmo tempo ----
+const conhecidas = () =>
+  Object.fromEntries([...servidor].map(([id, s]) => [id, s.versao]));
+function textoChoque(x, { tipo, chave, nome }) {
+  const pessoa = (k) => get(x.people, k)?.name || "um funcionário";
+  switch (tipo) {
+    case "entries":
+      return "o ponto de " + pessoa(chave.slice(0, -11)) + " em " + fmt(chave.slice(-10));
+    case "original":
+      return "as marcações de " + fmt(chave);
+    case "closed":
+      return "o mês de " + monthName(chave).toLowerCase() + " (fechamento ou reabertura)";
+    case "people":
+      return nome ? "um cadastro com a mesma matrícula, CPF ou PIS de " + nome : "o cadastro de " + pessoa(chave);
+    case "settings":
+      return "as configurações";
+    case "valores":
+      return "os valores por hora";
+    case "leaves":
+      return "o mesmo afastamento";
+    case "movements":
+      return "o mesmo lançamento do banco";
+    case "imports":
+      return "a mesma importação";
+    case "movitecLinks":
+    case "aglLinks":
+      return "o mesmo vínculo de técnico ou relógio";
+    case "dados":
+      return "os dados da empresa";
+    default:
+      return "o mesmo registro em " + (catalogs[tipo] || scaleNames[tipo] || "cadastros").toLowerCase();
+  }
+}
+// Busca o que os outros salvaram e junta com a alteração desta tela. Devolve o nome de quem salvou.
+async function juntar(origem) {
+  const dados = await enviar({ tipo: "abrir", conhecidas: conhecidas() }),
+    novo = receber(dados),
+    nomes = new Set(),
+    juntas = [];
+  let motivo = "";
+  for (const x of db.companies) {
+    const antes = servidor.get(x.id),
+      depois = novo.get(x.id);
+    if (!antes) {
+      // Empresa criada nesta tela. A base vazia só pode ser iniciada uma vez.
+      if (!servidor.size && novo.size && origem !== "backup") motivo ||= "Outra pessoa acabou de iniciar a base do ponto.";
+      juntas.push(x);
+      continue;
+    }
+    if (!depois) {
+      motivo ||= "A empresa " + x.name + " saiu do seu acesso.";
+      continue;
+    }
+    if (depois.versao === antes.versao) {
+      juntas.push(x);
+      continue;
+    }
+    for (const v of dados.empresas.find((e) => e.id === x.id).novas || []) if (!v.eu) nomes.add(v.nome);
+    if (origem === "backup") {
+      juntas.push(x);
+      continue;
+    }
+    const { empresa, choques } = mesclarEmpresa(daBase(antes), x, daBase(depois));
+    if (choques.length)
+      motivo ||= ([...nomes].join(" e ") || "Outra aba sua") + " alterou antes " + textoChoque(x, choques[0]) + ".";
+    juntas.push(empresa);
+  }
+  for (const id of novo.keys())
+    if (!get(juntas, id) && origem !== "backup") juntas.push(daBase(novo.get(id)));
+  const atual = db.current;
+  servidor = novo;
+  if (!motivo) {
+    db = { ...db, companies: juntas };
+    try {
+      validateBackup(db);
+    } catch {
+      motivo = ([...nomes].join(" e ") || "Outra aba sua") + " mudou cadastros que a sua alteração usa.";
+    }
+  }
+  ensure(!motivo, motivo + " A tela já mostra a versão mais recente: confira e refaça a sua alteração.");
+  if (!get(db.companies, atual)) db.current = db.companies[0].id;
+  sync();
+  if (owner?.id === c.id) owner = c;
+  return [...nomes].join(" e ");
+}
+// Alguém salvou em outro computador: atualiza sozinho quando não há nada aberto nem digitado aqui.
+let sujo = false;
+const ocupado = () =>
+  modal.open || sujo || queue.length > 0 || !!document.activeElement?.closest?.("main input,main textarea,main select");
+async function conferirVersoes(versoes) {
+  if (locked || !db || ocupado()) return;
+  const ids = new Set([...Object.keys(versoes), ...servidor.keys()]);
+  if ([...ids].every((id) => versoes[id]?.versao === servidor.get(id)?.versao && versoes[id]?.nivel === servidor.get(id)?.nivel)) return;
+  await recarregar();
+}
+async function recarregar(aviso) {
+  const r = await pedir({ tipo: "abrir", conhecidas: conhecidas() }, 60000);
+  if (r.erro || locked) return;
+  if (!r.dados.empresas.length) {
+    if (servidor.size) $("#app").innerHTML = empty("Acesso alterado", "Seu usuário não tem mais empresas liberadas no ponto.");
+    return;
+  }
+  servidor = receber(r.dados);
+  montarDb(db.current);
+  const outros = r.dados.empresas.flatMap((e) => (e.novas || []).filter((v) => !v.eu));
+  const dono = owner?.id;
+  sync();
+  if (dono === c.id) owner = c;
+  else clearFiles();
+  render();
+  const v = outros.at(-1);
+  toast(aviso || (v ? v.nome + ": " + (v.textos[0] || "alteração salva") : "Base atualizada."));
+}
+
 function dialog(title, html, fn, label = "Salvar", extra = "") {
   submitFn = fn;
   modal.innerHTML = `<form id="form"><div class="strip"><h2>${title}</h2>${ib("close", "x", "Fechar")}</div><div class="body">${html}<div class="error" role="alert"></div></div>${fn ? `<div class="strip bottom"><div>${extra}</div><div class="actions">${btn("close", "Cancelar")}<button type="submit" class="primary">${label}</button></div></div>` : ""}</form>`;
@@ -3236,6 +2661,7 @@ function dialog(title, html, fn, label = "Salvar", extra = "") {
   modal.scrollTop = 0;
 }
 function fail(e) {
+  if (e.mostrado) return;
   if (modal.open && $("#modal .error")) {
     $("#modal .error").textContent = e.message;
     $("#modal .error").scrollIntoView({ block: "nearest" });
@@ -3253,31 +2679,24 @@ document.addEventListener("submit", async (e) => {
   }
 });
 function render() {
-
+  sujo = false;
   if (reviewScope !== c.id + "-" + m) {
     resetReview();
     reviewScope = c.id + "-" + m;
   }
   stats = periodStats(c, m);
-  const section =
-    Object.keys(nav).indexOf(page) < 6
-      ? "Gestão"
-      : Object.keys(nav).indexOf(page) < 9
-        ? "Cadastros"
-        : "Sistema";
-  const current = nav[page][0];
   $("#app").innerHTML = `<div class="veil" data-do="menu"></div><aside>
  <button class="brand" data-do="go:overview"><svg viewBox="0 0 38 38"><rect x="1" y="1" width="36" height="36" rx="11" fill="#416ff5"/><path d="M28 15a10.5 10.5 0 1 0 1 8M19 12v7l5 3" fill="none" stroke="white" stroke-width="2.7" stroke-linecap="round"/><circle fill="#89f1cf" cx="29" cy="10" r="3.6"/></svg><span>Nexo<span>Ponto</span></span></button>
  <nav>${Object.entries(nav)
    .map(
-     ([k, v], i) =>
-       `${[0, 6, 9].includes(i) ? `<h4>${{ 0: "Gestão", 6: "Cadastros", 9: "Sistema" }[i]}</h4>` : ""}${btn("go:" + k, v[0] + (k === "review" && stats.open.length ? `<span class="navnum">${stats.open.length}</span>` : "") + (k === "import" && mtcNovas() ? `<span class="navnum" title="Batidas novas do moviTec">${mtcNovas()}</span>` : ""), v[1], page === k ? "active" : "")}`,
+     ([k, v]) =>
+       `${v[2] ? `<h4>${v[2]}</h4>` : ""}${btn("go:" + k, v[0] + (k === "review" && stats.open.length ? `<span class="navnum">${stats.open.length}</span>` : "") + (k === "import" && mtcNovas() ? `<span class="navnum" title="Batidas novas do moviTec">${mtcNovas()}</span>` : ""), v[1], page === k ? "active" : "")}`,
    )
    .join("")}</nav>
  <div class="footnav">${btn("help", "Central de ajuda", "circle-help", "plain")}<small>MoviOne · Controle de ponto</small></div></aside>
  <div id="main"><header><div class="flex">${ib("menu", "panel-left", "Alternar menu")}${btn("quick", "Buscar funcionário ou tela <kbd>Ctrl K</kbd>", "search", "plain quick desktop")}</div>
- <div class="flex">${ib("quick", "search", "Busca rápida").replace('class="icon"', 'class="icon mobile"')}${btn("go:review", stats.open.length ? "<i></i>" : "", "bell", "icon notify", "Pendências")}<div class="sep"></div>${btn("companies", esc(c.name) + ico("chevron-down"), "building-2", "plain company")}${c.demo ? '<span class="demo">Demonstração</span>' : ""}<div class="sep"></div>${btn("go:config", `<span class="avatar">${initials(c.name)}</span>`, "", "plain", "Configurações")}</div></header>
- <main>${{ overview, review, closing, sheet, bank, people: () => listing("people"), leaves: () => listing("leaves"), catalog: () => listing(cat), scales: () => listing(scaleTab), import: imports, agl: aglScreen, reports, config }[page]()}</main></div>`;
+ <div class="flex">${ib("quick", "search", "Busca rápida").replace('class="icon"', 'class="icon mobile"')}${btn("go:review", stats.open.length ? "<i></i>" : "", "bell", "icon notify", "Pendências")}<div class="sep"></div>${btn("companies", esc(c.name) + ico("chevron-down"), "building-2", "plain company")}${c.demo ? '<span class="demo">Demonstração</span>' : ""}${somenteLeitura && podeCriar === false && db.companies.some((x) => nivelDe(x) === "editar") ? '<span class="demo">Só ver</span>' : ""}<div class="sep"></div>${btn("go:config", `<span class="avatar">${initials(c.name)}</span>`, "", "plain", "Configurações")}</div></header>
+ <main>${{ overview, review, closing, sheet, bank, people: () => listing("people"), leaves: () => listing("leaves"), catalog: () => listing(cat), scales: () => listing(scaleTab), import: imports, agl: aglScreen, reports, config, os: osTela }[page]()}</main></div>`;
 }
 function navigate(pg) {
   page = pg;
@@ -3364,7 +2783,7 @@ function sheet() {
                       r.pending || r.future || (!r.planned && !r.worked)
                         ? "—"
                         : hm(r.worked),
-                      r.pending || r.future || (!r.planned && !r.worked)
+                      r.pending || r.future || r.curso || (!r.planned && !r.worked)
                         ? "—"
                         : tone(r.balance),
                       badge(
@@ -3391,7 +2810,7 @@ function sheet() {
               "Escolha outro período para consultar mais dias.",
             )),
     ) +
-    `<p class="mt">Totais do mês completo. Dias incompletos ficam fora dos cálculos até a correção. Saldo do período antes das transferências.</p>`
+    `<p class="mt">Totais do mês completo. Dias incompletos ficam fora dos cálculos até a correção, e a jornada de hoje só é conferida quando o dia termina. Saldo do período antes das transferências.</p>`
   );
 }
 function picker() {
@@ -3442,15 +2861,16 @@ function companies() {
 function help() {
   dialog(
     "Central de ajuda",
-    `<h3>Como começar</h3><p>1. Confira os dados da empresa no topo. Para importar do pendrive, abra Importações e escolha o arquivo do relógio. Confira os parâmetros nas Configurações.</p><p>2. Cadastre departamentos, jornadas e escalas. Vincule os funcionários e importe as marcações ou lance os horários manualmente.</p><p>3. Na planilha, selecione um dia e registre a justificativa do ajuste. Em Pendências aparecem dias incompletos e débitos.</p><p>4. Resolva os registros em Pendências e encerre os meses concluídos em Fechamento. Revise o banco, exporte os relatórios e faça backups regularmente. O arquivo de backup contém todas as empresas e dados pessoais.</p>${note("Uso gerencial. O acesso ao módulo abrange todas as empresas desta base. Não substitui o REP, o programa fiscal homologado nem a conferência da folha. Não emite AEJ, AFDT ou ACJEF.", true)}${btn("newCompany", "Nova empresa", "building-2")}${btn("backups", "Backup e restauração", "database")}`,
+    `<h3>Como começar</h3><p>1. Em Funcionários, use Trazer da equipe para cadastrar técnicos e funcionários que já estão no MoviOne. Confira jornadas, escalas e feriados.</p><p>2. Quem é técnico bate o ponto no moviTec, com selfie e localização. As batidas chegam aqui e entram com um clique. Quem usa relógio: abra Importações e escolha o arquivo do pendrive.</p><p>3. Na planilha, selecione um dia para ajustar e registre a justificativa. Em Pendências aparecem dias incompletos, atrasos e faltas. Ponto × OS compara o horário batido com o das ordens de serviço.</p><p>4. Resolva as pendências e encerre o mês em Fechamento. O técnico recebe o espelho no moviTec e responde se confere.</p><h3>Segurança</h3><p>Cada alteração fica em Configurações › Histórico, com quem fez e quando. O administrador pode voltar a base para qualquer versão. Duas pessoas podem trabalhar ao mesmo tempo: as alterações são juntadas, e o NexoPonto avisa se as duas mexerem no mesmo registro.</p>${note("Uso gerencial, para controle interno. Não substitui o REP, o programa fiscal homologado nem a conferência da folha. Não emite AEJ, AFDT ou ACJEF.", true)}${btn("newCompany", "Nova empresa", "building-2")}`,
   );
 }
 document.addEventListener("click", async (e) => {
   const el = e.target.closest("[data-do]");
   if (!el || locked) return;
   const [a, b, k] = el.dataset.do.split(":");
-  if (somenteLeitura && ["edit","delete","day","addMark","newCompany","restoreDay","move","saveConfig","applyImport","acceptClock","undoClock","resolve","batch","closeMonth","reopen","aglDay","mtcVincular","mtcImportar"].includes(a))
+  if (somenteLeitura && ["edit","delete","day","addMark","restoreDay","move","saveConfig","applyImport","acceptClock","undoClock","resolve","batch","closeMonth","reopen","aglDay","mtcVincular","mtcImportar","equipe","nacionais","nacionalDia","backup","custoLancar"].includes(a))
     return toast("Seu acesso é de consulta.");
+  if (a === "newCompany" && !podeCriar) return toast("Seu acesso não permite criar empresas.");
   try {
     switch (a) {
       case "menu":
@@ -3513,10 +2933,10 @@ document.addEventListener("click", async (e) => {
         clearFiles();
         db.current = b;
         sync();
-        m = c.demo ? db.demoMonth : today().slice(0, 7);
+        canal.postMessage({ tipo: "empresa", id: b });
+        m = mesInicial();
         preview = null;
         filter = "all";
-        saved = JSON.stringify(db);
         modal.close();
         return render();
       case "newCompany":
@@ -3797,7 +3217,7 @@ function listing(k) {
     switch (k) {
       case "people":
         return [
-          `<div class="flex">${avatar(x.name)}<div><b>${esc(x.name)}</b><br><small>${esc(x.role)}</small></div></div>`,
+          `<div class="flex">${avatar(x.name)}<div><b>${esc(x.name)}</b><br><small>${esc([x.role, Object.values(mtcLinks()).some((l) => l.id === x.id) && "bate ponto no moviTec"].filter(Boolean).join(" · "))}</small></div></div>`,
           esc(x.code),
           nameOf(c.departments, x.dept),
           nameOf(c.scales, x.scale),
@@ -3846,9 +3266,10 @@ function listing(k) {
     toolbar(
       nav[page][0],
       esc(c.name),
-      (k === "people" ? btn("importPeople", "Importar", "upload") : "") + add,
+      (k === "people" ? btn("equipe", "Trazer da equipe", "contact-round") + btn("importPeople", "Importar", "upload") : "") + add,
     ) +
     group +
+    (k === "holidays" ? nacionaisCard() : "") +
     card(
       strip(
         (catalogs[k] || scaleNames[k] || "Registros") +
@@ -4114,6 +3535,7 @@ function removeItem(k, i) {
           if (link.id === i) delete c.aglLinks[ref];
         for (const [ref, link] of Object.entries(c.movitecLinks || {}))
           if (link.id === i) delete c.movitecLinks[ref];
+        if (c.valores?.pessoas) delete c.valores.pessoas[i];
       }
       c[k] = c[k].filter((y) => y !== x);
       await save("Exclusão · " + x.name);
@@ -4128,7 +3550,7 @@ function bank() {
     period() + (p ? btn("move", "Lançamento", "plus", "primary") : ""),
   );
   if (!p) return title + noPeople();
-  let data = ledger(p),
+  let data = extrato(c, p),
     prior = sum(
       data.filter((r) => r.d < m + "-01"),
       "value",
@@ -4191,34 +3613,6 @@ function bank() {
   );
 }
 singular.movements = "lançamento";
-function ledger(x) {
-  const ds = new Set(
-    Object.keys(c.entries)
-      .filter((z) => z.startsWith(x.id + "_"))
-      .map((z) => z.slice(-10)),
-  );
-  for (const [month, rec] of Object.entries(c.closed || {})) {
-    if (rec.settings.debits && get(rec.people, x.id))
-      for (const d of monthDays(month)) ds.add(d);
-  }
-  if (c.settings.debits && !x.provisional) {
-    const from = x.start > c.settings.start ? x.start : c.settings.start;
-    let to = x.end && x.end < today() ? x.end : today();
-    if (c.settings.end < to) to = c.settings.end;
-    ensure(
-      days(from, to) < 50000,
-      "Vínculo acima de 136 anos. Confira a admissão.",
-    );
-    for (let d = from; d <= to; d = plus(d, 1)) ds.add(d);
-  }
-  return [
-    ...c.movements.filter((a) => a.person === x.id),
-    ...[...ds]
-      .map((d) => calculate(c, x, d))
-      .filter((r) => r.bank)
-      .map((r) => ({ d: r.d, desc: r.status + " · Planilha", value: r.bank })),
-  ].sort((a, b) => a.d.localeCompare(b.d));
-}
 function movement() {
   ensure(!p.provisional, "Complete o cadastro antes de lançar horas.");
   dialog(
@@ -4284,6 +3678,7 @@ const namesReports = {
   annual: "Banco de horas por mês",
   pay: "Totais para folha",
   auth: "Autorizações de ajuste",
+  rest: "Descanso abaixo do mínimo",
 };
 function download(name, content, type = "text/plain") {
   let link = document.createElement("a");
@@ -4422,6 +3817,7 @@ function dataReport(kind, people) {
         "Minutos",
         "Horas",
       ],
+      rest: ["Matrícula", "Nome", "Data", "Marcações", "Descanso"],
       auth: [
         "Matrícula",
         "Nome",
@@ -4478,6 +3874,9 @@ function dataReport(kind, people) {
         fmt(x.start),
         fmt(x.end),
       );
+    if (kind === "rest")
+      for (const a of descansos(c, live, m))
+        out(fmt(a.d), (c.entries[key(live, a.d)]?.times || []).join("  "), textoDescanso(a));
     if (kind === "leaves")
       for (const a of c.leaves.filter(
         (l) =>
@@ -4486,7 +3885,7 @@ function dataReport(kind, people) {
       ))
         out(a.name, fmt(a.start), fmt(a.end));
     if (["annual", "balance", "bank"].includes(kind)) {
-      let data = ledger(x),
+      let data = extrato(c, x),
         before = sum(
           data.filter((a) => a.d < m + "-01"),
           "value",
@@ -4551,7 +3950,7 @@ function dataReport(kind, people) {
           times,
           hm(r.planned),
           r.pending || r.future ? "—" : hm(r.worked),
-          r.pending || r.future ? "—" : hm(r.balance, true),
+          r.pending || r.future || r.curso ? "—" : hm(r.balance, true),
           r.status,
           r.entry.reason || r.leave?.name || r.holiday?.name || "",
         );
@@ -4594,7 +3993,7 @@ function dataReport(kind, people) {
 const selection = () =>
   c.people.filter((x) => (!who || x.id === who) && (!dept || x.dept === dept));
 function annualChart() {
-  const lines = selection().flatMap((x) => ledger(x));
+  const lines = selection().flatMap((x) => extrato(c, x));
   const net = Array.from({ length: 12 }, (_, j) =>
     sum(
       lines.filter((a) => a.d.startsWith(m.slice(0, 5) + pad(j + 1))),
@@ -4742,15 +4141,19 @@ function previewImport() {
   );
   $("#result").scrollIntoView({ behavior: "smooth" });
 }
-const configs = {
+const configs = () => ({
   company: "Empresa",
   rules: "Tratamento",
   bank: "Banco de horas",
   pay: "Folha",
-  backup: "Backup",
+  ...(veValores ? { valores: "Valores por hora" } : {}),
+  ...(admin ? { avisos: "Avisos" } : {}),
+  ...(somenteLeitura ? {} : { backup: "Backup" }),
   log: "Histórico",
-};
+});
 function config() {
+  const abas = configs();
+  if (!abas[conf]) conf = "company";
   let s = c.settings;
   const num = (label, k) =>
       field(label, k, s[k], "number", true, 'min="0" max="1440"'),
@@ -4821,40 +4224,27 @@ function config() {
           btn("goPay", "Conferir totais", "file-spreadsheet", "link")
         );
       case "backup":
-        return (
-          `<p>A base fica no Supabase do MoviOne e é compartilhada entre os usuários autorizados do módulo. O backup JSON inclui todas as empresas e o histórico. Guarde-o em local seguro.</p>` +
-          note(
-            "A restauração substitui todas as empresas desta base. Utilize somente um backup próprio do NexoPonto. Faça uma cópia antes de restaurar.",
-            true,
-          ) +
-          `<div class="actions">${btn("backup", "Baixar backup", "download", "primary")}<label class="btn">${ico("upload")} Restaurar backup<input type="file" hidden id="restore" accept=".json"></label></div>`
-        );
+        return backupTela();
+      case "valores":
+        return valoresTela();
+      case "avisos":
+        return avisosTela();
       case "log":
-        return c.audit.length
-          ? table(
-              ["Data e hora", "Ação"],
-              c.audit
-                .map((a) =>
-                  tr([
-                    esc(new Date(a.at).toLocaleString("pt-BR")),
-                    esc(a.text),
-                  ]),
-                )
-                .join(""),
-            )
-          : empty("Sem alterações registradas");
+        return historico();
     }
   };
   return (
     toolbar("Configurações", esc(c.name)) +
-    tabs(configs, conf, "conf") +
+    tabs(abas, conf, "conf") +
     card(
-      strip(configs[conf]) +
-        `<div class="pad" id="settings" style="display:grid;gap:17px">${content()}${["backup", "log"].includes(conf) ? "" : `<div>${btn("saveConfig", "Salvar alterações", "save", "primary")}</div>`}</div>`,
+      strip(abas[conf]) +
+        `<div class="pad" id="settings" style="display:grid;gap:17px">${content()}${["backup", "log", "avisos"].includes(conf) ? "" : `<div>${btn("saveConfig", "Salvar alterações", "save", "primary")}</div>`}</div>`,
     )
   );
 }
 async function saveConfig() {
+  if (conf === "avisos") return salvarAvisos();
+  if (conf === "valores") return salvarValores();
   const f = {};
   for (const el of document.querySelectorAll(
     "#settings input,#settings select",
@@ -4876,7 +4266,7 @@ async function saveConfig() {
       ensure(f.from !== f.to, "Informe horários noturnos diferentes.");
     Object.assign(c.settings, f);
   }
-  await save("Configurações salvas · " + configs[conf]);
+  await save("Configurações salvas · " + configs()[conf]);
 }
 
 function validateBackup(data) {
@@ -5007,6 +4397,19 @@ function validateBackup(data) {
         invalid,
       );
     for (const a of x.holidays) ensure(validDate(a.day), invalid);
+    if (x.nacionais !== undefined)
+      ensure(
+        typeof x.nacionais?.ativo === "boolean" && Array.isArray(x.nacionais.fora) && x.nacionais.fora.every(validDate),
+        invalid,
+      );
+    if (x.valores !== undefined)
+      ensure(
+        Number.isFinite(x.valores?.noturno) &&
+          x.valores.pessoas &&
+          Object.values(x.valores.pessoas).every((v) => Number.isInteger(v) && v >= 0),
+        invalid,
+      );
+    if (x.antigas !== undefined) ensure(Array.isArray(x.antigas), invalid);
     for (const a of x.leaves)
       ensure(validDate(a.start) && validDate(a.end), invalid);
     for (const a of x.movements)
@@ -5033,31 +4436,16 @@ document.addEventListener("change", async (e) => {
       previewImport();
     }
     if (el.id === "restore" && el.files[0]) {
-      let data = validateBackup(JSON.parse(await el.files[0].text()));
+      const texto = await el.files[0].text();
       el.value = "";
-      dialog(
-        "Restaurar backup",
-        note(
-          "Substituir a base atual por " +
-            data.companies.length +
-            " empresa(s) deste arquivo? A substituição afeta todas as empresas.",
-          true,
-        ) + btn("backup", "Baixar cópia atual", "download"),
-        async () => {
-          db = data;
-          sync();
-          clearFiles();
-          m = c.demo ? db.demoMonth : today().slice(0, 7);
-          await save("Backup restaurado");
-        },
-        "Substituir base",
-      );
+      restaurarArquivo(validateBackup(JSON.parse(texto)));
     }
   } catch (err) {
     fail(err);
   }
 });
 document.addEventListener("input", (e) => {
+  if (e.target.closest?.("#settings")) sujo = true;
   if (e.target.id === "paste") {
     preview = null;
     $("#result").innerHTML = "";
@@ -5153,7 +4541,7 @@ async function more(a, b, k) {
     case "backup":
       return download(
         "NexoPonto-" + today() + ".json",
-        JSON.stringify(db),
+        textoBackup(),
         "application/json",
       );
     default:
@@ -5250,15 +4638,21 @@ function overview() {
       card(
         empty(
           "Comece pelo cadastro da equipe",
-          "Use o modelo CSV ou cadastre cada funcionário com o PIS ou CPF gravado no relógio.",
-          btn("importPeople", "Importar funcionários", "users", "primary") +
+          "Traga os técnicos e funcionários que já estão no MoviOne, use o modelo CSV ou cadastre um por um com o PIS ou CPF gravado no relógio.",
+          btn("equipe", "Trazer da equipe do MoviOne", "contact-round", "primary") +
+            " " +
+            btn("importPeople", "Importar CSV", "upload") +
             " " +
             btn("edit:people", "Novo funcionário", "plus"),
         ),
       )
     );
+  const novas = mtcNovas();
   return (
     title +
+    (novas && !somenteLeitura
+      ? `<div class="reviewNote">${note(novas === 1 ? "1 batida nova do moviTec esperando entrar no ponto." : novas + " batidas novas do moviTec esperando entrar no ponto.")}${btn("mtcImportar", "Importar agora", "check", "primary")}</div>`
+      : "") +
     (c.people.some((x) => x.provisional)
       ? `<div class="row mb">${note("Complete os cadastros provisórios antes de apurar faltas e extras.")}${btn("go:agl", "Conferência AGL", "file-clock")}</div>`
       : "") +
@@ -5375,12 +4769,10 @@ function batchDialog(mode) {
       field("Justificativa", "reason", "", "text", true),
     async (f) => {
       resolveBatch(c, items, mode, f.reason);
-      for (const r of items)
-        c.audit.unshift({
-          at: new Date().toISOString(),
-          text: `${r.p.name} · ${fmt(r.d)} · ${ab ? "Abono" : "Débito conferido"} ${hm(r.debit)} · ${f.reason}`,
-        });
-      await save(`${items.length} registros conferidos`);
+      await save([
+        `${items.length} registros conferidos`,
+        ...items.map((r) => `${r.p.name} · ${fmt(r.d)} · ${ab ? "Abono" : "Débito conferido"} ${hm(r.debit)} · ${f.reason}`),
+      ]);
     },
     ab ? "Abonar horas" : "Manter débitos",
   );
@@ -5404,7 +4796,7 @@ function closing() {
         monthName(m),
         badge(rec ? "Fechado" : "Aberto", rec ? "green" : "blue"),
       ) +
-        `<div class="pad">${rec ? note("Encerrado em " + esc(new Date(rec.at).toLocaleString("pt-BR")) + " · " + esc(rec.note)) : note(ready ? "Todos os registros foram conferidos. Confira o resumo antes de encerrar." : (stats.people.some((x) => x.provisional) ? "Complete os cadastros provisórios do relógio. " : "") + (!stats.people.length ? "Sem funcionários no período. " : "") + (stats.open.length ? `Resolva ${stats.incomplete} marcações incompletas e confira ${stats.debits.length} débitos. ` : "") + (m >= today().slice(0, 7) ? "O encerramento fica disponível após o último dia do mês." : ""), !ready)}<div class="actions mt">${stats.open.length ? btn("go:review", "Revisar pendências", "list-checks", "primary") : ""}${rec ? btn("reopen", "Reabrir mês", "lock-open") : ready ? btn("closeMonth", "Fechar mês", "lock", "primary") : ""}${btn("closingCsv:summary", "Resumo CSV", "download")}${btn("closingCsv:mirror", "Espelhos CSV", "download")}${btn("closingCsv:pay", "Folha CSV", "download")}</div></div>`,
+        `<div class="pad">${rec ? note("Encerrado em " + esc(new Date(rec.at).toLocaleString("pt-BR")) + " · " + esc(rec.note)) : note(ready ? "Todos os registros foram conferidos. Confira o resumo antes de encerrar." : (stats.people.some((x) => x.provisional) ? "Complete os cadastros provisórios do relógio. " : "") + (!stats.people.length ? "Sem funcionários no período. " : "") + (stats.open.length ? `Resolva ${stats.incomplete} marcações incompletas e confira ${stats.debits.length} débitos. ` : "") + (m >= today().slice(0, 7) ? "O encerramento fica disponível após o último dia do mês." : ""), !ready)}<div class="actions mt">${stats.open.length ? btn("go:review", "Revisar pendências", "list-checks", "primary") : ""}${rec ? btn("reopen", "Reabrir mês", "lock-open") : ready ? btn("closeMonth", "Fechar mês", "lock", "primary") : ""}${btn("closingCsv:summary", "Resumo CSV", "download")}${btn("closingCsv:mirror", "Espelhos CSV", "download")}${btn("closingCsv:pay", "Folha CSV", "download")}</div>${descansoNota()}</div>`,
     ) +
     card(
       strip("Conferência por funcionário") +
@@ -5439,7 +4831,9 @@ function closing() {
             .join(""),
         ),
     ) +
-    `<p class="mt">O fechamento mantém as regras de cálculo do mês e bloqueia ajustes, importações e lançamentos da competência. O cadastro atual continua disponível. Faça um backup em Configurações.</p>`
+    conferenciasCard() +
+    custoCard() +
+    `<p class="mt">O fechamento mantém as regras de cálculo do mês e bloqueia ajustes, importações e lançamentos da competência. Quem bate ponto pelo moviTec confere e assina o mês no próprio celular.</p>`
   );
 }
 function quick() {
@@ -6413,6 +5807,8 @@ function clockAction(a, b, k) {
         "Desfazer lote",
       );
     }
+    default:
+      return integraAction(a, b, k);
   }
 }
 document.addEventListener("change", (e) => {
@@ -6508,6 +5904,722 @@ for (const action of ["dragover", "dragleave", "drop"])
   adapt();
 })();
 
+// ---- Consultas ao MoviOne ----
+// Guarda a resposta por chave e redesenha a tela quando ela chega.
+const consultas = new Map();
+function consulta(chave, msg, validade = 120000) {
+  const x = consultas.get(chave);
+  if (x && (x.carregando || Date.now() - x.em < validade)) return x;
+  const nova = { dados: x?.dados, carregando: true, erro: "", em: 0 },
+    tela = page;
+  consultas.set(chave, nova);
+  pedir(msg, 45000).then((r) => {
+    nova.carregando = false;
+    nova.em = Date.now();
+    nova.erro = r.erro ? String(r.erro) : "";
+    if (!r.erro) nova.dados = r.dados;
+    if (consultas.get(chave) === nova && db && page === tela && !sujo && !locked) render();
+  });
+  return nova;
+}
+function esquecer(inicio) {
+  for (const k of [...consultas.keys()]) if (k.startsWith(inicio)) consultas.delete(k);
+}
+const erroConsulta = (chave, texto) =>
+    note(esc(texto), true) + `<div class="actions">${btn("deNovo:" + chave.split("|")[0], "Tentar de novo", "refresh-cw")}</div>`,
+  // Pedido de um botão: segura os outros cliques até a resposta.
+  comEspera = async (fn) => {
+    ensure(!locked, "Aguarde terminar.");
+    locked = true;
+    try {
+      return await fn();
+    } finally {
+      locked = false;
+    }
+  },
+  pedirOk = async (msg, ms = 45000) => {
+    const r = await comEspera(() => pedir(msg, ms));
+    ensure(!r.erro, r.erro);
+    return r.dados;
+  },
+  quando = (s) => new Date(s).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+
+// ---- Histórico no servidor: quem mudou, quando e o quê ----
+const hist = { chave: "", linhas: [], fim: false, carregando: false, erro: "" };
+async function histCarregar() {
+  const chave = hist.chave;
+  hist.carregando = true;
+  hist.erro = "";
+  const r = await pedir({ tipo: "historico", empresa: c.id, antes: hist.linhas.at(-1)?.versao || null });
+  if (hist.chave !== chave) return;
+  hist.carregando = false;
+  if (r.erro) hist.erro = String(r.erro);
+  else {
+    hist.linhas.push(...r.dados);
+    hist.fim = r.dados.length < 60;
+  }
+  if (page === "config" && conf === "log") render();
+}
+function historico() {
+  const versao = servidor.get(c.id)?.versao || 0,
+    chave = c.id + "|" + versao;
+  if (hist.chave !== chave) {
+    Object.assign(hist, { chave, linhas: [], fim: !versao, erro: "", carregando: false });
+    if (versao) histCarregar();
+  }
+  const antigas = hist.fim ? c.antigas || [] : [];
+  if (!hist.linhas.length && !antigas.length)
+    return hist.erro
+      ? note(esc(hist.erro), true) + `<div class="actions">${btn("histMais", "Tentar de novo", "refresh-cw")}</div>`
+      : empty(hist.carregando ? "Buscando o histórico…" : "Sem alterações registradas");
+  const origem = { automatica: "Automático", backup: "Backup", restauracao: "Restauração" };
+  const linhas = hist.linhas.map((v) => {
+    const [primeira, ...resto] = v.textos;
+    return tr([
+      esc(quando(v.em)),
+      esc(v.nome) + (origem[v.origem] ? " " + badge(origem[v.origem], "purple") : ""),
+      `<div class="mudou">${esc(primeira || "Alteração")}${resto.length ? `<details><summary>e mais ${resto.length}</summary>${resto.map((t) => `<p>${esc(t)}</p>`).join("")}</details>` : ""}</div>`,
+      ...(admin ? [v.versao < versao ? btn("voltarPara:" + v.versao, "Voltar para cá", "undo-2", "small") : badge("Atual", "green")] : []),
+    ]);
+  });
+  for (const a of antigas) linhas.push(tr([esc(quando(a.at)), "—", esc(a.text), ...(admin ? [""] : [])]));
+  return (
+    table(["Data e hora", "Quem", "O que mudou", ...(admin ? [""] : [])], linhas.join("")) +
+    (hist.erro ? note(esc(hist.erro), true) : "") +
+    `<div class="row"><small>${linhas.length} ${linhas.length === 1 ? "alteração" : "alterações"}</small><div class="actions">${hist.fim ? "" : btn("histMais", hist.carregando ? "Buscando…" : "Ver mais antigas", "history")}${btn("histCsv", "Exportar", "download")}</div></div>`
+  );
+}
+function voltarPara(n) {
+  const versao = servidor.get(c.id).versao,
+    alvo = hist.linhas.find((v) => v.versao === n);
+  ensure(admin && alvo, "Escolha uma alteração do histórico.");
+  dialog(
+    "Voltar a base para uma versão anterior",
+    note(
+      `<b>${esc(c.name)}</b> volta a ficar como estava logo depois da alteração de ${esc(alvo.nome)} em ${esc(quando(alvo.em))}. ${versao - n === 1 ? "A alteração feita depois sai da tela, mas continua no histórico: dá para voltar para ela" : `As ${versao - n} alterações feitas depois saem da tela, mas continuam no histórico: dá para voltar para qualquer uma delas`} do mesmo jeito.`,
+      true,
+    ),
+    async () => {
+      const r = await pedirOk({ tipo: "restaurar", empresa: c.id, para: n, de: versao }, 60000);
+      modal.close();
+      await recarregar(r.conflito ? "A base mudou agora há pouco. Confira o histórico e repita." : "Base restaurada.");
+    },
+    "Voltar para esta versão",
+  );
+}
+async function histCsv() {
+  const linhas = await pedirOk({ tipo: "historico", empresa: c.id, antes: null, limite: 5000 }, 60000);
+  return csv("Historico-" + today(), [
+    ["Data e hora", "Quem", "Origem", "O que mudou"],
+    ...linhas.flatMap((v) => (v.textos.length ? v.textos : ["Alteração"]).map((t) => [quando(v.em), v.nome, v.origem, t])),
+    ...(c.antigas || []).map((a) => [quando(a.at), "", "backup", a.text]),
+  ]);
+}
+
+// ---- Backup: baixar é de quem edita; restaurar é do administrador ----
+function backupTela() {
+  return (
+    `<p>A base fica no banco do MoviOne, com o histórico de cada alteração. O arquivo de backup leva ${db.companies.length === 1 ? "a empresa" : "as " + db.companies.length + " empresas"} que você acessa, com dados pessoais: guarde em local seguro.</p>` +
+    (admin
+      ? note("Restaurar um arquivo substitui todas as empresas do ponto. O que está na tela hoje continua no Histórico, de onde dá para voltar.", true)
+      : note("Restaurar um arquivo é tarefa do administrador do MoviOne.")) +
+    `<div class="actions">${btn("backup", "Baixar backup", "download", "primary")}${admin ? `<label class="btn">${ico("upload")} Restaurar backup<input type="file" hidden id="restore" accept=".json"></label>` : ""}</div>`
+  );
+}
+const textoBackup = () =>
+  JSON.stringify({
+    version: 1,
+    companies: db.companies.map(({ antigas, ...x }) => ({ ...x, audit: antigas || [] })),
+    current: db.current,
+  });
+function restaurarArquivo(data) {
+  ensure(admin, "Só o administrador restaura um backup.");
+  data.companies.forEach(deArquivo);
+  // Arquivo baixado por quem não vê os valores por hora: mantém os de hoje.
+  for (const x of data.companies) {
+    const valores = get(db.companies, x.id)?.valores;
+    if (!x.valores && valores) x.valores = valores;
+  }
+  const saem = db.companies.filter((x) => servidor.has(x.id) && !get(data.companies, x.id));
+  dialog(
+    "Restaurar backup",
+    note(
+      `Substituir a base atual por ${data.companies.length} empresa(s) deste arquivo? A substituição afeta todas as empresas.` +
+        (saem.length ? ` ${saem.map((x) => esc(x.name)).join(", ")} não está(ão) no arquivo e sai(em) do ponto.` : ""),
+      true,
+    ) + btn("backup", "Baixar cópia atual", "download"),
+    async () => {
+      db = data;
+      sync();
+      clearFiles();
+      m = mesInicial();
+      await save("Backup restaurado", "backup");
+    },
+    "Substituir base",
+  );
+}
+
+// ---- Avisos no WhatsApp e no celular do técnico (administrador) ----
+function avisosTela() {
+  const x = consulta("config", { tipo: "config" }, 60000);
+  if (!x.dados) return x.erro ? erroConsulta("config", x.erro) : empty("Buscando a configuração…");
+  const { resumo: r = {}, lembrete: l = {}, importar } = x.dados.dados,
+    dias = r.dias || [1, 2, 3, 4, 5, 6];
+  const nomes = { resumo: "Resumo do dia", entrada: "Lembrete de entrada", saida: "Lembrete de saída" },
+    situacao = { enviado: ["Enviado", "green"], erro: ["Não enviado", "red"], enviando: ["Enviando", "orange"] };
+  return (
+    `<h3>Resumo do dia para o escritório</h3>` +
+    note("Sai pelo WhatsApp do MoviTalk com quem faltou, atrasou, esqueceu de bater ou fez hora extra. Em dia sem nada para tratar, não é enviado.") +
+    check("Enviar o resumo", "resumo", r.ativo) +
+    grid(
+      field("Horário", "hora", r.hora || "08:00", "time", true) +
+        `<fieldset class="dias"><legend>Dias de envio</legend>${weekday.map((d, i) => check(d, "d" + i, dias.includes(i))).join("")}</fieldset>`,
+    ) +
+    textarea("WhatsApp de quem recebe (um por linha, com DDD)", "destinos", (r.destinos || []).map((t) => t.replace(/^55(\d\d)(\d+)(\d{4})$/, "$1 $2-$3")).join("\n"), 'rows="3" placeholder="85 99999-0000"') +
+    `<h3>Lembrete para o técnico</h3>` +
+    note("Para técnicos vinculados a um funcionário. Avisa quem não bateu a entrada ou deixou a saída sem bater, conforme a jornada. Férias, feriado e folga não geram aviso.") +
+    check("Lembrar quem esqueceu de bater", "lembrete", l.ativo) +
+    grid(field("Minutos depois do horário", "minutos", l.minutos || 30, "number", true, 'min="10" max="180"')) +
+    check("Usar o WhatsApp quando o celular não recebe as notificações do moviTec", "whatsapp", l.whatsapp) +
+    `<h3>Batidas do moviTec</h3>` +
+    note("Ficam para você conferir em Importações › moviTec: as batidas feitas sem internet, as de técnico sem vínculo e as de dia que você já ajustou.") +
+    check("Importar sozinho, de madrugada, as batidas dos dias anteriores", "importar", importar) +
+    `<div class="actions">${btn("saveConfig", "Salvar avisos", "save", "primary")}${btn("avisoTeste", "Enviar um teste agora", "message-square-text")}</div>` +
+    (x.dados.avisos.length
+      ? "<h3>Últimos avisos</h3>" +
+        table(
+          ["Dia", "Aviso", "Por", "Situação"],
+          x.dados.avisos
+            .map((a) =>
+              tr([
+                fmt(a.dia),
+                nomes[a.tipo] + (a.manual ? " (teste)" : ""),
+                a.canal === "celular" ? "Celular" : "WhatsApp",
+                badge(...(situacao[a.status] || [a.status, "gray"])) + (a.erro ? ` <small>${esc(a.erro)}</small>` : ""),
+              ]),
+            )
+            .join(""),
+        )
+      : "")
+  );
+}
+async function salvarAvisos() {
+  const v = (n) => $(`#settings [name="${n}"]`),
+    destinos = v("destinos")
+      .value.split(/[\n,;]+/)
+      .map((t) => t.replace(/\D/g, ""))
+      .filter(Boolean)
+      .map((t) => (t.length === 10 || t.length === 11 ? "55" + t : t));
+  for (const t of destinos) ensure(/^55\d{10,11}$/.test(t), "Confira os números de WhatsApp: use DDD e número.");
+  const dias = weekday.map((_, i) => i).filter((i) => v("d" + i).checked);
+  ensure(!v("resumo").checked || dias.length, "Escolha ao menos um dia de envio.");
+  ensure(v("hora").reportValidity() && v("minutos").reportValidity(), "Confira o horário e os minutos.");
+  await pedirOk({
+    tipo: "config-gravar",
+    dados: {
+      resumo: { ativo: v("resumo").checked, hora: v("hora").value, dias, destinos: [...new Set(destinos)] },
+      lembrete: { ativo: v("lembrete").checked, minutos: Number(v("minutos").value), whatsapp: v("whatsapp").checked },
+      importar: v("importar").checked,
+    },
+  });
+  sujo = false;
+  esquecer("config");
+  render();
+  toast("Avisos salvos.");
+}
+async function avisoTeste() {
+  ensure(!sujo, "Salve os avisos antes de enviar o teste.");
+  const r = await pedirOk({ tipo: "config-testar" }, 60000);
+  esquecer("config");
+  render();
+  toast(r.texto || "Teste enviado.");
+}
+
+// ---- Valor da hora: só para quem abre o Contas a Pagar ----
+const reais = (centavos) =>
+    (centavos / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }),
+  lerReais = (s) => {
+    let t = String(s).replace(/[R$\s]/g, "");
+    if (t.includes(",")) t = t.replaceAll(".", "").replace(",", ".");
+    const n = Math.round(Number(t || 0) * 100);
+    ensure(Number.isFinite(n) && n >= 0 && n <= 100000000, "Valor inválido. Use o formato 12,50.");
+    return n;
+  };
+function valoresTela() {
+  const v = c.valores || { noturno: 20, pessoas: {} };
+  return (
+    note(
+      "Serve só para calcular, em Fechamento, o custo das horas extras e do adicional noturno. Aparece apenas para quem tem o Contas a Pagar liberado no MoviOne e não vai para nenhum relatório do ponto.",
+    ) +
+    grid(field("Adicional noturno (%)", "noturno", v.noturno ?? 20, "number", true, 'min="0" max="200"')) +
+    (c.people.length
+      ? table(
+          ["Funcionário", "Valor da hora (R$)"],
+          c.people
+            .slice()
+            .sort(byName)
+            .map((x) =>
+              tr([
+                face(x),
+                `<input class="valor" type="text" inputmode="decimal" name="hora:${esc(x.id)}" value="${v.pessoas?.[x.id] ? (v.pessoas[x.id] / 100).toFixed(2).replace(".", ",") : ""}" placeholder="0,00" aria-label="Valor da hora de ${esc(x.name)}">`,
+              ]),
+            )
+            .join(""),
+        )
+      : empty("Cadastre os funcionários primeiro"))
+  );
+}
+async function salvarValores() {
+  const pessoas = {};
+  for (const el of document.querySelectorAll('#settings [name^="hora:"]')) {
+    const n = lerReais(el.value);
+    if (n) pessoas[el.name.slice(5)] = n;
+  }
+  const el = $('#settings [name="noturno"]');
+  if (!el.reportValidity()) return;
+  c.valores = { noturno: Number(el.value), pessoas };
+  await save("Valores por hora atualizados · " + Object.keys(pessoas).length + " funcionário(s)");
+}
+
+// ---- Feriados nacionais ----
+let nacAno = 0;
+function nacionaisCard() {
+  const ligado = !!c.nacionais?.ativo,
+    fora = c.nacionais?.fora || [],
+    ano = nacAno || +m.slice(0, 4);
+  return card(
+    strip(
+      `Feriados nacionais <small>(${ano})</small>`,
+      ib("nacAno:" + (ano - 1), "chevron-left", "Ano anterior") +
+        ib("nacAno:" + (ano + 1), "chevron-right", "Próximo ano") +
+        btn("nacionais", ligado ? "Desligar" : "Usar no cálculo", ligado ? "" : "check", "small" + (ligado ? "" : " primary")),
+    ) +
+      `<div class="pad"><p>${ligado ? "Entram sozinhos no cálculo, todo ano. Desmarque o que a empresa trabalha normalmente." : "Hoje só contam os feriados cadastrados abaixo. Ligue para o NexoPonto considerar os nacionais sozinho, todo ano."} Estaduais, municipais e pontos facultativos vão no cadastro.</p>
+ <div class="nacionais">${[...feriadosNacionais(ano)].map(([d, nome]) => btn("nacionalDia:" + d, `<span class="caixa">${ligado && !fora.includes(d) ? ico("check") : ""}</span><span><b>${fmt(d).slice(0, 5)}</b> ${esc(nome)}</span>`, "", "plain" + (ligado && !fora.includes(d) ? " marcado" : ""))).join("")}</div></div>`,
+  );
+}
+// Meses fechados guardam a própria lista de feriados: mudar aqui não mexe neles.
+function nacionaisMudar(dia) {
+  const atual = c.nacionais || { ativo: false, fora: [] };
+  if (dia) {
+    ensure(atual.ativo, "Ligue os feriados nacionais primeiro.");
+    const fora = atual.fora.includes(dia) ? atual.fora.filter((d) => d !== dia) : [...atual.fora, dia].sort(),
+      nome = feriadosNacionais(+dia.slice(0, 4)).get(dia);
+    c.nacionais = { ...atual, fora };
+    return save(`Feriado nacional ${fora.includes(dia) ? "desmarcado" : "marcado"} · ${nome} · ${fmt(dia)}`);
+  }
+  return dialog(
+    atual.ativo ? "Desligar os feriados nacionais" : "Usar os feriados nacionais",
+    note("Os meses ainda abertos são recalculados: " + (atual.ativo ? "nesses dias a jornada volta a ser cobrada." : "nesses dias não há jornada prevista e o que for trabalhado vira hora extra de feriado."), true),
+    async () => {
+      c.nacionais = { ativo: !atual.ativo, fora: atual.fora || [] };
+      await save(atual.ativo ? "Feriados nacionais desligados" : "Feriados nacionais ligados");
+    },
+    atual.ativo ? "Desligar" : "Usar no cálculo",
+  );
+}
+
+// ---- Trazer da equipe: técnicos do moviTec e funcionários do IXC viram funcionários do ponto ----
+const nomeSimples = (s) =>
+    String(s || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9 ]/g, " ")
+      .split(/\s+/)
+      .filter((v) => v && !["da", "de", "do", "das", "dos", "e"].includes(v))
+      .join(" "),
+  nomeProprio = (s) => {
+    const t = String(s || "").replace(/\s+/g, " ").trim();
+    if (t !== t.toUpperCase()) return t;
+    return t
+      .toLowerCase()
+      .split(" ")
+      .map((v) => (["da", "de", "do", "das", "dos", "e"].includes(v) ? v : v.charAt(0).toUpperCase() + v.slice(1)))
+      .join(" ");
+  };
+async function trazerEquipe() {
+  ensure(c.scales.length, "Cadastre uma escala primeiro.");
+  const { tecnicos, ixc } = await pedirOk({ tipo: "equipe" });
+  const ativos = tecnicos.filter((t) => t.ativo && !mtcLinks()["movitec:" + t.id]),
+    mesmo = mtcSugestoes(ativos),
+    doIxc = new Map(ixc.map((f) => [f.id, f])),
+    usados = new Set([...c.people.map((x) => nomeSimples(x.name))]),
+    itens = [];
+  for (const t of ativos) {
+    const pessoa = get(c.people, mesmo.get(t.id));
+    const completo = doIxc.get(t.ixc)?.nome || "";
+    const nome = nomeProprio(completo.trim().split(/\s+/).length > t.nome.trim().split(/\s+/).length ? completo : t.nome);
+    usados.add(nomeSimples(nome)).add(nomeSimples(t.nome));
+    itens.push({ tec: t, pessoa, nome, cargo: "Técnico de campo", de: pessoa ? "Já é funcionário: só vincular" : "Técnico do moviTec", marcado: true });
+  }
+  const dosTecnicos = new Set(tecnicos.map((t) => t.ixc).filter(Boolean));
+  for (const f of ixc)
+    if (f.ativo && !dosTecnicos.has(f.id) && !usados.has(nomeSimples(f.nome))) {
+      usados.add(nomeSimples(f.nome));
+      itens.push({ nome: nomeProprio(f.nome), cargo: "", de: "Funcionário no IXC" });
+    }
+  ensure(itens.length, "Toda a equipe do MoviOne já está no ponto.");
+  let proxima = Math.max(0, ...c.people.map((x) => (/^\d{1,9}$/.test(x.code) ? Number(x.code) : 0)));
+  dialog(
+    "Trazer da equipe",
+    `<p>Marque quem bate ponto em ${esc(c.name)}. Técnicos já entram vinculados ao moviTec. Você completa CPF, PIS e departamento depois.</p>` +
+      grid(
+        field("Contar o ponto a partir de", "start", today(), "date", true) + sel("Escala", "scale", c.scales, c.scales[0].id),
+      ) +
+      `<div class="equipe">${itens
+        .map(
+          (x, i) =>
+            `<div class="equipeLinha"><label class="check"><input type="checkbox" name="s${i}" ${x.marcado ? "checked" : ""}><span class="invisivel">Trazer ${esc(x.nome)}</span></label>${
+              x.pessoa
+                ? `<div><b>${esc(x.tec.nome)}</b><small>${esc(x.de)} a ${esc(x.pessoa.code + " · " + x.pessoa.name)}</small></div>`
+                : `<label>Nome<input name="n${i}" value="${esc(x.nome)}" maxlength="120"></label><label>Matrícula<input name="c${i}" value="${pad(++proxima).padStart(4, "0")}" maxlength="30"></label><small>${esc(x.de)}</small>`
+            }</div>`,
+        )
+        .join("")}</div>`,
+    async (f) => {
+      const novos = [],
+        links = { ...mtcLinks() },
+        textos = [];
+      itens.forEach((x, i) => {
+        if (!f["s" + i]) return;
+        let pessoa = x.pessoa;
+        if (!pessoa) {
+          pessoa = {
+            id: id(),
+            name: (f["n" + i] || "").trim(),
+            code: (f["c" + i] || "").trim(),
+            cpf: "",
+            pis: "",
+            start: f.start,
+            end: "",
+            dept: "",
+            sector: "",
+            role: x.cargo,
+            cost: "",
+            scale: f.scale,
+            holidays: true,
+            email: "",
+            phone: "",
+            notes: "",
+          };
+          validatePerson(pessoa, [...c.people, ...novos]);
+          checkPersonPeriod(c, pessoa, null);
+          novos.push(pessoa);
+          textos.push("Cadastro · funcionário · " + pessoa.name);
+        }
+        if (x.tec) {
+          links["movitec:" + x.tec.id] = { id: pessoa.id, label: x.tec.nome.slice(0, 120) };
+          textos.push("Vínculo com o moviTec · " + x.tec.nome + " → " + pessoa.name);
+        }
+      });
+      ensure(textos.length, "Marque ao menos uma pessoa.");
+      c.people = c.people.concat(novos);
+      c.movitecLinks = links;
+      await save([novos.length ? novos.length + " funcionário(s) trazidos da equipe" : "Técnicos vinculados", ...textos]);
+    },
+    "Trazer marcados",
+  );
+}
+
+// ---- Ponto × OS: o horário batido ao lado das ordens de serviço de cada técnico ----
+const osv = { filtro: "conferir", tec: "" };
+function osDados() {
+  const x = consulta("os|" + m, { tipo: "os", de: m + "-01", ate: monthDays(m).at(-1) }, 180000);
+  if (!x.dados) return { x };
+  const ate = m === today().slice(0, 7) ? today() : monthDays(m).at(-1);
+  return { x, r: pontoOS(c, x.dados, m + "-01", ate) };
+}
+const osSituacao = {
+  aberta: "Aberta",
+  assumida: "Assumida",
+  executando: "Em execução",
+  andamento: "Em andamento",
+  reagendada: "Reagendada",
+  finalizada: "Finalizada",
+  concluida: "Concluída",
+  cancelada: "Cancelada",
+};
+const osHoras = (o) => (o.ini ? o.ini.slice(11) : "…") + " às " + (o.fim ? o.fim.slice(11) : "…");
+function osTela() {
+  const { x, r } = osDados();
+  const topo = toolbar(
+    "Ponto × OS",
+    "Compare o horário batido com o das ordens de serviço de cada técnico.",
+    period() + (r?.linhas.length ? btn("osCsv", "Exportar", "download", "desktop") : ""),
+  );
+  if (!r) return topo + card(x.erro ? `<div class="pad">${erroConsulta("os|" + m, x.erro)}</div>` : empty("Buscando as ordens de serviço…"));
+  if (!r.tecnicos.size)
+    return (
+      topo +
+      card(
+        empty(
+          "Nenhum técnico vinculado",
+          "Para comparar, diga qual funcionário do ponto é cada técnico do moviTec.",
+          somenteLeitura ? "" : c.people.length ? btn("mtcVincular", "Vincular técnicos", "link-2", "primary") : btn("equipe", "Trazer da equipe", "users", "primary"),
+        ),
+      )
+    );
+  const conta = (tipo) => sum(r.linhas.map((l) => ({ n: l.conferir.filter((a) => a.tipo === tipo).length })), "n"),
+    lista = r.linhas.filter(
+      (l) => (!osv.tec || l.p.id === osv.tec) && (osv.filtro === "todos" || (osv.filtro === "sem_os" ? l.semOS : l.conferir.length)),
+    );
+  return (
+    topo +
+    `<div class="metrics">${metric("OS no período", r.linhas.reduce((n, l) => n + l.os.length, 0), "briefcase-business")}${metric("Dias para conferir", r.linhas.filter((l) => l.conferir.length).length, "clock-alert", "orange")}${metric("OS em dia sem ponto", conta("sem_ponto"), "circle-alert", "orange")}${metric("OS fora do horário batido", conta("antes") + conta("depois"), "clock-arrow-up", "purple")}</div>` +
+    (r.semVinculo.length
+      ? `<div class="reviewNote">${note(`${r.semVinculo.length === 1 ? "1 técnico com OS neste mês não está vinculado" : `${r.semVinculo.length} técnicos com OS neste mês não estão vinculados`} a um funcionário e não aparece${r.semVinculo.length === 1 ? "" : "m"} aqui.`, true)}${somenteLeitura ? "" : btn("mtcVincular", "Vincular técnicos", "link-2")}</div>`
+      : "") +
+    card(
+      strip(
+        "Dias dos técnicos",
+        `<select id="osFiltro" aria-label="Mostrar">${opts(
+          [
+            { id: "conferir", name: "Só o que precisa conferir" },
+            { id: "sem_os", name: "Ponto sem OS" },
+            { id: "todos", name: "Todos os dias" },
+          ],
+          osv.filtro,
+        )}</select><select id="osTec" aria-label="Técnico">${opts([{ id: "", name: "Todos os técnicos" }, ...[...new Set(r.tecnicos.values())].sort(byName)], osv.tec)}</select>`,
+      ) +
+        (lista.length
+          ? table(
+              ["Data", "Funcionário", "Ponto", "OS", "GPS", "Para conferir", ""],
+              lista
+                .map((l) =>
+                  tr(
+                    [
+                      fmt(l.d).slice(0, 5) + ` <small>${weekday[week(l.d)]}</small>`,
+                      esc(l.p.name),
+                      l.r.ts.join(" · ") || "—",
+                      l.os.length ? `${l.os.length} <small>${esc(osHoras({ ini: l.os[0].ini, fim: l.os.at(-1).fim }))}</small>` : "—",
+                      l.gps ? esc(l.gps.ini + " às " + l.gps.fim) : "—",
+                      l.conferir.length
+                        ? `<div class="mudou">${l.conferir.map((a) => esc(textoPontoOS(a))).join("<br>")}</div>`
+                        : l.semOS
+                          ? badge("Sem OS no dia")
+                          : badge("Confere", "green"),
+                      btn("osDia:" + l.p.id + ":" + l.d, "Ver dia", "", "link"),
+                    ],
+                    "osDia:" + l.p.id + ":" + l.d,
+                  ),
+                )
+                .join(""),
+            )
+          : empty(osv.filtro === "conferir" ? "Nada para conferir" : "Sem dias neste filtro", "Escolha outro mês ou mude o filtro.")),
+    ) +
+    '<p class="mt">O horário da OS é o de quando o técnico iniciou e finalizou no moviTec, com folga de 10 minutos. A comparação é só para conferência: não muda o ponto nem vale como marcação.</p>'
+  );
+}
+function osDia(pessoa, d) {
+  const l = osDados().r?.linhas.find((x) => x.p.id === pessoa && x.d === d);
+  ensure(l, "Dia não encontrado.");
+  dialog(
+    esc(l.p.name) + " · " + fmt(d),
+    `<p><b>Ponto</b> · ${l.r.ts.join(" · ") || "sem marcações"} ${badge(l.r.status)}</p>` +
+      (l.gps ? `<p><b>GPS do moviTec</b> · primeiro sinal ${esc(l.gps.ini)}, último ${esc(l.gps.fim)}</p>` : "") +
+      (l.conferir.length ? note(l.conferir.map((a) => esc(textoPontoOS(a))).join("<br>"), true) : "") +
+      (l.os.length
+        ? table(["OS", "Início e fim", "Situação"], l.os.map((o) => tr([esc(o.numero), esc(osHoras(o)), esc(osSituacao[o.status] || o.status || "—")])).join(""))
+        : "<p>Nenhuma OS neste dia.</p>") +
+      (somenteLeitura || c.closed?.[d.slice(0, 7)] ? "" : `<div class="actions">${btn("resolve:" + l.p.id + ":" + d, "Tratar o ponto deste dia", "pencil", "primary")}</div>`),
+  );
+}
+const osCsv = () =>
+  csv("Ponto-e-OS-" + m, [
+    ["Matrícula", "Funcionário", "Data", "Marcações", "OS", "Início e fim das OS", "GPS", "Para conferir"],
+    ...osDados().r.linhas.map((l) => [
+      l.p.code,
+      l.p.name,
+      fmt(l.d),
+      l.r.ts.join(" "),
+      l.os.length,
+      l.os.map((o) => o.numero + " " + osHoras(o)).join(" | "),
+      l.gps ? l.gps.ini + " às " + l.gps.fim : "",
+      l.conferir.map(textoPontoOS).join(" | "),
+    ]),
+  ]);
+document.addEventListener("change", (e) => {
+  if (page !== "os" || !["osFiltro", "osTec"].includes(e.target.id)) return;
+  osv.filtro = $("#osFiltro").value;
+  osv.tec = $("#osTec").value;
+  render();
+});
+
+// ---- Fechamento: conferência do funcionário, descanso mínimo e custo no Contas a Pagar ----
+function conferenciasCard() {
+  const ligados = new Set(Object.values(mtcLinks()).map((l) => l.id)),
+    pessoas = stats.people.filter((x) => ligados.has(x.id));
+  if (!c.closed?.[m] || !pessoas.length || !servidor.has(c.id)) return "";
+  const chave = ["conf", c.id, m, c.closed[m].at].join("|"),
+    x = consulta(chave, { tipo: "conferencias", empresa: c.id, mes: m }, 60000);
+  const titulo = strip("Conferência pelo funcionário", "<small>Resposta dada no moviTec, em Meu ponto</small>");
+  if (!x.dados) return card(titulo + `<div class="pad">${x.erro ? erroConsulta(chave, x.erro) : "<p>Buscando as respostas…</p>"}</div>`);
+  return card(
+    titulo +
+      table(
+        ["Funcionário", "Resposta", "Quando", ""],
+        pessoas
+          .slice()
+          .sort(byName)
+          .map((p) => {
+            const f = x.dados.find((v) => v.pessoa === p.id);
+            return tr([
+              face(p),
+              !f
+                ? badge("Sem resposta")
+                : !f.vale
+                  ? badge("Fechamento refeito: conferir de novo", "orange")
+                  : f.tipo === "ciente"
+                    ? badge("Ciente", "green")
+                    : badge("Contestou", "red") + `<div class="mudou"><small>${esc(f.texto)}</small></div>`,
+              f ? esc(quando(f.em)) : "—",
+              f ? btn("confVer:" + p.id, "Ver", "", "link") : "",
+            ]);
+          })
+          .join(""),
+      ),
+  );
+}
+function confVer(pessoa) {
+  const x = consultas.get(["conf", c.id, m, c.closed?.[m]?.at].join("|")),
+    f = x?.dados?.find((v) => v.pessoa === pessoa);
+  ensure(f, "Resposta não encontrada.");
+  const r = f.resumo || {};
+  dialog(
+    "Resposta de " + nameOf(c.people, pessoa),
+    `<p>${f.tipo === "ciente" ? badge("Ciente", "green") : badge("Contestou", "red")} em ${esc(quando(f.em))} · ${monthName(m)}</p>` +
+      (f.vale ? "" : note("Esta resposta é de um fechamento anterior: o mês foi reaberto e fechado de novo.", true)) +
+      (f.texto ? note(esc(f.texto), true) : "") +
+      `<p>Totais que apareciam para o funcionário: trabalhadas ${hm(Number(r.trabalhadas) || 0)}, extras ${hm(Number(r.extras) || 0)}, débitos ${hm(Number(r.debitos) || 0)}, banco de horas ${hm(Number(r.banco) || 0, true)}.</p>` +
+      (/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(f.assinatura || "") ? `<img class="assinatura" src="${f.assinatura}" alt="Assinatura do funcionário">` : ""),
+  );
+}
+function descansoNota() {
+  const n = stats.people.reduce((v, x) => v + descansos(c, x, m).length, 0);
+  return n
+    ? `<div class="row mt">${note(`${n === 1 ? "1 dia" : n + " ocorrências"} com descanso abaixo do mínimo (11 h entre jornadas ou intervalo do almoço). Não muda o cálculo, mas costuma virar cobrança.`, true)}${btn("verDescanso", "Ver a lista", "clock-alert", "small")}</div>`
+    : "";
+}
+const chaveCusto = () => ["custo", c.id, m].join("|");
+function custoCard() {
+  if (!veValores || !stats.people.length) return "";
+  const k = custoHoras(c, m),
+    fechado = !!c.closed?.[m],
+    x = servidor.has(c.id) ? consulta(chaveCusto(), { tipo: "custo", empresa: c.id, mes: m }, 60000) : { dados: { titulo: null } },
+    t = x.dados?.titulo,
+    com = k.linhas.filter((l) => l.minutosExtra || l.noite);
+  const acao =
+    fechado && x.dados?.pode_lancar && k.total > 0 && (!t || t.situacao !== "pago")
+      ? btn("custoLancar", t && t.situacao === "em aberto" ? "Atualizar o título" : "Lançar no Contas a Pagar", "landmark", "primary")
+      : "";
+  return card(
+    strip("Custo das horas extras e noturnas", (acao || "") + btn("irValores", "Valores por hora", "settings", "small")) +
+      `<div class="pad">${x.erro ? note(esc(x.erro), true) : ""}${
+        t ? note(`Título ${esc(String(t.id))} no Contas a Pagar: ${reais(Math.round(t.valor * 100))}, vencimento ${fmt(t.vencimento)}, ${esc(t.situacao)}. Lançado por ${esc(t.por || "—")}.`) : ""
+      }${k.semValor.length ? note("Sem valor da hora: " + k.semValor.map((l) => esc(l.p.name)).join(", ") + ". Essas pessoas ficam fora da conta.", true) : ""}${
+        com.length
+          ? ""
+          : "<p>Sem horas extras a pagar nem horas noturnas neste mês.</p>"
+      }${!fechado && com.length ? "<p>Prévia: os valores podem mudar até o fechamento do mês.</p>" : ""}</div>` +
+      (com.length
+        ? table(
+            ["Funcionário", "Valor da hora", "Extras a pagar", "Horas noturnas", "Extras", "Adicional noturno", "Total"],
+            com
+              .map((l) =>
+                tr([
+                  face(l.p),
+                  l.hora ? reais(l.hora) : "—",
+                  hm(l.minutosExtra),
+                  hm(l.noite),
+                  reais(l.valorExtra),
+                  reais(l.valorNoite),
+                  `<b>${reais(l.valorExtra + l.valorNoite)}</b>`,
+                ]),
+              )
+              .join("") + tr(["<b>Total</b>", "", "", "", "", "", `<b>${reais(k.total)}</b>`]),
+          ) + `<p class="pad">Prévia do que o ponto gera além do salário, sem encargos nem reflexo no descanso semanal. O valor oficial é o da folha.</p>`
+        : ""),
+  );
+}
+function quintoDiaUtil(mes) {
+  let d = monthAdd(mes, 1) + "-01";
+  for (let n = 0; ; d = plus(d, 1)) {
+    const feriado = feriadosNacionais(+d.slice(0, 4)).has(d) || c.holidays.some((h) => h.day === d);
+    if (week(d) !== 0 && !feriado && ++n === 5) return d;
+  }
+}
+function custoLancar() {
+  const dados = consultas.get(chaveCusto())?.dados,
+    k = custoHoras(c, m),
+    aberto = dados?.titulo?.situacao === "em aberto" ? dados.titulo : null;
+  ensure(dados?.pode_lancar, "Seu usuário não pode lançar no Contas a Pagar.");
+  ensure(k.total > 0, "Não há custo para lançar neste mês.");
+  const planos = dados.planos.flatMap((g) => g.contas.map((x) => ({ id: x, name: x }))),
+    padrao = aberto?.plano || (planos.find((x) => /horas? extra/i.test(x.name)) || planos.find((x) => /sal[aá]rio/i.test(x.name)) || planos[0])?.id;
+  dialog(
+    aberto ? "Atualizar o título no Contas a Pagar" : "Lançar no Contas a Pagar",
+    `<p>${esc(c.name)} · ${monthName(m)} · ${k.pessoas} funcionário(s)</p>` +
+      grid(
+        field("Valor (R$)", "valor", (k.total / 100).toFixed(2).replace(".", ","), "text", true, 'inputmode="decimal"') +
+          field("Vencimento", "vencimento", aberto?.vencimento || quintoDiaUtil(m), "date", true),
+      ) +
+      sel("Plano de contas", "plano", planos, padrao) +
+      field("Histórico", "historico", `Horas extras e adicional noturno de ${monthName(m).toLowerCase()} · ${c.name}`, "text", true, 'maxlength="500"') +
+      note("Entra como A Pagar no MoviOne, com o fornecedor Folha de pagamento. O vencimento sugerido é o 5º dia útil do mês seguinte. Se o mês for refeito, o mesmo título é atualizado."),
+    async (f) => {
+      const valor = lerReais(f.valor) / 100;
+      ensure(valor > 0, "Informe o valor.");
+      const r = await pedirOk({ tipo: "custo-lancar", empresa: c.id, mes: m, valor, vencimento: f.vencimento, plano: f.plano, historico: f.historico });
+      esquecer("custo|");
+      modal.close();
+      render();
+      toast(r.novo ? "Título criado no Contas a Pagar." : "Título atualizado no Contas a Pagar.");
+    },
+    aberto ? "Atualizar título" : "Lançar",
+  );
+}
+// Ações das telas acima.
+function integraAction(a, b, k) {
+  switch (a) {
+    case "deNovo":
+      esquecer(b);
+      return render();
+    case "histMais":
+      return hist.carregando ? undefined : histCarregar().then(() => undefined);
+    case "histCsv":
+      return histCsv();
+    case "voltarPara":
+      return voltarPara(Number(b));
+    case "avisoTeste":
+      return avisoTeste();
+    case "nacAno":
+      nacAno = Math.min(2100, Math.max(2000, Number(b)));
+      return render();
+    case "nacionais":
+      return nacionaisMudar();
+    case "nacionalDia":
+      return nacionaisMudar(b);
+    case "equipe":
+      return trazerEquipe();
+    case "osDia":
+      return osDia(b, k);
+    case "osCsv":
+      return osCsv();
+    case "confVer":
+      return confVer(b);
+    case "verDescanso":
+      who = dept = "";
+      report = "rest";
+      return navigate("reports");
+    case "irValores":
+      conf = "valores";
+      return navigate("config");
+    case "custoLancar":
+      return custoLancar();
+  }
+}
+
 // moviTec: batidas com selfie e localização feitas pelos técnicos de campo.
 // As batidas ficam no MoviOne (ponto_batidas, imutável). Aqui o escritório vincula
 // cada técnico a um funcionário (c.movitecLinks["movitec:<id do técnico>"]), confere
@@ -6524,13 +6636,14 @@ Object.assign(icons, {
 });
 const pedidos = new Map();
 let pedidoN = 0;
+// Sem resposta ou sem internet, a resposta traz rede: true.
 function pedir(msg, ms = 30000) {
   return new Promise((resolve) => {
     if (!canal) return resolve({ erro: "Abra o NexoPonto pelo menu do MoviOne." });
     const rid = "p" + ++pedidoN;
     const t = setTimeout(() => {
       pedidos.delete(rid);
-      resolve({ erro: "O MoviOne não respondeu. Confira a conexão e tente de novo." });
+      resolve({ erro: "O MoviOne não respondeu. Confira a conexão e tente de novo.", rede: true });
     }, ms);
     pedidos.set(rid, (d) => {
       clearTimeout(t);
@@ -6551,7 +6664,6 @@ function respostaPedido(data) {
 }
 const mtcUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
   mtcFotoOk = (s) => /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(s || ""),
-  mtcSemVinculo = "Funcionário não vinculado",
   mtcFuso = "America/Fortaleza";
 const mtc = {
   dados: null,
@@ -6635,39 +6747,11 @@ function mtcAtualizarMenu() {
 function mtcAnalise() {
   const d = mtc.dados;
   if (!d || !c) return null;
-  const ja = new Set(c.original.filter((a) => a.mt).map((a) => a.mt)),
-    novas = [],
-    importadas = [];
-  for (const b of d.batidas) (ja.has(b.id) ? importadas : novas).push(b);
-  const links = new Map(Object.entries(mtcLinks()).map(([ref, l]) => [ref, l.id]));
-  const texto = novas.map((b) => "MT" + b.tecnico_id + ";" + b.data + ";" + b.hora).join("\n");
-  const r = parseClock(c, texto ? [{ name: "moviTec", text: texto }] : [], links, "movitec", {});
-  // Cada linha do texto é uma batida: o número da linha liga o registro e o original à batida.
-  for (const it of r.records) {
-    const b = novas[it.line - 1];
-    if (b) {
-      it.mt = b;
-      it.format = "moviTec";
-    }
-  }
-  for (const row of r.original) {
-    const b = novas[row.line - 1];
-    if (b) Object.assign(row, { mt: b.id, source: "moviTec", zone: "-0300" });
-  }
-  r.formats = r.records.length ? ["moviTec"] : [];
-  const semVinculo = r.records.filter((it) => it.state === "error" && it.msg === mtcSemVinculo);
-  return {
-    r,
-    novas,
-    importadas,
-    semVinculo,
-    erros: r.records.filter((it) => it.state === "error" && it.msg !== mtcSemVinculo),
-    porId: new Map(r.records.filter((it) => it.mt).map((it) => [it.mt.id, it])),
-  };
+  return lerMovitec(c, d.batidas);
 }
 function mtcNovas() {
   if (!mtc.dados || !c) return 0;
-  const chave = [c.id, c.audit.length, c.audit[0]?.at, c.original.length, mtc.versao].join("|");
+  const chave = [c.id, servidor.get(c.id)?.versao, c.original.length, mtc.versao].join("|");
   if (mtc.contagem.chave !== chave) {
     let n = 0;
     try {
@@ -6779,7 +6863,7 @@ function mtcSituacao(a, b) {
   if (!it) return { id: "error", html: badge("Não lida", "red") };
   if (it.state === "new") return { id: "new", html: it.conflictMinute ? badge("Conferir dia", "orange") : badge("Nova", "green") };
   if (it.state === "duplicate") return { id: "duplicate", html: badge("Repetida") };
-  if (it.msg === mtcSemVinculo) return { id: "link", html: badge("Sem vínculo", "orange") };
+  if (it.msg === SEM_VINCULO) return { id: "link", html: badge("Sem vínculo", "orange") };
   return { id: "error", html: badge(it.msg || "Erro", "red") };
 }
 function mtcLista(a) {
@@ -6879,15 +6963,7 @@ function mtcMini(id) {
  <figcaption><b>${ok ? esc(x.hora) : ""}</b>${ok ? `<small>${esc(mtcMetros(x.precisao))}${x.hora_origem === "servidor" ? "" : " · sem internet"}</small>` + btn("mtcMapa:" + id, "Mapa", "map-pin", "link small") : ""}</figcaption></figure>`;
 }
 function mtcSugestoes(tecs) {
-  const norm = (s) =>
-    String(s || "")
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .toLowerCase()
-      .replace(/[^a-z0-9 ]/g, " ")
-      .trim()
-      .split(/\s+/)
-      .filter((v) => v && !["da", "de", "do", "das", "dos", "e"].includes(v));
+  const norm = (s) => nomeSimples(s).split(" ").filter(Boolean);
   const ocupados = new Set(Object.values(mtcLinks()).map((l) => l.id)),
     res = new Map();
   for (const t of tecs) {
@@ -6964,11 +7040,21 @@ function mtcVincular() {
     "Salvar vínculos",
   );
 }
+async function mtcGravar(r) {
+  const batch = commitClock(c, r, ["moviTec"], "moviTec · selfie e localização");
+  m = r.to.slice(0, 7);
+  p = get(c.people, r.original.find((x) => x.d === r.to)?.person) || p;
+  mtc.filtro = "";
+  mtc.offset = 0;
+  await save(`Lote importado · ${batch.count} batida(s) do moviTec`);
+}
+// Tudo certo: importa num clique. Com batida errada, sem vínculo ou feita sem internet, mostra antes de gravar.
 function mtcImportar() {
   const a = mtcAnalise();
   ensure(a && a.r.added.length, "Não há batidas novas para importar.");
   const r = a.r,
     offline = r.original.filter((x) => get(mtc.dados.batidas, x.mt)?.offline).length;
+  if (!a.erros.length && !a.semVinculo.length && !offline && !c.demo) return mtcGravar(r);
   return dialog(
     "Importar batidas do moviTec",
     `<h3>${esc(c.name)} · ${r.employees} funcionário(s)</h3><p>${fmt(r.from)} a ${fmt(r.to)} · moviTec (selfie e localização)</p>` +
@@ -6987,12 +7073,7 @@ function mtcImportar() {
           atual.r.added.every((x, i) => x.mt === r.added[i].mt),
         "As batidas mudaram enquanto a janela estava aberta. Confira de novo.",
       );
-      const batch = commitClock(c, atual.r, ["moviTec"], "moviTec · selfie e localização");
-      m = atual.r.to.slice(0, 7);
-      p = get(c.people, atual.r.original.find((x) => x.d === atual.r.to)?.person) || p;
-      mtc.filtro = "";
-      mtc.offset = 0;
-      await save(`Lote importado · ${batch.count} batida(s) do moviTec`);
+      await mtcGravar(atual.r);
     },
     "Importar batidas",
   );

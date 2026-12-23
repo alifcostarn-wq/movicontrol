@@ -53,7 +53,7 @@
     area.replaceChildren(caixa);
   }
   voltar.addEventListener('click', ev => {
-    if (ativo?.gravando) { ev.preventDefault(); return; }
+    if (ativo?.gravando || (ativo?.pendente && !confirm('A última alteração do ponto ainda não foi salva. Sair mesmo assim?'))) { ev.preventDefault(); return; }
     try { sessionStorage.removeItem('movi_hub_visto'); } catch {}
   });
   const el = id => document.getElementById(id);
@@ -267,9 +267,9 @@
   }
   // Somente o administrador da instalação pode abrir os cadastros.
   const cadastro=el('cadastro');
-  let autorizados=[];
+  let autorizados=[], empresas=[], acessos={};
   function limparEquipe(){
-    autorizados=[];
+    autorizados=[];empresas=[];acessos={};
     el('busca').value='';
     el('autorizados').replaceChildren();
     cadastro.reset();
@@ -299,6 +299,62 @@
       msg('Não foi possível confirmar a alteração. Confira a lista antes de tentar novamente.',false,'aviso-equipe');
     } finally {botao.disabled=false;}
   }
+  // Acesso por empresa: sem escolha, o usuário alcança todas (inclusive as que forem criadas depois).
+  function textoEmpresas(p){
+    const lista=acessos[p.id];
+    if(!lista)return 'Todas as empresas';
+    const nomes=empresas.filter(e=>lista[e.id]).map(e=>e.nome);
+    return nomes.length===1?nomes[0]:nomes.length+' empresas';
+  }
+  function escolherEmpresas(p,linha,botao){
+    const aberta=linha.querySelector('.empresas');
+    botao.setAttribute('aria-expanded',String(!aberta));
+    if(aberta)return aberta.remove();
+    const soVer=permissao(p)!=='editar', atual=acessos[p.id];
+    const caixa=document.createElement('form');
+    caixa.className='empresas';
+    const opcoes=soVer?[['','Sem acesso'],['ver','Só ver']]:[['','Sem acesso'],['ver','Só ver'],['editar','Ver e editar']];
+    const linhas=empresas.map(e=>{
+      const rotulo=document.createElement('label'), nome=document.createElement('span'), sel=document.createElement('select');
+      nome.textContent=e.nome;
+      for(const [v,t] of opcoes)sel.append(new Option(t,v));
+      const nivel=atual?atual[e.id]||'':(soVer?'ver':'editar');
+      sel.value=soVer&&nivel==='editar'?'ver':nivel;
+      sel.dataset.id=e.id;
+      rotulo.append(nome,sel);
+      return rotulo;
+    });
+    const todas=document.createElement('label'), marca=document.createElement('input'), texto=document.createElement('span');
+    marca.type='checkbox';marca.checked=!atual;todas.className='todas';
+    texto.textContent='Todas as empresas, inclusive as que forem criadas';
+    todas.append(marca,texto);
+    const mostrar=()=>linhas.forEach(l=>{l.hidden=marca.checked;});
+    marca.onchange=mostrar;mostrar();
+    const salvar=document.createElement('button');
+    salvar.className='primaria';salvar.type='submit';salvar.textContent='Salvar empresas';
+    caixa.append(todas,...linhas,salvar);
+    caixa.onsubmit=async e=>{
+      e.preventDefault();
+      const ctx=ativo;
+      if(!ctx?.admin || salvar.disabled)return;
+      const escolha={};
+      for(const sel of caixa.querySelectorAll('select'))if(sel.value)escolha[sel.dataset.id]=sel.value;
+      if(!marca.checked && !Object.keys(escolha).length)
+        return msg('Escolha ao menos uma empresa ou use Retirar acesso.',false,'aviso-equipe');
+      salvar.disabled=true;
+      try{
+        if(!await mesmaSessao(ctx))return login();
+        const {error}=await sb.rpc('ponto_acessos_definir',{p_usuario:p.id,p_empresas:marca.checked?null:escolha});
+        if(ctx!==ativo || !equipe.open)return;
+        if(error)throw error;
+        await atualizarLista(ctx);
+        msg('Empresas de '+(p.nome||p.email)+' atualizadas.',true,'aviso-equipe');
+      }catch(erro){
+        msg(erro?.code==='22023'?erro.message:'Não foi possível salvar. Confira a lista antes de tentar novamente.',false,'aviso-equipe');
+      }finally{salvar.disabled=false;}
+    };
+    linha.append(caixa);
+  }
   function listar(){
     const busca=el('busca').value.toLocaleLowerCase().trim();
     const lista=el('autorizados');
@@ -311,6 +367,14 @@
       linha.querySelector('b').textContent=p.nome || 'Usuário';
       linha.querySelector('small').textContent=p.email || '';
       linha.querySelector('.nivel').textContent=p.perfil==='admin'?'Administrador':permissao(p)==='editar'?'Ver e editar':'Só ver';
+      if(p.perfil!=='admin' && (empresas.length>1 || acessos[p.id])){
+        const abrirBtn=document.createElement('button');
+        abrirBtn.className='link';
+        abrirBtn.textContent=textoEmpresas(p);
+        abrirBtn.setAttribute('aria-expanded','false');
+        abrirBtn.onclick=()=>escolherEmpresas(p,linha,abrirBtn);
+        linha.querySelector('.permissoes').append(abrirBtn);
+      }
       if(p.perfil!=='admin'){
         const retirarBtn=document.createElement('button');
         retirarBtn.className='link retirar';
@@ -326,10 +390,15 @@
     el('autorizados').textContent='Conferindo a lista…';
     try {
       if(!await mesmaSessao(ctx) || (await perfilAtual(ctx.uid))?.perfil!=='admin') return login();
-      const {data,error}=await sb.from('perfis').select('id,nome,email,perfil,modulos,modulos_ver')
-        .in('perfil',['admin','operador','visualizador']).order('nome');
-      if(error) throw error;
+      const [{data,error},porEmpresa]=await Promise.all([
+        sb.from('perfis').select('id,nome,email,perfil,modulos,modulos_ver')
+          .in('perfil',['admin','operador','visualizador']).order('nome'),
+        sb.rpc('ponto_acessos_lista')
+      ]);
+      if(error || porEmpresa.error) throw error || porEmpresa.error;
       if(!equipe.open || ctx!==ativo)return;
+      empresas=porEmpresa.data.empresas;
+      acessos=porEmpresa.data.acessos;
       autorizados=data.filter(p=>permissao(p));
       listar();
     } catch {
@@ -383,6 +452,48 @@
       botoes.forEach(b=>b.disabled=false);
     }
   };
+  // Recusas do banco já vêm explicadas em português. O resto é falha de conexão: a área isolada tenta de novo.
+  const RECUSAS = new Set(['42501','22023','22008','23503','23505','23514','54000','P0001']);
+  function explicar(e) {
+    const texto = String(e?.message || '');
+    if (!RECUSAS.has(e?.code)) return {erro:'Não foi possível falar com o MoviOne. Confira a conexão.', rede:true};
+    if (/^(permission denied|duplicate key|new row|null value|insert or update)/i.test(texto))
+      return {erro:e.code === '42501' ? 'Seu acesso não permite isto. Entre novamente ou fale com o administrador.' : 'O banco recusou o pedido.'};
+    return {erro:texto || 'Pedido recusado.'};
+  }
+  // A página isolada só executa dois scripts: o cálculo (ponto-nucleo.js) e o do aplicativo. A regra de
+  // segurança dela recebe o hash exato dos dois, calculado aqui a cada abertura.
+  async function montarPagina(html, nucleo) {
+    const linhas = t => t.replace(/\r\n?/g, '\n');
+    const p = /^([\s\S]*?)<script>([\s\S]*)<\/script>([\s\S]*)$/.exec(linhas(html));
+    const regra = "script-src 'none'", conta = linhas(nucleo);
+    if (!p || p[1].split(regra).length !== 2 || !conta.includes('PontoNucleo') || /<\/script/i.test(conta)) throw Error('Página do ponto incompleta');
+    const hash = async t => {
+      const b = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)));
+      return "'sha256-" + btoa(String.fromCharCode(...b)) + "'";
+    };
+    const hashes = await Promise.all([conta, p[2]].map(hash));
+    return p[1].replace(regra, () => 'script-src ' + hashes.join(' ')) +
+      '<script>' + conta + '<\/script><script>' + p[2] + '<\/script>' + p[3];
+  }
+  const texto = (v, max) => typeof v === 'string' && v.length > 0 && v.length <= max;
+  // Pedidos que a área isolada pode fazer ao banco. Nada fora desta lista sai daqui.
+  const BANCO = {
+    abrir: d => ['ponto_abrir', {p_conhecidas: d.conhecidas || {}}],
+    gravar: d => ['ponto_gravar', {p_mudancas: d.mudancas, p_origem: d.origem === 'backup' ? 'backup' : 'edicao'}],
+    historico: d => ['ponto_historico', {p_empresa: d.empresa, p_antes: d.antes || null, p_limite: d.limite || 60}],
+    restaurar: d => ['ponto_restaurar', {p_empresa: d.empresa, p_para: d.para, p_de: d.de}],
+    equipe: () => ['ponto_equipe', {}],
+    os: d => ['ponto_os_periodo', {p_de: d.de, p_ate: d.ate}],
+    conferencias: d => ['ponto_conferencias_mes', {p_empresa: d.empresa, p_mes: d.mes}],
+    config: () => ['ponto_config_ler', {}],
+    'config-gravar': d => ['ponto_config_gravar', {p_dados: d.dados}],
+    custo: d => ['ponto_custo_ver', {p_empresa: d.empresa, p_mes: d.mes}],
+    'custo-lancar': d => ['ponto_custo_lancar', {p_empresa: d.empresa, p_mes: d.mes, p_valor: d.valor,
+      p_vencimento: d.vencimento, p_plano: d.plano, p_historico: d.historico}],
+  };
+  // Alteram dados: não deixam sair da página no meio.
+  const GRAVAM = new Set(['gravar','restaurar','config-gravar','custo-lancar']);
   async function abrir() {
     const ctx=ativo={uid:dono};
     try {
@@ -400,13 +511,15 @@
       const editar=acesso==='editar';
       ctx.admin=perfil.perfil==='admin';
       conta.textContent=perfil.nome || data.user.email || 'Conta MoviOne';
-      const [arquivo,base] = await Promise.all([
+      const [arquivo,calculo,base] = await Promise.all([
         fetch('/nexoponto-base.html',{cache:'no-cache'}),
-        sb.from('ponto_base').select('versao,dados').eq('id',1).single()
+        fetch('/ponto-nucleo.js',{cache:'no-cache'}),
+        sb.rpc('ponto_abrir',{p_conhecidas:{}})
       ]);
-      if (!arquivo.ok || base.error || !base.data) throw Error();
-      const html = await arquivo.text();
-      if (!html.includes('nexo-movione-v1')) throw Error();
+      if (!arquivo.ok || !calculo.ok || base.error || !base.data) throw Error();
+      const pagina = await arquivo.text();
+      if (!pagina.includes('nexo-movione-v2')) throw Error();
+      const html = await montarPagina(pagina, await calculo.text());
       if (ativo !== ctx) return;
       if (!await mesmaSessao(ctx)) return login();
       monitor.iniciar(config);
@@ -415,7 +528,6 @@
       sair.hidden=false;
       form.reset();
       document.body.classList.remove('acesso');
-      let versao = base.data.versao;
       const estado = () => situacao(editar ? 'NexoPonto' : 'NexoPonto · Só ver');
       const frame = document.createElement('iframe');
       frame.title = 'NexoPonto — Controle de ponto';
@@ -430,34 +542,17 @@
           return;
         }
         if (typeof data?.rid === 'string') return pedido(data);
-        if (data?.tipo!=='salvar' || ctx.gravando) return;
-        if (!editar || typeof data.texto !== 'string')
-          return port1.postMessage({erro:'Seu acesso é de consulta.'});
-        ctx.gravando = true;
-        sair.disabled = true;
-        situacao('Salvando…');
-        try {
-          if (!await mesmaSessao(ctx)) throw Error();
-          const r = await sb.from('ponto_base')
-            .update({dados:data.texto,versao:versao+1})
-            .eq('id',1).eq('versao',versao).select('versao').maybeSingle();
-          if (ativo !== ctx) return;
-          if (r.error) throw r.error;
-          if (!r.data) return aviso('A base foi alterada ou seu acesso mudou. Abra novamente e refaça a última operação.');
-          versao = r.data.versao;
-          port1.postMessage({ok:true});
-          estado();
-        } catch {
-          if (ativo === ctx) {
-            situacao('Gravação não confirmada',true);
-            port1.postMessage({erro:'Confira a conexão e abra o módulo novamente para verificar a última alteração.'});
-          }
-        } finally {
-          ctx.gravando=false;
-          if (ativo===ctx) sair.disabled=false;
+        if (data?.tipo==='empresa' && texto(data.id, 80)) {
+          try { localStorage.setItem('nexoponto_empresa', data.id); } catch {}
+          return;
+        }
+        // Alteração na tela que ainda não chegou ao banco (sem internet).
+        if (data?.tipo==='pendente') {
+          ctx.pendente = !!data.valor;
+          if (ctx.pendente) situacao('Alteração não salva', true); else estado();
         }
       };
-      // Pedidos da área isolada (com rid): batidas e selfies do moviTec e o mapa.
+      // Pedidos da área isolada (com rid): a base do ponto, as batidas e selfies do moviTec e o mapa.
       // Quem consulta é esta página, com a sessão do usuário; a área isolada só recebe o resultado.
       const responder = (rid, corpo) => { if (ativo === ctx) port1.postMessage({...corpo, rid}); };
       const diaOk = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(Date.parse(v + 'T12:00:00Z'));
@@ -479,6 +574,29 @@
             return responder(rid, {ok:true});
           }
           if (!await mesmaSessao(ctx)) return login();
+          if (Object.hasOwn(BANCO, d.tipo)) {
+            if (d.tipo === 'gravar' && !editar) return responder(rid, {erro:'Seu acesso é de consulta.'});
+            const grava = GRAVAM.has(d.tipo);
+            if (grava) { ctx.gravando = true; sair.disabled = true; situacao('Salvando…'); }
+            try {
+              const {data, error} = await sb.rpc(...BANCO[d.tipo](d));
+              if (ativo !== ctx) return;
+              if (error?.code === 'PGRST301' || error?.code === 'PGRST303') return login();
+              if (error) { if (grava) situacao('Gravação não confirmada', true); return responder(rid, explicar(error)); }
+              if (grava) { ctx.semRede = false; estado(); }
+              return responder(rid, {dados:data});
+            } finally {
+              if (grava) { ctx.gravando = false; if (ativo === ctx) sair.disabled = false; }
+            }
+          }
+          if (d.tipo === 'config-testar') {
+            const {data:s} = await sb.auth.getSession();
+            const r = await fetch('/api/atendimento', {method:'POST',
+              headers:{'Content-Type':'application/json', Authorization:'Bearer ' + s.session.access_token},
+              body:JSON.stringify({acao:'ponto.testar'})});
+            const j = await r.json().catch(() => null);
+            return responder(rid, r.ok && j?.ok ? {dados:j} : {erro:j?.error || 'Não foi possível enviar o teste.'});
+          }
           if (d.tipo === 'movitec') {
             if (!diaOk(d.de) || !diaOk(d.ate) || d.de > d.ate) return responder(rid, {erro:'Período inválido.'});
             const {data, error} = await sb.rpc('ponto_movitec_batidas', {p_de:d.de, p_ate:d.ate});
@@ -503,15 +621,16 @@
           }
           responder(rid, {erro:'Pedido desconhecido.'});
         } catch (e) {
-          responder(rid, {erro: e?.code === '42501' ? 'Seu acesso não inclui as batidas do moviTec.'
-            : e?.code === '22023' ? String(e.message || 'Pedido inválido.') : 'Não foi possível consultar o moviTec. Confira a conexão.'});
+          responder(rid, explicar(e));
         }
       }
       frame.onload = () => {
         if (ctx!==ativo) return;
         frame.onload = null;
-        frame.contentWindow.postMessage('nexo-movione-v1','*',[port2]);
-        port1.postMessage({texto:base.data.dados,editar});
+        frame.contentWindow.postMessage('nexo-movione-v2','*',[port2]);
+        let ultima = null;
+        try { ultima = localStorage.getItem('nexoponto_empresa'); } catch {}
+        port1.postMessage({tipo:'inicio',dados:base.data,admin:ctx.admin,ultima});
         estado();
       };
       frame.srcdoc = html;
@@ -521,14 +640,13 @@
         ctx.conferindo=true;
         try {
           if (!await mesmaSessao(ctx)) return login();
-          const [perfil,r] = await Promise.all([
-            perfilAtual(ctx.uid),sb.from('ponto_base').select('versao').eq('id',1).maybeSingle()
-          ]);
+          const [perfil,r] = await Promise.all([perfilAtual(ctx.uid),sb.rpc('ponto_versoes_atuais')]);
           if (ativo!==ctx || ctx.gravando) return;
+          if (permissao(perfil)!==acesso || (perfil?.perfil==='admin')!==ctx.admin) return login();
           if (r.error) throw r.error;
-          if (permissao(perfil)!==acesso || (perfil?.perfil==='admin')!==ctx.admin || !r.data) return login();
-          else if (r.data.versao>versao) situacao('Alterações em outra aba. Recarregue para atualizar.',true);
-          else if (ctx.semRede) {ctx.semRede=false; estado();}
+          // A área isolada compara com o que tem e busca sozinha o que os outros salvaram.
+          port1.postMessage({tipo:'versoes',versoes:r.data});
+          if (ctx.semRede) {ctx.semRede=false; estado();}
         } catch {
           if (ativo===ctx) {ctx.semRede=true; situacao('Confira a conexão',true);}
         } finally { ctx.conferindo=false; }
@@ -536,7 +654,7 @@
       ctx.check = setInterval(conferir,60000);
       document.addEventListener('visibilitychange',()=>{if (!document.hidden) conferir();});
       window.addEventListener('pageshow',e=>{if(e.persisted) location.reload();});
-      window.addEventListener('beforeunload',e=>{if(ctx.gravando) {e.preventDefault(); e.returnValue='';}});
+      window.addEventListener('beforeunload',e=>{if(ativo===ctx && (ctx.gravando || ctx.pendente)) {e.preventDefault(); e.returnValue='';}});
     } catch {
       if (ativo===ctx) { fechar(); falhaEntrada('Confira a conexão e a permissão da sua conta MoviOne.'); }
     }

@@ -3,6 +3,8 @@
 --   movione_ponto_movitec_1_tabela, _2_acesso, _3_selfies, _4_bater, _5_consultas (aditivas)
 --   e _6_restrito (tira o acesso de quem não está logado, como no resto do NexoPonto).
 -- Pode ser rodado de novo sem estragar nada (create or replace / if not exists).
+-- Se rodar de novo, rode também o bloco [6] de infra/ponto-integracao.sql em seguida: é ele que faz
+-- ponto_movitec_batidas, ponto_movitec_detalhes e a policy das selfies respeitarem o acesso por empresa.
 --
 -- Como funciona
 -- - ponto_batidas: uma linha por batida. RLS ligado e sem policy: ninguém lê nem grava
