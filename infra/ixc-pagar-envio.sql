@@ -408,7 +408,7 @@ language sql stable security definer set search_path = public as $$
   ),
   -- por título: quanto já se pagou aqui e quantos pagamentos faltam mandar
   soma as (
-    select pf.titulo, sum(pf.pago) as pago_aqui, bool_or(not pf.ultimo) as em_partes, bool_or(pf.fecha) as bate,
+    select pf.titulo, sum(pf.pago) as pago_aqui, bool_or(not pf.ultimo) as em_partes, bool_or(pf.fecha) as bate, bool_or(pf.mandada) as alguma_mandada,
            count(*) filter (where pf.falta) as n_falta, count(*) filter (where pf.falta and not pf.pode) as n_antigos
     from pf group by pf.titulo
   ),
@@ -622,9 +622,12 @@ language sql stable security definer set search_path = public as $$
     cross join cfg
     join desfeita d on d.titulo = b.id
     union all
-    -- a parte estornada aqui que no IXC foi baixada à mão: quem lançou lá estorna lá
+    -- pago a mais no IXC: a parte estornada aqui que lá foi baixada à mão, ou a parte que o
+    -- MoviOne mandou e alguém deu a baixa lá de novo. Quem lançou lá estorna lá
     select b.*, 'estornar', case when b.ignorar then 'ignorado' else 'manual' end,
       case when b.ignorar then 'marcado para não mandar ao IXC'
+           when coalesce(s.alguma_mandada, false) then 'o IXC tem ' || public.ixc_pagar_rs(b.a_pago - s.pago_aqui)
+                || ' a mais de pagamento do que aqui: se alguém deu a baixa lá também, estorne lá a repetida'
            else 'parte estornada no MoviOne, mas o IXC segue com ' || public.ixc_pagar_rs(b.a_pago - coalesce(s.pago_aqui, 0))
                 || ' a mais de pagamento (baixa lançada lá à mão): estorne lá' end,
       false
@@ -634,7 +637,8 @@ language sql stable security definer set search_path = public as $$
     where b.ixc_apagar_id is not null and not b.apagado and b.a_status in ('F', 'P') and not b.a_removido
       and b.vinc_tipo <> 'grupo' and b.n_no_ixc <= 1 and not b.baixa_viva and not (b.status = 'A Pagar' and b.estornado)
       and b.a_pago - coalesce(s.pago_aqui, 0) > 0.01
-      and exists (select 1 from lancamentos f where f.parcial_de = b.id and f.tipo = 'pagar' and f.estornado and f.estornado_em >= cfg.inicio)
+      and (coalesce(s.alguma_mandada, false)
+           or exists (select 1 from lancamentos f where f.parcial_de = b.id and f.tipo = 'pagar' and f.estornado and f.estornado_em >= cfg.inicio))
       and not exists (select 1 from desfeita d where d.titulo = b.id)
     union all
     -- cancelar: cancelado/apagado no MoviOne, ainda aberto no IXC
@@ -751,11 +755,13 @@ begin
         'ixc_status', i.ixc_status, 'ixc_valor', i.ixc_valor, 'ixc_aberto', i.ixc_aberto, 'ixc_venc', i.ixc_vencimento,
         'parte_de', (select l.parcial_de from lancamentos l where l.id = i.lancamento_id),
         'repetida', case when i.operacao = 'repetida' then substring(i.motivo from '#(\d+)')::bigint end,
-        -- no estorno, o valor da baixa que será desfeita (a que o MoviOne mandou por último)
-        'desfaz', case when i.operacao = 'estornar' then (
+        -- no estorno, o valor da baixa que será desfeita (a que o MoviOne mandou por último), ou o
+        -- que está pago a mais no IXC (está no texto do motivo)
+        'desfaz', case when i.operacao = 'estornar' then coalesce(
+                    replace(replace(substring(i.motivo from 'R\$ ([\d.]+,\d{2}) a mais'), '.', ''), ',', '.')::numeric, (
                     select replace(substring(e.pedido->>'debito' from '^\d+,\d{2}$'), ',', '.')::numeric from ixc_pagar_envios e
                     where e.lancamento_id = i.lancamento_id and e.operacao = 'baixar' and e.situacao = 'enviado'
-                    order by e.criado_em desc, e.id desc limit 1) end,
+                    order by e.criado_em desc, e.id desc limit 1)) end,
         'parecidos', (select jsonb_agg(jsonb_build_object('id', x.id, 'valor', x.valor, 'pago', x.valor_total_pago, 'status', x.status,
                                'venc', x.data_vencimento, 'obs', left(coalesce(x.obs, ''), 90)) order by x.n)
                       from pc3 x where x.lanc_id = i.lancamento_id and i.operacao = 'criar' and x.n <= 3)))
