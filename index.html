@@ -29248,6 +29248,9 @@ function ixpLinMov(t){
     ${t.conta ? `<span class="sub">${ctxEsc(t.conta)}</span>` : ''}`;
 }
 const ixpDias = n => !n ? 'mesmo vencimento' : `${n} dia${n > 1 ? 's' : ''} de diferença`;
+// a mesma conta com outro valor nos dois sistemas
+const ixpDifValor = (noIxc, aqui) => { const d = Math.round((Number(noIxc || 0) - Number(aqui || 0)) * 100) / 100;
+  return Math.abs(d) < 0.01 ? 'mesmo valor' : `${brlTxt(Math.abs(d))} a ${d > 0 ? 'mais' : 'menos'} no IXC`; };
 function ixpRegra(p){
   const r = p.regra === 'manual' ? 'Confirmado a mão'
     : p.regra === 'único par' ? 'Vinculado sozinho: único título com o mesmo valor'
@@ -29287,11 +29290,19 @@ function ixpRenderTitulos(d, temIxc){
       ${pode ? `<div style="margin-top:6px"><button class="btn ixp-btn-p" onclick="ixpDecidir(${Number(x.ixc.id)},null,'recusar')">Nenhum destes</button></div>` : ''}
     </div>`).join('');
 
+  // título do MoviOne de mesmo nome e outro valor: até 2 por título do IXC
+  const parece = new Map();
+  (d.parecidos || []).forEach(x => { const k = Number(x.ixc), l = parece.get(k) || []; if(l.length < 2) l.push(x.mov); parece.set(k, l); });
   const soIxc = (d.so_ixc || []).map(t => {
-    const aberto = _ixp.vinc === Number(t.id);
+    const aberto = _ixp.vinc === Number(t.id), par = parece.get(Number(t.id)) || [];
     return `<div class="ixp-card">
       <div class="ixp-lin">${ixpLinIxc(t)}
         ${pode && soMov.length ? `<button class="btn ixp-btn-p ixp-dir" onclick="ixpVinc(${Number(t.id)})">${aberto ? 'Fechar' : 'Vincular…'}</button>` : ''}</div>
+      ${par.length && !aberto ? `<div class="ixp-cands">${par.map(c => `<div class="ixp-cand">
+          <div class="ixp-lin"><span class="ixp-aviso">Parece</span> ${ixpLinMov(c)} <span class="sub">· ${ixpDifValor(t.valor, c.valor)}</span></div>
+          ${pode ? `<button class="btn ixp-btn-p" onclick="ixpDecidir(${Number(t.id)},[${Number(c.id)}],'confirmar')">✓ É este</button>
+          <button class="btn ixp-btn-p" onclick="ixpDecidir(${Number(t.id)},[${Number(c.id)}],'recusar')">Não é</button>` : ''}
+        </div>`).join('')}</div>` : ''}
       ${aberto ? ixpPicker(t, soMov) : ''}
     </div>`;
   }).join('');
@@ -29313,7 +29324,8 @@ function ixpRenderTitulos(d, temIxc){
 
   return bar + kpis + `
     <div class="ixp-caixa">Título com o <b>mesmo valor</b> e vencimento até 7 dias de diferença é vinculado sozinho quando só há um candidato,
-      ou quando um deles é claramente o de vencimento mais próximo. O resto fica aqui para a equipe decidir. Esta aba não grava no IXC.</div>
+      ou quando um deles é claramente o de vencimento mais próximo. Quando o <b>nome</b> é o mesmo e o valor é outro, aparece “Parece”, e a equipe diz se é a mesma conta.
+      O resto fica aqui para a equipe decidir. Esta aba não grava no IXC.</div>
     <div class="ixp-sec"><span>Dúvidas</span><span>${ixpNum((d.duvidas || []).length)}</span></div>
     ${duvidas || '<div class="ixp-vazio">Nenhuma dúvida neste mês.</div>'}
     <div class="ixp-sec"><span>Só no IXC</span><span>${ixpNum((d.so_ixc || []).length)}</span></div>
@@ -29537,7 +29549,9 @@ function ixpItemEnvio(i, e, envia){
   const lanc = Number(i.lanc), op = String(i.op || ''), g = i.grupo;
   const pode = !!e.pode_editar && podeEditarTela('contas');
   const pago = op === 'baixar' || (['criar', 'estornar'].includes(op) && i.status === 'Pago');
-  const alvo = (op === 'criar' || op === 'baixar') ? [
+  // contas do IXC de mesmo nome e outro valor: enquanto a equipe não diz se é a mesma, o título não vai
+  const iguais = g === 'pendente' && op === 'criar' && Array.isArray(i.parecidos) ? i.parecidos : [];
+  const alvo = !iguais.length && (op === 'criar' || op === 'baixar') ? [
       i.forn_nome ? `fornecedor ${ctxEsc(i.forn_nome)}` : (op === 'criar' ? '<span class="ixp-aviso">sem fornecedor</span>' : ''),
       op === 'criar' ? (i.conta_nome ? `conta contábil ${ctxEsc(i.conta_nome)}` : '<span class="ixp-aviso">sem conta contábil</span>') : '',
       i.contas_nome ? `sai de ${ctxEsc(i.contas_nome)}` : '<span class="ixp-aviso">banco sem par no IXC</span>',
@@ -29549,7 +29563,7 @@ function ixpItemEnvio(i, e, envia){
     if(envia && ixpAdmin()) b.push(`<button class="btn btn-primary ixp-btn-p" id="ixp-env-${lanc}-${op}" onclick="ixpEnviar(${lanc},'${op}')">Mandar ao IXC</button>`);
     else if(envia) b.push('<span class="ixp-sub">o administrador manda</span>');
   }
-  if(pode && g === 'pendente'){
+  if(pode && g === 'pendente' && !iguais.length){
     if(i.forn == null && i.varios) b.push(`<button class="btn ixp-btn-p" onclick="ixpEnvioEditar(${lanc})">Escolher fornecedor</button>`);
     if(i.conta == null && i.sug_conta) b.push(`<button class="btn ixp-btn-p" onclick="ixpAjustar(${lanc},{ixc_conta_id:${Number(i.sug_conta)}},'conta contábil ${ctxEsc(String(i.sug_conta_nome || '#' + i.sug_conta)).replace(/'/g, '')} neste título')">Usar “${ctxEsc(i.sug_conta_nome || '#' + i.sug_conta)}” neste título</button>`);
     if(i.conta == null || (i.forn == null && !i.varios)) b.push(`<button class="btn ixp-btn-p" onclick="ixpAba('plano')">Abrir o De-para</button>`);
@@ -29560,6 +29574,11 @@ function ixpItemEnvio(i, e, envia){
   if(pode && op === 'criar' && ['pronto', 'pendente', 'antigo'].includes(g)) b.push(`<button class="btn ixp-btn-p" onclick="ixpAjustar(${lanc},{ignorar:true},'não mandar ao IXC')">Não mandar</button>`);
   if(pode && op === 'estornar' && ['pronto', 'manual'].includes(g)) b.push(`<button class="btn ixp-btn-p" onclick="ixpAjustar(${lanc},{ignorar:true},'deixar o pagamento como está no IXC','estornar')">Deixar como está</button>`);
   if(pode && g === 'ignorado') b.push(`<button class="btn ixp-btn-p" onclick="ixpAjustar(${lanc},{ignorar:false},'voltar a mandar ao IXC')">Voltar a mandar</button>`);
+  const iguaisHTML = iguais.length ? `<div class="ixp-cands">${iguais.map(x => `<div class="ixp-cand">
+        <div class="ixp-lin">${ixpLinIxc(x)} <span class="sub">· ${ixpDifValor(x.valor, i.valor)}</span></div>
+        ${pode ? `<button class="btn ixp-btn-p" onclick="ixpDecidir(${Number(x.id)},[${lanc}],'confirmar')">✓ É a mesma: ligar</button>` : ''}
+      </div>`).join('')}</div>
+      ${pode ? `<div style="margin-top:6px"><button class="btn ixp-btn-p" onclick="ixpNaoParece(${lanc})">${iguais.length > 1 ? 'Nenhuma destas é a mesma' : 'Não é a mesma conta'}</button></div>` : ''}` : '';
   const editando = _ixp.envEdit === lanc && pode;
   const fornSel = editando ? `<div class="ixp-picker"><div class="ixp-lin">
       <select id="ixp-env-forn" class="cp-form-input" style="max-width:320px"><option value="">— escolha o fornecedor no IXC —</option>
@@ -29577,6 +29596,7 @@ function ixpItemEnvio(i, e, envia){
     ${alvo ? `<div class="ixp-lin" style="margin-top:3px"><span class="sub">No IXC: ${alvo}</span></div>` : ''}
     ${i.motivo || b.length ? `<div class="ixp-lin" style="margin-top:5px">${i.motivo ? `<span class="${cls}" style="font-size:12px">${ctxEsc(i.motivo)}</span>` : ''}
       <span class="ixp-dir" style="display:flex;gap:6px;flex-wrap:wrap">${b.join('')}</span></div>` : ''}
+    ${iguaisHTML}
     ${fornSel}
   </div>`;
 }
@@ -29604,6 +29624,26 @@ async function ixpAjustar(lanc, campos, msg, op){
     registrarAuditoria('alteracao', 'Contas a Pagar', 'ixc_pagar_ajustes', String(lanc), `Envio ao IXC do título #${lanc}: ${msg}`);
     showToast('Anotado ✓');
     _ixp.envEdit = null;
+  }catch(e){ showToast(e.message, true); }
+  finally{ _ixp.ocupado = false; }
+  await ixpCarregarEnvio();
+}
+
+// "não é a mesma conta": recusa de uma vez as contas do IXC que a fila mostrou para este título
+async function ixpNaoParece(lanc){
+  if(soVerBarra() || _ixp.ocupado) return;
+  const it = ((_ixp.env && _ixp.env.itens) || []).find(x => Number(x.lanc) === Number(lanc) && x.op === 'criar');
+  const ids = ((it && it.parecidos) || []).map(x => Number(x.id)).filter(Boolean), quais = ids.map(x => '#' + x).join(', ');
+  if(!ids.length) return;
+  if(!confirm(`O título #${lanc} do MoviOne não é a mesma conta que ${quais} do IXC?\n\nEle volta para a fila e pode ser criado no IXC como conta nova.`)) return;
+  _ixp.ocupado = true;
+  try{
+    for(const id of ids){
+      const { error } = await sbClient.rpc('ixc_pagar_decidir', { p_ixc_apagar_id: id, p_lancamentos: [Number(lanc)], p_decisao: 'recusar' });
+      if(error) throw new Error(ixpErro(error));
+    }
+    registrarAuditoria('alteracao', 'Contas a Pagar', 'ixc_apagar_vinculos', String(lanc), `Título #${lanc} do MoviOne não é a mesma conta que ${quais} do IXC`);
+    showToast('Anotado: não é a mesma conta.');
   }catch(e){ showToast(e.message, true); }
   finally{ _ixp.ocupado = false; }
   await ixpCarregarEnvio();
@@ -29688,6 +29728,7 @@ async function ixpDecidir(ixcId, lancs, decisao){
       : `Vínculo do título #${ixcId} do IXC desfeito`);
     showToast(decisao === 'confirmar' ? 'Vinculado ✓' : decisao === 'recusar' ? 'Anotado: não é nenhum destes.' : 'Vínculo desfeito.');
     _ixp.vinc = null;
+    if(_ixp.aba === 'envio') _ixp.env = null;   // decidido na fila: a fila é montada de novo
     await ixpCarregar();
   }catch(e){ showToast(e.message, true); }
   finally{ _ixp.ocupado = false; }

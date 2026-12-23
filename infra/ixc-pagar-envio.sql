@@ -73,10 +73,85 @@ begin
   end loop;
 end $$;
 
+-- ================ parte 12: a mesma conta com outro valor ====================
+-- O par automático (ixc_pagar_candidatos) exige valor igual. A conta que veio com
+-- outro valor (a energia, o salário reajustado só de um lado) ficava sem par, e o
+-- envio criaria uma segunda no IXC. Aqui o NOME decide, e só para perguntar: a fila
+-- segura o título até a equipe dizer se é a mesma. Nada é vinculado sozinho.
+-- (vem antes da parte 9 porque a fila usa estas funções)
+
+-- As palavras que dizem que conta é: sem acento, sem o que vem entre parênteses ou
+-- colchetes ("recorrência 3/6", "CANCELADO em..."), sem número, mês e palavra que
+-- aparece em qualquer título.
+create or replace function public.ixc_pagar_palavras(p_texto text)
+returns text[]
+language sql immutable set search_path = public as $$
+  select coalesce(array_agg(distinct w order by w), '{}'::text[])
+  from regexp_split_to_table(
+         lower(translate(regexp_replace(coalesce(p_texto, ''), '<[^>]*>|\([^)]*\)|\[[^]]*\]', ' ', 'g'),
+                         'áàâãäéèêëíìîïóòôõöúùûüçÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇ',
+                         'aaaaaeeeeiiiiooooouuuucAAAAAEEEEIIIIOOOOOUUUUC')), '[^a-z]+') w
+  where length(w) >= 3
+    and w <> all (array['com', 'das', 'dos', 'para', 'por', 'uma', 'mes', 'ref', 'referente', 'recorrencia', 'parcela',
+                        'parcial', 'baixa', 'pagamento', 'compra', 'titulo', 'conta', 'contas', 'teste',
+                        'jan', 'janeiro', 'fev', 'fevereiro', 'mar', 'marco', 'abr', 'abril', 'mai', 'maio', 'jun', 'junho',
+                        'jul', 'julho', 'ago', 'agosto', 'set', 'setembro', 'out', 'outubro', 'nov', 'novembro', 'dez', 'dezembro'])
+$$;
+
+-- De 0 a 1: quantas palavras do texto mais curto aparecem no outro. Palavra igual, ou
+-- com o mesmo começo (água/águas, telecom/telecon, doação/doações): pelo menos 4 letras
+-- e 60% da menor das duas.
+create or replace function public.ixc_pagar_semelhanca(p_a text[], p_b text[])
+returns numeric
+language sql immutable set search_path = public as $$
+  select case when coalesce(cardinality(p_a), 0) = 0 or coalesce(cardinality(p_b), 0) = 0 then 0 else (
+    select count(*)::numeric
+    from unnest(case when cardinality(p_a) <= cardinality(p_b) then p_a else p_b end) x
+    where exists (
+      select 1 from unnest(case when cardinality(p_a) <= cardinality(p_b) then p_b else p_a end) y
+      where x = y
+         or (least(length(x), length(y)) >= 4
+             and left(x, greatest(4, ceil(least(length(x), length(y)) * 0.6)::int))
+               = left(y, greatest(4, ceil(least(length(x), length(y)) * 0.6)::int))))
+  ) / least(cardinality(p_a), cardinality(p_b)) end
+$$;
+
+-- Título do MoviOne x título do IXC, os dois sem par, com o mesmo nome (2 de cada 3
+-- palavras, ou mais), no mesmo mês ou a até 15 dias. Sem texto, vale o nome do plano (ou
+-- da conta contábil). Fora: o par que a equipe já recusou e o título marcado para não mandar.
+-- Sem "security definer": chamada direto, vale a política das tabelas.
+create or replace function public.ixc_pagar_parecidos(p_desde date, p_lancamentos bigint[] default null)
+returns table (lanc_id bigint, ixc_id bigint, dias integer, nota numeric)
+language sql stable set search_path = public as $$
+  with m0 as (
+    select t.id, t.data, public.ixc_pagar_palavras(t.historico) as wh, public.ixc_pagar_palavras(t.plano) as wp
+    from public.ixc_pagar_titulos_movione(p_desde) t
+    where t.valor > 0 and (p_lancamentos is null or t.id = any (p_lancamentos))
+      and not exists (select 1 from ixc_apagar_vinculos v where v.lancamento_id = t.id and v.situacao = 'confirmado')
+      and not exists (select 1 from ixc_pagar_ajustes j where j.lancamento_id = t.id and j.ignorar)
+  ),
+  m as materialized (select m0.id, m0.data, case when cardinality(m0.wh) > 0 then m0.wh else m0.wp end as w from m0),
+  i0 as (
+    select a.id, a.data_vencimento as data, public.ixc_pagar_palavras(a.obs) as wo, public.ixc_pagar_palavras(pc.descricao) as wc
+    from public.ixc_pagar_titulos_ixc(p_desde) a
+    left join ixc_plano_contas pc on pc.id = a.ixc_conta_id
+    where not exists (select 1 from ixc_apagar_vinculos v where v.ixc_apagar_id = a.id and v.situacao = 'confirmado')
+  ),
+  i as materialized (select i0.id, i0.data, case when cardinality(i0.wo) > 0 then i0.wo else i0.wc end as w from i0)
+  select m.id, i.id, abs(m.data - i.data), round(s.nota, 2)
+  from m
+  join i on date_trunc('month', m.data) = date_trunc('month', i.data) or abs(m.data - i.data) <= 15
+  cross join lateral (select public.ixc_pagar_semelhanca(m.w, i.w) as nota) s
+  where s.nota >= 0.66
+    and not exists (select 1 from ixc_apagar_vinculos v
+                    where v.ixc_apagar_id = i.id and v.lancamento_id = m.id and v.situacao = 'recusado')
+$$;
+
 -- ======================= parte 9: a fila (o que mandar) ======================
 -- Uma linha por operação, com o grupo:
 --   pronto    pode ir ao IXC (no teste, pelo botão; no ativo, sozinho)
---   pendente  falta algo (de-para, fornecedor, banco sem par, dúvida aberta)
+--   pendente  falta algo (de-para, fornecedor, banco sem par, dúvida aberta, ou
+--             parece uma conta que já está no IXC com outro valor)
 --   antigo    é de antes do início do envio: só vai se a equipe mandar
 --   manual    o IXC tem de ser ajustado à mão (baixa parcial, grupo, edição)
 --   ignorado  a equipe marcou para não mandar
@@ -212,6 +287,16 @@ language sql stable security definer set search_path = public as $$
     left join ub on ub.lancamento_id = t.id
     left join cand on cand.lanc_id = t.id
   ),
+  -- a mesma conta já no IXC com outro valor: só para os títulos que iriam para lá agora
+  -- (lista vazia, e não nula: nula quer dizer todos os títulos)
+  parece as (
+    select distinct on (p.lanc_id) p.lanc_id, p.ixc_id
+    from public.ixc_pagar_parecidos((select desde from cfg), coalesce((
+           select array_agg(b.id) from b
+           where b.ixc_apagar_id is null and not b.fora and b.valor > 0 and not b.ignorar
+             and (b.novo or b.forcar) and (b.no_prazo or b.forcar)), '{}'::bigint[])) p
+    order by p.lanc_id, p.nota desc, p.dias, p.ixc_id
+  ),
   ops as (
     -- criar: sem par no IXC
     select b.*, 'criar'::text as op,
@@ -219,12 +304,17 @@ language sql stable security definer set search_path = public as $$
            when b.ixc_criado is not null then 'manual'
            when b.em_duvida then 'pendente'
            when not b.novo and not b.forcar then 'antigo'
+           when pa.id is not null then 'pendente'
            when b.plano is null or b.conta is null or b.forn is null or b.contas is null then 'pendente'
            else 'pronto' end as grp,
       case when b.ignorar then 'marcado para não mandar ao IXC'
            when b.ixc_criado is not null then 'já criado no IXC pelo MoviOne, mas sem vínculo: confira'
            when b.em_duvida then 'há um título parecido no IXC: resolva a dúvida na aba Títulos do mês'
            when not b.novo and not b.forcar then 'lançado antes do início do envio'
+           when pa.id is not null then 'parece a conta #' || pa.id || ' do IXC ('
+             || coalesce(nullif(btrim(left(pa.obs, 40)), '') || ', ', '')
+             || 'R$ ' || translate(to_char(pa.valor, 'FM999,999,999,990.00'), ',.', '.,')
+             || ', vence ' || to_char(pa.data_vencimento, 'DD/MM/YYYY') || '): é a mesma?'
            when b.plano is null then 'título sem plano de contas'
            when b.conta is null then 'confirme a conta contábil do plano (aba De-para)'
            when b.forn is null and b.varios then 'plano com vários fornecedores: escolha o fornecedor'
@@ -232,6 +322,8 @@ language sql stable security definer set search_path = public as $$
            when b.contas is null then 'banco sem par no IXC (aba Contas bancárias)'
            else case when b.status = 'Pago' then 'cria e já dá a baixa' else null end end as mot
     from b
+    left join parece on parece.lanc_id = b.id
+    left join ixc_apagar pa on pa.id = parece.ixc_id
     where b.ixc_apagar_id is null and not b.fora and b.valor > 0 and (b.no_prazo or b.forcar)
     union all
     -- baixar: pago no MoviOne, aberto no IXC (o título que o próprio MoviOne criou
@@ -316,6 +408,17 @@ begin
   if not public.ixc_pagar_pode_ler() then
     raise exception 'Seu usuário não pode ver o contas a pagar' using errcode = '42501';
   end if;
+  with it as materialized (select * from public.ixc_pagar_envio_itens(null)),
+  -- a pergunta "é a mesma?": as contas do IXC de mesmo nome (até 3 por título)
+  pc3 as (
+    select p.lanc_id, p.dias, p.nota, a.id, a.valor, a.valor_total_pago, a.status, a.data_vencimento, a.obs,
+           row_number() over (partition by p.lanc_id order by p.nota desc, p.dias, a.id) as n
+    from public.ixc_pagar_parecidos(
+           coalesce((select c.pagar_desde from ixc_sync_config c where c.id = 1), date '2026-01-01'),
+           coalesce((select array_agg(it.lancamento_id) from it
+                     where it.operacao = 'criar' and it.grupo = 'pendente' and it.motivo like 'parece a conta #%'), '{}'::bigint[])) p
+    join ixc_apagar a on a.id = p.ixc_id
+  )
   select jsonb_build_object(
     'config', (select jsonb_build_object('modo', c.pagar_modo, 'desde', c.pagar_envio_desde, 'dias', c.pagar_envio_dias,
                  'lote', c.pagar_envio_lote, 'em', c.pagar_envio_em, 'resultado', c.pagar_envio_resultado)
@@ -331,8 +434,11 @@ begin
         'contas', i.ixc_contas_id, 'contas_nome', cb.descricao, 'razao', i.ixc_contas_razao, 'caixa', i.ixc_contas_caixa,
         'tipo_pag', i.tipo_pagamento, 'sug_conta', i.sug_conta_id, 'sug_conta_nome', sc.descricao,
         'sug_forn', i.sug_fornecedor_id, 'sug_forn_nome', coalesce(nullif(sf.fantasia, ''), sf.razao), 'varios', i.varios_fornecedores,
-        'ixc_status', i.ixc_status, 'ixc_valor', i.ixc_valor, 'ixc_aberto', i.ixc_aberto, 'ixc_venc', i.ixc_vencimento))
-      from public.ixc_pagar_envio_itens(null) i
+        'ixc_status', i.ixc_status, 'ixc_valor', i.ixc_valor, 'ixc_aberto', i.ixc_aberto, 'ixc_venc', i.ixc_vencimento,
+        'parecidos', (select jsonb_agg(jsonb_build_object('id', x.id, 'valor', x.valor, 'pago', x.valor_total_pago, 'status', x.status,
+                               'venc', x.data_vencimento, 'obs', left(coalesce(x.obs, ''), 90)) order by x.n)
+                      from pc3 x where x.lanc_id = i.lancamento_id and i.operacao = 'criar' and x.n <= 3)))
+      from it i
       left join bancos bc on bc.id = i.banco_id
       left join ixc_fornecedores f on f.id = i.ixc_fornecedor_id
       left join ixc_plano_contas pc on pc.id = i.ixc_conta_id

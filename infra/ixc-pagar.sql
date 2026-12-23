@@ -404,6 +404,16 @@ begin
       where ji.data >= v_ini and ji.data < v_fim
         and not exists (select 1 from vc where vc.ixc_apagar_id = ji.id)
         and not exists (select 1 from vs where vs.ixc_apagar_id = ji.id)), '[]'),
+    -- só no IXC, mas com um título do MoviOne de mesmo nome e valor não muito longe (a
+    -- equipe diz se é a mesma conta). Função em ixc-pagar-envio.sql
+    'parecidos', coalesce((
+      select jsonb_agg(jsonb_build_object('ixc', p.ixc_id, 'mov', jm.j || jsonb_build_object('dias', p.dias)) order by p.ixc_id, p.nota desc, p.dias, p.lanc_id)
+      from public.ixc_pagar_parecidos(v_desde, coalesce((select array_agg(m.id) from m where m.data >= v_ini - 15 and m.data < v_fim + 15), '{}'::bigint[])) p
+      join jm on jm.id = p.lanc_id
+      join ji on ji.id = p.ixc_id
+      where ji.data >= v_ini and ji.data < v_fim
+        and least(ji.valor, jm.valor) >= greatest(ji.valor, jm.valor) * 0.5
+        and not exists (select 1 from vs where vs.ixc_apagar_id = ji.id)), '[]'),
     'so_mov', coalesce((
       select jsonb_agg(jm.j order by jm.data, jm.id) from jm
       where jm.data >= v_ini and jm.data < v_fim
@@ -424,7 +434,8 @@ end $$;
 
 -- ---------- decisões da equipe ----------
 -- confirmar: o título do IXC fica com estes títulos do MoviOne (um = par; vários = grupo)
--- recusar:   "não é nenhum destes" (ou só os informados): o par não é mais sugerido
+-- recusar:   "não é nenhum destes" (ou só os informados, inclusive o parecido de outro
+--            valor, ixc_pagar_parecidos em ixc-pagar-envio.sql): o par não é mais sugerido
 -- desfazer:  tira o vínculo; o par não volta sozinho na próxima conciliação
 -- Nada é apagado: o par recusado fica gravado como recusado.
 create or replace function public.ixc_pagar_decidir(p_ixc_apagar_id bigint, p_lancamentos bigint[] default null, p_decisao text default 'confirmar')
@@ -433,6 +444,7 @@ language plpgsql security definer set search_path = public as $$
 declare
   v_quem text;
   v_ocupado bigint;
+  v_desde date := coalesce((select pagar_desde from ixc_sync_config where id = 1), date '2026-01-01');
 begin
   if not public.ixc_pagar_pode_editar() then
     raise exception 'Seu usuário não pode alterar o contas a pagar' using errcode = '42501';
@@ -466,10 +478,16 @@ begin
     on conflict (ixc_apagar_id, lancamento_id) do update
       set situacao = 'confirmado', tipo = excluded.tipo, regra = 'manual', decidido_em = now(), decidido_por = v_quem;
   elsif p_decisao = 'recusar' then
+    -- o parecido (mesmo nome, outro valor) só é recusado quando a tela diz qual título é
     insert into ixc_apagar_vinculos (ixc_apagar_id, lancamento_id, tipo, situacao, regra, decidido_em, decidido_por)
-      select p_ixc_apagar_id, c.lanc_id, 'par', 'recusado', 'manual', now(), v_quem
-      from public.ixc_pagar_candidatos(coalesce((select pagar_desde from ixc_sync_config where id = 1), date '2026-01-01')) c
-      where c.ixc_id = p_ixc_apagar_id and (p_lancamentos is null or c.lanc_id = any (p_lancamentos))
+      select p_ixc_apagar_id, x.lanc_id, 'par', 'recusado', 'manual', now(), v_quem
+      from (
+        select c.lanc_id from public.ixc_pagar_candidatos(v_desde) c
+        where c.ixc_id = p_ixc_apagar_id and (p_lancamentos is null or c.lanc_id = any (p_lancamentos))
+        union
+        select p.lanc_id from public.ixc_pagar_parecidos(v_desde, coalesce(p_lancamentos, '{}'::bigint[])) p
+        where p.ixc_id = p_ixc_apagar_id
+      ) x
     on conflict (ixc_apagar_id, lancamento_id) do update
       set situacao = 'recusado', regra = 'manual', decidido_em = now(), decidido_por = v_quem
       where ixc_apagar_vinculos.situacao <> 'confirmado';
