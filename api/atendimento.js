@@ -9462,6 +9462,25 @@ async function tecnicoDoToken(e, req) {
   return { id: t.id, nome: t.nome || 'Técnico', user_id: userId };
 }
 
+/* NexoPonto (api/_ponto.js): o agendador do banco manda rodar os avisos com o
+   token do monitor, e o administrador do MoviOne manda um teste. Nenhum dos
+   dois passa pelo autenticar() do painel, que exige o MoviTalk liberado. */
+const ajudaDoPonto = e => ({ e, sb, sbUm, waEnviar, idDaEvolution, normalizarFone, partesNoFuso, pegarTrava });
+async function tokenDoMonitorConfere(e, req) {
+  const cfgM = await sbUm(e, 'atend_whatsapp_monitor?id=eq.1&select=token').catch(() => null);
+  const veio = Buffer.from(String(req.headers['x-monitor-token'] || ''));
+  const certo = Buffer.from(String((cfgM && cfgM.token) || ''));
+  return certo.length >= 32 && veio.length === certo.length && crypto.timingSafeEqual(veio, certo);
+}
+async function exigirAdminMoviOne(e, req) {
+  const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
+  const r = token && await fetch(`${e.SUPA_URL}/auth/v1/user`, { headers: { apikey: e.SRV, Authorization: `Bearer ${token}` } }).catch(() => null);
+  const id = r && r.ok ? (await r.json()).id : null;
+  if (!id) { const err = new Error('Sessão inválida ou expirada.'); err.status = 401; throw err; }
+  const p = await sbUm(e, `perfis?id=eq.${id}&select=perfil`);
+  if (!p || p.perfil !== 'admin') { const err = new Error('Só o administrador envia o teste.'); err.status = 403; throw err; }
+}
+
 /* Manda o aviso e deixa o rastro na conversa.
 
    A conversa nova nasce em "Resolvidos", como o aviso de pagamento e o
@@ -9915,6 +9934,20 @@ async function handler(req, res) {
       } catch (err) {
         return res.status(200).json({ ok: false, error: String(err.message).slice(0, 200) });
       }
+    }
+
+    /* Ponto (NexoPonto): resumo do dia, lembretes e importação das batidas do
+       moviTec. O banco chama só quando há o que fazer (ponto_pulso), e o código
+       do ponto só é carregado nessa hora. */
+    if (acao === 'ponto.rodar') {
+      if (!(await tokenDoMonitorConfere(e, req))) return res.status(401).json({ ok: false });
+      const { rodarPonto } = await import('./_ponto.js');
+      return res.status(200).json({ ok: true, ...(await rodarPonto(ajudaDoPonto(e), body.tarefas, inicioReq + 25000)) });
+    }
+    if (acao === 'ponto.testar') {
+      await exigirAdminMoviOne(e, req);
+      const { testarPonto } = await import('./_ponto.js');
+      return res.status(200).json({ ok: true, ...(await testarPonto(ajudaDoPonto(e))) });
     }
 
     if (acao === 'cron') {
