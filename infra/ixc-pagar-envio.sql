@@ -119,6 +119,8 @@ $$;
 -- Título do MoviOne x título do IXC, os dois sem par, com o mesmo nome (2 de cada 3
 -- palavras, ou mais), no mesmo mês ou a até 15 dias. Sem texto, vale o nome do plano (ou
 -- da conta contábil). Fora: o par que a equipe já recusou e o título marcado para não mandar.
+-- A nota que volta serve para pôr em ordem e olha também o texto mais longo: "ENERGIA" é
+-- mais igual a "ENERGIA" do que a "ENERGIA FILIAL".
 -- Sem "security definer": chamada direto, vale a política das tabelas.
 create or replace function public.ixc_pagar_parecidos(p_desde date, p_lancamentos bigint[] default null)
 returns table (lanc_id bigint, ixc_id bigint, dias integer, nota numeric)
@@ -138,13 +140,26 @@ language sql stable set search_path = public as $$
     where not exists (select 1 from ixc_apagar_vinculos v where v.ixc_apagar_id = a.id and v.situacao = 'confirmado')
   ),
   i as materialized (select i0.id, i0.data, case when cardinality(i0.wo) > 0 then i0.wo else i0.wc end as w from i0)
-  select m.id, i.id, abs(m.data - i.data), round(s.nota, 2)
+  select m.id, i.id, abs(m.data - i.data),
+         round(s.nota * (1 + least(cardinality(m.w), cardinality(i.w))::numeric / greatest(cardinality(m.w), cardinality(i.w))) / 2, 2)
   from m
   join i on date_trunc('month', m.data) = date_trunc('month', i.data) or abs(m.data - i.data) <= 15
   cross join lateral (select public.ixc_pagar_semelhanca(m.w, i.w) as nota) s
   where s.nota >= 0.66
     and not exists (select 1 from ixc_apagar_vinculos v
                     where v.ixc_apagar_id = i.id and v.lancamento_id = m.id and v.situacao = 'recusado')
+$$;
+
+-- Entre dois parecidos, qual mostrar primeiro: o do mesmo mês, depois o de mesmo valor, o
+-- de nome mais igual, o de valor mais perto e o de dia mais perto. Só pelo dia, a conta do
+-- mês vizinho passava na frente quando um sistema usa o dia 1º e o outro o dia do vencimento
+-- (nos pares que a equipe já conferiu, o certo vinha primeiro em 436 de 485; assim, em 481).
+create or replace function public.ixc_pagar_parecido_ordem(p_data_mov date, p_data_ixc date, p_nota numeric, p_valor_mov numeric, p_valor_ixc numeric)
+returns numeric[]
+language sql immutable set search_path = public as $$
+  select array[case when date_trunc('month', p_data_mov::timestamp) = date_trunc('month', p_data_ixc::timestamp) then 0 else 1 end,
+               case when abs(p_valor_mov - p_valor_ixc) <= 0.01 then 0 else 1 end,
+               1 - p_nota, abs(p_valor_mov - p_valor_ixc), abs(p_data_mov - p_data_ixc)]::numeric[]
 $$;
 
 -- ======================= parte 9: a fila (o que mandar) ======================
@@ -295,7 +310,9 @@ language sql stable security definer set search_path = public as $$
            select array_agg(b.id) from b
            where b.ixc_apagar_id is null and not b.fora and b.valor > 0 and not b.ignorar
              and (b.novo or b.forcar) and (b.no_prazo or b.forcar)), '{}'::bigint[])) p
-    order by p.lanc_id, p.nota desc, p.dias, p.ixc_id
+    join b on b.id = p.lanc_id
+    join ixc_apagar a on a.id = p.ixc_id
+    order by p.lanc_id, public.ixc_pagar_parecido_ordem(b.data, a.data_vencimento, p.nota, b.valor, a.valor), p.ixc_id
   ),
   ops as (
     -- criar: sem par no IXC
@@ -411,12 +428,14 @@ begin
   with it as materialized (select * from public.ixc_pagar_envio_itens(null)),
   -- a pergunta "é a mesma?": as contas do IXC de mesmo nome (até 3 por título)
   pc3 as (
-    select p.lanc_id, p.dias, p.nota, a.id, a.valor, a.valor_total_pago, a.status, a.data_vencimento, a.obs,
-           row_number() over (partition by p.lanc_id order by p.nota desc, p.dias, a.id) as n
+    select p.lanc_id, a.id, a.valor, a.valor_total_pago, a.status, a.data_vencimento, a.obs,
+           row_number() over (partition by p.lanc_id order by
+             public.ixc_pagar_parecido_ordem(it.data, a.data_vencimento, p.nota, it.valor, a.valor), a.id) as n
     from public.ixc_pagar_parecidos(
            coalesce((select c.pagar_desde from ixc_sync_config c where c.id = 1), date '2026-01-01'),
            coalesce((select array_agg(it.lancamento_id) from it
                      where it.operacao = 'criar' and it.grupo = 'pendente' and it.motivo like 'parece a conta #%'), '{}'::bigint[])) p
+    join it on it.lancamento_id = p.lanc_id and it.operacao = 'criar'
     join ixc_apagar a on a.id = p.ixc_id
   )
   select jsonb_build_object(

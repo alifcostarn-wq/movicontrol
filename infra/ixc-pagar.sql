@@ -407,7 +407,8 @@ begin
     -- só no IXC, mas com um título do MoviOne de mesmo nome e valor não muito longe (a
     -- equipe diz se é a mesma conta). Função em ixc-pagar-envio.sql
     'parecidos', coalesce((
-      select jsonb_agg(jsonb_build_object('ixc', p.ixc_id, 'mov', jm.j || jsonb_build_object('dias', p.dias)) order by p.ixc_id, p.nota desc, p.dias, p.lanc_id)
+      select jsonb_agg(jsonb_build_object('ixc', p.ixc_id, 'mov', jm.j || jsonb_build_object('dias', p.dias))
+                              order by p.ixc_id, public.ixc_pagar_parecido_ordem(jm.data, ji.data, p.nota, jm.valor, ji.valor), p.lanc_id)
       from public.ixc_pagar_parecidos(v_desde, coalesce((select array_agg(m.id) from m where m.data >= v_ini - 15 and m.data < v_fim + 15), '{}'::bigint[])) p
       join jm on jm.id = p.lanc_id
       join ji on ji.id = p.ixc_id
