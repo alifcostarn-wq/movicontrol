@@ -165,6 +165,7 @@ $$;
 -- ======================= parte 9: a fila (o que mandar) ======================
 -- Uma linha por operação, com o grupo:
 --   pronto    pode ir ao IXC (no teste, pelo botão; no ativo, sozinho)
+--   falhou    já se tentou e não foi: não vai mais sozinho, só pelo botão, depois de conferir
 --   pendente  falta algo (de-para, fornecedor, banco sem par, dúvida aberta, ou
 --             parece uma conta que já está no IXC com outro valor)
 --   antigo    é de antes do início do envio: só vai se a equipe mandar
@@ -237,6 +238,19 @@ language sql stable security definer set search_path = public as $$
     from ixc_pagar_envios e
     where e.operacao = 'baixar' and e.situacao = 'enviado'
     order by e.lancamento_id, e.criado_em desc, e.id desc
+  ),
+  -- as tentativas que não deram certo desde a última que deu (a que nem chegou a mandar nada
+  -- não conta). "parar": o IXC respondeu e o resultado não foi o esperado, ou a resposta da
+  -- baixa se perdeu: repetir sozinho poderia pagar duas vezes
+  falhas as (
+    select e.lancamento_id, e.operacao, count(*) as n, bool_or(coalesce(e.resposta->>'parar', '') = 'true') as parar,
+           (array_agg(e.erro order by e.criado_em desc, e.id desc))[1] as erro
+    from ixc_pagar_envios e
+    where e.situacao = 'erro' and 'true' not in (coalesce(e.resposta->>'nao_foi', ''), coalesce(e.resposta->>'de_novo', ''))
+      and not exists (select 1 from ixc_pagar_envios o
+                      where o.lancamento_id = e.lancamento_id and o.operacao = e.operacao and o.situacao = 'enviado'
+                        and (o.criado_em, o.id) > (e.criado_em, e.id))
+    group by e.lancamento_id, e.operacao
   ),
   cand as (select distinct c.lanc_id from cfg, public.ixc_pagar_candidatos(cfg.desde) c),
   par as (
@@ -438,7 +452,12 @@ language sql stable security definer set search_path = public as $$
     where b.ixc_apagar_id is not null and not b.fora and b.status = 'A Pagar' and b.a_status = 'A' and not b.a_removido
       and b.ixc_criado = b.ixc_apagar_id and (abs(b.valor - b.a_valor) > 0.01 or b.data <> b.a_venc)
   )
-  select o.id, o.op, o.grp, o.mot, o.ixc_apagar_id,
+  select o.id, o.op,
+         case when fa.lancamento_id is not null then 'falhou' else o.grp end,
+         case when fa.lancamento_id is not null
+              then 'não foi ao IXC' || case when fa.n > 1 then ' em ' || fa.n || ' tentativas' else '' end || ': ' || coalesce(fa.erro, 'sem detalhe')
+              else o.mot end,
+         o.ixc_apagar_id,
          o.data, o.status, o.valor, o.pago, o.data_efetivacao, o.plano, o.historico,
          o.conta_id, o.created_at,
          o.forn, o.conta, o.contas, o.razao, coalesce(o.caixa, false),
@@ -446,7 +465,8 @@ language sql stable security definer set search_path = public as $$
          o.a_status, o.a_valor, o.a_aberto, o.a_venc
   from ops o
   left join tipo_nome tn on tn.id = o.id
-  order by case o.grp when 'pronto' then 1 when 'pendente' then 2 when 'manual' then 3 when 'antigo' then 4 else 5 end,
+  left join falhas fa on fa.lancamento_id = o.id and fa.operacao = o.op and o.grp = 'pronto' and (fa.parar or fa.n >= 3)
+  order by case when fa.lancamento_id is not null then 0 else case o.grp when 'pronto' then 1 when 'pendente' then 2 when 'manual' then 3 when 'antigo' then 4 else 5 end end,
            o.data, o.id
 $$;
 

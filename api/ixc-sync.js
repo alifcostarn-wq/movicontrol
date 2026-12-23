@@ -30,7 +30,7 @@ import { processarLocalizacoesIxc } from './_ixc_localizacao.js';
 import { sondarIxc } from './_ixc_sondagem.js';
 import { lerFaturasAbertas } from './_ixc_faturas.js';
 import { sincronizarPagar } from './_ixc_pagar.js';
-import { enviarUm, rodarEnvioPagar, diaFortaleza } from './_ixc_pagar_envio.js';
+import { enviarUm, rodarEnvioPagar, diaFortaleza, OPERACOES_SOZINHAS } from './_ixc_pagar_envio.js';
 import { copiarRedeFibra } from './_ixc_fibra.js';
 import { copiarEstoqueDoIxc, resolverComodatosIxc } from './_ixc_estoque.js';
 import { reconciliarFibra, processarVinculosFibra } from './_ixc_fibra_sinc.js';
@@ -356,7 +356,7 @@ async function ixcPagarHttp(metodo, caminho, corpo, prazo) {
   if (!rotaPagarPermitida(metodo, caminho)) throw new Error(`endereço do IXC não permitido: ${metodo} ${caminho}`);
   const auth = 'Basic ' + Buffer.from(`${process.env.IXC_USER || ''}:${process.env.IXC_TOKEN || ''}`).toString('base64');
   const resta = prazo - Date.now();
-  if (resta <= 1500) throw new Error('sem tempo nesta rodada para gravar no IXC');
+  if (resta <= 1500) throw Object.assign(new Error('sem tempo nesta rodada para gravar no IXC'), { nadaFoi: true });
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), Math.min(resta, 20e3));
   let r;
@@ -405,6 +405,9 @@ const ioPagar = prazo => ({ ixcListar: (t, f, o = {}) => ixcListar(t, f, { ...o,
 const pegarTravaPagar = agora => sb(`ixc_sync_config?id=eq.1&or=(pagar_rodando_desde.is.null,pagar_rodando_desde.lt.${new Date(agora - PAGAR_TRAVA_MS).toISOString()})`, {
   method: 'PATCH', prefer: 'return=representation', body: { pagar_rodando_desde: new Date(agora).toISOString() },
 }).then(r => Array.isArray(r) && r.length > 0);
+// há algo que iria ao IXC sozinho agora? (uma linha basta)
+const temPagarPronto = () => sb(`rpc/ixc_pagar_envio_itens?grupo=eq.pronto&operacao=in.(${OPERACOES_SOZINHAS.join(',')})&select=lancamento_id&limit=1`,
+  { method: 'POST', body: {} }).then(r => Array.isArray(r) && r.length > 0).catch(() => false);
 async function rodarPagar(cfg, prazo, { manual = null } = {}) {
   const modo = cfg.pagar_modo || 'desligado';
   if (!PAGAR_MODOS_LEITURA.includes(modo)) return { ok: true, modo, pulado: 'desligado' };
@@ -571,9 +574,11 @@ async function rodarOs(cfg, prazo) {
     resultado = { ok: false, modo, erro: semDadosDoCliente(err.message || err) };
     console.error('[ixc-sync] OS:', resultado.erro);
   }
-  // contas a pagar do IXC (espelho e vínculo, só leitura): a cada 15 min, se sobrar tempo nesta rodada
-  if (PAGAR_MODOS_LEITURA.includes(cfg.pagar_modo) && (!cfg.pagar_em || agora - Date.parse(cfg.pagar_em) > PAGAR_CADA_MS)
-      && prazo - Date.now() > 25e3) {
+  // contas a pagar do IXC: a leitura vem a cada 15 min, se sobrar tempo nesta rodada. No modo
+  // ativo, o que a equipe acabou de lançar ou pagar não espera: se há algo pronto, lê e manda já
+  const pagarFaz = cfg.pagar_em ? agora - Date.parse(cfg.pagar_em) : Infinity;
+  if (PAGAR_MODOS_LEITURA.includes(cfg.pagar_modo) && prazo - Date.now() > 25e3
+      && (pagarFaz > PAGAR_CADA_MS || (cfg.pagar_modo === 'ativo' && pagarFaz > 60e3 && await temPagarPronto()))) {
     try {
       const p = await rodarPagar(cfg, prazo);
       resultado.pagar = { ok: p.ok, lidos: p.lidos, novos: p.novos, alterados: p.alterados, pulado: p.pulado, erro: p.erro, ms: p.ms };
@@ -928,6 +933,12 @@ async function handler(req, res) {
       const prazo = agora + 45e3;
       let r, erro = null;
       try {
+        // antes de criar, relê o IXC: alguém pode ter lançado a mesma conta lá há poucos minutos
+        // (a leitura liga o par igual, e o item deixa de estar pronto)
+        if (String(b.operacao || '') === 'criar') {
+          const lido = await sincronizarPagar(ioPagar(prazo), { desde: cfg.pagar_desde || '2026-01-01', agora: new Date(agora), apoioEm: cfg.pagar_apoio_em });
+          if (!lido || !lido.ok) throw new Error('não deu para ler o contas a pagar do IXC agora: nada foi enviado');
+        }
         r = await enviarUm(ioPagar(prazo), { lancamento_id: b.lancamento_id, operacao: String(b.operacao || '') },
           { modo: cfg.pagar_modo, quem: quem.nome, agora: new Date(agora), ate: prazo });
       } catch (err) { erro = semDadosDoCliente(err.message || err); }

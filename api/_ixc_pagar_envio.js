@@ -5,7 +5,10 @@
 // só vai o item do grupo "pronto". Aqui se monta o corpo de cada chamada, se
 // confere o título no IXC antes (pode ter mudado lá desde a última leitura),
 // se manda, se relê o título depois (a resposta do IXC não basta) e se registra
-// tudo em ixc_pagar_envios.
+// tudo em ixc_pagar_envios. O erro registrado diz o que fazer com ele: nao_foi
+// (nada chegou a ser mandado: tenta de novo) ou parar (o IXC pode ter gravado, ou
+// gravou diferente: não repete sozinho, para não pagar duas vezes). O banco tira
+// da fila automática o que tem "parar" ou três erros seguidos (grupo "falhou").
 //  * criar    POST fn_apagar. A observação começa com a marca "[MoviOne #id]";
 //             antes de criar, procura no IXC um título com ela: envio
 //             repetido vincula, não duplica.
@@ -92,7 +95,8 @@ export function corpoBaixa(it, titulo, { fornecedor = '', conta = '' } = {}) {
     filial: 1, filial_id: 1, filial_label: '',
     conta_: Number(it.ixc_contas_id), conta__label: semAcento(conta),
     id_conta: Number(it.ixc_contas_razao),               // conta do razão da conta de pagamento
-    tipo_pagamento: codigoBaixa((titulo && titulo.tipo_pagamento) || it.tipo_pagamento, it.ixc_contas_caixa),
+    // saiu do caixa é dinheiro, mesmo que o título tenha nascido com outra forma
+    tipo_pagamento: it.ixc_contas_caixa ? 'D' : codigoBaixa((titulo && titulo.tipo_pagamento) || it.tipo_pagamento, false),
     chave_pix: '', cheque_banco: '', cheque_numero: '', cheque_nome: '', cheque_predatado: '',
     id_conta_class_finan_a: '', id_conta_class_finan_a_label: '',
     data: dataBr(it.data_efetivacao),
@@ -142,6 +146,13 @@ async function linhasDoGrupo(io, grupo) {
   return { total: Number((v && v.total) || 0), linhas: ((v && v.registros) || []).map(linhaBaixa) };
 }
 
+// a gravação no IXC. Quando a resposta não vem, não se sabe se ele gravou: quem
+// chama relê o título e decide. "nadaFoi" é o erro de antes de mandar (sem tempo)
+async function mandar(io, metodo, caminho, corpo) {
+  try { return await io.ixcPagarHttp(metodo, caminho, corpo); }
+  catch (err) { return { status: 0, d: null, txt: limparMsg(err.message), semResposta: !err.nadaFoi, nadaFoi: !!err.nadaFoi }; }
+}
+
 // ---------- gravação no MoviOne ----------
 async function espelhar(io, titulo, agora) {
   const iso = agora.toISOString();
@@ -189,7 +200,7 @@ async function criarNoIxc(io, it, ctx) {
   try { achados = await procurarPelaMarca(io, it.lancamento_id); }
   catch (err) {
     const erro = `não deu para conferir no IXC se o título já existe: ${limparMsg(err.message)}`;
-    await registrar(io, { ...base, operacao: 'criar', situacao: 'erro', erro });
+    await registrar(io, { ...base, operacao: 'criar', situacao: 'erro', resposta: { nao_foi: true }, erro });
     return { ok: false, erro };
   }
   if (achados.length) {
@@ -202,8 +213,13 @@ async function criarNoIxc(io, it, ctx) {
   }
   // 2) cria
   const corpo = corpoCriar(it, ctx);
-  const r = await io.ixcPagarHttp('POST', 'fn_apagar', corpo);
-  if (recusou(r)) {
+  const r = await mandar(io, 'POST', 'fn_apagar', corpo);
+  if (r.nadaFoi) {
+    await registrar(io, { ...base, operacao: 'criar', situacao: 'erro', resposta: { nao_foi: true }, erro: r.txt });
+    return { ok: false, erro: r.txt };
+  }
+  // sem resposta: a busca pela marca, logo abaixo e na próxima vez, diz se ele criou
+  if (!r.semResposta && recusou(r)) {
     const erro = `o IXC recusou: ${msgIxc(r) || `HTTP ${r.status}`}`;
     await registrar(io, { ...base, operacao: 'criar', situacao: 'erro', pedido: corpo, resposta: { http: r.status, tipo: r.d && r.d.type, mensagem: msgIxc(r) }, erro });
     return { ok: false, erro };
@@ -212,8 +228,10 @@ async function criarNoIxc(io, it, ctx) {
   if (!id) { const a = await procurarPelaMarca(io, it.lancamento_id).catch(() => []); id = a.length ? Number(a[0].id) : null; }
   const titulo = id ? await lerTituloIxc(io, id).catch(() => null) : null;
   if (!titulo) {
-    const erro = 'o IXC respondeu, mas o título novo não foi achado lá: confira antes de mandar de novo';
-    await registrar(io, { ...base, operacao: 'criar', ixc_apagar_id: id, situacao: 'erro', pedido: corpo, resposta: { http: r.status, tipo: r.d && r.d.type, mensagem: msgIxc(r), id }, erro });
+    const erro = r.semResposta ? `o IXC não respondeu ao criar o título (${r.txt}) e ele ainda não apareceu lá`
+      : 'o IXC respondeu, mas o título novo não foi achado lá: confira antes de mandar de novo';
+    await registrar(io, { ...base, operacao: 'criar', ixc_apagar_id: id, situacao: 'erro', pedido: corpo,
+      resposta: { http: r.status, tipo: r.d && r.d.type, mensagem: msgIxc(r) || r.txt, id, ...(r.semResposta ? {} : { parar: true }) }, erro });
     return { ok: false, erro };
   }
   await espelhar(io, titulo, ctx.agora);
@@ -242,6 +260,7 @@ async function baixarNoIxc(io, it, ctx) {
     await registrar(io, { ...base, operacao: 'baixar', situacao: 'erro', erro });
     return { ok: false, erro };
   }
+  const n = v => Number(String(v ?? '0').replace(',', '.')) || 0;
   const aberto = Number(String(antes.valor_aberto ?? '').replace(',', '.'));
   if (String(antes.status || '').toUpperCase() !== 'A' || Math.abs(aberto - Number(it.pago)) > 0.01) {
     await espelhar(io, antes, ctx.agora);
@@ -254,7 +273,7 @@ async function baixarNoIxc(io, it, ctx) {
   try { linhasAntes = await baixasDoTitulo(io, it.ixc_apagar_id); }
   catch (err) {
     const erro = `não deu para ler as baixas do título no IXC: ${limparMsg(err.message)}`;
-    await registrar(io, { ...base, operacao: 'baixar', situacao: 'erro', erro });
+    await registrar(io, { ...base, operacao: 'baixar', situacao: 'erro', resposta: { nao_foi: true }, erro });
     return { ok: false, erro };
   }
   const [forn, conta] = await Promise.all([
@@ -263,28 +282,37 @@ async function baixarNoIxc(io, it, ctx) {
   ]);
   const f = (Array.isArray(forn) && forn[0]) || {};
   const corpo = corpoBaixa(it, antes, { fornecedor: f.fantasia || f.razao || '', conta: ((Array.isArray(conta) && conta[0]) || {}).descricao || '' });
-  const r = await io.ixcPagarHttp('POST', 'botao_pagar_26409', corpo);
-  const pedido = { ...corpo, historico: '(Pag. fornecedor - doc.)' };       // o nome do fornecedor não fica guardado aqui
-  if (recusou(r)) {
-    const erro = `o IXC recusou: ${msgIxc(r) || `HTTP ${r.status}`}`;
-    await registrar(io, { ...base, operacao: 'baixar', situacao: 'erro', pedido, resposta: { http: r.status, tipo: r.d && r.d.type, mensagem: msgIxc(r) }, erro });
-    return { ok: false, erro };
+  const r = await mandar(io, 'POST', 'botao_pagar_26409', corpo);
+  if (r.nadaFoi) {
+    await registrar(io, { ...base, operacao: 'baixar', situacao: 'erro', resposta: { nao_foi: true }, erro: r.txt });
+    return { ok: false, erro: r.txt };
   }
+  const pedido = { ...corpo, historico: '(Pag. fornecedor - doc.)' };       // o nome do fornecedor não fica guardado aqui
+  // quem diz se pagou é o título relido, não a resposta (ela pode se perder ou estar errada)
   const depois = await lerTituloIxc(io, it.ixc_apagar_id).catch(() => null);
   if (depois) await espelhar(io, depois, ctx.agora);
   const jaHavia = new Set(linhasAntes.map(b => b.id));
-  const baixas = (await baixasDoTitulo(io, it.ixc_apagar_id).catch(() => [])).filter(b => !jaHavia.has(b.id));
+  const linhas = await baixasDoTitulo(io, it.ixc_apagar_id).catch(() => null);
+  const baixas = (linhas || []).filter(b => !jaHavia.has(b.id));
   const pago = depois && ['F', 'P'].includes(String(depois.status || '').toUpperCase());
+  const dito = { http: r.status || null, tipo: (r.d && r.d.type) || null, mensagem: msgIxc(r) || r.txt || '' };
   if (!pago) {
-    const erro = 'o IXC respondeu, mas o título não ficou pago lá: confira no IXC';
-    await registrar(io, { ...base, operacao: 'baixar', situacao: 'erro', pedido, resposta: { http: r.status, tipo: r.d && r.d.type, mensagem: msgIxc(r), baixas }, erro });
+    // recusou e o título segue igual, sem linha nova: nada aconteceu lá, dá para tentar de novo
+    const intacto = depois && linhas && !baixas.length && n(depois.valor_aberto) === n(antes.valor_aberto);
+    const erro = !depois ? 'não deu para reler o título depois da baixa: confira no IXC'
+      : intacto && !r.semResposta && recusou(r) ? `o IXC recusou: ${msgIxc(r) || `HTTP ${r.status}`}`
+        : r.semResposta ? `o IXC não respondeu à baixa (${r.txt}): confira lá antes de mandar de novo`
+          : 'o IXC respondeu, mas o título não ficou pago lá: confira no IXC';
+    const parar = !(intacto && !r.semResposta && recusou(r));
+    await registrar(io, { ...base, operacao: 'baixar', situacao: 'erro', pedido, resposta: { ...dito, baixas, ...(parar ? { parar: true } : {}) }, erro });
     return { ok: false, erro };
   }
   const avisos = [];
+  if (r.semResposta || recusou(r)) avisos.push(`o IXC ${r.semResposta ? 'não respondeu' : `respondeu "${dito.mensagem}"`}, mas o título ficou pago`);
   if (String(depois.status).toUpperCase() === 'P') avisos.push('o IXC deixou o título como pago em parte');
   if (!baixas.length) avisos.push('as linhas da baixa não apareceram no IXC: um estorno depois terá de ser feito lá');
   await registrar(io, { ...base, operacao: 'baixar', situacao: 'enviado', pedido,
-    resposta: { http: r.status, tipo: r.d && r.d.type, mensagem: msgIxc(r), baixas, ...(avisos.length ? { aviso: avisos.join('; ') } : {}) } });
+    resposta: { ...dito, baixas, ...(avisos.length ? { aviso: avisos.join('; ') } : {}) } });
   return { ok: true, operacao: 'baixar', ixc: Number(it.ixc_apagar_id), aviso: avisos.join('; ') || undefined };
 }
 
@@ -370,8 +398,12 @@ async function cancelarNoIxc(io, it, ctx) {
     await registrar(io, { ...base, operacao: 'cancelar', situacao: 'erro', erro });
     return { ok: false, erro };
   }
-  const r = await io.ixcPagarHttp('DELETE', `fn_apagar/${Number(it.ixc_apagar_id)}`);
-  if (recusou(r)) {
+  const r = await mandar(io, 'DELETE', `fn_apagar/${Number(it.ixc_apagar_id)}`);
+  if (r.nadaFoi) {
+    await registrar(io, { ...base, operacao: 'cancelar', situacao: 'erro', resposta: { nao_foi: true }, erro: r.txt });
+    return { ok: false, erro: r.txt };
+  }
+  if (!r.semResposta && recusou(r)) {
     const erro = `o IXC recusou: ${msgIxc(r) || `HTTP ${r.status}`}`;
     await registrar(io, { ...base, operacao: 'cancelar', situacao: 'erro', resposta: { http: r.status, tipo: r.d && r.d.type, mensagem: msgIxc(r) }, erro });
     return { ok: false, erro };
@@ -392,7 +424,8 @@ async function cancelarNoIxc(io, it, ctx) {
 }
 
 export async function enviarItem(io, it, ctx) {
-  if (!it || it.grupo !== 'pronto') throw new Error((it && it.motivo) || 'este item não está pronto para ir ao IXC');
+  // o que falhou antes só vai pelo botão, com a pessoa conferindo
+  if (!it || !(it.grupo === 'pronto' || (it.grupo === 'falhou' && ctx && ctx.clique))) throw new Error((it && it.motivo) || 'este item não está pronto para ir ao IXC');
   if (it.operacao === 'criar') return criarNoIxc(io, it, ctx);
   if (it.operacao === 'baixar') return baixarNoIxc(io, it, ctx);
   if (it.operacao === 'estornar') return estornarNoIxc(io, it, ctx);
@@ -406,13 +439,13 @@ export async function enviarUm(io, { lancamento_id, operacao }, ctx) {
   const itens = await io.sbRpc('ixc_pagar_envio_itens', { p_lancamento: Number(lancamento_id) });
   const it = (Array.isArray(itens) ? itens : []).find(x => x.operacao === operacao);
   if (!it) throw new Error('não há mais o que mandar deste título (a fila mudou): atualize a tela');
-  return enviarItem(io, it, ctx);
+  return enviarItem(io, it, { ...ctx, clique: true });
 }
 
 // modo ativo: o que estiver pronto vai sozinho (menos o estorno), até o lote e o tempo da rodada
 export async function rodarEnvioPagar(io, { modo, lote = 10, ate, agora = new Date(), quem = 'automático' }) {
   const ini = Date.now();
-  const itens = await io.sbRpc('ixc_pagar_envio_itens', {});
+  const itens = await io.sbRpc('ixc_pagar_envio_itens?grupo=eq.pronto', {});
   const prontos = (Array.isArray(itens) ? itens : []).filter(x => x.grupo === 'pronto' && OPERACOES_SOZINHAS.includes(x.operacao));
   const res = { ok: true, em: agora.toISOString(), prontos: prontos.length, enviados: 0, erros: 0, ficou_para_depois: 0, detalhes: [] };
   for (const it of prontos.slice(0, Math.max(1, Math.min(50, Number(lote) || 10)))) {
