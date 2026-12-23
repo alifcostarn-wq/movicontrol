@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#111e38">
 <meta name="application-name" content="nexo-movione-v1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-MFF2PLvEF1gTYAM1EMYX0dK81yybCRsts8hFH6Tiv4s='; font-src data:; img-src data:; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-OqSywNdvzTZKLspSLI7d1fSRRZwR0ZWxmAh4X+qqjSc='; font-src data:; img-src data:; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
 <title>Nexo Ponto · Gestão de jornada</title>
 <style>@font-face {
   font-family: Inter;
@@ -1957,6 +1957,35 @@ dialog .search {
 @media screen and (max-height:480px) {
   dialog .strip.bottom {position:static}
 }
+
+/* moviTec: selfie e local das batidas */
+.mtcVerGrid{display:grid;grid-template-columns:minmax(0,230px) minmax(0,1fr);gap:20px;align-items:start}
+.mtcFoto{aspect-ratio:3/4;border-radius:14px;overflow:hidden;background:#eef2f8;display:grid;place-items:center;color:var(--muted);font-size:13px;text-align:center}
+.mtcFoto img{width:100%;height:100%;object-fit:cover;display:block}
+.mtcFoto svg{width:30px;height:30px;margin:0 auto 6px;display:block}
+.mtcFoto.vazio{max-width:230px}
+.mtcInfo h3{margin:0 0 2px}
+.mtcInfo>p{margin:2px 0}
+.mtcHora{font-size:17px;margin-top:10px!important}
+.mtcInfo dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:14px 0;font-size:13px}
+.mtcInfo dt{color:var(--muted)}
+.mtcInfo dd{margin:0;overflow-wrap:anywhere}
+.mtcInfo dd small{color:var(--muted)}
+.mtcDia{margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:10px}
+.mtcDia h4{display:flex;align-items:center;gap:7px;margin:0 0 10px;font-size:13px}
+.mtcDia h4 svg{width:16px;height:16px}
+.mtcThumbs{display:flex;flex-wrap:wrap;gap:10px}
+.mtcMini{margin:0;width:104px;display:flex;flex-direction:column;gap:4px;font-size:12px}
+.mtcMini.grande{width:100%}
+.mtcMini.grande .mtcZoom{max-width:300px}
+.mtcZoom{padding:0;border:0;border-radius:9px;overflow:hidden;cursor:zoom-in;aspect-ratio:3/4;width:100%;background:#eef2f8;display:block;min-height:0}
+.mtcMini.grande .mtcZoom{cursor:zoom-out}
+.mtcZoom img{width:100%;height:100%;object-fit:cover;display:block}
+.mtcVazio{aspect-ratio:3/4;border-radius:9px;background:#eef2f8;display:grid;place-items:center;color:var(--muted);text-align:center;padding:6px}
+.mtcMini figcaption{display:flex;flex-direction:column;gap:1px}
+.mtcMini figcaption small{color:var(--muted)}
+.mtcMini figcaption button{justify-content:flex-start;padding:0;min-height:0}
+@media (max-width:640px){.mtcVerGrid{grid-template-columns:1fr}.mtcFoto{max-width:260px;margin:0 auto;width:100%}}
 </style>
 </head>
 <body>
@@ -3136,6 +3165,7 @@ function start() {
     if (canal || e.source !== window.parent || e.data !== "nexo-movione-v1" || !e.ports[0]) return;
     canal = e.ports[0];
     canal.onmessage = ({data}) => {
+      if (respostaPedido(data)) return;
       if (resolver) return resolver(data);
       if (db) return;
       try {
@@ -3155,6 +3185,7 @@ function start() {
           p = get(c.people,c.original.find(a=>a.d.startsWith(m))?.person) || p;
         }
         render();
+        mtcIniciar();
       } catch (err) {
         $("#app").innerHTML = empty("Não foi possível abrir a base", esc(err.message));
       }
@@ -3240,7 +3271,7 @@ function render() {
  <nav>${Object.entries(nav)
    .map(
      ([k, v], i) =>
-       `${[0, 6, 9].includes(i) ? `<h4>${{ 0: "Gestão", 6: "Cadastros", 9: "Sistema" }[i]}</h4>` : ""}${btn("go:" + k, v[0] + (k === "review" && stats.open.length ? `<span class="navnum">${stats.open.length}</span>` : ""), v[1], page === k ? "active" : "")}`,
+       `${[0, 6, 9].includes(i) ? `<h4>${{ 0: "Gestão", 6: "Cadastros", 9: "Sistema" }[i]}</h4>` : ""}${btn("go:" + k, v[0] + (k === "review" && stats.open.length ? `<span class="navnum">${stats.open.length}</span>` : "") + (k === "import" && mtcNovas() ? `<span class="navnum" title="Batidas novas do moviTec">${mtcNovas()}</span>` : ""), v[1], page === k ? "active" : "")}`,
    )
    .join("")}</nav>
  <div class="footnav">${btn("help", "Central de ajuda", "circle-help", "plain")}<small>MoviOne · Controle de ponto</small></div></aside>
@@ -3418,7 +3449,7 @@ document.addEventListener("click", async (e) => {
   const el = e.target.closest("[data-do]");
   if (!el || locked) return;
   const [a, b, k] = el.dataset.do.split(":");
-  if (somenteLeitura && ["edit","delete","day","addMark","newCompany","restoreDay","move","saveConfig","applyImport","acceptClock","undoClock","resolve","batch","closeMonth","reopen","aglDay"].includes(a))
+  if (somenteLeitura && ["edit","delete","day","addMark","newCompany","restoreDay","move","saveConfig","applyImport","acceptClock","undoClock","resolve","batch","closeMonth","reopen","aglDay","mtcVincular","mtcImportar"].includes(a))
     return toast("Seu acesso é de consulta.");
   try {
     switch (a) {
@@ -3722,6 +3753,7 @@ function dayEditor(d) {
       ? btn("restoreDay:" + d, "Repor originais", "undo-2", "link")
       : "",
   );
+  mtcDia(d);
   if (r.pending) modal.querySelector('[name="t' + r.ts.length + '"]')?.focus();
 }
 const catalogs = {
@@ -4077,9 +4109,12 @@ function removeItem(k, i) {
     "Excluir " + singular[k],
     `<p>Confirma a exclusão de <b>${esc(x.name)}</b>? Os cálculos associados podem mudar.</p>`,
     async () => {
-      if (k === "people")
+      if (k === "people") {
         for (const [ref, link] of Object.entries(c.aglLinks || {}))
           if (link.id === i) delete c.aglLinks[ref];
+        for (const [ref, link] of Object.entries(c.movitecLinks || {}))
+          if (link.id === i) delete c.movitecLinks[ref];
+      }
       c[k] = c[k].filter((y) => y !== x);
       await save("Exclusão · " + x.name);
     },
@@ -4633,6 +4668,7 @@ function reports() {
 }
 
 function imports() {
+  if (importType === "movitec") return mtcTela();
   if (importType !== "people") return importEvents();
 
   return (
@@ -4640,15 +4676,7 @@ function imports() {
       "Importações",
       "Importe arquivos locais para " + esc(c.name) + ".",
     ) +
-    tabs(
-      {
-        marks: "AFD e TXT",
-        people: "Funcionários",
-        history: "Histórico de importações",
-      },
-      importType,
-      "importType",
-    ) +
+    mtcTabs() +
     `<div class="card pad"><h2>Importar funcionários</h2><p class="mt">Use CSV separado por ponto e vírgula, com matrícula, nome, admissão, CPF e PIS. A primeira escala cadastrada será aplicada.</p>
  <div class="mt">${note("Exemplo de CSV &nbsp; 0012;Maria Silva;2026-01-05;;")}</div>
  <div class="actions mt">${btn("template", "Baixar modelo", "download")}<label class="btn"> ${ico("upload")} Selecionar arquivo<input type="file" id="fileIn" hidden accept=".csv,.txt,.afd"></label></div>
@@ -4913,6 +4941,16 @@ function validateBackup(data) {
             typeof link.label === "string",
           invalid,
         );
+    if (x.movitecLinks) {
+      ensure(typeof x.movitecLinks === "object" && !Array.isArray(x.movitecLinks), invalid);
+      for (const [ref, link] of Object.entries(x.movitecLinks))
+        ensure(
+          /^movitec:\d{1,18}$/.test(ref) &&
+            get(x.people, link?.id) &&
+            typeof link.label === "string",
+          invalid,
+        );
+    }
     validatePeriods(x, invalid);
     test(x, ["id", "name"]);
     ensure(x.entries && x.settings && x.name.trim(), invalid);
@@ -4964,7 +5002,8 @@ function validateBackup(data) {
         validDate(a.d) &&
           (!a.sec || /^[0-5]\d$/.test(a.sec)) &&
           validTime(a.t) &&
-          (!a.civil || validDate(a.civil)),
+          (!a.civil || validDate(a.civil)) &&
+          (a.mt === undefined || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(a.mt)),
         invalid,
       );
     for (const a of x.holidays) ensure(validDate(a.day), invalid);
@@ -5931,15 +5970,7 @@ function importEvents() {
       "Leia os arquivos do seu relógio de ponto e confira os dados antes de salvar.",
       btn("formatHelp", "Como importar", "circle-help"),
     ) +
-    tabs(
-      {
-        marks: "AFD e TXT",
-        people: "Funcionários",
-        history: "Histórico de importações",
-      },
-      importType,
-      "importType",
-    );
+    mtcTabs();
   if (importType === "history") return top + historyBox(logs);
   if (preview?.records && queue.length) return top + checkFiles();
   if (lastBatch) {
@@ -6220,6 +6251,7 @@ function batchInfo(b) {
 }
 function clockAction(a, b, k) {
   if (a.startsWith("agl")) return aglAction(a, b, k);
+  if (a.startsWith("mtc")) return mtcAction(a, b, k);
   switch (a) {
     case "dateRange":
       return dialog(
@@ -6475,6 +6507,592 @@ for (const action of ["dragover", "dragleave", "drop"])
   narrow.addEventListener("change", adapt);
   adapt();
 })();
+
+// moviTec: batidas com selfie e localização feitas pelos técnicos de campo.
+// As batidas ficam no MoviOne (ponto_batidas, imutável). Aqui o escritório vincula
+// cada técnico a um funcionário (c.movitecLinks["movitec:<id do técnico>"]), confere
+// e importa as batidas como originais (c.original[].mt = id da batida) e vê a selfie
+// e o local de cada uma. Esta área não acessa a internet: pede tudo ao MoviOne pelo
+// canal, com um rid por pedido.
+Object.assign(icons, {
+  "map-pin":
+    '<path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0" />\n  <circle cx="12" cy="10" r="3" />',
+  camera:
+    '<path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z" />\n  <circle cx="12" cy="13" r="3" />',
+  "link-2":
+    '<path d="M9 17H7A5 5 0 0 1 7 7h2" />\n  <path d="M15 7h2a5 5 0 1 1 0 10h-2" />\n  <line x1="8" x2="16" y1="12" y2="12" />',
+});
+const pedidos = new Map();
+let pedidoN = 0;
+function pedir(msg, ms = 30000) {
+  return new Promise((resolve) => {
+    if (!canal) return resolve({ erro: "Abra o NexoPonto pelo menu do MoviOne." });
+    const rid = "p" + ++pedidoN;
+    const t = setTimeout(() => {
+      pedidos.delete(rid);
+      resolve({ erro: "O MoviOne não respondeu. Confira a conexão e tente de novo." });
+    }, ms);
+    pedidos.set(rid, (d) => {
+      clearTimeout(t);
+      resolve(d && typeof d === "object" ? d : {});
+    });
+    canal.postMessage({ ...msg, rid });
+  });
+}
+// Respostas com rid são dos pedidos acima, nunca da gravação.
+function respostaPedido(data) {
+  if (!data || typeof data.rid !== "string") return false;
+  const f = pedidos.get(data.rid);
+  if (f) {
+    pedidos.delete(data.rid);
+    f(data);
+  }
+  return true;
+}
+const mtcUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+  mtcFotoOk = (s) => /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(s || ""),
+  mtcSemVinculo = "Funcionário não vinculado",
+  mtcFuso = "America/Fortaleza";
+const mtc = {
+  dados: null,
+  versao: 0,
+  em: 0,
+  de: "",
+  ate: "",
+  carregando: false,
+  erro: "",
+  seq: 0,
+  filtro: "",
+  tec: "",
+  offset: 0,
+  fotos: new Map(),
+  contagem: { chave: "", novas: 0 },
+};
+function mtcPeriodoPadrao() {
+  const hoje = today();
+  return { de: monthAdd(hoje.slice(0, 7), -1) + "-01", ate: hoje };
+}
+const mtcLinks = () => c.movitecLinks || {},
+  mtcPessoa = (tecId) => {
+    const l = mtcLinks()["movitec:" + tecId];
+    return l ? get(c.people, l.id) : null;
+  },
+  mtcQuando = (s) =>
+    s
+      ? new Date(s).toLocaleString("pt-BR", {
+          timeZone: mtcFuso,
+          day: "2-digit",
+          month: "2-digit",
+          year: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+        })
+      : "—",
+  mtcMetros = (n) => (Number.isFinite(+n) ? "±" + Math.round(+n) + " m" : "—");
+async function mtcCarregar(silencioso) {
+  if (!mtc.de) Object.assign(mtc, mtcPeriodoPadrao());
+  const seq = ++mtc.seq;
+  mtc.carregando = true;
+  mtc.erro = "";
+  if (!silencioso) mtcPintar();
+  const r = await pedir({ tipo: "movitec", de: mtc.de, ate: mtc.ate });
+  if (seq !== mtc.seq) return;
+  mtc.carregando = false;
+  if (r.erro) mtc.erro = String(r.erro);
+  else {
+    const d = r.dados || {};
+    mtc.dados = {
+      agora: d.agora,
+      batidas: (Array.isArray(d.batidas) ? d.batidas : []).filter(
+        (b) =>
+          b &&
+          mtcUuid.test(b.id) &&
+          Number.isInteger(b.tecnico_id) &&
+          validDate(b.data) &&
+          /^([01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(b.hora),
+      ),
+      tecnicos: (Array.isArray(d.tecnicos) ? d.tecnicos : []).filter((t) => t && Number.isInteger(t.id)),
+    };
+    mtc.versao++;
+    mtc.em = Date.now();
+  }
+  mtcPintar();
+}
+// Redesenha a aba aberta; nas outras telas só atualiza o número no menu.
+function mtcPintar() {
+  if (!db) return;
+  if (page === "import" && importType === "movitec") render();
+  else mtcAtualizarMenu();
+}
+function mtcAtualizarMenu() {
+  const b = document.querySelector('aside nav [data-do="go:import"]');
+  if (!b) return;
+  b.querySelector(".navnum")?.remove();
+  const n = mtcNovas();
+  if (n) b.insertAdjacentHTML("beforeend", `<span class="navnum" title="Batidas novas do moviTec">${n}</span>`);
+}
+function mtcAnalise() {
+  const d = mtc.dados;
+  if (!d || !c) return null;
+  const ja = new Set(c.original.filter((a) => a.mt).map((a) => a.mt)),
+    novas = [],
+    importadas = [];
+  for (const b of d.batidas) (ja.has(b.id) ? importadas : novas).push(b);
+  const links = new Map(Object.entries(mtcLinks()).map(([ref, l]) => [ref, l.id]));
+  const texto = novas.map((b) => "MT" + b.tecnico_id + ";" + b.data + ";" + b.hora).join("\n");
+  const r = parseClock(c, texto ? [{ name: "moviTec", text: texto }] : [], links, "movitec", {});
+  // Cada linha do texto é uma batida: o número da linha liga o registro e o original à batida.
+  for (const it of r.records) {
+    const b = novas[it.line - 1];
+    if (b) {
+      it.mt = b;
+      it.format = "moviTec";
+    }
+  }
+  for (const row of r.original) {
+    const b = novas[row.line - 1];
+    if (b) Object.assign(row, { mt: b.id, source: "moviTec", zone: "-0300" });
+  }
+  r.formats = r.records.length ? ["moviTec"] : [];
+  const semVinculo = r.records.filter((it) => it.state === "error" && it.msg === mtcSemVinculo);
+  return {
+    r,
+    novas,
+    importadas,
+    semVinculo,
+    erros: r.records.filter((it) => it.state === "error" && it.msg !== mtcSemVinculo),
+    porId: new Map(r.records.filter((it) => it.mt).map((it) => [it.mt.id, it])),
+  };
+}
+function mtcNovas() {
+  if (!mtc.dados || !c) return 0;
+  const chave = [c.id, c.audit.length, c.audit[0]?.at, c.original.length, mtc.versao].join("|");
+  if (mtc.contagem.chave !== chave) {
+    let n = 0;
+    try {
+      n = mtcAnalise().r.added.length;
+    } catch {}
+    mtc.contagem = { chave, novas: n };
+  }
+  return mtc.contagem.novas;
+}
+const mtcTabs = () =>
+  tabs(
+    {
+      marks: "AFD e TXT",
+      movitec: "moviTec" + (mtcNovas() ? " (" + mtcNovas() + ")" : ""),
+      people: "Funcionários",
+      history: "Histórico de importações",
+    },
+    importType,
+    "importType",
+  );
+function mtcTela() {
+  if (!mtc.de) Object.assign(mtc, mtcPeriodoPadrao());
+  if (!mtc.carregando && (!mtc.dados || Date.now() - mtc.em > 120000) && !mtc.erro) setTimeout(() => mtcCarregar(true), 0);
+  const d = mtc.dados,
+    a = d ? mtcAnalise() : null,
+    novas = a ? a.r.added.length : 0;
+  const top =
+    toolbar(
+      "Importar marcações",
+      "Batidas do moviTec: selfie e localização obrigatórias, com a hora do servidor.",
+      (d ? btn("mtcCsv", "Exportar", "download", "desktop") : "") +
+        (d && !somenteLeitura ? btn("mtcVincular", "Vincular técnicos", "link-2") : "") +
+        btn("mtcAtualizar", mtc.carregando ? "Atualizando…" : "Atualizar", "refresh-cw"),
+    ) + mtcTabs();
+  const periodo = `<div class="row mb range"><div class="flex">${ico("calendar-days")}<span>${esc(fmt(mtc.de) + " até " + fmt(mtc.ate))}${d ? " · " + d.batidas.length + " batida(s)" : ""}</span></div>${btn("mtcPeriodo", "Filtrar datas", "funnel", "small")}</div>`;
+  if (mtc.erro)
+    return (
+      top +
+      periodo +
+      card(empty("Não foi possível consultar o moviTec", esc(mtc.erro), btn("mtcAtualizar", "Tentar de novo", "refresh-cw", "primary")))
+    );
+  if (!d) return top + periodo + card(empty("Carregando as batidas do moviTec…", "Selfies e localizações ficam no MoviOne e só abrem quando você pede."));
+  const r = a.r,
+    semTec = new Set(a.semVinculo.map((it) => it.mt?.tecnico_id)),
+    offline = r.original.filter((x) => get(d.batidas, x.mt)?.offline).length;
+  const tecs = d.tecnicos.filter(
+    (t) => t.ativo || mtcLinks()["movitec:" + t.id] || d.batidas.some((b) => b.tecnico_id === t.id),
+  );
+  return (
+    top +
+    periodo +
+    `<div class="metrics">${metric("Novas", novas, "clock-plus", "green")}${metric("Já importadas", a.importadas.length, "circle-check")}${metric("Repetidas", r.skipped, "files", "purple")}${metric("Com erro", a.erros.length, "circle-alert", "orange")}</div>` +
+    (semTec.size
+      ? `<div class="reviewNote">${note(`${semTec.size === 1 ? "1 técnico está" : `${semTec.size} técnicos estão`} sem funcionário vinculado nesta empresa. ${a.semVinculo.length === 1 ? "1 batida fica" : `${a.semVinculo.length} batidas ficam`} de fora até o vínculo.`, true)}${somenteLeitura ? "" : c.people.length ? btn("mtcVincular", "Vincular técnicos", "link-2") : btn("go:people", "Cadastrar funcionários", "users")}</div>`
+      : "") +
+    (offline
+      ? `<div class="mb">${note(`${offline === 1 ? "1 batida nova foi feita" : `${offline} batidas novas foram feitas`} sem internet: a hora é a do celular, corrigida pela diferença do relógio quando a batida chegou ao servidor. ${offline === 1 ? "Ela aparece" : "Elas aparecem"} com a marca "Sem internet".`)}</div>`
+      : "") +
+    card(
+      strip(
+        "Técnicos do moviTec",
+        `<small>${tecs.length} técnico(s)</small>`,
+      ) +
+        (tecs.length
+          ? table(
+              ["Técnico", "Funcionário no NexoPonto", "Batidas no período", "Novas", "Situação"],
+              tecs
+                .map((t) => {
+                  const pessoa = mtcPessoa(t.id),
+                    total = d.batidas.filter((b) => b.tecnico_id === t.id).length,
+                    nv = r.original.filter((x) => get(d.batidas, x.mt)?.tecnico_id === t.id).length;
+                  return tr([
+                    esc(t.nome) + (t.ativo ? "" : " <small>(inativo)</small>"),
+                    pessoa ? esc(pessoa.code + " · " + pessoa.name) : '<span class="ghost">Sem vínculo</span>',
+                    total,
+                    nv,
+                    pessoa ? badge("Vinculado", "green") : badge("Sem vínculo", "orange"),
+                  ]);
+                })
+                .join(""),
+            )
+          : empty("Nenhum técnico no moviTec", "Cadastre os técnicos no MoviOne, em Técnicos de campo.")),
+    ) +
+    `<div class="mt">${card(
+      strip(
+        "Batidas do período",
+        `<select id="mtcFiltro" aria-label="Filtrar batidas">${opts(
+          [
+            { id: "", name: "Todas as batidas" },
+            { id: "new", name: "Novas" },
+            { id: "done", name: "Já importadas" },
+            { id: "duplicate", name: "Repetidas" },
+            { id: "error", name: "Com erro" },
+            { id: "link", name: "Sem vínculo" },
+          ],
+          mtc.filtro,
+        )}</select><select id="mtcTec" aria-label="Técnico">${opts(
+          [{ id: "", name: "Todos os técnicos" }, ...tecs.map((t) => ({ id: String(t.id), name: t.nome }))],
+          mtc.tec,
+        )}</select>` + (novas && !somenteLeitura ? btn("mtcImportar", "Importar " + novas + (novas === 1 ? " nova" : " novas"), "check", "primary") : ""),
+      ) + `<div id="mtcTabela">${mtcTabela(a)}</div>`,
+    )}</div>` +
+    '<p class="mt">A batida do moviTec não muda: ajustes, abonos e banco de horas são feitos na planilha, como nas outras marcações. Ao importar, cada batida vira uma marcação original com o número dela, e a selfie e o local aparecem em Tratar ponto.</p>'
+  );
+}
+function mtcSituacao(a, b) {
+  if (a.importadas.includes(b)) return { id: "done", html: badge("Importada", "blue") };
+  const it = a.porId.get(b.id);
+  if (!it) return { id: "error", html: badge("Não lida", "red") };
+  if (it.state === "new") return { id: "new", html: it.conflictMinute ? badge("Conferir dia", "orange") : badge("Nova", "green") };
+  if (it.state === "duplicate") return { id: "duplicate", html: badge("Repetida") };
+  if (it.msg === mtcSemVinculo) return { id: "link", html: badge("Sem vínculo", "orange") };
+  return { id: "error", html: badge(it.msg || "Erro", "red") };
+}
+function mtcLista(a) {
+  const tecs = new Map(mtc.dados.tecnicos.map((t) => [t.id, t]));
+  return mtc.dados.batidas
+    .filter((b) => !mtc.tec || String(b.tecnico_id) === mtc.tec)
+    .map((b) => ({ b, t: tecs.get(b.tecnico_id), s: mtcSituacao(a, b) }))
+    .filter((x) => !mtc.filtro || x.s.id === mtc.filtro)
+    .sort((x, y) => (y.b.data + y.b.hora).localeCompare(x.b.data + x.b.hora));
+}
+function mtcTabela(a) {
+  const lista = mtcLista(a);
+  if (!lista.length) return empty("Sem batidas neste filtro", "Escolha outro filtro ou outro período.");
+  if (mtc.offset >= lista.length) mtc.offset = 0;
+  return (
+    table(
+      ["Técnico", "Data", "Horário", "Local", "Selfie", "Hora de", "Resultado"],
+      lista
+        .slice(mtc.offset, mtc.offset + 40)
+        .map(({ b, t, s }) => {
+          const pessoa = mtcPessoa(b.tecnico_id);
+          return tr([
+            esc(t?.nome || "Técnico " + b.tecnico_id) + (pessoa ? `<br><small>${esc(pessoa.code + " · " + pessoa.name)}</small>` : ""),
+            fmt(b.data),
+            esc(b.hora),
+            esc(mtcMetros(b.precisao)) + " " + btn("mtcMapa:" + b.id, "Mapa", "map-pin", "link small"),
+            btn("mtcVer:" + b.id, "Ver", "camera", "link small"),
+            b.hora_origem === "servidor" ? "Servidor" : badge("Sem internet", "orange"),
+            s.html,
+          ]);
+        })
+        .join(""),
+    ) +
+    `<div class="row pad"><small>${mtc.offset + 1}–${Math.min(mtc.offset + 40, lista.length)} de ${lista.length}</small><div class="actions">${mtc.offset ? btn("mtcPagina:-40", "Anterior", "chevron-left") : ""}${mtc.offset + 40 < lista.length ? btn("mtcPagina:40", "Próxima", "chevron-right") : ""}</div></div>`
+  );
+}
+// Selfies: o MoviOne baixa da pasta privada e entrega aqui como imagem (até 12 por pedido).
+async function mtcFotos(ids) {
+  const faltam = [...new Set(ids)].filter((i) => mtcUuid.test(i) && (!mtc.fotos.has(i) || mtc.fotos.get(i).temp));
+  for (let i = 0; i < faltam.length; i += 12) {
+    const lote = faltam.slice(i, i + 12);
+    const r = await pedir({ tipo: "movitec-fotos", ids: lote }, 45000);
+    if (r.erro) {
+      for (const id of lote) mtc.fotos.set(id, { erro: String(r.erro), temp: true });
+      continue;
+    }
+    const vistos = new Set();
+    for (const x of Array.isArray(r.fotos) ? r.fotos : []) {
+      if (!x || !lote.includes(x.id)) continue;
+      vistos.add(x.id);
+      mtc.fotos.set(x.id, { ...x, foto: mtcFotoOk(x.foto) ? x.foto : null });
+    }
+    for (const id of lote) if (!vistos.has(id)) mtc.fotos.set(id, { erro: "Batida não encontrada no moviTec." });
+  }
+  while (mtc.fotos.size > 80) mtc.fotos.delete(mtc.fotos.keys().next().value);
+}
+function mtcVerCorpo(id) {
+  const x = mtc.fotos.get(id);
+  if (!x || (x.temp && !x.erro)) return `<div class="mtcFoto vazio">${ico("camera")}<span>Carregando a selfie…</span></div>`;
+  if (x.erro) return note(esc(x.erro), true) + `<div class="actions mt">${btn("mtcVer:" + id, "Tentar de novo", "refresh-cw")}</div>`;
+  const pessoa = mtcPessoa(x.tecnico_id),
+    dif = Number(x.relogio_dif_s) || 0;
+  return `<div class="mtcVerGrid"><div class="mtcFoto">${x.foto ? `<img src="${x.foto}" alt="Selfie da batida">` : `${ico("camera")}<span>Selfie indisponível</span>`}</div>
+ <div class="mtcInfo"><h3>${esc(x.tecnico_nome || "Técnico")}</h3>${pessoa ? `<p>${esc(pessoa.code + " · " + pessoa.name)}</p>` : `<p class="ghost">Sem funcionário vinculado</p>`}
+ <p class="mtcHora"><b>${fmt(x.data)} · ${esc(x.hora)}</b></p><p>${x.hora_origem === "servidor" ? badge("Hora do servidor", "green") : badge("Sem internet · hora do celular", "orange")}</p>
+ <dl><dt>Local</dt><dd>${esc(Number(x.lat).toFixed(6) + ", " + Number(x.lng).toFixed(6))}<br><small>Precisão de ${esc(mtcMetros(x.precisao).slice(1))}</small></dd>
+ <dt>GPS lido</dt><dd>${esc(mtcQuando(x.gps_em))}</dd>
+ <dt>Chegou ao servidor</dt><dd>${esc(mtcQuando(x.recebido_em))}</dd>
+ ${x.offline ? `<dt>Relógio do celular</dt><dd>${esc(mtcQuando(x.em_aparelho))}<br><small>${dif ? (dif > 0 ? "adiantado " : "atrasado ") + Math.abs(dif) + " s em relação ao servidor" : "igual ao do servidor"}</small></dd>` : ""}</dl>
+ <div class="actions">${btn("mtcMapa:" + id, "Abrir no mapa", "map-pin")}</div></div></div>`;
+}
+async function mtcVer(id) {
+  dialog("Batida do moviTec", `<div id="mtcVer">${mtcVerCorpo(id)}</div>`);
+  await mtcFotos([id]);
+  const box = $("#mtcVer");
+  if (box && modal.open) box.innerHTML = mtcVerCorpo(id);
+}
+// Tratar ponto: as selfies das batidas do moviTec daquele dia, ao lado dos originais.
+function mtcDia(d) {
+  const ids = c.original.filter((a) => a.person === p.id && a.d === d && a.mt).map((a) => a.mt);
+  const corpo = $("#modal .body");
+  if (!ids.length || !corpo) return;
+  const box = document.createElement("div");
+  box.className = "mtcDia";
+  box.innerHTML = `<h4>${ico("camera")}Selfies do moviTec</h4><div class="mtcThumbs">${ids.map(mtcMini).join("")}</div>`;
+  const nota = corpo.querySelector(".note");
+  if (nota) nota.after(box);
+  else corpo.prepend(box);
+  mtcFotos(ids).then(() => {
+    if (box.isConnected) box.querySelector(".mtcThumbs").innerHTML = ids.map(mtcMini).join("");
+  });
+}
+function mtcMini(id) {
+  const x = mtc.fotos.get(id),
+    ok = x && !x.erro;
+  return `<figure class="mtcMini">${ok && x.foto ? `<button type="button" class="mtcZoom" data-do="mtcZoom:${id}" aria-label="Ampliar selfie"><img src="${x.foto}" alt="Selfie das ${esc(x.hora)}"></button>` : `<span class="mtcVazio">${x ? (x.erro ? "Sem selfie" : "Selfie indisponível") : "Carregando…"}</span>`}
+ <figcaption><b>${ok ? esc(x.hora) : ""}</b>${ok ? `<small>${esc(mtcMetros(x.precisao))}${x.hora_origem === "servidor" ? "" : " · sem internet"}</small>` + btn("mtcMapa:" + id, "Mapa", "map-pin", "link small") : ""}</figcaption></figure>`;
+}
+function mtcSugestoes(tecs) {
+  const norm = (s) =>
+    String(s || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9 ]/g, " ")
+      .trim()
+      .split(/\s+/)
+      .filter((v) => v && !["da", "de", "do", "das", "dos", "e"].includes(v));
+  const ocupados = new Set(Object.values(mtcLinks()).map((l) => l.id)),
+    res = new Map();
+  for (const t of tecs) {
+    if (mtcLinks()["movitec:" + t.id]) continue;
+    const tn = norm(t.nome);
+    if (!tn.length) continue;
+    // mesmo nome, ou o nome mais curto (com 2 palavras ou mais) contido no mais longo, com o mesmo primeiro nome
+    const alvo = c.people.filter((x) => {
+      const pn = norm(x.name),
+        [curto, longo] = pn.length <= tn.length ? [pn, tn] : [tn, pn];
+      return (
+        pn.length &&
+        (pn.join(" ") === tn.join(" ") || (curto.length > 1 && pn[0] === tn[0] && curto.every((v) => longo.includes(v))))
+      );
+    });
+    if (alvo.length === 1 && !ocupados.has(alvo[0].id)) {
+      res.set(t.id, alvo[0].id);
+      ocupados.add(alvo[0].id);
+    }
+  }
+  return res;
+}
+function mtcVincular() {
+  const d = mtc.dados;
+  ensure(d, "Aguarde as batidas do moviTec carregarem.");
+  ensure(c.people.length, "Cadastre os funcionários antes de vincular os técnicos.");
+  const tecs = d.tecnicos.filter(
+    (t) => t.ativo || mtcLinks()["movitec:" + t.id] || d.batidas.some((b) => b.tecnico_id === t.id),
+  );
+  ensure(tecs.length, "Nenhum técnico no moviTec.");
+  const sug = mtcSugestoes(tecs),
+    pessoas = [...c.people].sort(byName).map((x) => ({ id: x.id, name: x.code + " · " + x.name }));
+  return dialog(
+    "Vincular técnicos do moviTec",
+    note(
+      "Escolha o funcionário do NexoPonto de cada técnico. O vínculo fica gravado em " +
+        esc(c.name) +
+        " e vale para as próximas importações. Sugestões pelo nome vêm marcadas; confira antes de salvar.",
+    ) +
+      tecs
+        .map((t, i) => {
+          const atual = mtcLinks()["movitec:" + t.id]?.id || "";
+          return sel(
+            esc(t.nome) + (t.ativo ? "" : " (inativo)") + (!atual && sug.has(t.id) ? " · sugestão pelo nome" : ""),
+            "t" + i,
+            pessoas,
+            atual || sug.get(t.id) || "",
+            "Sem vínculo",
+          );
+        })
+        .join(""),
+    async (f) => {
+      const novo = {},
+        usados = new Map();
+      const usar = (ref, pid, nome) => {
+        const x = get(c.people, pid);
+        ensure(x, "Funcionário não encontrado. Recarregue a página.");
+        ensure(
+          !usados.has(pid),
+          x.name + " ficou em dois técnicos (" + usados.get(pid) + " e " + nome + "). Cada funcionário só pode ter um técnico.",
+        );
+        usados.set(pid, nome);
+        novo[ref] = { id: pid, label: String(nome || "").slice(0, 120) };
+      };
+      tecs.forEach((t, i) => {
+        if (f["t" + i]) usar("movitec:" + t.id, f["t" + i], t.nome);
+      });
+      for (const [ref, l] of Object.entries(mtcLinks()))
+        if (!tecs.some((t) => "movitec:" + t.id === ref)) usar(ref, l.id, l.label);
+      ensure(JSON.stringify(novo) !== JSON.stringify(mtcLinks()), "Nenhum vínculo mudou.");
+      c.movitecLinks = novo;
+      await save("Vínculos do moviTec atualizados · " + Object.keys(novo).length + " técnico(s)");
+    },
+    "Salvar vínculos",
+  );
+}
+function mtcImportar() {
+  const a = mtcAnalise();
+  ensure(a && a.r.added.length, "Não há batidas novas para importar.");
+  const r = a.r,
+    offline = r.original.filter((x) => get(mtc.dados.batidas, x.mt)?.offline).length;
+  return dialog(
+    "Importar batidas do moviTec",
+    `<h3>${esc(c.name)} · ${r.employees} funcionário(s)</h3><p>${fmt(r.from)} a ${fmt(r.to)} · moviTec (selfie e localização)</p>` +
+      note(
+        `${r.added.length} batida(s) entram como marcações originais. Ficam de fora: ${r.skipped} repetida(s), ${a.erros.length} com erro e ${a.semVinculo.length} sem funcionário vinculado.`,
+      ) +
+      (offline ? note(`${offline} batida(s) foram feitas sem internet e usam a hora do celular corrigida pelo servidor.`, true) : "") +
+      (a.erros.length ? check("Revisei as batidas com erro e quero importar só as válidas.", "partial", false) : "") +
+      (c.demo ? note("Você está na empresa de demonstração. Use somente dados fictícios.", true) : ""),
+    async (f) => {
+      ensure(!a.erros.length || f.partial, "Confirme que revisou as batidas com erro.");
+      const atual = mtcAnalise();
+      ensure(
+        atual &&
+          atual.r.added.length === r.added.length &&
+          atual.r.added.every((x, i) => x.mt === r.added[i].mt),
+        "As batidas mudaram enquanto a janela estava aberta. Confira de novo.",
+      );
+      const batch = commitClock(c, atual.r, ["moviTec"], "moviTec · selfie e localização");
+      m = atual.r.to.slice(0, 7);
+      p = get(c.people, atual.r.original.find((x) => x.d === atual.r.to)?.person) || p;
+      mtc.filtro = "";
+      mtc.offset = 0;
+      await save(`Lote importado · ${batch.count} batida(s) do moviTec`);
+    },
+    "Importar batidas",
+  );
+}
+function mtcCsv() {
+  const a = mtcAnalise();
+  ensure(a, "Aguarde as batidas do moviTec carregarem.");
+  const tecs = new Map(mtc.dados.tecnicos.map((t) => [t.id, t]));
+  const nomes = { new: "Nova", done: "Importada", duplicate: "Repetida", link: "Sem vínculo" };
+  return csv("moviTec-" + mtc.de + "-a-" + mtc.ate, [
+    ["Técnico", "Matrícula", "Funcionário", "Data", "Hora", "Latitude", "Longitude", "Precisão (m)", "Hora de", "Diferença do relógio do celular (s)", "Situação", "Batida"],
+    ...[...mtc.dados.batidas]
+      .sort((x, y) => (x.data + x.hora).localeCompare(y.data + y.hora))
+      .map((b) => {
+        const pessoa = mtcPessoa(b.tecnico_id),
+          s = mtcSituacao(a, b),
+          it = a.porId.get(b.id);
+        return [
+          tecs.get(b.tecnico_id)?.nome || b.tecnico_id,
+          pessoa?.code,
+          pessoa?.name,
+          fmt(b.data),
+          b.hora,
+          b.lat,
+          b.lng,
+          b.precisao,
+          b.hora_origem === "servidor" ? "Servidor" : "Celular (sem internet)",
+          b.hora_origem === "servidor" ? "" : b.relogio_dif_s,
+          nomes[s.id] || it?.msg || "Erro",
+          b.id,
+        ];
+      }),
+  ]);
+}
+async function mtcAction(a, b, k) {
+  switch (a) {
+    case "mtcAtualizar":
+      mtc.erro = "";
+      return mtcCarregar();
+    case "mtcPeriodo":
+      return dialog(
+        "Período das batidas do moviTec",
+        note("Escolha até 4 meses. A data é a do dia da batida, no horário de Fortaleza.") +
+          grid(field("De", "from", mtc.de, "date", true) + field("Até", "to", mtc.ate, "date", true)),
+        (f) => {
+          ensure(validDate(f.from) && validDate(f.to), "Informe as duas datas.");
+          ensure(f.from <= f.to, "A data inicial deve ser anterior ou igual à final.");
+          ensure(days(f.from, f.to) <= 124, "Escolha um período de até 4 meses.");
+          Object.assign(mtc, { de: f.from, ate: f.to, offset: 0, dados: null });
+          modal.close();
+          return mtcCarregar();
+        },
+        "Aplicar",
+        btn("mtcPadrao", "Mês passado até hoje", "", "link"),
+      );
+    case "mtcPadrao":
+      Object.assign(mtc, mtcPeriodoPadrao(), { offset: 0, dados: null });
+      modal.close();
+      return mtcCarregar();
+    case "mtcVincular":
+      return mtcVincular();
+    case "mtcImportar":
+      return mtcImportar();
+    case "mtcCsv":
+      return mtcCsv();
+    case "mtcPagina":
+      mtc.offset = Math.max(0, mtc.offset + Number(b));
+      $("#mtcTabela").innerHTML = mtcTabela(mtcAnalise());
+      $("#mtcTabela").scrollIntoView();
+      return;
+    case "mtcVer":
+      if (mtc.fotos.get(b)?.erro) mtc.fotos.delete(b);
+      return mtcVer(b);
+    case "mtcZoom":
+      document.querySelector(`[data-do="mtcZoom:${b}"]`)?.closest(".mtcMini")?.classList.toggle("grande");
+      return;
+    case "mtcMapa": {
+      const x = mtc.fotos.get(b) || mtc.dados?.batidas.find((v) => v.id === b);
+      ensure(x && Number.isFinite(+x.lat) && Number.isFinite(+x.lng), "Local da batida indisponível.");
+      const r = await pedir({ tipo: "mapa", lat: +x.lat, lng: +x.lng }, 8000);
+      ensure(!r.erro, r.erro);
+      return;
+    }
+  }
+}
+document.addEventListener("change", (e) => {
+  const el = e.target;
+  if (page !== "import" || importType !== "movitec" || !["mtcFiltro", "mtcTec"].includes(el.id)) return;
+  mtc.filtro = $("#mtcFiltro").value;
+  mtc.tec = $("#mtcTec").value;
+  mtc.offset = 0;
+  $("#mtcTabela").innerHTML = mtcTabela(mtcAnalise());
+});
+// Ao abrir: conta as batidas novas para o menu; depois confere de 10 em 10 minutos.
+function mtcIniciar() {
+  mtcCarregar(true);
+  setInterval(() => {
+    if (!document.hidden && db && !locked && !mtc.carregando) mtcCarregar(true);
+  }, 600000);
+}
 
 start();
 </script>

@@ -429,6 +429,7 @@
           document.dispatchEvent(new Event('mousedown'));
           return;
         }
+        if (typeof data?.rid === 'string') return pedido(data);
         if (data?.tipo!=='salvar' || ctx.gravando) return;
         if (!editar || typeof data.texto !== 'string')
           return port1.postMessage({erro:'Seu acesso é de consulta.'});
@@ -456,6 +457,56 @@
           if (ativo===ctx) sair.disabled=false;
         }
       };
+      // Pedidos da área isolada (com rid): batidas e selfies do moviTec e o mapa.
+      // Quem consulta é esta página, com a sessão do usuário; a área isolada só recebe o resultado.
+      const responder = (rid, corpo) => { if (ativo === ctx) port1.postMessage({...corpo, rid}); };
+      const diaOk = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(Date.parse(v + 'T12:00:00Z'));
+      const idOk = v => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v);
+      const comoImagem = blob => new Promise((ok, falha) => {
+        const r = new FileReader();
+        r.onload = () => ok('data:image/jpeg;base64,' + String(r.result).split(',')[1]);
+        r.onerror = () => falha(r.error);
+        r.readAsDataURL(blob);
+      });
+      async function pedido(d) {
+        const rid = d.rid.slice(0, 40);
+        try {
+          if (d.tipo === 'mapa') {
+            const lat = Number(d.lat), lng = Number(d.lng);
+            if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180)
+              return responder(rid, {erro:'Local inválido.'});
+            window.open('https://www.google.com/maps/search/?api=1&query=' + lat.toFixed(6) + ',' + lng.toFixed(6), '_blank', 'noopener');
+            return responder(rid, {ok:true});
+          }
+          if (!await mesmaSessao(ctx)) return login();
+          if (d.tipo === 'movitec') {
+            if (!diaOk(d.de) || !diaOk(d.ate) || d.de > d.ate) return responder(rid, {erro:'Período inválido.'});
+            const {data, error} = await sb.rpc('ponto_movitec_batidas', {p_de:d.de, p_ate:d.ate});
+            if (error) throw error;
+            return responder(rid, {dados:data});
+          }
+          if (d.tipo === 'movitec-fotos') {
+            const ids = Array.isArray(d.ids) ? [...new Set(d.ids.filter(idOk))].slice(0, 12) : [];
+            if (!ids.length) return responder(rid, {fotos:[]});
+            const {data, error} = await sb.rpc('ponto_movitec_detalhes', {p_ids:ids});
+            if (error) throw error;
+            const fotos = await Promise.all((data || []).map(async b => {
+              let foto = null;
+              try {
+                const r = await sb.storage.from('ponto-selfies').download(b.selfie);
+                if (!r.error && r.data && r.data.size <= 1048576) foto = await comoImagem(r.data);
+              } catch {}
+              const {selfie, ...resto} = b;
+              return {...resto, foto};
+            }));
+            return responder(rid, {fotos});
+          }
+          responder(rid, {erro:'Pedido desconhecido.'});
+        } catch (e) {
+          responder(rid, {erro: e?.code === '42501' ? 'Seu acesso não inclui as batidas do moviTec.'
+            : e?.code === '22023' ? String(e.message || 'Pedido inválido.') : 'Não foi possível consultar o moviTec. Confira a conexão.'});
+        }
+      }
       frame.onload = () => {
         if (ctx!==ativo) return;
         frame.onload = null;
