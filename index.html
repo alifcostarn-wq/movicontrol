@@ -22,6 +22,16 @@
 <script src="/frota-charts.js" defer></script>
 <script src="/frota-pdf.js" defer></script>
 <script src="/frota.js" defer></script>
+<script src="/ponto.js" defer></script>
+<style>
+#page-ponto.active{position:fixed;inset:0;z-index:480;background:var(--surface);display:flex;flex-direction:column;padding:0;margin:0}
+#page-ponto .ponto-bar{display:flex;align-items:center;justify-content:space-between;padding:8px 16px;padding-top:max(8px,env(safe-area-inset-top));gap:12px;border-bottom:1px solid var(--border);font-size:13px}
+#ponto-status{color:var(--text2);text-align:right}
+#ponto-area{flex:1;min-height:0;display:grid;grid-template-rows:minmax(0,1fr)}
+#ponto-area iframe{display:block;width:100%;height:100%;border:0}
+#ponto-area p{align-self:center;text-align:center;padding:18px}
+html:has(#page-ponto.active),body:has(#page-ponto.active){overflow:hidden}
+</style>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 :root{
@@ -4110,6 +4120,10 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
       <span class="nav-label">Clientes</span>
     </button>
+      <button class="nav-item" data-page="ponto" data-tooltip="NexoPonto" onclick="navTo('ponto',this)">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>
+        <span class="nav-label">NexoPonto</span>
+      </button>
     <button class="nav-item" data-page="frota" data-tooltip="Controle de veículos" onclick="navTo('frota',this)">
       <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4 11 2-6h12l2 6M3 12l1-1h16l1 1v6H3zM5 18v2m14-2v2M6 14h2m8 0h2"/></svg>
       <span class="nav-label">Veículos</span>
@@ -5062,7 +5076,7 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
         <div class="modal-body" style="max-height:68vh;overflow:auto">
           <div id="mod-perfil-aviso" class="mod-aviso"></div>
           <div class="mod-modo">
-            <label><input type="radio" name="mod-modo" value="todas" onchange="modTrocarModo()"> <b>Todas as telas do perfil</b> <span>como sempre foi</span></label>
+            <label><input type="radio" name="mod-modo" value="todas" onchange="modTrocarModo()"> <b>Todas as telas do perfil</b> <span>NexoPonto exige seleção explícita</span></label>
             <label><input type="radio" name="mod-modo" value="escolher" onchange="modTrocarModo()"> <b>Escolher as telas</b> <span>só as marcadas aparecem no menu; as outras ficam fechadas</span></label>
           </div>
           <div id="mod-lista"></div>
@@ -6052,6 +6066,11 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
       <div id="if-conteudo"></div>
     </div>
 
+<div class="page" id="page-ponto">
+      <div class="ponto-bar"><button type="button" class="btn" id="ponto-voltar" onclick="hubAbrir()">← Menu MoviOne</button>
+        <span id="ponto-status" role="status"></span></div>
+      <div id="ponto-area"></div>
+    </div>
     <div class="page" id="page-frota"></div>
 
     <!-- ====== FORNECEDORES ====== -->
@@ -8303,6 +8322,7 @@ const PAGE_META={
   analises:{title:'Diagnóstico Financeiro',sub:'Saúde financeira e painel de endividamento'},
   metricas:{title:'Métricas recorrentes',sub:'Análises da base de contratos, lidas direto do IXC'},
   bancos:{title:'Contas Bancárias',sub:'Gestão de contas, extratos e transferências'},
+ponto:{title:'NexoPonto',sub:'Controle de ponto e jornadas'},
   frota:{title:'Controle de veículos',sub:'Abastecimentos, manutenções e despesas da frota'},
   plano:{title:'Plano de Contas',sub:'Estrutura hierárquica de contas'},
   usuarios:{title:'Usuários do Sistema',sub:'Gerenciar acessos e permissões'},
@@ -8369,6 +8389,7 @@ document.addEventListener('DOMContentLoaded', navInitAccordion);
 function navTo(page,btn){
   // tela não liberada para o usuário (Usuários › Módulos): fica onde está
   if(window._usuario && !podeTela(page)){ showToast('Seu usuário não tem acesso a esta tela.', true); return; }
+if(page!=='ponto') window.MoviPonto?.fechar();
   if(page!=='frota' && document.getElementById('page-frota').classList.contains('active')) window.Frota?.fechar();
   _celVisita++;
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
@@ -8413,6 +8434,7 @@ function navTo(page,btn){
   else tr.innerHTML=btnTema+btnOcultar;
   // Render da página
   const renders={metricas:renderMetricas,intel:renderIntel,painel:renderPainel,diario:renderDiario,fluxo:renderFluxo,contas:renderContas,tesouraria:renderTesouraria,caixa:renderCaixa,governanca:renderGovernanca,simulador:renderSimulador,planejamento:renderPlan,analises:renderAnalises,cobranca:renderCobrancaModulo,clientes:()=>renderCadastro('clientes'),fornecedores:()=>renderCadastro('fornecedores'),plano:renderPlano,bancos:renderBancos,usuarios:renderUsuarios,acessos:()=>acsAbrir('movione'),'cp-acessos':()=>acsAbrir('movitec'),'cp-registros':renderRegistros,'cp-tecnicos':renderTecnicos,'cp-estoque':renderEstoque,'cp-estoque-bi':()=>estBiAbrir(false),'cp-movimentacoes':renderMovimentacoes,'cp-requisicoes':cmpAbrirReqEstoque,compras:cmpAbrir,'modelos-doc':asnRenderModelosPagina,roteadores:()=>rotRenderPagina(false),config:renderConfig};
+if(page==='ponto') window.MoviPonto?.abrir();
   if(page==='frota'){
     if(window.Frota) window.Frota.abrir();
     else document.getElementById('page-frota').textContent='Não foi possível abrir a frota. Recarregue a página para tentar novamente.';
@@ -20016,7 +20038,7 @@ function temTelaFinanceira(u){
    gravações de quem só vê). Clientes, Campo e Documentos: trava só na tela.
    Tela por tela quem barra é a página; no banco a regra é por grupo (pode_modulo_editar):
    se TODAS as telas 💲 da pessoa forem "só ver", o banco recusa as alterações financeiras. */
-const TELAS_SO_VER = [...TELAS_FINANCEIRAS, 'cp-estoque', 'clientes', 'cp-registros', 'cp-tecnicos', 'cp-movimentacoes', 'modelos-doc', 'cobranca', 'metricas', 'frota'];
+const TELAS_SO_VER = [...TELAS_FINANCEIRAS, 'cp-estoque', 'clientes', 'cp-registros', 'cp-tecnicos', 'cp-movimentacoes', 'modelos-doc', 'cobranca', 'metricas', 'frota', 'ponto'];
 function podeEditarTela(page, u){
   u = u || window._usuario; if(!u) return false;
   if(u.perfil==='admin') return true;
@@ -20064,6 +20086,7 @@ const MODULOS_MOVIONE = [
   { g:'Análises',        telas:[['intel','Inteligência Financeira'],['cobranca','Cobrança'],['metricas','Métricas recorrentes'],['analises','Diagnóstico']] },
   { g:'Cadastros',       telas:[['clientes','Clientes'],['frota','Veículos'],['fornecedores','Fornecedores'],['bancos','Contas Bancárias'],['plano','Plano de Contas']] },
   { g:'Campo (moviTec)', telas:[['cp-registros','Assinaturas e fotos'],['cp-tecnicos','Técnicos'],['cp-estoque','Estoque (com painel e requisições)'],['cp-movimentacoes','Movimentações']] },
+{ g:'Pessoal',         telas:[['ponto','NexoPonto · todas as empresas (acesso explícito)']] },
   { g:'Outros',          telas:[['modelos-doc','Documentos']] },
 ];
 const MOD_TELAS = MODULOS_MOVIONE.flatMap(x=>x.telas.map(t=>t[0]));
@@ -20075,6 +20098,7 @@ function podeTela(page, u){
   if(!u) return false;
   if(u.perfil==='admin') return true;
   const p = modTela(page);
+if(p==='ponto') return ['operador','visualizador'].includes(u.perfil) && Array.isArray(u.modulos) && u.modulos.includes(p);
   if(p==='frota' && !['operador','visualizador'].includes(u.perfil)) return false;
   if(p==='roteadores') return !!u.roteadores;           // a chave própria
   if(!Array.isArray(u.modulos)) return true;             // padrão do perfil: como sempre foi
@@ -20303,6 +20327,7 @@ const HUB_VISTO_KEY='movi_hub_visto';
 let _hubCampoPronto=false;   // os chamados do campo já foram carregados
 
 const HUB_ICO={
+  ponto:'<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
   grade:'<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>',
   chat:'<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>',
   chave:'<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
@@ -20317,7 +20342,8 @@ const HUB_ICO={
    sessão é a mesma do MoviOne — o clique derrubaria o login daqui também.
    `abre`: página do MoviOne. `url`: outro sistema, numa aba própria. */
 const HUB_APPS=[
-  { id:'movione',    nome:'MoviOne',    desc:'Financeiro, cobrança, clientes e campo',     cor:'#5056E0', ico:'grade',    logo:'/movione-icon.svg', abre:'painel', pode:u=>!!primeiraTela(u) },
+  { id:'movione',    nome:'MoviOne',    desc:'Financeiro, cobrança, clientes e campo',     cor:'#5056E0', ico:'grade',    logo:'/movione-icon.svg', abre:'painel', pode:u=>MOD_TELAS.some(t=>t!=='ponto' && podeTela(t,u)) },
+{ id:'ponto',      nome:'NexoPonto', desc:'Importação do relógio, jornadas e banco de horas', cor:'#2466DF', ico:'ponto', abre:'ponto', pode:u=>podeTela('ponto',u), semSelo:true },
   { id:'movitalk',   nome:'MoviTalk',   desc:'Atendimento pelo WhatsApp',                  cor:'#00A859', ico:'chat',     logo:'/movitalk-icon.svg', url:'/atendimento.html', pode:u=>u.perfil==='admin'||u.atendimento },
   { id:'movitec',    nome:'moviTec',    desc:'Assinaturas, fotos, técnicos e estoque do campo',  cor:'#004E98', ico:'chave',    logo:'/movitec-icon.svg', abre:'cp-registros', pode:u=>!!primeiraTela(u,'cp-') },
   { id:'movifiber',  nome:'MoviFiber',  desc:'Projetos e viabilidade FTTH',                cor:'#3C9D23', ico:'antena',   logo:'/movifiber-icon.svg', url:'/movifiber.html', pode:u=>u.perfil==='admin'||u.movifiber, semSelo:true },
@@ -20422,6 +20448,7 @@ async function hubSeloMoviApp(){
 }
 
 function hubAbrir(){
+  window.MoviPonto?.fechar();
   const u=window._usuario;
   if(!u) return;
   const h=new Date().getHours();
@@ -20954,6 +20981,7 @@ function hbFluxo(el){
 
 async function fazerLogout(semConfirm){
   if(!semConfirm && !confirm('Deseja sair do sistema?'))return;
+  window.MoviPonto?.fechar();
   try{ if(_rtChannel){ sbClient.removeChannel(_rtChannel); _rtChannel=null; } }catch(e){}
   pararMonitorInatividade();
   await registrarAcesso('saida',true);
@@ -21105,7 +21133,7 @@ function abrirModulosUsuario(id){
   const lista = Array.isArray(u.modulos) ? u.modulos : null;
   document.querySelector(`input[name="mod-modo"][value="${lista?'escolher':'todas'}"]`).checked = true;
   // ao passar para "escolher", começa com tudo marcado (ou com a lista salva)
-  const marcadas = new Set(lista || MOD_TELAS);
+  const marcadas = new Set(lista || MOD_TELAS.filter(t=>t!=='ponto'));
   const soVer = new Set(lista && Array.isArray(u.modulos_ver) ? u.modulos_ver : []);
   document.getElementById('mod-lista').innerHTML = MODULOS_MOVIONE.map((grp,gi)=>`
     <div class="mod-grupo">
@@ -21497,6 +21525,7 @@ function renovarSessao(){
 }
 
 async function fazerLogoutInatividade(){
+  window.MoviPonto?.fechar();
   if(_inativSaindo) return;
   _inativSaindo = true;
   pararMonitorInatividade();
