@@ -14681,8 +14681,9 @@ function estornarLancamento(idx, id=null){
     lc[ip] = paiNovo;
 
     // O último pagamento mora no próprio título. Se ele já estava quitado, esse pagamento
-    // continua valendo: vira uma baixa parcial também (com a data, a conta e a conciliação
-    // dele). Sem isto, o dinheiro sumia do caixa quando o título reabria.
+    // continua valendo: vira uma baixa parcial também, com a data e a conta dele. Sem isto, o
+    // dinheiro sumia do caixa quando o título reabria. A conciliação com o extrato sai do
+    // título e se refaz na baixa (o código do extrato não pode estar em dois lançamentos).
     if(quitFinal > 0.005){
       lc.push({
         tipo:pai.tipo||(paiRec?'receber':'pagar'),
@@ -14694,7 +14695,6 @@ function estornarLancamento(idx, id=null){
         recebido:paiRec?quitFinal:0, pago:paiRec?0:quitFinal,
         valorLiquido:paiRec?quitFinal:-quitFinal,
         dataEfetivacao:pai.dataEfetivacao,
-        conciliado:pai.conciliado||false, conciliadoEm:pai.conciliadoEm||null, conciliadoPor:pai.conciliadoPor||null, conciliadoFitid:pai.conciliadoFitid||null,
         historico:(pai.historico?pai.historico+' — ':'')+`Baixa parcial ${brlTxt(quitFinal)} de ${brlTxt(totalTitulo)}`,
         lin:lc.length+10, parcialDe:pai.id,
       });
@@ -14715,7 +14715,8 @@ function estornarLancamento(idx, id=null){
     };
     sd('sf_lancamentos',lc);
     registrarAuditoria('estorno_baixa_parcial', isRec?'Contas a Receber':'Contas a Pagar', 'lancamentos', l.id,
-      `${brlTxt(valor)} devolvido ao título #${l.parcialDe} — em aberto ${brlTxt(abertoAtual)} → ${brlTxt(novoAberto)}`);
+      `${brlTxt(valor)} devolvido ao título #${l.parcialDe} — em aberto ${brlTxt(abertoAtual)} → ${brlTxt(novoAberto)}`
+      + (quitFinal > 0.005 ? ` (o último pagamento, de ${brlTxt(quitFinal)}, virou baixa parcial)` : ''));
     refreshFinanceiro();
     showToast(`↩ ${brlTxt(valor)} devolvido ao título #${l.parcialDe} — agora ${brlTxt(novoAberto)} em aberto.`);
     return;
@@ -29565,7 +29566,8 @@ function ixpRenderEnvio(){
       ? `<b>Modo ativo:</b> o que estiver pronto vai ao IXC sozinho, em até 2 minutos no horário comercial (segunda a sexta das 7h às 19h, sábado das 8h às 12h)${c.desde ? `, para o que foi lançado ou pago desde ${fmtData(String(c.desde).slice(0, 10))}` : ''}.
          O estorno não vai sozinho: espera o administrador em “Mandar ao IXC”.
          A atendente não precisa mais lançar no IXC o que lança aqui.`
-        + (c.partes ? '' : '<br><b>Ainda à mão no IXC:</b> pagamento em partes e conta paga com valor diferente do lançado. Dê a baixa aqui e lá; eles aparecem em “Para ajustar à mão no IXC” até a baixa entrar.')
+        + (c.partes && c.juros ? '' : `<br><b>Ainda à mão no IXC:</b> ${c.partes ? 'juros e multa. Lance lá; eles aparecem'
+            : `pagamento em partes, conta paga com valor diferente do lançado${c.juros ? '' : ', juros e multa'}. Faça aqui e lá; eles aparecem`} em “Para ajustar à mão no IXC” até resolver.`)
         + (c.em ? `<br>Último envio automático: ${_ixaHora(c.em)} · ${ixpEnvioResumo(c.resultado)}` : '')
     : modo === 'teste'
       ? `<b>Modo teste:</b> nada vai sozinho. ${ixpAdmin() ? 'Mande um título por vez em “Mandar ao IXC” e confira' : 'O administrador manda um título por vez em “Mandar ao IXC” e confere'} lá no IXC.
@@ -29629,6 +29631,7 @@ function ixpItemEnvio(i, e, envia){
     if(/parecido|dúvida/i.test(i.motivo || '')) b.push(`<button class="btn ixp-btn-p" onclick="ixpAba('titulos')">Ver as dúvidas</button>`);
   }
   if(pode && g === 'antigo') b.push(`<button class="btn ixp-btn-p" onclick="ixpAjustar(${lanc},{forcar:true},'mandar mesmo sendo de antes do início')">Mandar mesmo assim</button>`);
+  if(pode && op === 'criar' && g === 'manual') b.push(`<button class="btn ixp-btn-p" onclick="ixpAjustar(${lanc},{ignorar:true},'já lançado no IXC à mão')">Já lancei no IXC</button>`);
   if(pode && op === 'criar' && ['pronto', 'pendente', 'antigo', 'falhou'].includes(g)) b.push(`<button class="btn ixp-btn-p" onclick="ixpAjustar(${lanc},{ignorar:true},'não mandar ao IXC')">Não mandar</button>`);
   if(pode && op === 'repetida' && i.repetida) b.push(`<button class="btn ixp-btn-p" onclick="ixpDecidir(${Number(i.repetida)},[${lanc}],'nao_repetida')">Não é repetida</button>`);
   // (a baixa que a equipe faz à mão no IXC some da fila sozinha: não precisa de saída)

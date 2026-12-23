@@ -27,6 +27,9 @@ alter table public.ixc_sync_config add column if not exists pagar_envio_lote int
 -- pagamento em partes, conta que mudou de valor e estorno de uma parte: ligado, o MoviOne
 -- faz no IXC; desligado, a fila mostra como "à mão"
 alter table public.ixc_sync_config add column if not exists pagar_partes boolean not null default false;
+-- juros e multa que o MoviOne separa na hora de pagar: ligado, vão ao IXC como conta própria;
+-- desligado, a equipe lança lá (até 12/2026 iam dentro da baixa do título, à mão)
+alter table public.ixc_sync_config add column if not exists pagar_juros boolean not null default false;
 alter table public.ixc_sync_config add column if not exists pagar_envio_em timestamptz;
 alter table public.ixc_sync_config add column if not exists pagar_envio_resultado jsonb;
 
@@ -195,7 +198,7 @@ language sql stable security definer set search_path = public as $$
     -- sem início gravado (modo teste), vale o começo de hoje (horário de Fortaleza)
     select coalesce(c.pagar_desde, date '2026-01-01') as desde,
            coalesce(c.pagar_envio_desde, date_trunc('day', now() at time zone 'America/Fortaleza') at time zone 'America/Fortaleza') as inicio,
-           coalesce(c.pagar_envio_dias, 35) as dias, c.pagar_partes as partes,
+           coalesce(c.pagar_envio_dias, 35) as dias, c.pagar_partes as partes, c.pagar_juros as juros,
            (now() at time zone 'America/Fortaleza')::date as hoje
     from ixc_sync_config c where c.id = 1
   ),
@@ -214,14 +217,15 @@ language sql stable security definer set search_path = public as $$
                  case when l.status = 'Pago' then coalesce(l.pago, 0) else coalesce(l.a_pagar, 0) end + coalesce(fi.pago, 0)), 2) as valor,
            (l.deletado or coalesce(l.cancelado, false) or coalesce(l.status, '') = 'Cancelado') as fora,
            (l.rec_group_id is not null) as mensal,
-           l.deletado as apagado, coalesce(l.a_pagar, 0) as a_pagar, l.cancelado_em
+           l.deletado as apagado, coalesce(l.a_pagar, 0) as a_pagar, l.cancelado_em,
+           (coalesce(l.historico, '') ~* '^\s*(juros|multa)\s+ref') as acrescimo
     from lancamentos l
     left join filhos fi on fi.pai = l.id
     cross join cfg
     where public.ixc_pagar_pode_ler()
       and l.tipo = 'pagar' and l.parcial_de is null and l.data >= cfg.desde
       -- juros e multa que o MoviOne separa na hora de pagar: na baixa à mão iam junto do
-      -- título no IXC; com a baixa mandada daqui, vão como conta própria
+      -- título no IXC; com a baixa mandada daqui, são lançados à parte (ver pagar_juros)
       and (coalesce(l.historico, '') !~* '^\s*(juros|multa)\s+ref' or l.created_at >= cfg.inicio)
       -- a parte paga (parcial_de) é procurada pelo título dela
       and (p_lancamento is null or l.id = coalesce((select x.parcial_de from lancamentos x where x.id = p_lancamento), p_lancamento))
@@ -496,6 +500,7 @@ language sql stable security definer set search_path = public as $$
     select b.*, 'criar'::text as op,
       case when b.ignorar then 'ignorado'
            when b.ixc_criado is not null then 'manual'
+           when b.acrescimo and not cfg.juros then 'manual'
            when b.em_duvida then 'pendente'
            when not b.novo and not b.forcar then 'antigo'
            when pa.id is not null then 'pendente'
@@ -503,6 +508,7 @@ language sql stable security definer set search_path = public as $$
            else 'pronto' end as grp,
       case when b.ignorar then 'marcado para não mandar ao IXC'
            when b.ixc_criado is not null then 'já criado no IXC pelo MoviOne, mas sem vínculo: confira'
+           when b.acrescimo and not cfg.juros then 'juros ou multa do pagamento: ainda não vai sozinho. Lance no IXC e marque “Já lancei no IXC”'
            when b.em_duvida then 'há um título parecido no IXC: resolva a dúvida na aba Títulos do mês'
            when not b.novo and not b.forcar then 'lançado antes do início do envio'
            when pa.id is not null then 'parece a conta #' || pa.id || ' do IXC ('
@@ -516,6 +522,7 @@ language sql stable security definer set search_path = public as $$
            else case when b.status = 'Pago' then 'cria e já dá a baixa' else null end end as mot,
       false as da_parte
     from b
+    cross join cfg
     left join parece on parece.lanc_id = b.id
     left join ixc_apagar pa on pa.id = parece.ixc_id
     where b.ixc_apagar_id is null and not b.fora and b.valor > 0 and (b.no_prazo or b.forcar)
@@ -719,7 +726,7 @@ begin
   )
   select jsonb_build_object(
     'config', (select jsonb_build_object('modo', c.pagar_modo, 'desde', c.pagar_envio_desde, 'dias', c.pagar_envio_dias,
-                 'lote', c.pagar_envio_lote, 'em', c.pagar_envio_em, 'resultado', c.pagar_envio_resultado, 'partes', c.pagar_partes)
+                 'lote', c.pagar_envio_lote, 'em', c.pagar_envio_em, 'resultado', c.pagar_envio_resultado, 'partes', c.pagar_partes, 'juros', c.pagar_juros)
                from ixc_sync_config c where c.id = 1),
     'pode_editar', public.ixc_pagar_pode_editar(),
     'itens', coalesce((

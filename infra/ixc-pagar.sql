@@ -190,7 +190,7 @@ language sql stable set search_path = public as $$
     and coalesce(l.status, '') <> 'Cancelado' and not coalesce(l.cancelado, false)
     and l.data >= p_desde
     -- juros e multa separados na hora de pagar: antes do envio automático iam dentro da baixa
-    -- à mão no IXC (não são título); desde o início dele, cada um é uma conta lá
+    -- à mão no IXC (não são título); desde o início dele, contam como título (podem ter par lá)
     and (coalesce(l.historico, '') !~* '^\s*(juros|multa)\s+ref'
          or l.created_at >= (select c.pagar_envio_desde from ixc_sync_config c where c.id = 1))
 $$;

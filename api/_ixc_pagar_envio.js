@@ -142,7 +142,7 @@ export async function procurarPelaMarca(io, lancId) {
    cheio. Sem o histórico (traz o nome de quem recebeu). */
 async function baixasDoTitulo(io, id) {
   const v = await io.ixcListar('fn_apagar_baixas', { qtype: 'fn_movim_finan.id_pagar', query: String(id), oper: '=', sortname: 'fn_movim_finan.id', sortorder: 'asc' },
-    { paginas: 1, rp: 50 });
+    { paginas: 5, rp: 200 });                             // duas linhas por pagamento: o título pago em muitas partes passa de 50
   return ((v && v.registros) || []).filter(b => String(b.id_pagar) === String(id)).map(linhaBaixa);
 }
 const linhaBaixa = b => ({
