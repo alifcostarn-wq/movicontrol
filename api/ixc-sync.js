@@ -31,6 +31,7 @@ import { sondarIxc } from './_ixc_sondagem.js';
 import { lerFaturasAbertas } from './_ixc_faturas.js';
 import { sincronizarPagar } from './_ixc_pagar.js';
 import { enviarUm, rodarEnvioPagar, diaFortaleza, OPERACOES_SOZINHAS } from './_ixc_pagar_envio.js';
+import { rodarTestePagar } from './_ixc_pagar_teste.js';          // temporário: teste do pagamento em partes (12/2026)
 import { copiarRedeFibra } from './_ixc_fibra.js';
 import { copiarEstoqueDoIxc, resolverComodatosIxc } from './_ixc_estoque.js';
 import { reconciliarFibra, processarVinculosFibra } from './_ixc_fibra_sinc.js';
@@ -830,11 +831,17 @@ async function handler(req, res) {
   const acao = String(b.acao || '');
   try {
     // ---- o agendador do banco: sem pessoa, com o token da tabela ----
-    if (acao === 'rodar' || acao === 'os') {
+    if (acao === 'rodar' || acao === 'os' || acao === 'pagar.teste') {
       let cfg = null;
       try { cfg = await lerConfig(); } catch { cfg = null; }
       if (!cfg || !tokenConfere(req.headers['x-sync-token'], cfg.token)) return res.status(401).json({ erro: 'token do agendador inválido' });
       if (acao === 'os') return res.status(200).json(await rodarOs(cfg, Date.now() + 50e3));
+      // temporário: teste do pagamento em partes no IXC, disparado do banco
+      if (acao === 'pagar.teste') {
+        const prazo = Date.now() + 50e3;
+        return res.status(200).json(await rodarTestePagar({ passo: String(b.passo || ''), io: ioPagar(prazo), prazo, pegarTrava: () => pegarTravaPagar(Date.now()),
+          soltarTrava: () => sb('ixc_sync_config?id=eq.1', { method: 'PATCH', prefer: 'return=minimal', body: { pagar_rodando_desde: null } }) }));
+      }
       return res.status(200).json(await rodar(cfg));
     }
 
