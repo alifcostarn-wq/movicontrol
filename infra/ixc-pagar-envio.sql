@@ -202,7 +202,8 @@ language sql stable security definer set search_path = public as $$
            round(coalesce(nullif(l.valor_total_titulo, 0),
                  case when l.status = 'Pago' then coalesce(l.pago, 0) else coalesce(l.a_pagar, 0) end + coalesce(fi.pago, 0)), 2) as valor,
            (coalesce(l.parcial, false) or fi.pai is not null) as parcial,
-           (l.deletado or coalesce(l.cancelado, false) or coalesce(l.status, '') = 'Cancelado') as fora
+           (l.deletado or coalesce(l.cancelado, false) or coalesce(l.status, '') = 'Cancelado') as fora,
+           (l.rec_group_id is not null) as mensal
     from lancamentos l
     left join filhos fi on fi.pai = l.id
     cross join cfg
@@ -239,10 +240,13 @@ language sql stable security definer set search_path = public as $$
   ),
   cand as (select distinct c.lanc_id from cfg, public.ixc_pagar_candidatos(cfg.desde) c),
   par as (
-    select l.plano, a.ixc_conta_id, a.ixc_fornecedor_id, a.tipo_pagamento
+    select l.plano, l.historico, (l.rec_group_id is not null) as mensal, coalesce(cb.tipo_conta = 'C', false) as do_caixa,
+           a.ixc_conta_id, a.ixc_fornecedor_id, nullif(btrim(a.tipo_pagamento), '') as tipo_pagamento, a.data_vencimento
     from ixc_apagar_vinculos vv
     join lancamentos l on l.id = vv.lancamento_id
     join ixc_apagar a on a.id = vv.ixc_apagar_id
+    left join ixc_depara_contas dc on dc.banco_id = l.conta_id
+    left join ixc_contas_bancarias cb on cb.id = dc.ixc_contas_id
     where vv.situacao = 'confirmado' and l.plano is not null
   ),
   sg_conta as (
@@ -255,10 +259,14 @@ language sql stable security definer set search_path = public as $$
       select p.plano, p.ixc_fornecedor_id, count(*) as n from par p where p.ixc_fornecedor_id is not null group by 1, 2) x
     order by x.plano, x.n desc, x.ixc_fornecedor_id
   ),
+  -- a forma de pagamento mais usada do plano, fora o que saiu do caixa (que é dinheiro): uma
+  -- para a conta mensal, outra para a avulsa (o link é boleto; o avulso do mesmo plano, cartão)
   sg_tipo as (
-    select distinct on (x.plano) x.plano, x.tipo_pagamento from (
-      select p.plano, p.tipo_pagamento, count(*) as n from par p where coalesce(p.tipo_pagamento, '') <> '' group by 1, 2) x
-    order by x.plano, x.n desc, x.tipo_pagamento
+    select x.plano, (array_agg(x.tipo_pagamento order by x.n_mensal desc, x.n desc, x.tipo_pagamento))[1] as mensal,
+           (array_agg(x.tipo_pagamento order by x.n - x.n_mensal desc, x.n desc, x.tipo_pagamento))[1] as avulsa
+    from (select p.plano, p.tipo_pagamento, count(*) as n, count(*) filter (where p.mensal) as n_mensal
+          from par p where p.tipo_pagamento is not null and not p.do_caixa group by 1, 2) x
+    group by x.plano
   ),
   b as (
     select t.*, v.ixc_apagar_id, v.tipo as vinc_tipo, v.n_no_ixc,
@@ -271,7 +279,8 @@ language sql stable security definer set search_path = public as $$
            coalesce(dp.varios_fornecedores, false) as varios,
            sc.ixc_conta_id as sg_conta, sf.ixc_fornecedor_id as sg_forn,
            cb.id_planejamento as razao, (cb.tipo_conta = 'C') as caixa,
-           coalesce(nullif(aj.tipo_pagamento, ''), st.tipo_pagamento, case when cb.tipo_conta = 'C' then 'Dinheiro' else 'Transferencia' end) as tipo_pag,
+           nullif(aj.tipo_pagamento, '') as tipo_escolhido,
+           case when cb.tipo_conta = 'C' then 'Dinheiro' else coalesce(case when t.mensal then st.mensal else st.avulsa end, 'Transferencia') end as tipo_pag,
            env.ixc_criado, env.baixou_em, env.estornou_em, ub.baixa_ixc,
            -- a baixa do MoviOne segue valendo no IXC (nenhum estorno nosso depois dela)
            (env.baixou_em is not null and (env.estornou_em is null or env.estornou_em < env.baixou_em)) as baixa_viva,
@@ -302,17 +311,43 @@ language sql stable security definer set search_path = public as $$
     left join ub on ub.lancamento_id = t.id
     left join cand on cand.lanc_id = t.id
   ),
-  -- a mesma conta já no IXC com outro valor: só para os títulos que iriam para lá agora
-  -- (lista vazia, e não nula: nula quer dizer todos os títulos)
+  -- os títulos que iriam para o IXC agora
+  vao as (
+    select b.id, b.data, b.valor, b.plano, b.mensal, b.historico, coalesce(b.caixa, false) as do_caixa, b.tipo_escolhido
+    from b
+    where b.ixc_apagar_id is null and not b.fora and b.valor > 0 and not b.ignorar
+      and (b.novo or b.forcar) and (b.no_prazo or b.forcar)
+  ),
+  -- a mesma conta já no IXC com outro valor (lista vazia, e não nula: nula quer dizer todos)
   parece as (
     select distinct on (p.lanc_id) p.lanc_id, p.ixc_id
-    from public.ixc_pagar_parecidos((select desde from cfg), coalesce((
-           select array_agg(b.id) from b
-           where b.ixc_apagar_id is null and not b.fora and b.valor > 0 and not b.ignorar
-             and (b.novo or b.forcar) and (b.no_prazo or b.forcar)), '{}'::bigint[])) p
-    join b on b.id = p.lanc_id
+    from public.ixc_pagar_parecidos((select desde from cfg), coalesce((select array_agg(vao.id) from vao), '{}'::bigint[])) p
+    join vao on vao.id = p.lanc_id
     join ixc_apagar a on a.id = p.ixc_id
-    order by p.lanc_id, public.ixc_pagar_parecido_ordem(b.data, a.data_vencimento, p.nota, b.valor, a.valor), p.ixc_id
+    order by p.lanc_id, public.ixc_pagar_parecido_ordem(vao.data, a.data_vencimento, p.nota, vao.valor, a.valor), p.ixc_id
+  ),
+  -- a forma de pagamento das contas de mesmo nome que a equipe já lançou no IXC (mensal com
+  -- mensal, avulsa com avulsa). Acerta 95% das contas de setembro/2026 em diante; só pelo plano eram 82%
+  vao_nome as materialized (
+    select vao.id, vao.plano, vao.mensal,
+           case when cardinality(public.ixc_pagar_palavras(vao.historico)) > 0 then public.ixc_pagar_palavras(vao.historico)
+                else public.ixc_pagar_palavras(vao.plano) end as w
+    from vao where not vao.do_caixa and vao.tipo_escolhido is null
+  ),
+  par_nome as materialized (
+    select p.plano, p.mensal, p.tipo_pagamento, p.data_vencimento,
+           case when cardinality(public.ixc_pagar_palavras(p.historico)) > 0 then public.ixc_pagar_palavras(p.historico)
+                else public.ixc_pagar_palavras(p.plano) end as w
+    from par p
+    where p.tipo_pagamento is not null and not p.do_caixa and p.plano in (select vn.plano from vao_nome vn)
+  ),
+  tipo_nome as (
+    select distinct on (z.id) z.id, z.tipo_pagamento from (
+      select vn.id, pn.tipo_pagamento, count(*) as n, max(pn.data_vencimento) as ult
+      from vao_nome vn
+      join par_nome pn on pn.plano = vn.plano and pn.mensal = vn.mensal and public.ixc_pagar_semelhanca(vn.w, pn.w) >= 0.66
+      group by 1, 2) z
+    order by z.id, z.n desc, z.ult desc, z.tipo_pagamento
   ),
   ops as (
     -- criar: sem par no IXC
@@ -407,9 +442,10 @@ language sql stable security definer set search_path = public as $$
          o.data, o.status, o.valor, o.pago, o.data_efetivacao, o.plano, o.historico,
          o.conta_id, o.created_at,
          o.forn, o.conta, o.contas, o.razao, coalesce(o.caixa, false),
-         o.tipo_pag, o.sg_conta, o.sg_forn, o.varios,
+         coalesce(o.tipo_escolhido, tn.tipo_pagamento, o.tipo_pag), o.sg_conta, o.sg_forn, o.varios,
          o.a_status, o.a_valor, o.a_aberto, o.a_venc
   from ops o
+  left join tipo_nome tn on tn.id = o.id
   order by case o.grp when 'pronto' then 1 when 'pendente' then 2 when 'manual' then 3 when 'antigo' then 4 else 5 end,
            o.data, o.id
 $$;
