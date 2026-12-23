@@ -25,9 +25,10 @@ export const PASSOS = [
   { nome: 'criar', op: 'criar', valor: 1, dias: 7, espera: ['A', 1, 1, 0, 2] },
   { nome: 'mudar valor e vencimento', op: 'editar', valor: 1.2, dias: 8, espera: ['A', 1.2, 1.2, 0, 2] },
   { nome: 'pagar a 1ª parte', op: 'baixar', lanc: PARTE1, valor: 1.2, dias: 8, pago: 0.3, espera: ['P', 1.2, 0.9, 0.3, 4] },
-  { nome: 'mudar valor com parte paga', op: 'editar', valor: 1.5, dias: 8, espera: ['P', 1.5, 1.2, 0.3, 4] },
-  { nome: 'pagar a 2ª parte', op: 'baixar', lanc: PARTE2, valor: 1.5, dias: 8, pago: 0.4, espera: ['P', 1.5, 0.8, 0.7, 6] },
-  { nome: 'último pagamento, com outro valor', op: 'baixar', fecha: true, valor: 1.2, dias: 8, pago: 0.5, espera: ['F', 1.2, 0, 1.2, 8] },
+  // o IXC recusou em 23/12 (título 9480): "Parcela já está paga ou cancelada!". O passo fica só como registro
+  { nome: 'mudar valor com parte paga', recusado: true },
+  { nome: 'pagar a 2ª parte', op: 'baixar', lanc: PARTE2, valor: 1.2, dias: 8, pago: 0.4, espera: ['P', 1.2, 0.5, 0.7, 6] },
+  { nome: 'último pagamento', op: 'baixar', fecha: true, valor: 1.2, dias: 8, pago: 0.5, espera: ['F', 1.2, 0, 1.2, 8] },
   { nome: 'estornar o último', op: 'estornar', dias: 8, espera: ['P', 1.2, 0.5, 0.7, 6] },
   { nome: 'estornar a 1ª parte', op: 'estornar', lanc: PARTE1, dias: 8, espera: ['P', 1.2, 0.8, 0.4, 4] },
   { nome: 'estornar a 2ª parte', op: 'estornar', lanc: PARTE2, dias: 8, espera: ['A', 1.2, 1.2, 0, 2] },
@@ -85,10 +86,13 @@ export async function cicloPartes(io, e, { agora = new Date(), ate, salvar }) {
   e.passos = e.passos || []; e.dia = e.dia || diaFortaleza(agora); e.inicio = e.inicio || agora.toISOString(); delete e.falta;
   const b = bancada(io, e, agora, ate);
   const parar = async motivo => { e.fim = 'parou'; e.motivo = motivo; await salvar(e); return e; };
+  // continua o ciclo que parou só porque o IXC não deixa mudar o valor de título com parte paga
+  if (e.fim === 'parou' && e.passos.length === 4 && /Parcela já está paga/.test(e.motivo || '')) { delete e.fim; e.regra_do_ixc = e.motivo; delete e.motivo; await salvar(e); }
   if (e.fim) return e;
   if (e.em_andamento) return parar(`o passo "${e.em_andamento}" não terminou na vez anterior: conferir no IXC antes de qualquer coisa`);
   let atual = e.titulo ? await ler(io, e.titulo) : { reg: null, linhas: [] };
   for (const p of PASSOS.slice(e.passos.length)) {
+    if (p.recusado) { e.passos.push({ passo: p.nome, ok: true, motivo: 'pulado: o IXC não deixa' }); continue; }
     if (ate - Date.now() < RESERVA_MS) { e.falta = p.nome; await salvar(e); return e; }
     e.em_andamento = p.nome; await salvar(e);
     const antes = atual.reg, jaTinha = b.envios.length;

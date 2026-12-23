@@ -15,7 +15,8 @@
 //  * baixar   POST botao_pagar_26409 (baixa manual; valores com vírgula; o
 //             id_conta é a conta do razão da conta de pagamento). O título pago
 //             em partes vai um pagamento por vez, do mais antigo para o mais novo;
-//             se o valor pago não é o do título no IXC, o valor é acertado antes.
+//             se o valor do título lá não é o daqui, ele é acertado antes da primeira
+//             baixa (depois dela o IXC não deixa: provado em 23/12/2026).
 //  * editar   PUT fn_apagar/{id}: o valor ou o vencimento mudou no MoviOne.
 //             (partes, acerto de valor e editar: só com ixc_sync_config.pagar_partes)
 //  * estornar desfaz no IXC a baixa que o MoviOne fez (pela linha do pagamento).
@@ -326,9 +327,13 @@ async function baixarNoIxc(io, it, ctx) {
     await espelhar(io, antes, ctx.agora);
     return falhou('o título mudou no IXC desde a última leitura (já pago ou com outro valor em aberto): nada foi enviado');
   }
-  // o valor do título no IXC tem de comportar o pagamento: no último, o título vale o que foi
-  // pago ao todo; na parte que cobre tudo o que está em aberto lá, vale o valor que tem aqui
-  const alvo = fecha ? centavos(num(antes.valor_total_pago) + pago) : pago > num(antes.valor_aberto) - 0.005 ? centavos(it.valor) : null;
+  // o valor do título no IXC tem de ser o daqui: na baixa de uma vez, o que foi pago; na
+  // primeira parte, o valor do título. Com parte já paga, o IXC não deixa mais mudar
+  const semParte = num(antes.valor_total_pago) <= 0.01;
+  if (!semParte && (fecha ? !iguais(pago, antes.valor_aberto) : pago > num(antes.valor_aberto) - 0.005)) {
+    return falhou(`no IXC está em aberto ${emReais(antes.valor_aberto)}, e ele não deixa mudar o valor de título já pago em parte: dê esta baixa lá`, { parar: true });
+  }
+  const alvo = !semParte ? null : fecha ? pago : centavos(it.valor);
   let acerto = null;
   if (!ctx.partes && (!fecha || (alvo != null && !iguais(alvo, antes.valor)))) return falhou('pagamento em partes ou com outro valor ainda está desligado: dê a baixa no IXC', { nao_foi: true });
   if (alvo != null && !iguais(alvo, antes.valor)) {
@@ -493,20 +498,21 @@ async function cancelarNoIxc(io, it, ctx) {
 }
 
 /* O valor ou o vencimento mudou no MoviOne depois de criado no IXC. Só no título que o
-   MoviOne criou (a marca na observação): o que a equipe lançou lá à mão não se mexe. */
+   MoviOne criou (a marca na observação) e que ainda não tem parte paga (o IXC recusa:
+   "Parcela já está paga ou cancelada!"). O que a equipe lançou lá à mão não se mexe. */
 async function editarNoIxc(io, it, ctx) {
   const base = { lancamento_id: it.lancamento_id, ixc_apagar_id: it.ixc_apagar_id, modo: ctx.modo, feito_por: ctx.quem };
   const falhou = async (erro, resposta, extra = {}) => { await registrar(io, { ...base, operacao: 'editar', situacao: 'erro', ...(resposta ? { resposta } : {}), erro, ...extra }); return { ok: false, erro }; };
   if (!ctx.partes) return falhou('a mudança de valor ou vencimento ainda está desligada: ajuste no IXC', { nao_foi: true });
   const antes = await lerTituloIxc(io, it.ixc_apagar_id);
   if (!antes) return falhou('o título não foi achado no IXC');
-  const vencIxc = String(antes.data_vencimento || '').slice(0, 10), valor = centavos(it.valor), pago = num(antes.valor_total_pago);
+  const vencIxc = String(antes.data_vencimento || '').slice(0, 10), valor = centavos(it.valor);
   if (!String(antes.obs || '').includes(marcaMoviOne(it.lancamento_id))) return falhou('o título no IXC não tem a marca do MoviOne: ajuste lá', { parar: true });
-  if (!['A', 'P'].includes(codigoStatus(antes.status)) || !iguais(antes.valor, it.ixc_valor ?? antes.valor) || (it.ixc_vencimento && it.ixc_vencimento !== vencIxc)) {
+  if (codigoStatus(antes.status) !== 'A' || !iguais(antes.valor, it.ixc_valor ?? antes.valor) || (it.ixc_vencimento && it.ixc_vencimento !== vencIxc)) {
     await espelhar(io, antes, ctx.agora);
     return falhou('o título mudou no IXC desde a última leitura: nada foi enviado');
   }
-  if (valor <= pago + 0.005) return falhou(`o valor novo (${emReais(valor)}) não passa do que já está pago no IXC (${emReais(pago)}): ajuste lá`, { parar: true });
+  if (valor < 0.01) return falhou('o valor novo é zero: ajuste no IXC', { parar: true });
   const pedido = { valor: valorPonto(valor), data_vencimento: dataBr(it.data) };
   const m = await mudarTitulo(io, antes, { valor, vencimento: it.data }, ctx);
   if (!m.ok) return falhou(m.erro, m.resposta, { pedido });
@@ -539,7 +545,9 @@ export async function enviarUm(io, { lancamento_id, operacao }, ctx) {
 export async function rodarEnvioPagar(io, { modo, partes = false, lote = 10, ate, agora = new Date(), quem = 'automático' }) {
   const ini = Date.now();
   const itens = await io.sbRpc('ixc_pagar_envio_itens?grupo=eq.pronto', {});
-  const prontos = (Array.isArray(itens) ? itens : []).filter(x => x.grupo === 'pronto' && OPERACOES_SOZINHAS.includes(x.operacao));
+  // a mudança de valor ou vencimento vai na frente: depois da primeira parte paga, o IXC não deixa mais
+  const prontos = (Array.isArray(itens) ? itens : []).filter(x => x.grupo === 'pronto' && OPERACOES_SOZINHAS.includes(x.operacao))
+    .sort((a, b) => (b.operacao === 'editar') - (a.operacao === 'editar'));
   const res = { ok: true, em: agora.toISOString(), prontos: prontos.length, enviados: 0, erros: 0, ficou_para_depois: 0, detalhes: [] };
   const ctx = { modo, partes, quem, agora, ate }, mexidos = new Set();
   const contar = (it, r) => {

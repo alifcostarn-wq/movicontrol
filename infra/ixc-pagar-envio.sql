@@ -538,6 +538,9 @@ language sql stable security definer set search_path = public as $$
            when b.a_status = 'F' or not s.bate or s.n_antigos > 0 then 'manual'
            when not cfg.partes and (s.em_partes or not vz.ultimo) then 'manual'
            when not cfg.partes and abs(vz.pago - b.a_aberto) > 0.01 then 'manual'
+           -- o IXC só deixa mudar o valor do título antes da primeira parte paga
+           when b.a_pago > 0.01 and vz.ultimo and abs(vz.pago - b.a_aberto) > 0.01 then 'manual'
+           when b.a_pago > 0.01 and not vz.ultimo and vz.pago > b.a_aberto - 0.005 then 'manual'
            when vz.contas is null or vz.razao is null then 'pendente'
            else 'pronto' end,
       case when b.ignorar then 'marcado para não mandar ao IXC'
@@ -550,13 +553,18 @@ language sql stable security definer set search_path = public as $$
            when not cfg.partes and (s.em_partes or not vz.ultimo) then 'baixa parcial: dê a baixa no IXC'
              || case when s.n_falta > 1 then ' (são ' || s.n_falta || ' pagamentos deste título)' else '' end
            when not cfg.partes and abs(vz.pago - b.a_aberto) > 0.01 then 'valor pago diferente do aberto no IXC: dê a baixa no IXC'
+           when b.a_pago > 0.01 and vz.ultimo and abs(vz.pago - b.a_aberto) > 0.01
+             then 'o valor mudou depois de pago em parte, e o IXC não deixa mudar: dê esta baixa lá, com ' || case when vz.pago > b.a_aberto then 'acréscimo' else 'desconto' end
+                  || ' de ' || public.ixc_pagar_rs(abs(vz.pago - b.a_aberto))
+           when b.a_pago > 0.01 and not vz.ultimo and vz.pago > b.a_aberto - 0.005
+             then 'esta parte passa do que está em aberto no IXC (' || public.ixc_pagar_rs(b.a_aberto) || '), e o IXC não deixa mudar o valor de título já pago em parte: confira e dê a baixa lá'
            when vz.contas is null then 'banco sem par no IXC (aba Contas bancárias)'
            when vz.razao is null then 'a conta do IXC ainda não tem a conta do razão: aguarde a próxima leitura'
            else nullif(concat_ws(' · ',
              case when not vz.ultimo then 'parte do título #' || b.id end,
-             case when (vz.ultimo and abs(b.a_pago + vz.pago - b.a_valor) > 0.01) or (not vz.ultimo and vz.pago > b.a_aberto - 0.005)
+             case when b.a_pago <= 0.01 and abs(case when vz.ultimo then vz.pago else b.valor end - b.a_valor) > 0.01
                   then 'antes, o valor no IXC passa de ' || public.ixc_pagar_rs(b.a_valor) || ' para '
-                       || public.ixc_pagar_rs(case when vz.ultimo then b.a_pago + vz.pago else b.valor end) end,
+                       || public.ixc_pagar_rs(case when vz.ultimo then vz.pago else b.valor end) end,
              case when s.n_falta > 1 then 'depois ' || case when s.n_falta = 2 then 'vai mais 1 pagamento' else 'vão mais ' || (s.n_falta - 1) || ' pagamentos' end || ' deste título' end), '') end,
       false
     from b
@@ -650,8 +658,9 @@ language sql stable security definer set search_path = public as $$
       and b.cancelado_em >= cfg.inicio
       and not exists (select 1 from soma s where s.titulo = b.id and s.pago_aqui - b.a_pago > 0.01)
     union all
-    -- editar: mudou no MoviOne depois de criado no IXC. Só o título que o MoviOne criou: o que a
-    -- equipe lançou lá à mão pode ter outro vencimento de propósito
+    -- editar: mudou no MoviOne depois de criado no IXC. Só o título que o MoviOne criou (o que a
+    -- equipe lançou lá à mão pode ter outro vencimento de propósito) e ainda sem parte paga (com
+    -- parte paga o IXC não deixa mudar: a diferença se acerta na última baixa)
     select b.*, 'editar',
       case when b.ignorar then 'ignorado' when cfg.partes and not b.igual_ao_mandado then 'pronto' else 'manual' end,
       case when b.ignorar then 'marcado para não mandar ao IXC'
@@ -666,7 +675,7 @@ language sql stable security definer set search_path = public as $$
       false
     from b
     cross join cfg
-    where b.ixc_apagar_id is not null and not b.fora and b.status = 'A Pagar' and b.a_status in ('A', 'P') and not b.a_removido
+    where b.ixc_apagar_id is not null and not b.fora and b.status = 'A Pagar' and b.a_status = 'A' and not b.a_removido
       and b.ixc_criado = b.ixc_apagar_id and (abs(b.valor - b.a_valor) > 0.01 or b.data <> b.a_venc)
     union all
     -- repetida: aviso para a equipe apagar no IXC a que foi digitada à mão
