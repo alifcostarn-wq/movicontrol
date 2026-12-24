@@ -18,7 +18,7 @@ alter table public.centros_assinantes enable row level security;
 revoke all on public.centros_assinantes from anon, authenticated;
 grant select on public.centros_assinantes to authenticated;
 create policy centros_assinantes_ler on public.centros_assinantes for select to authenticated
-  using ((select public.meu_perfil()) = any (array['admin','operador']) and (select public.pode_modulo('financeiro')));
+  using ((select public.meu_perfil()) = any (array['admin','operador','visualizador']) and (select public.pode_modulo('financeiro')));
 
 create or replace function public.centros_fotografar() returns integer
 language plpgsql security definer set search_path = public, pg_temp
@@ -125,7 +125,8 @@ create trigger centros_areas_carimbo before insert or update on public.centros_a
 create trigger centros_projetos_carimbo before insert or update on public.centros_projetos for each row execute function public.centros_carimbar();
 create trigger centros_regras_carimbo before insert or update on public.centros_regras for each row execute function public.centros_carimbar();
 
--- quem vê: admin e operador com tela do financeiro. Quem grava: os mesmos, menos quem só pode ver.
+-- quem vê: os mesmos que leem as contas (admin, operador e visualizador, com tela do financeiro).
+-- quem grava: admin e operador, menos quem só pode ver. (O visualizador entrou na migração centros_de_custo_visualizador_le.)
 do $p$
 declare t text;
 begin
@@ -133,7 +134,7 @@ begin
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from anon, authenticated', t);
     execute format('grant select, insert, update on public.%I to authenticated', t);
-    execute format($f$create policy %I on public.%I for select to authenticated using ((select public.meu_perfil()) = any (array['admin','operador']) and (select public.pode_modulo('financeiro')))$f$, t || '_ler', t);
+    execute format($f$create policy %I on public.%I for select to authenticated using ((select public.meu_perfil()) = any (array['admin','operador','visualizador']) and (select public.pode_modulo('financeiro')))$f$, t || '_ler', t);
     execute format($f$create policy %I on public.%I for insert to authenticated with check ((select public.meu_perfil()) = any (array['admin','operador']) and (select public.pode_modulo_editar('financeiro')))$f$, t || '_criar', t);
     execute format($f$create policy %I on public.%I for update to authenticated using ((select public.meu_perfil()) = any (array['admin','operador']) and (select public.pode_modulo_editar('financeiro'))) with check ((select public.meu_perfil()) = any (array['admin','operador']) and (select public.pode_modulo_editar('financeiro')))$f$, t || '_mudar', t);
   end loop;
@@ -150,7 +151,7 @@ language plpgsql stable security definer set search_path = public, pg_temp
 as $$
 declare v_inicio date;
 begin
-  if coalesce(meu_perfil(), '') not in ('admin', 'operador') or not pode_modulo('financeiro') then
+  if coalesce(meu_perfil(), '') not in ('admin', 'operador', 'visualizador') or not pode_modulo('financeiro') then
     raise exception 'sem acesso aos centros de custo' using errcode = '42501';
   end if;
   select min(mes) into v_inicio from centros_assinantes where clientes > 0;

@@ -131,7 +131,8 @@
   // ---------- a tela (recebe as peças do Contas a Pagar) ----------
   CENTROS.tela = function (P) {
     const { E, ic, din, bt, bi, elo, opcoes, sel, procura, caixa, selo, vazio, nota, bola, segmentos, rosca, esc, contas, icone, tomCat, janela, janelaAberta, fechar, campo, escolhe, formulario, erro, avisa, titulos, acha, podeMudar, baixar, nomeArq, EXCEL } = P;
-    const CORES = ['#6059ed', '#1eb8a4', '#ffb455', '#589cf9', '#97a2bf', '#ef7098'], EMPILHA = [REDE, CHAMADOS, LOCAL, EMPRESA, EXPANSAO];
+    // na ordem dos tipos, para nenhuma cor vizinha se confundir (nem para quem tem daltonismo)
+    const CORES = ['#6059ed', '#1eb8a4', '#ffb455', '#589cf9', '#5f6b86', '#ef7098'], EMPILHA = [REDE, EXPANSAO, CHAMADOS, LOCAL, EMPRESA];
     const VISOES = ['Visão geral', 'Redes', 'Expansão', 'Chamados', 'Rateios'], [GERAL, REDES, PROJETOS, OS, RATEIOS] = VISOES.keys();
     Object.assign(E, { ctVisao: GERAL, ctArea: '', ctSpan: 1, ctCheio: false, ctTipo: '', ctBusca: '', ctMais: false, ctGrupos: {}, ctLinhas: 30 });
     let ctx = null, lendo = null, falha = '', lidoEm = 0, r = null, meses = [], grupos = [];
