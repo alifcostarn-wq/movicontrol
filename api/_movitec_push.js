@@ -136,20 +136,23 @@ module.exports = async function movitecPush(req, res, { action, SUPA_URL, srvH, 
 
   const idsOs = [...new Set(pegos.map(a => a.os_id).filter(x => x != null))];
   const idsTec = [...new Set(pegos.map(a => a.tecnico_id))];
-  let oss = [], subs = [];
+  let oss = [], subs = [], fora = [];
   try {
-    [oss, subs] = await Promise.all([
+    [oss, subs, fora] = await Promise.all([
       idsOs.length ? sb(`campo_os?id=in.(${idsOs.map(Number).join(',')})&select=id,numero,status,tecnico_id,data,prioridade`) : [],
       sb(`campo_push_tec?tecnico_id=in.(${idsTec.map(Number).join(',')})&select=id,tecnico_id,endpoint,p256dh,auth`),
+      sb(`campo_tecnicos?id=in.(${idsTec.map(Number).join(',')})&status=eq.inativo&select=id`),
     ]);
   } catch { marcar(pegos, 'erro ao ler'); await fim(); return res.status(502).json({ error: 'leitura falhou' }); }
   const osPor = new Map((oss || []).map(o => [String(o.id), o]));
+  const inativos = new Set((fora || []).map(t => String(t.id)));      // sem acesso ao moviTec, sem aviso de OS
   const hoje = hojeAqui();
 
   let enviados = 0;
   const mortos = [];
   await Promise.all(idsTec.map(async tec => {
     const deles = pegos.filter(a => String(a.tecnico_id) === String(tec));
+    if (inativos.has(String(tec))) { marcar(deles, 'técnico inativo'); return; }
     const vale = a => aindaVale(a, a.os_id != null ? osPor.get(String(a.os_id)) : null, hoje);
     const escolhidos = porOs(deles.filter(a => a.tipo !== 'teste'), vale).concat(deles.filter(a => a.tipo === 'teste').slice(0, 1));
     const itens = escolhidos.map(a => ({ ...a, os: osPor.get(String(a.os_id)) }));

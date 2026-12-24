@@ -1938,15 +1938,23 @@ function registrarAcessoSessao(){
   registrarAcesso('sessao');
 }
 
+/* Técnico inativo em Técnicos, ou com a rescisão informada no NexoPonto, não usa o moviTec: o servidor
+   suspende o login e o app sai sozinho. Reativar em Técnicos libera de novo. */
+const MSG_BLOQUEIO = 'Seu acesso ao moviTec está bloqueado. Fale com o escritório.';
+const _ehBloqueio = e => !!e && /user[ _](is )?banned/i.test((e.code || '') + ' ' + (e.message || ''));
+const _erroDeLogin = e => _ehBloqueio(e) ? MSG_BLOQUEIO : _ehErroDeRede(e) ? 'Sem internet. Tente de novo quando o sinal voltar.'
+  : /invalid login credentials/i.test(e.message) ? 'E-mail ou senha incorretos.' : e.message;
+function _loginAviso(txt){ const er = $('l-err'); er.textContent = txt; er.classList.add('show'); }
+
 async function login(){
   const email=$('l-email').value.trim(), senha=$('l-senha').value;
-  const err=$('l-err'); err.classList.remove('show');
+  $('l-err').classList.remove('show');
   ld(true);
   const { data, error } = await sb.auth.signInWithPassword({ email, password: senha });
-  if(error){ ld(false); err.textContent=error.message; err.classList.add('show'); return; }
+  if(error){ ld(false); _loginAviso(_erroDeLogin(error)); return; }
   const { data: tec } = await sb.from('campo_tecnicos').select('*').eq('user_id', data.user.id).maybeSingle();
   ld(false);
-  if(!tec){ err.textContent='Técnico não cadastrado. Fale com o administrador.'; err.classList.add('show'); await sb.auth.signOut({ scope:'local' }); return; }
+  if(!tec || tec.status === 'inativo'){ _loginAviso(tec ? MSG_BLOQUEIO : 'Técnico não cadastrado. Fale com o administrador.'); await sb.auth.signOut({ scope:'local' }); return; }
   // o aparelho tem coisa de outro técnico que ainda não subiu: avisa antes de apagar
   const outros = (await MTFILA.todos()).filter(i => i.tec_id !== tec.id);
   const tecAntes = await MTDB.ler('tec');
@@ -2029,15 +2037,41 @@ function inatividadeTec(){
     aoSair: async()=>{
       await registrarAcesso('inatividade', true);
       await _filaAntesDeSair(null);                    // com sinal, sobe antes o que ficou guardado
-      await _ptAntesDeSair(null); pontoZerar();        // as batidas de ponto que não subirem ficam para o mesmo técnico
+      await _ptAntesDeSair(null);                      // as batidas de ponto que não subirem ficam para o mesmo técnico
       // os dados guardados no aparelho saem; as finalizações que não subiram ficam (até 7 dias) para o mesmo técnico
-      try{ await MTDB.limpar(FILA_INATIVIDADE === 'guardar' ? { manterFinais: true } : undefined); _fila = []; }catch(e){}
-      _mapaApagar();
-      try{ trjParar(false); TRJ.os = null; }catch(e){}
-      try{ pararTempoReal(); }catch(e){}
-      await _notifDesligar(true);
-      try{ await sb.auth.signOut({ scope:'local' }); }catch(e){}
+      await _encerrarSessao(FILA_INATIVIDADE === 'guardar' ? { manterFinais: true } : undefined);
     } };
+}
+// a sessão termina sem o técnico tocar em "Sair": para tudo e tira do aparelho o que estava guardado
+async function _encerrarSessao(limpeza){
+  try{ trjParar(false); TRJ.os = null; }catch(e){}
+  try{ pararTempoReal(); }catch(e){}
+  _tec = null; pontoZerar();                           // sem técnico, nada volta a ser guardado no aparelho
+  try{ await MTDB.limpar(limpeza); _fila = []; }catch(e){}
+  _mapaApagar();
+  await _notifDesligar(true);
+  try{ await sb.auth.signOut({ scope:'local' }); }catch(e){}
+}
+/* O escritório bloqueou o acesso ou o servidor encerrou a sessão. As OS e o mapa guardados saem do
+   aparelho; o que o técnico fez e ainda não subiu fica (até 7 dias) para quando ele entrar de novo. */
+let _acabando = false;
+async function _acessoAcabou(msg, comSessao){
+  if(_acabando) return;
+  _acabando = true;
+  const ls = $('ls');
+  ls.style.zIndex = 9000; ls.classList.remove('hide'); ls.querySelector('button').disabled = true;   // cobre qualquer janela aberta
+  _loginAviso(msg);
+  if(window.MoviInatividade) MoviInatividade.parar();
+  if(comSessao) await _filaAntesDeSair(null);          // a sessão ainda vale: sobe as finalizações e as etapas já feitas
+  await _encerrarSessao({ manterFila: true });
+  try{ sessionStorage.setItem('tec_saida', msg); }catch(e){}
+  location.reload();
+}
+// '' = a sessão continua (ou não deu para saber: sem rede, servidor fora do ar)
+async function _sessaoAcabou(){
+  const { data, error } = await sb.auth.getSession();
+  if((data && data.session) || (error && !_ehBloqueio(error))) return '';
+  return error ? MSG_BLOQUEIO : 'Sua sessão foi encerrada. Entre de novo.';
 }
 
 // Verifica sessão ao carregar
@@ -2054,17 +2088,22 @@ function inatividadeTec(){
       await MoviInatividade.sairAgora(inatividadeTec()); return;
     }
     const { data: tec, error: eTec } = await sb.from('campo_tecnicos').select('*').eq('user_id', session.user.id).maybeSingle();
+    if(tec && tec.status === 'inativo'){ _tec = tec; await _acessoAcabou(MSG_BLOQUEIO, true); return; }
     if(tec){ _tec=tec; registrarAcessoSessao(); await entrar(); return; }
     if(_ehErroDeRede(eTec) && await _entrarSemRede({ user_id: session.user.id })) return;
+  } else if(guardada && r && _ehBloqueio(r.error)){
+    await _acessoAcabou(MSG_BLOQUEIO, false); return;
   } else if(guardada && (!r || _ehErroDeRede(r.error))){
     // sem sinal: abre com o cadastro e as OS guardados; quando a sessão voltar, atualiza
     if(window.MoviInatividade && MoviInatividade.venceu(INATIV_TEC_MS)){ await MoviInatividade.sairAgora(inatividadeTec()); return; }
     if(await _entrarSemRede(guardada)){
-      sessaoP.then(rr => { if(rr && rr.data && rr.data.session) _offVoltou(); }).catch(()=>{});
+      sessaoP.then(rr => { if(rr && rr.data && rr.data.session) _offVoltou(); else if(rr && _ehBloqueio(rr.error)) _acessoAcabou(MSG_BLOQUEIO, false); }).catch(()=>{});
       return;
     }
   }
-  { const m = window.MoviInatividade && MoviInatividade.mensagemDeSaida(); if(m){ const er=$('l-err'); if(er){ er.textContent=m; er.classList.add('show'); } } }
+  let saida = null; try{ saida = sessionStorage.getItem('tec_saida'); sessionStorage.removeItem('tec_saida'); }catch(e){}
+  saida = saida || (window.MoviInatividade && MoviInatividade.mensagemDeSaida());
+  if(saida) _loginAviso(saida);
 })();
 
 /* ============================================================
@@ -2102,15 +2141,16 @@ const MTDB = (() => {
     ler: k => fazer('kv', 'readonly', st => st.get(k)).catch(() => undefined),
     gravar: (k, v) => fazer('kv', 'readwrite', st => st.put(v, k)).catch(() => {}),
     // apaga o que ficou no aparelho. { manterFinais:true } guarda as finalizações que ainda não
-    // subiram (com a assinatura e as fotos) e as etapas da mesma OS, que sobem antes delas
+    // subiram (com a assinatura e as fotos) e as etapas da mesma OS, que sobem antes delas;
+    // { manterFila:true } guarda tudo o que ainda não subiu
     limpar: opcoes => trans(['kv', 'fila'], t => {
       const kv = t.objectStore('kv'), fila = t.objectStore('fila');
-      if(!(opcoes && opcoes.manterFinais)){ kv.clear(); fila.clear(); return; }
+      if(!(opcoes && (opcoes.manterFinais || opcoes.manterFila))){ kv.clear(); fila.clear(); return; }
       const r = fila.getAll();
       r.onsuccess = () => {
         const itens = r.result || [];
-        const osFinal = new Set(itens.filter(i => i.tipo === 'final').map(i => i.os_id));
-        const fica = new Set(itens.filter(i => osFinal.has(i.os_id)).map(i => i.id));
+        const osFica = new Set(itens.filter(i => opcoes.manterFila || i.tipo === 'final').map(i => i.os_id));
+        const fica = new Set(itens.filter(i => osFica.has(i.os_id)).map(i => i.id));
         itens.forEach(i => { if(!fica.has(i.id)) fila.delete(i.id); });
         const c = kv.openCursor();
         c.onsuccess = () => { const cur = c.result; if(!cur) return;
@@ -2656,7 +2696,11 @@ async function _lerOS(){
 async function atualizar(manual=false, smart=false){
   if(!_tec) return;
   if(manual){ $('ptr').classList.add('show'); }
-  const { data, error: eOs } = await _lerOS();
+  const [{ data, error: eOs }, { data: cad, error: eCad }] = await Promise.all([_lerOS(),
+    sb.from('campo_tecnicos').select('status').eq('id', _tec.id).maybeSingle()]);
+  if(!_tec){ $('ptr').classList.remove('show'); return; }                       // saiu da conta no meio
+  if(cad && cad.status === 'inativo') return _acessoAcabou(MSG_BLOQUEIO, true);
+  if(!cad && !_ehErroDeRede(eCad)){ const fim = await _sessaoAcabou(); if(fim) return _acessoAcabou(fim, false); }
   if(eOs && !data){                          // sem rede: fica a lista que já estava (ou a guardada no aparelho)
     if(manual) setTimeout(()=>$('ptr').classList.remove('show'), 500);
     if(_ehErroDeRede(eOs) || navigator.onLine === false) _offFalhou = true;
@@ -2747,6 +2791,7 @@ function iniciarTempoReal(){
   try{
     _rtCanal = sb.channel('movitec-os-' + _tec.id)
       .on('postgres_changes', { event:'*', schema:'public', table:'campo_os', filter:`tecnico_id=eq.${_tec.id}` }, _osMudouNoServidor)
+      .on('postgres_changes', { event:'UPDATE', schema:'public', table:'campo_tecnicos', filter:`id=eq.${_tec.id}` }, _osMudouNoServidor)   // acesso bloqueado
       .subscribe();
   }catch(e){ _rtCanal = null; }
   _rtRelogio = setInterval(() => { if(_tec && document.visibilityState === 'visible') atualizar(false, true); }, 3 * 60e3);
@@ -8257,7 +8302,8 @@ function _pePintar(){
 }
 function _peCartao(v, mes, atual){
   const f = _peFechado(v, mes);
-  if(!f) return `<p class="pe-nota">${mes === atual ? 'Mês em andamento: os números mudam a cada batida e com os ajustes do escritório.' : 'O escritório ainda não fechou este mês.'}</p>`;
+  if(!f) return `<p class="pe-nota">${v.pessoa.provisional ? 'Suas batidas já contam. Faltas, horas extras e banco de horas aparecem quando o escritório informar a sua escala.'
+    : mes === atual ? 'Mês em andamento: os números mudam a cada batida e com os ajustes do escritório.' : 'O escritório ainda não fechou este mês.'}</p>`;
   const r = _peResposta(v, mes), nome = _peNomeMes(mes, false);
   if(!r) return `<div class="pe-fech"><b>${nome} foi fechado pelo escritório</b><p>Confira os dias e diga se está certo.</p>
     <div class="pe-bts"><button type="button" class="btn-full btn-green" onclick="espelhoResposta('ciente')">Está certo</button><button type="button" class="btn-full btn-ghost" onclick="espelhoResposta('contestou')">Não confere</button></div></div>`;

@@ -4693,7 +4693,8 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
           <div class="form-grid"><div class="form-group"><label class="form-label">Nome Completo<span>*</span></label><input class="cp-form-input" id="tec-nome" placeholder="Nome do técnico"></div><div class="form-group"><label class="form-label">Telefone</label><input class="cp-form-input" id="tec-telefone" placeholder="(xx) xxxxx-xxxx"></div></div>
           <div class="form-grid"><div class="form-group" id="tec-email-group"><label class="form-label">E-mail (login)<span>*</span></label><input class="cp-form-input" type="email" id="tec-email" placeholder="tecnico@email.com"></div><div class="form-group" id="tec-senha-group"><label class="form-label">Senha<span>*</span></label><input class="cp-form-input" type="password" id="tec-senha" placeholder="Senha de acesso"></div></div>
           <div class="form-grid full"><div class="form-group"><label class="form-label">Status</label><select class="cp-form-select" id="tec-status"><option value="ativo">Ativo</option><option value="inativo">Inativo</option></select></div></div>
-          <div class="cp-info-box info" id="tec-info-box">ℹ️ O técnico usará este e-mail e senha para acessar a área dele em campo.html.</div>
+          <div id="tec-dica" style="font-size:12px;color:var(--text3);margin:2px 0 10px"></div>
+          <div class="cp-info-box info" id="tec-info-box"></div>
         </div>
         <div class="modal-footer"><button class="btn" onclick="fecharModal('modal-tecnico')">Cancelar</button><button class="btn btn-primary" onclick="salvarTecnico()">Salvar</button></div>
       </div>
@@ -22098,6 +22099,9 @@ function abrirModalTecnico(id){
   const emailGroup = document.getElementById('tec-email-group');
   const senhaGroup = document.getElementById('tec-senha-group');
   const infoBox = document.getElementById('tec-info-box');
+  const comPonto = podeTela('ponto');
+  document.getElementById('tec-dica').textContent = 'Inativo não entra no moviTec.' + (comPonto ? ' O telefone é o mesmo do cadastro no NexoPonto.' : '');
+  infoBox.textContent = 'ℹ️ O técnico entra no moviTec com este e-mail e senha.' + (comPonto ? ' O cadastro no NexoPonto é criado junto.' : '');
   if(id){
     const t = _cpTecnicos.find(x=>x.id==id);
     if(t){
@@ -22132,13 +22136,19 @@ async function salvarTecnico(){
   if(!nome){ showToast('Informe o nome do técnico.', true); return; }
 
   if(id){
-    // Edição: apenas atualiza dados do técnico (sem alterar login)
+    // Edição: apenas atualiza dados do técnico (sem alterar login). O banco leva o nome e o telefone
+    // para o NexoPonto e suspende ou libera o login do moviTec conforme o status.
+    const antes = _cpTecnicos.find(x=>x.id==id);
     const { error } = await sbClient.from('campo_tecnicos').update({ nome, telefone, status }).eq('id', id);
     if(error){ showToast('Erro: '+error.message, true); return; }
+    const acesso = !antes || (antes.status||'ativo')===status ? '' : status==='inativo' ? 'bloqueado' : 'liberado';
+    if(acesso) registrarAuditoria(status==='inativo'?'bloqueio_acesso':'liberacao_acesso','Técnicos','campo_tecnicos', id, `${nome} · acesso ao moviTec ${acesso} · em Técnicos`);
     fecharModal('modal-tecnico');
+    _cpPontoEm = 0;
     await carregarCampo();
     renderTecnicos();
-    showToast('Técnico atualizado!');
+    const abertas = acesso==='bloqueado' ? _cpOS.filter(o=>o.tecnico_id==id && ['aberta','assumida','executando','andamento'].includes(o.status)).length : 0;
+    showToast(!acesso ? 'Técnico atualizado!' : `Acesso ao moviTec ${acesso}.` + (abertas ? ` ${abertas===1?'Há 1 OS em aberto':`Há ${abertas} OS em aberto`} para passar a outro técnico.` : ''));
     return;
   }
 
@@ -22174,21 +22184,26 @@ async function salvarTecnico(){
 
   fecharModal('modal-tecnico');
   await carregarCampo();
+  if(podeTela('ponto')) await carregarVinculosPonto();
   renderTecnicos();
-  showToast('Técnico cadastrado! Ele já pode acessar campo.html com o e-mail/senha informados.');
+  const ponto = _cpPonto && data.tecnico && _cpPonto.get(String(data.tecnico.id));
+  showToast(status==='inativo' ? 'Técnico cadastrado como inativo: ainda não entra no moviTec.'
+    : 'Técnico cadastrado! O acesso ao moviTec já vale.' + (ponto && ponto.provisorio ? ' No NexoPonto, falta escolher a escala.' : ''));
 }
 
 async function excluirTecnico(id){
   if(soVerBarra('cp-tecnicos')) return;
-  if(!confirm('Excluir este técnico? O login dele não será removido automaticamente — exclua também em Authentication > Users no Supabase, se necessário.'))return;
+  if(!confirm('Excluir este técnico?\n\nPara quem saiu da empresa, prefira editar e mudar o status para Inativo: o acesso ao moviTec é bloqueado e o histórico continua.\n\nO login dele não será removido automaticamente — exclua também em Authentication > Users no Supabase, se necessário.'))return;
   const { error } = await sbClient.from('campo_tecnicos').delete().eq('id', id);
   if(error){ showToast('Erro: '+error.message, true); return; }
+  _cpPontoEm = 0;
   await carregarCampo();
   renderTecnicos();
   showToast('Técnico removido.');
 }
 
-// de qual funcionário do NexoPonto é cada técnico (o vínculo é feito lá, em Importações › moviTec)
+// de qual funcionário do NexoPonto é cada técnico: o cadastro nasce junto com o técnico; o que o banco
+// não consegue ligar sozinho (nome parecido, mais de uma empresa) fica em Funcionários › Para acertar, lá
 let _cpPonto = null, _cpPontoEm = 0;
 async function carregarVinculosPonto(){
   _cpPontoEm = Date.now();
@@ -22200,7 +22215,8 @@ async function carregarVinculosPonto(){
 function cpPontoCelula(t){
   const v = _cpPonto && _cpPonto.get(String(t.id));
   if(v) return `<a class="cp-ponto-elo" href="/nexoponto.html" target="ponto" title="Abrir o NexoPonto">${escHtml(v.nome||v.codigo)}</a>${v.provisorio?'<div style="font-size:11px;color:var(--warn)">cadastro a completar</div>':''}`;
-  return `<span style="font-size:12px;color:var(--text3)">${_cpPonto?'sem vínculo':'…'}</span>`;
+  if(_cpPonto && t.status!=='inativo') return '<a class="cp-ponto-elo" style="color:var(--warn)" href="/nexoponto.html" target="ponto" title="Abrir o NexoPonto: Funcionários › Para acertar">falta cadastrar</a>';
+  return `<span style="font-size:12px;color:var(--text3)">${_cpPonto?'—':'…'}</span>`;
 }
 
 function renderTecnicos(){
