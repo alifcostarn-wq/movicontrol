@@ -11,7 +11,8 @@
 -- uma versão nova no Histórico do NexoPonto, com o nome de quem mexeu em Técnicos. Se algo falhar, o
 -- técnico é salvo do mesmo jeito: o erro vira aviso no log do banco e o NexoPonto mostra o que ficou
 -- para alinhar.
--- Aplicado em produção como movione_ponto_cadastro_1 a _6 (cada bloco "-- [n]" é uma migração).
+-- Aplicado em produção como movione_ponto_cadastro_1 a _6 (cada bloco "-- [n]" é uma migração) e _7
+-- (ponto_tecnicos com o último login).
 
 -- [1] peças -------------------------------------------------------------------------------------
 -- Troca um campo sem mexer na ordem dos outros: a tela compara as partes pelo texto.
@@ -349,12 +350,14 @@ begin
     select json_agg(json_build_object('id', t.id, 'nome', t.nome, 'ativo', coalesce(t.status, 'ativo') <> 'inativo',
       'telefone', coalesce(t.telefone, ''), 'login', p.email,
       'notificacoes', exists (select 1 from public.campo_push_tec s where s.tecnico_id = t.id),
-      'acesso_em', (select max(a.criado_em) from public.acessos_log a
+      -- acessos_log só existe desde 14/10/2026: antes disso vale o último login (o do técnico só abre o moviTec)
+      'acesso_em', greatest((select max(a.criado_em) from public.acessos_log a
         where a.usuario_id = t.user_id and a.sistema = 'movitec' and a.evento in ('login', 'sessao')),
+        case when p.perfil = 'tecnico' then u.last_sign_in_at end),
       'os_abertas', (select count(*) from public.campo_os o
         where o.tecnico_id = t.id and o.status in ('aberta', 'assumida', 'executando', 'andamento'))
       ) order by t.nome, t.id)
-    from public.campo_tecnicos t left join public.perfis p on p.id = t.user_id
+    from public.campo_tecnicos t left join public.perfis p on p.id = t.user_id left join auth.users u on u.id = t.user_id
     where public.ponto_ve_tecnico(t.id)), '[]'::json);
 end;
 $$;
