@@ -1,5 +1,6 @@
 /* Contas a Pagar do MoviOne: a tela (painel, lançamentos, agendamentos, KPIs, BI,
-   relatórios e auditoria). Os números vêm de contas-pagar-dados.js. Gravar é sempre com
+   relatórios e auditoria; os centros de custo ficam em contas-pagar-centros.js). Os números
+   vêm de contas-pagar-dados.js. Gravar é sempre com
    as funções que o MoviOne já tem (pagar, pagar em parte, estornar, cancelar, editar),
    para o IXC, os saldos, os avisos e a auditoria seguirem iguais.
 
@@ -74,10 +75,13 @@
     ClipboardCheck: '<rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/>',
     CalendarCheck: '<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="m9 16 2 2 4-4"/>',
     Check: '<path d="M20 6 9 17l-5-5"/>',
+    MapPin: '<path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/>',
+    ChevronDown: '<path d="m6 9 6 6 6-6"/>',
+    Wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
     Info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
   };
-  const ABAS = [['Dashboard', 'LayoutDashboard'], ['Lançamentos', 'ReceiptText'], ['Agendamentos', 'CalendarClock'], ['KPIs', 'ChartNoAxesCombined'], ['BI', 'ChartPie'], ['Relatórios', 'FileChartColumn'], ['Auditoria', 'ShieldCheck']];
-  const [PAINEL, LANC, AGENDA, KPI, BI, REL, AUD] = ABAS.keys();
+  const ABAS = [['Dashboard', 'LayoutDashboard'], ['Lançamentos', 'ReceiptText'], ['Agendamentos', 'CalendarClock'], ['KPIs', 'ChartNoAxesCombined'], ['BI', 'ChartPie'], ['Relatórios', 'FileChartColumn'], ['Auditoria', 'ShieldCheck'], ...(window.ContasPagarCentros ? [['Centros de custo', 'Layers']] : [])];
+  const [PAINEL, LANC, AGENDA, KPI, BI, REL, AUD, CENTRO] = ABAS.keys();
   const CORES = ['#6059ed', '#1eb8a4', '#589cf9', '#ffb455', '#ef7098', '#97a2bf'];
   const TOM = { Paga: 'verde', Vencida: 'verm', 'Vence hoje': 'lar', Agendada: 'roxo', 'Em aprovação': 'lar', Parcial: 'azul' };
   const TOM_CAT = ['roxo', 'verde', 'azul', 'lar', 'verm'];
@@ -147,8 +151,9 @@
     if (!E.mes) E.mes = hoje().slice(0, 7);
     if (!jan || !jan.open) guardados = [];
     const ativo = el.contains(document.activeElement) ? document.activeElement : null, foco = ativo ? ativo.dataset.f : '', cursor = ativo && ativo.type === 'search' ? ativo.selectionStart : null;
-    el.innerHTML = topo() + `<section class="cpg-corpo">${[painel, lancamentos, agendamentos, kpis, bi_, relatorios, auditoria][E.aba]()}</section>`;
+    el.innerHTML = topo() + `<section class="cpg-corpo">${[painel, lancamentos, agendamentos, kpis, bi_, relatorios, auditoria, centros.desenhar][E.aba]()}</section>`;
     const at = el.querySelector('.cpg-abas .on'); if (at) at.parentElement.scrollLeft = at.offsetLeft - 24;
+    for (const b of el.querySelectorAll('.cpg-seg .on')) { const s = b.parentElement; if (b.offsetLeft + b.offsetWidth - s.offsetLeft > s.clientWidth) s.scrollLeft = b.offsetLeft - s.offsetLeft - 40; }
     const volta = foco ? el.querySelector(`[data-f="${CSS.escape(foco)}"]`) : null;
     if (volta) { volta.focus({ preventScroll: true }); if (cursor != null) volta.setSelectionRange(cursor, cursor); }
     if (memo.semId) esperaNumero();
@@ -165,12 +170,12 @@
   }
 
   // ---------- gráficos ----------
-  function rosca(gs, rotulo, grande) {
+  function rosca(gs, rotulo, grande, abre = abreLista) {
     gs = D.enxugar(gs.filter(g => g.valor > 0), 6); const total = D.soma(gs); let ini = 0;
     if (!total) return vazio('Sem valores neste período.');
-    const arcos = gs.map((g, i) => { const p = g.valor / total * 100, a = `<circle cx="60" cy="60" r="50" fill="none" stroke="${CORES[i % 6]}" stroke-width="17" pathLength="100" stroke-dasharray="${Math.max(.05, p - (gs.length > 1 ? .7 : 0))} 100" stroke-dashoffset="${-ini}"/>`; ini += p; return a; }).join('');
+    const cor = (g, i) => g.cor || CORES[i % 6], arcos = gs.map((g, i) => { const p = g.valor / total * 100, a = `<circle cx="60" cy="60" r="50" fill="none" stroke="${cor(g, i)}" stroke-width="17" pathLength="100" stroke-dasharray="${Math.max(.05, p - (gs.length > 1 ? .7 : 0))} 100" stroke-dashoffset="${-ini}"/>`; ini += p; return a; }).join('');
     return `<div class="cpg-rosca ${grande ? 'cpg-grande' : ''}"><div class="cpg-anel"><svg viewBox="0 0 120 120" aria-hidden="true"><g transform="rotate(-90 60 60)">${arcos}</g></svg><div><small>${rotulo}</small><b>${din(total)}</b></div></div><div class="cpg-leg">${gs.map((g, i) =>
-      abreLista(g.nome, g.itens, `<i style="background:${CORES[i % 6]}"></i><span>${esc(g.nome)}<small>${din(g.valor)}</small></span><b>${D.pct(g.valor, total)}</b>`, 'cpg-leg-l')).join('')}</div></div>`;
+      abre(g.nome, g.itens, `<i style="background:${cor(g, i)}"></i><span>${esc(g.nome)}<small>${din(g.valor)}</small></span><b>${D.pct(g.valor, total)}</b>`, 'cpg-leg-l')).join('')}</div></div>`;
   }
   function barras(gs, n = 6, coloridas) {
     gs = gs.filter(g => g.valor > 0); const total = D.soma(gs); if (!total) return vazio('Sem valores neste período.');
@@ -232,7 +237,7 @@
   const marcadas = () => titulos().filter(t => E.marcados.has(String(t.id)));
   function barraMarcadas() {
     const l = marcadas(), n = l.length, abertas = n > 0 && l.every(D.aberta), b = (v, t, vale, porque, cls = 'cpg-claro') => bt('lote', v, t, cls + ' cpg-mini', vale ? '' : `disabled title="${porque}"`);
-    return `<div class="cpg-lote" role="region" aria-label="Contas marcadas"><span><b>${n ? contas(n) + (n === 1 ? ' marcada' : ' marcadas') : 'Toque nas contas para marcar'}</b>${n ? `<small>${din(D.soma(l, t => t.aberto || t.valor))}</small>` : ''}</span><div class="cpg-lado">${b('agendar', 'Agendar', abertas && l.every(t => t.aprovada), 'Só contas em aberto')}${b('estornar', 'Estornar', n > 0 && l.every(t => t.quitada), 'Só contas pagas')}${b('cancelar', 'Cancelar', abertas, 'Só contas em aberto')}${b('excluir', 'Excluir', n > 0, 'Marque uma conta', 'cpg-claro cpg-perigo')}</div>${bi('selecionar', '', 'X', 'Sair da seleção')}</div>`;
+    return `<div class="cpg-lote" role="region" aria-label="Contas marcadas"><span><b>${n ? contas(n) + (n === 1 ? ' marcada' : ' marcadas') : 'Toque nas contas para marcar'}</b>${n ? `<small>${din(D.soma(l, t => t.aberto || t.valor))}</small>` : ''}</span><div class="cpg-lado">${b('agendar', 'Agendar', abertas && l.every(t => t.aprovada), 'Só contas em aberto')}${b('estornar', 'Estornar', n > 0 && l.every(t => t.quitada), 'Só contas pagas')}${b('cancelar', 'Cancelar', abertas, 'Só contas em aberto')}${centros.pode ? b('centro', 'Centro de custo', n > 0, 'Marque uma conta') : ''}${b('excluir', 'Excluir', n > 0, 'Marque uma conta', 'cpg-claro cpg-perigo')}</div>${bi('selecionar', '', 'X', 'Sair da seleção')}</div>`;
   }
   function lancamentos() {
     const nomes = [...new Set(titulos().map(t => t.conta))].sort();
@@ -367,18 +372,18 @@
   }
 
   // ---------- auditoria ----------
-  const EVENTOS = { criacao: ['Criação', 'roxo'], criacao_recorrente: ['Criação em série', 'roxo'], criacao_parcelada: ['Criação em parcelas', 'roxo'], alteracao: ['Edição', 'azul'], agendamento: ['Agendamento', 'roxo'], desagendamento: ['Agenda retirada', 'cinza'], aprovacao: ['Aprovação', 'verde'], pagamento: ['Pagamento', 'verde'], pagamento_parcial: ['Pagamento em parte', 'verde'], estorno: ['Estorno', 'verm'], estorno_baixa_parcial: ['Estorno de parte', 'verm'], cancelamento: ['Cancelamento', 'verm'], exclusao: ['Exclusão', 'verm'] };
+  const EVENTOS = { criacao: ['Criação', 'roxo'], criacao_recorrente: ['Criação em série', 'roxo'], criacao_parcelada: ['Criação em parcelas', 'roxo'], alteracao: ['Edição', 'azul'], agendamento: ['Agendamento', 'roxo'], desagendamento: ['Agenda retirada', 'cinza'], aprovacao: ['Aprovação', 'verde'], pagamento: ['Pagamento', 'verde'], pagamento_parcial: ['Pagamento em parte', 'verde'], estorno: ['Estorno', 'verm'], estorno_baixa_parcial: ['Estorno de parte', 'verm'], cancelamento: ['Cancelamento', 'verm'], exclusao: ['Exclusão', 'verm'], centro_custo: ['Centro de custo', 'azul'] };
   const DESFAZ = ['estorno', 'estorno_baixa_parcial', 'cancelamento', 'exclusao'], ESCOPOS = ['Todas', 'Em aberto', 'Pagas', 'Estornos e cancelamentos'];
   let aud = { mes: '', linhas: null, erro: '' };
   async function buscaAuditoria(mes) {
     aud = { mes, linhas: null, erro: '' };
     try {
-      const { data, error } = await sbClient.from('auditoria').select('id,usuario_nome,usuario_email,acao,modulo,registro_id,detalhe,created_at').in('modulo', ['Contas a Pagar', 'Livro Diário']).eq('registro_tabela', 'lancamentos')
+      const { data, error } = await sbClient.from('auditoria').select('id,usuario_nome,usuario_email,acao,modulo,registro_tabela,registro_id,detalhe,created_at').in('modulo', ['Contas a Pagar', 'Livro Diário']).in('registro_tabela', ['lancamentos', 'centros_regras', 'centros_areas', 'centros_projetos'])
         .gte('created_at', mes + '-01T00:00:00-03:00').lt('created_at', D.mesMais(mes, 1) + '-01T00:00:00-03:00').order('created_at', { ascending: false }).limit(1000);
       if (error) throw error; if (aud.mes !== mes) return;
       const meus = new Map(); for (const t of titulos()) { meus.set(String(t.id), t); for (const p of t.pagamentos) meus.set(String(p.id), t); }
       // o Livro Diário também guarda o que é a receber: daqui só entra o que é conta a pagar
-      aud.linhas = (data || []).filter(l => l.modulo === 'Contas a Pagar' || meus.has(String(l.registro_id))).map(l => ({ ...l, titulo: meus.get(String(l.registro_id)) || null, texto: String(l.detalhe || '').replace(/<[^>]*>/g, ''), quando: new Date(l.created_at) }));
+      aud.linhas = (data || []).map(l => (l.registro_tabela && l.registro_tabela !== 'lancamentos' ? { ...l, registro_id: null } : l)).filter(l => l.modulo === 'Contas a Pagar' || meus.has(String(l.registro_id))).map(l => ({ ...l, titulo: meus.get(String(l.registro_id)) || null, texto: String(l.detalhe || '').replace(/<[^>]*>/g, ''), quando: new Date(l.created_at) }));
     } catch (e) { if (aud.mes === mes) aud.erro = 'Não deu para ler o histórico agora.'; }
     if (E.aba === AUD && aud.mes === mes) desenhar();
   }
@@ -425,8 +430,8 @@
       ${t.restoCancelado ? nota(`O resto de ${din(t.restoCancelado)} foi cancelado. Vale o que já foi pago.`) : ''}
       ${t.pagamentos.length ? `<h3 class="cpg-sub">Pagamentos</h3>${t.pagamentos.map(p => `<div class="cpg-pagto">${bola('Banknote', 'verde', 16)}<span><b>${din(p.valor)}</b><small>${D.dataBr(p.data)} · ${esc(p.conta)}${p.forma ? ' · ' + esc(p.forma) : ''}</small></span>${muda ? elo('estornar', p.id, 'Estornar') : ''}</div>`).join('')}` : ''}
       ${muda ? `<div class="cpg-botoes cpg-pe"><div class="cpg-lado cpg-mais">${mais.join('')}</div>${t.cancelada || t.restoCancelado ? '' : bt('editar', t.id, ic('Pencil', 16) + 'Editar', 'cpg-claro')}${a ? (t.aprovada ? bt('agendar', t.id, ic('CalendarClock', 16) + (t.agenda ? 'Mudar o dia' : 'Agendar'), 'cpg-claro') + bt('pagar', t.id, ic('Check', 16) + 'Pagar', 'cpg-forte') : bt('aprovar', t.id, ic('Check', 16) + 'Aprovar', 'cpg-forte')) : ''}</div>` : ''}
-      <h3 class="cpg-sub">Histórico</h3><div id="cpg-hist"><p class="cpg-nota">Lendo…</p></div>`, true);
-    historicoDa(t);
+      ${centros.naConta(t)}<h3 class="cpg-sub">Histórico</h3><div id="cpg-hist"><p class="cpg-nota">Lendo…</p></div>`, true);
+    historicoDa(t); if (!centros.pronto()) centros.carregar();
   }
   async function historicoDa(t) {
     let l = null; const ids = [t.id, ...t.pagamentos.map(p => p.id)].filter(x => x != null).map(String);
@@ -498,7 +503,7 @@
   function relista() { const el = document.getElementById('cpg-lista'), f = el.contains(document.activeElement) ? document.activeElement.dataset.f : ''; el.innerHTML = resultado(); if (f) el.querySelector(`[data-f="${CSS.escape(f)}"]`)?.focus({ preventScroll: true }); }
   // o que vale para várias contas de uma vez: cada uma passa pela confirmação de sempre
   async function lote(v) {
-    const l = marcadas(), nome = { estornar: 'estornar', cancelar: 'cancelar', excluir: 'excluir' }[v]; if (!l.length) return; if (v === 'agendar') return agendar(l.map(t => t.id));
+    const l = marcadas(), nome = { estornar: 'estornar', cancelar: 'cancelar', excluir: 'excluir' }[v]; if (!l.length) return; if (v === 'agendar') return agendar(l.map(t => t.id)); if (v === 'centro') return ACOES.ctVarias(l.map(t => t.id));
     if (l.length > 1 && !confirm(`Você vai ${nome} ${l.length} contas (${D.reais(D.soma(l, t => t.aberto || t.valor))}).\n\nO MoviOne pede uma confirmação para cada uma. Continuar?`)) return;
     for (const { id } of l) { const i = indice(id); if (i >= 0) await { estornar: estornarLancamento, cancelar: cancelarLancamento, excluir: deletarLanc }[v](i, gd('sf_lancamentos')[i].id); }
     E.marcados.clear(); muda({ marcar: false });
@@ -540,6 +545,11 @@
     },
     simular: (f, d) => { const saldo = D.lerValor(d.get('saldo'), true), reserva = d.get('reserva').trim() ? D.lerValor(d.get('reserva')) : 0, dias = d.getAll('dia'), extras = d.getAll('valor').map((v, i) => ({ data: dias[i], valor: D.lerValor(v) })).filter((e, i) => d.getAll('valor')[i].trim()); if (!Number.isFinite(saldo) || !Number.isFinite(reserva)) return erro('Confira o saldo e a reserva. Escreva, por exemplo, 1.000,00.'); if (extras.some(e => !(e.valor > 0) || !e.data)) return erro('Confira as entradas: dia e valor maior que zero.'); fechar(); muda({ cenario: { saldo, reserva, receber: !!d.get('receber'), extras }, comEntradas: true, projDia: '' }); },
   };
+  // centros de custo: outro arquivo, com as peças desta tela
+  const contaAberta = () => { const h = jan && jan.open ? /^Conta #(\d+)$/.exec(jan.querySelector('h2')?.textContent || '') : null; return h ? acha(h[1]) : null; };
+  const centros = window.ContasPagarCentros ? { pode: true, ...window.ContasPagarCentros.tela({ E, ic, din, bt, bi, elo, opcoes, sel, procura, caixa, selo, vazio, nota, bola, segmentos, rosca, esc, contas, icone, tomCat, janela, janelaAberta: () => !!(jan && jan.open), fechar, campo, escolhe, formulario, erro, avisa, titulos, acha, podeMudar, baixar, salvaCsv, nomeArq, EXCEL, desenhar,
+    leu: () => { if (naTela() && E.aba === CENTRO) desenhar(); const t = contaAberta(); if (t) centros.encheConta(t); } }) } : { pode: false, naConta: () => '', pronto: () => true, vencer() {}, ACOES: {}, MUDA: {}, DIGITA: {}, ENVIA: {} };
+  Object.assign(ACOES, centros.ACOES); Object.assign(MUDA, centros.MUDA); Object.assign(DIGITA, centros.DIGITA); Object.assign(ENVIA, centros.ENVIA);
   function ouvir(el) {
     el.addEventListener('click', e => { const b = e.target.closest('[data-cp]'); if (b && el.contains(b) && !b.disabled) ACOES[b.dataset.cp]?.(b.dataset.v, b); });
     el.addEventListener('change', e => { const c = e.target.closest('[data-cpm]'); if (c) MUDA[c.dataset.cpm]?.(c.value); });
@@ -560,7 +570,7 @@
   function abrir() {
     const el = raiz(); if (!el) return;
     if (!pronto) { ouvir(el); arrastar(el); pronto = true; }
-    aud.mes = ''; desenhar();                                             // o histórico é relido a cada visita
+    aud.mes = ''; centros.vencer(); desenhar();                           // o histórico e os centros são relidos a cada visita
     if (typeof ixpSelo === 'function') ixpSelo();                         // quantas contas esperam alguém na fila do IXC
   }
   // atalho dos outros módulos: abre já filtrado, no mês pedido

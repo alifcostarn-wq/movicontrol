@@ -60,7 +60,7 @@ revoke all on function public.centros_fotografar() from public, anon, authentica
 -- todo dia às 23:40 de Fortaleza (02:40 UTC): a última do mês fecha o mês
 select cron.schedule('centros-foto', '40 2 * * *', 'select public.centros_fotografar()');
 
--- ========== parte 2: áreas, projetos, regras e a base da tela ==========
+-- ========== parte 2, aplicada em 24/12/2026 (migração centros_de_custo_areas_projetos_regras) ==========
 -- Áreas, projetos de expansão e regras. Uma conta nunca é alterada aqui: a regra só diz
 -- para onde o gasto vai, e nada disto é mandado ao IXC.
 create or replace function public.centros_destinos_ok(p jsonb) returns boolean
