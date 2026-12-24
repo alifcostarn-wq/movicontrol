@@ -768,7 +768,7 @@ export const soVe = (quem, tela) => !!quem && quem.perfil !== 'admin'
   && Array.isArray(quem.modulos) && Array.isArray(quem.modulos_ver) && quem.modulos_ver.includes(tela);
 // pode alterar o Contas a Pagar (a mesma regra da tela: Usuários › Módulos, sem "só ver")
 export const podeContas = quem => !!quem && (quem.perfil === 'admin' || (quem.perfil === 'operador'
-  && (!Array.isArray(quem.modulos) || quem.modulos.includes('contas')) && !soVe(quem, 'contas')));
+  && (!Array.isArray(quem.modulos) || quem.modulos.includes('pagar')) && !soVe(quem, 'pagar')));
 
 async function rodar(cfg, { manual = null } = {}) {
   const agora = Date.now();

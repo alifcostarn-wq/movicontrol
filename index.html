@@ -22,6 +22,9 @@
 <script src="/frota-charts.js" defer></script>
 <script src="/frota-pdf.js" defer></script>
 <script src="/frota.js" defer></script>
+<link rel="stylesheet" href="/contas-pagar.css">
+<script src="/contas-pagar-dados.js" defer></script>
+<script src="/contas-pagar.js" defer></script>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 :root{
@@ -4076,10 +4079,14 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
       <span class="nav-label">Fluxo de Caixa / DRE</span>
     </button>
-    <button class="nav-item" data-page="contas" data-tooltip="Contas a Pagar/Receber" onclick="navTo('contas',this)">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-      <span class="nav-label">Contas a Pagar/Receber</span>
+    <button class="nav-item" data-page="pagar" data-tooltip="Contas a Pagar" onclick="navTo('pagar',this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg>
+      <span class="nav-label">Contas a Pagar</span>
       <span class="nav-badge" id="nb-contas">0</span>
+    </button>
+    <button class="nav-item" data-page="contas" data-tooltip="Contas a Receber" onclick="navTo('contas',this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 7v10"/><path d="m8 13 4 4 4-4"/></svg>
+      <span class="nav-label">Contas a Receber</span>
     </button>
     <button class="nav-item" data-page="compras" data-tooltip="Compras" onclick="navTo('compras',this)">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
@@ -5657,11 +5664,12 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
     </div>
 
     <!-- ====== CONTAS ====== -->
+    <div class="page" id="page-pagar"><div id="cpg" class="cpg"></div></div>
     <div class="page" id="page-contas">
 
       <!-- ===== SWITCH DE PÁGINA: A PAGAR | A RECEBER ===== -->
       <div class="ctx-switch-bar">
-        <div class="ctx-switch">
+        <div class="ctx-switch" style="display:none">
           <button id="ctx-btn-pagar" class="act" onclick="ctSwitchTab('pagar')">
             <span class="ctx-ico">↑</span> Contas a Pagar
             <span class="ctx-qt" id="ct-tab-badge-pagar">0</span>
@@ -5672,8 +5680,6 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
           </button>
         </div>
         <div style="display:flex;gap:8px;margin-left:auto">
-          <button class="btn" id="btn-fin-lembrete" onclick="finAbrir()" title="Lembrete de contas a pagar no WhatsApp">🔔 Lembrete</button>
-          <button class="btn" id="btn-ixc-pagar" onclick="ixpAbrir()" title="Contas a pagar no IXC: títulos nos dois sistemas, de-para do plano e contas bancárias">⇄ IXC</button>
           <button class="btn" onclick="ctxExportarCSV()">↓ CSV</button>
           <button class="btn btn-primary" onclick="abrirModalLancamento(_ctActiveTab)">+ Lançamento</button>
         </div>
@@ -5693,7 +5699,7 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
       </div>
 
       <!-- ===================== PÁGINA: CONTAS A PAGAR ===================== -->
-      <div id="ctx-page-pagar">
+      <div id="ctx-page-pagar" style="display:none">
 
         <div class="ctx-sec-title">Indicadores — Contas a Pagar</div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:14px">
@@ -5739,7 +5745,7 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
       </div>
 
       <!-- ===================== PÁGINA: CONTAS A RECEBER ===================== -->
-      <div id="ctx-page-receber" style="display:none">
+      <div id="ctx-page-receber">
 
         <div class="ctx-sec-title">Indicadores — Contas a Receber</div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:14px">
@@ -5860,11 +5866,11 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
         <div id="ctx-grupos-pagar" style="display:none"></div>
         <div id="ctx-grupos-receber" style="display:none"></div>
         <div class="ctx-scroll" id="ctx-scroll">
-          <table class="ctx-table" id="ctx-table-pagar">
+          <table class="ctx-table" id="ctx-table-pagar" style="display:none">
             <thead id="ctx-thead-pagar"></thead>
             <tbody id="ct-tbody-pagar"></tbody>
           </table>
-          <table class="ctx-table" id="ctx-table-receber" style="display:none">
+          <table class="ctx-table" id="ctx-table-receber">
             <thead id="ctx-thead-receber"></thead>
             <tbody id="ct-tbody-receber"></tbody>
           </table>
@@ -5877,14 +5883,14 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
           <div class="ct-empty-icon">🗒</div>
           <div>Nenhuma conta a receber neste período</div>
         </div>
-        <div class="ctx-rodape" id="ctx-rodape-pagar">
+        <div class="ctx-rodape" id="ctx-rodape-pagar" style="display:none">
           <div class="ctx-rod-item"><span class="l">Valor</span><span class="v" id="ctx-tot-valor-pagar">R$ 0,00</span></div>
           <div class="ctx-rod-item"><span class="l">Valor aberto</span><span class="v" style="color:var(--danger)" id="ctx-tot-aberto-pagar">R$ 0,00</span></div>
           <div class="ctx-rod-item"><span class="l">Valor baixado</span><span class="v" style="color:var(--accent)" id="ctx-tot-baixado-pagar">R$ 0,00</span></div>
           <div class="ctx-rod-item"><span class="l">Cancelados</span><span class="v" style="color:var(--text3)" id="ctx-tot-canc-pagar">0</span></div>
           <div class="ctx-rod-pag"><span class="ct-pag-info" id="cp-pinfo">0 contas</span><div class="ct-pag-btns" id="cp-pbtn"></div></div>
         </div>
-        <div class="ctx-rodape" id="ctx-rodape-receber" style="display:none">
+        <div class="ctx-rodape" id="ctx-rodape-receber">
           <div class="ctx-rod-item"><span class="l">Valor</span><span class="v" id="ctx-tot-valor-receber">R$ 0,00</span></div>
           <div class="ctx-rod-item"><span class="l">Valor aberto</span><span class="v" style="color:var(--accent)" id="ctx-tot-aberto-receber">R$ 0,00</span></div>
           <div class="ctx-rod-item"><span class="l">Valor baixado</span><span class="v" style="color:var(--accent)" id="ctx-tot-baixado-receber">R$ 0,00</span></div>
@@ -5900,8 +5906,8 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
           <span class="ctx-caret">▶</span>
         </div>
         <div class="ctx-analise-body">
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px">
-            <div class="ct-mgmt-card">
+          <div style="margin-bottom:14px">
+            <div class="ct-mgmt-card" style="display:none">
               <div class="ct-mgmt-title">📌 Maiores Credores</div>
               <div id="rank-credores"></div>
             </div>
@@ -5968,6 +5974,10 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
             <div class="form-group full">
               <label class="form-label">Conta bancária<span style="color:var(--danger)">*</span></label>
               <select id="mq-conta" style="width:100%"></select>
+            </div>
+            <div class="form-group full" id="mq-forma-g" style="display:none">
+              <label class="form-label">Forma de pagamento</label>
+              <select id="mq-forma" style="width:100%"><option value="">Não informada</option><option>Pix</option><option>Boleto</option><option>Transferência</option><option>Débito automático</option><option>Cartão</option><option>Dinheiro</option></select>
             </div>
             <div class="form-group full">
               <label class="form-label">Observação</label>
@@ -6367,6 +6377,8 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
           <div class="form-group" id="lg-cli"><label class="form-label">Cliente</label><input type="text" id="l-cliente" placeholder="Nome do cliente" style="width:100%" oninput="atualizarResumoLanc()"></div>
           <div class="form-group" id="lg-for" style="display:none"><label class="form-label">Fornecedor</label><input type="text" id="l-fornecedor" placeholder="Nome do fornecedor" style="width:100%" oninput="atualizarResumoLanc()"></div>
           <div class="form-group"><label class="form-label">Conta<span>*</span></label><select id="l-conta" style="width:100%" onchange="atualizarResumoLanc()"></select></div>
+          <div class="form-group" id="lg-forma" style="display:none"><label class="form-label">Forma de pagamento</label><select id="l-forma" style="width:100%"><option value="">Não informada</option><option>Pix</option><option>Boleto</option><option>Transferência</option><option>Débito automático</option><option>Cartão</option><option>Dinheiro</option></select></div>
+          <div class="form-group" id="lg-doc" style="display:none"><label class="form-label">Nº do documento</label><input type="text" id="l-doc" maxlength="60" placeholder="Boleto, nota…" style="width:100%"></div>
         </div>
 
         <div class="lanc-sec-title">Valor</div>
@@ -7627,6 +7639,10 @@ const _SYNC_MAP = {
       conciliado_em: l.conciliadoEm || null,
       conciliado_por: l.conciliadoPor || null,
       conciliado_fitid: l.conciliadoFitid || null,
+      agendado_para: l.agendadoPara || null,
+      forma_pagamento: l.formaPagamento || null,
+      documento: l.documento || null,
+      aprovacao: l.aprovacao || null,
     }),
     fromRow: (r) => ({
       id: r.id,
@@ -7669,6 +7685,10 @@ const _SYNC_MAP = {
       conciliadoEm: r.conciliado_em,
       conciliadoPor: r.conciliado_por,
       conciliadoFitid: r.conciliado_fitid,
+      agendadoPara: r.agendado_para,
+      formaPagamento: r.forma_pagamento,
+      documento: r.documento,
+      aprovacao: r.aprovacao,
     }),
   },
   sf_clientes: {
@@ -8089,6 +8109,12 @@ async function registrarAuditoria(acao, modulo, tabela, registroId, detalhe){
   } catch(e){ console.warn('[auditoria] falha ao registrar', e); }
 }
 
+// Conta nova: o número nasce no banco. Espera a gravação para o histórico apontar para ela.
+async function auditarCriacao(item, acao, modulo, detalhe){
+  for(let i=0;i<300 && item.id==null;i++) await new Promise(r=>setTimeout(r,200));
+  if(item.id!=null) registrarAuditoria(acao, modulo, 'lancamentos', item.id, detalhe);   // sem número, não gravou
+}
+
 async function sbSelectAll(table, orderCol='id'){
   const PAGE = 1000;
   let todos = [], pagina = 0, continua = true;
@@ -8155,6 +8181,7 @@ function _reRenderAtual(){
             || ativa
             || 'painel';
   const renders = {
+    pagar:()=>window.ContasPagar?.redesenhar(),
     painel:renderPainel, diario:renderDiario, fluxo:renderFluxo, contas:renderContas,
     planejamento:renderPlan, analises:renderAnalises, cobranca:renderCobrancaModulo,
     clientes:()=>renderCadastro('clientes'), fornecedores:()=>renderCadastro('fornecedores'),
@@ -8317,7 +8344,8 @@ const PAGE_META={
   painel:{title:'Painel de Controle',sub:'Visão geral financeira da empresa'},
   diario:{title:'Livro Diário',sub:'Lançamentos de entradas e saídas'},
   fluxo:{title:'Fluxo de Caixa — DRE',sub:'Demonstrativo de Resultados do Exercício'},
-  contas:{title:'Contas a Pagar / Receber',sub:'Gestão de vencimentos e previsões'},
+  pagar:{title:'Contas a Pagar',sub:'Vencimentos, pagamentos e previsão do caixa'},
+  contas:{title:'Contas a Receber',sub:'Vencimentos e recebimentos'},
   planejamento:{title:'Planejamento Financeiro',sub:'Metas previstas vs. realizadas'},
   tesouraria:{title:'Tesouraria',sub:'Saldo projetado, runway e aging da inadimplência'},
   caixa:{title:'Fechamento de caixa',sub:'Conferência diária da gaveta do caixa dinheiro'},
@@ -8431,13 +8459,13 @@ function navTo(page,btn){
     <span id="txt-ocultar-vals">${oculto?'Mostrar':'Ocultar'}</span>
   </button>`;
   if(page==='painel'||page==='diario') tr.innerHTML=btnTema+btnOcultar+'<button class="btn btn-primary" onclick="abrirModalLancamento()" title="Novo lançamento">+<span class="txt-longo"> Lançamento</span></button>';
-  else if(page==='contas') tr.innerHTML=btnTema+btnOcultar+'<button class="btn btn-primary" onclick="abrirModalLancamento()" title="Novo lançamento">+<span class="txt-longo"> Lançamento</span></button>';
+  else if(page==='contas') tr.innerHTML=btnTema+btnOcultar+'<button class="btn btn-primary" onclick="abrirModalLancamento(\'receber\')" title="Novo lançamento">+<span class="txt-longo"> Lançamento</span></button>';
   else if(page==='clientes') tr.innerHTML=btnTema+btnOcultar+'<button class="btn" onclick="syncIXC()" id="btn-sync-ixc" title="Sincronizar agora">⟳ Sync</button><button class="btn" onclick="exportarCadastroCSV(\'clientes\')">↓ CSV</button><button class="btn btn-primary" onclick="abrirModalCadastro(\'clientes\')">+ Novo Cliente</button>';
   else if(page==='fornecedores') tr.innerHTML=btnTema+btnOcultar+'<button class="btn" onclick="exportarCadastroCSV(\'fornecedores\')">↓ CSV</button><button class="btn btn-primary" onclick="abrirModalCadastro(\'fornecedores\')">+ Novo Fornecedor</button>';
   else if(page==='bancos') tr.innerHTML=btnTema+btnOcultar+'<button class="btn perm-edit" onclick="abrirModalTransferencia()">⇄ Transferir</button><button class="btn perm-edit" onclick="abrirModalAjusteBanco(null,\'entrada\')">+ Entrada</button><button class="btn perm-edit" style="color:var(--danger);border-color:var(--danger)" onclick="abrirModalAjusteBanco(null,\'saida\')">− Saída</button><button class="btn btn-primary" onclick="abrirModalBanco()">+ Nova Conta</button>';
   else tr.innerHTML=btnTema+btnOcultar;
   // Render da página
-  const renders={metricas:renderMetricas,intel:renderIntel,painel:renderPainel,diario:renderDiario,fluxo:renderFluxo,contas:renderContas,tesouraria:renderTesouraria,caixa:renderCaixa,governanca:renderGovernanca,simulador:renderSimulador,planejamento:renderPlan,analises:renderAnalises,cobranca:renderCobrancaModulo,clientes:()=>renderCadastro('clientes'),fornecedores:()=>renderCadastro('fornecedores'),plano:renderPlano,bancos:renderBancos,usuarios:renderUsuarios,acessos:()=>acsAbrir('movione'),'cp-acessos':()=>acsAbrir('movitec'),'cp-registros':renderRegistros,'cp-tecnicos':renderTecnicos,'cp-estoque':renderEstoque,'cp-estoque-bi':()=>estBiAbrir(false),'cp-movimentacoes':renderMovimentacoes,'cp-requisicoes':cmpAbrirReqEstoque,compras:cmpAbrir,'modelos-doc':asnRenderModelosPagina,roteadores:()=>rotRenderPagina(false),config:renderConfig};
+  const renders={pagar:()=>window.ContasPagar?.abrir(),metricas:renderMetricas,intel:renderIntel,painel:renderPainel,diario:renderDiario,fluxo:renderFluxo,contas:renderContas,tesouraria:renderTesouraria,caixa:renderCaixa,governanca:renderGovernanca,simulador:renderSimulador,planejamento:renderPlan,analises:renderAnalises,cobranca:renderCobrancaModulo,clientes:()=>renderCadastro('clientes'),fornecedores:()=>renderCadastro('fornecedores'),plano:renderPlano,bancos:renderBancos,usuarios:renderUsuarios,acessos:()=>acsAbrir('movione'),'cp-acessos':()=>acsAbrir('movitec'),'cp-registros':renderRegistros,'cp-tecnicos':renderTecnicos,'cp-estoque':renderEstoque,'cp-estoque-bi':()=>estBiAbrir(false),'cp-movimentacoes':renderMovimentacoes,'cp-requisicoes':cmpAbrirReqEstoque,compras:cmpAbrir,'modelos-doc':asnRenderModelosPagina,roteadores:()=>rotRenderPagina(false),config:renderConfig};
   if(page==='frota'){
     if(window.Frota) window.Frota.abrir();
     else document.getElementById('page-frota').textContent='Não foi possível abrir a frota. Recarregue a página para tentar novamente.';
@@ -8450,7 +8478,7 @@ function navTo(page,btn){
 function atualizarBadges(){
   const lc=gd('sf_lancamentos');
   document.getElementById('nb-diario').textContent=lc.length;
-  const abertos=lc.filter(l=>l.status==='A Pagar'||l.status==='A Receber').length;
+  const abertos=lc.filter(l=>l.status==='A Pagar').length;
   const atrasadas=lc.filter(l=>l.status==='A Pagar'&&(l.data||'')<hoje()).length;
   const el=document.getElementById('nb-contas');
   el.textContent=atrasadas>0?`${atrasadas} ⚠`:abertos;
@@ -9020,10 +9048,10 @@ function renderKpiMiniStrips(){
   }
 
   document.getElementById('kpi-pagamentos-strip').innerHTML =
-    kmCard('km-pago',      '✅', `Pago em ${nomeMes}`,         sumPagoMes,    'green', `${pagoMes.length} lançamento${pagoMes.length!==1?'s':''}`,          pagoMes.length,    'green', 0,    "navTo('contas',null)") +
-    kmCard('km-apagar',    '📤', `A Pagar em ${nomeMes}`,      sumApagarMes,  'red',   `${apagarMes.length} conta${apagarMes.length!==1?'s':''}`,           apagarMes.length,  'red',  0.06, "navTo('contas',null)") +
-    kmCard('km-apagar-hoje','🔔', 'A Pagar Hoje',               sumApagarHoje, 'blue',  apagarHoje.length ? `vence hoje` : 'nenhuma hoje',                   apagarHoje.length, 'blue', 0.12, "navTo('contas',null)") +
-    kmCard('km-apagar-sem', '📅', 'A Pagar — Próx. Semana',    sumApagarSem,  'warn',  apagarSem.length ? `próximos 7 dias` : 'nenhuma nos próx. 7 dias',   apagarSem.length,  'warn', 0.18, "navTo('contas',null)");
+    kmCard('km-pago',      '✅', `Pago em ${nomeMes}`,         sumPagoMes,    'green', `${pagoMes.length} lançamento${pagoMes.length!==1?'s':''}`,          pagoMes.length,    'green', 0,    `ContasPagar.ver('Pagos','${prefMes}')`) +
+    kmCard('km-apagar',    '📤', `A Pagar em ${nomeMes}`,      sumApagarMes,  'red',   `${apagarMes.length} conta${apagarMes.length!==1?'s':''}`,           apagarMes.length,  'red',  0.06, `ContasPagar.ver('Em aberto','${prefMes}')`) +
+    kmCard('km-apagar-hoje','🔔', 'A Pagar Hoje',               sumApagarHoje, 'blue',  apagarHoje.length ? `vence hoje` : 'nenhuma hoje',                   apagarHoje.length, 'blue', 0.12, `ContasPagar.ver('Vencem hoje','${hStr.slice(0,7)}')`) +
+    kmCard('km-apagar-sem', '📅', 'A Pagar — Próx. Semana',    sumApagarSem,  'warn',  apagarSem.length ? `próximos 7 dias` : 'nenhuma nos próx. 7 dias',   apagarSem.length,  'warn', 0.18, `ContasPagar.ver('A vencer','${psIStr.slice(0,7)}')`);
 
   document.getElementById('kpi-recebimentos-strip').innerHTML =
     kmCard('km-recebido',     '💰', `Recebido em ${nomeMes}`,       sumRecebidoMes,  'green', `${recebidoMes.length} lançamento${recebidoMes.length!==1?'s':''}`,        recebidoMes.length,  'green', 0,    "navTo('contas',null)") +
@@ -9912,6 +9940,7 @@ function limparFiltrosDiario(){['d-busca','d-fstatus','d-fconta','d-fde','d-fate
 function refreshFinanceiro(){
   if(typeof renderDiario==='function')   try{ renderDiario(); }catch(e){}
   if(typeof renderContas==='function')   try{ renderContas(); }catch(e){}
+  try{ window.ContasPagar?.redesenhar(); }catch(e){}
   if(typeof renderBancos==='function')   try{ renderBancos(); }catch(e){}   // renderBancos já re-renderiza o extrato
   if(typeof atualizarBadges==='function')try{ atualizarBadges(); }catch(e){}
   if(typeof renderPainel==='function')   try{ renderPainel(); }catch(e){}
@@ -9973,7 +10002,7 @@ window.FinanceiroExterno = {
     if(error) throw new Error(error.code==='42501' ? 'Seu usuário não pode lançar no Contas a Pagar.' : 'Contas a Pagar: '+(error.message||'falha ao gravar o título.'));
     const novo = _SYNC_MAP.sf_lancamentos.fromRow(salvo);
     _cache.sf_lancamentos.push(novo);   // já gravado: não passa pelo sync de novo
-    registrarAuditoria('criacao','Contas a Pagar','lancamentos', novo.id, `${item.historico} — ${brl(v,true)} (lançado pela frota)`);
+    registrarAuditoria('criacao','Contas a Pagar','lancamentos', novo.id, `${item.historico} — ${brlTxt(v)} (lançado pela frota)`);
     atualizarBadges();
     return novo.id;
   },
@@ -9988,7 +10017,7 @@ window.FinanceiroExterno = {
     if(!feito || !feito.length) return 'efetivado';   // pago em outra tela neste meio-tempo
     const l = _cache.sf_lancamentos.find(x=>String(x.id)===String(id));
     if(l) Object.assign(l, { aPagar: mud.a_pagar, historico: mud.historico, fornecedor: mud.fornecedor||'' });
-    registrarAuditoria('alteracao','Contas a Pagar','lancamentos', t.id, `${mud.historico} — ${brl(mud.a_pagar,true)} (alterado pela frota)`);
+    registrarAuditoria('alteracao','Contas a Pagar','lancamentos', t.id, `${mud.historico} — ${brlTxt(mud.a_pagar)} (alterado pela frota)`);
     atualizarBadges();
     return 'ok';
   },
@@ -13119,7 +13148,7 @@ function renderContasEvolucao(){
 }
 
 // ---- Contas a Pagar/Receber — Tab switcher ----
-let _ctActiveTab='pagar';
+let _ctActiveTab='receber';
 function ctSwitchTab(tab){
   _ctActiveTab=tab;
   // Botões do switch de página
@@ -14170,8 +14199,9 @@ function renderContas(){
   // Espelho dos KPIs transversais na página "A Receber" (mesmos valores, IDs próprios)
   const _mirror=(id,val)=>{const e=document.getElementById(id); if(e) e.innerHTML=val;};
   const _mirrorTxt=(id,val)=>{const e=document.getElementById(id); if(e) e.textContent=val;};
-  _mirror('kpi2-atrasados', brl(totAtrasados,true));
-  _mirrorTxt('kpi2-atrasados-qtd', kpiAtrasados.length+' título'+(kpiAtrasados.length!==1?'s':''));
+  const recAtrasados=kpiAtrasados.filter(l=>l.status==='A Receber');
+  _mirror('kpi2-atrasados', brl(recAtrasados.reduce((s,l)=>s+(l.aReceber||0),0),true));
+  _mirrorTxt('kpi2-atrasados-qtd', recAtrasados.length+' título'+(recAtrasados.length!==1?'s':''));
   _mirror('kpi2-saldo-prev', brl(totAR-totAP,true));
   _mirrorTxt('kpi2-saldo-prev-sub', totAR-totAP>=0?'receber − pagar':'pagar > receber');
 
@@ -14390,6 +14420,7 @@ function abrirModalReceber(idx, id=null){
   if(!l)return;
   _quitarId=l.id??null;
   document.getElementById('mq-title').textContent='Confirmar Recebimento';
+  document.getElementById('mq-forma-g').style.display='none';
   document.getElementById('mq-desc').className='mq-desc mq-rec';
   document.getElementById('mq-desc').innerHTML=`<strong>${l.cliente||'Sem cliente'}</strong><br>${l.historico||''}<br><span style="font-family:'DM Mono',monospace;font-size:13px;color:var(--accent)">${brl(l.aReceber,true)}</span> — Venc.: ${fmtData(l.data)}`;
   document.getElementById('mq-data-label').innerHTML='Data do Recebimento<span style="color:var(--danger)">*</span>';
@@ -14419,8 +14450,11 @@ function abrirModalQuitar(idx, id=null){
   if(!l)return;
   _quitarId=l.id??null;
   document.getElementById('mq-title').textContent='Quitar Conta a Pagar';
+  document.getElementById('mq-forma-g').style.display='';
+  document.getElementById('mq-forma').value=l.formaPagamento||'';
   document.getElementById('mq-desc').className='mq-desc';
-  document.getElementById('mq-desc').innerHTML=`<strong>${l.fornecedor||'Sem fornecedor'}</strong><br>${l.historico||''}<br><span style="font-family:'DM Mono',monospace;font-size:13px;color:var(--danger)">${brl(l.aPagar,true)}</span> — Venc.: ${fmtData(l.data)}`;
+  const _nm=ctxEsc(String(l.historico||'').replace(/<[^>]*>/g,''));
+  document.getElementById('mq-desc').innerHTML=`<strong>${ctxEsc(l.fornecedor||'')||_nm||'Conta sem nome'}</strong><br>${l.fornecedor?_nm:ctxEsc(l.plano||'')}<br><span style="font-family:'DM Mono',monospace;font-size:13px;color:var(--danger)">${brl(l.aPagar,true)}</span> — Venc.: ${fmtData(l.data)}`;
   document.getElementById('mq-data-label').innerHTML='Data do Pagamento<span style="color:var(--danger)">*</span>';
   document.getElementById('mq-valor-label').innerHTML='Valor Pago (R$)<span style="color:var(--danger)">*</span>';
   document.getElementById('mq-data').value=hoje();
@@ -14531,6 +14565,7 @@ function salvarQuitar(){
   const juros=parseFloat(document.getElementById('mq-juros').value)||0;
   const mj=+(multa+juros).toFixed(2);
   const isRec=_quitarTipo==='receber';
+  const forma=isRec?null:(document.getElementById('mq-forma').value||null);
   const aberto=isRec?(l.aReceber||0):(l.aPagar||0);
   if(valor > aberto + 0.001){ showToast('O valor não pode ser maior que o saldo em aberto ('+brlTxt(aberto)+').',true); return; }
   const parcial = valor < aberto - 0.001;
@@ -14556,7 +14591,7 @@ function salvarQuitar(){
       aReceber:0, aPagar:0,
       recebido:isRec?valor:0, pago:isRec?0:valor,
       valorLiquido:isRec?valor:-valor,
-      dataEfetivacao:dataEfet,
+      dataEfetivacao:dataEfet, formaPagamento:forma,
       // texto puro: histórico é DADO, vai para CSV, auditoria e busca
       historico:(l.historico?l.historico+' — ':'')+`Baixa parcial ${brlTxt(valor)} de ${brlTxt(aberto)}`+(obs?(' ('+obs+')'):''),
       lin:lc.length+10, parcialDe:l.id ?? null,
@@ -14564,7 +14599,7 @@ function salvarQuitar(){
     lc.push(baixa);
     _pushMultaJuros(lc, isRec, multa, juros, contaNome, contaId, dataEfet, l);
     sd('sf_lancamentos',lc);
-    registrarAuditoria(isRec?'recebimento_parcial':'pagamento_parcial', isRec?'Contas a Receber':'Contas a Pagar','lancamentos', l.id, `${brl(valor,true)} de ${brl(aberto,true)} → ${contaNome} (restam ${brl(restante,true)})`+(mj>0?` + multa/juros ${brl(mj,true)}`:''));
+    registrarAuditoria(isRec?'recebimento_parcial':'pagamento_parcial', isRec?'Contas a Receber':'Contas a Pagar','lancamentos', l.id, `${brlTxt(valor)} de ${brlTxt(aberto)} → ${contaNome} (restam ${brlTxt(restante)})`+(mj>0?` + multa/juros ${brlTxt(mj)}`:''));
     fecharModalQuitar();
     refreshFinanceiro();
     showToast(`✓ Baixa parcial de ${brlTxt(valor)}`+(mj>0?` (+ ${brlTxt(mj)} multa/juros)`:'')+` — restam ${brlTxt(restante)} em aberto.`);
@@ -14581,16 +14616,16 @@ function salvarQuitar(){
     if(obs)lc[_quitarIdx].historico=(l.historico?l.historico+' — ':'')+obs;
     _pushMultaJuros(lc, true, multa, juros, contaNome, contaId, dataEfet, l);
     sd('sf_lancamentos',lc);
-    registrarAuditoria('recebimento','Contas a Receber','lancamentos', l.id, (l.cliente||'')+' → '+contaNome+' — '+brl(valor,true)+(mj>0?` + multa/juros ${brl(mj,true)}`:''));
+    registrarAuditoria('recebimento','Contas a Receber','lancamentos', l.id, (l.cliente||'')+' → '+contaNome+' — '+brlTxt(valor)+(mj>0?` + multa/juros ${brlTxt(mj)}`:''));
     fecharModalQuitar();
     refreshFinanceiro();
     showToast('✓ Recebimento confirmado: '+brlTxt(valor+mj)+(mj>0?` (inclui ${brlTxt(mj)} de multa/juros)`:''));
   } else {
-    lc[_quitarIdx]={...l,status:'Pago',pago:valor,aPagar:0,_valorOriginal:valor,valorLiquido:-valor,dataEfetivacao:dataEfet,conta:contaNome,contaId:contaId,parcial:false,valorTotalTitulo:totalOrig,jaQuitado:null};
+    lc[_quitarIdx]={...l,status:'Pago',pago:valor,aPagar:0,_valorOriginal:valor,valorLiquido:-valor,dataEfetivacao:dataEfet,conta:contaNome,contaId:contaId,formaPagamento:forma,parcial:false,valorTotalTitulo:totalOrig,jaQuitado:null};
     if(obs)lc[_quitarIdx].historico=(l.historico?l.historico+' — ':'')+obs;
     _pushMultaJuros(lc, false, multa, juros, contaNome, contaId, dataEfet, l);
     sd('sf_lancamentos',lc);
-    registrarAuditoria('pagamento','Contas a Pagar','lancamentos', l.id, (l.fornecedor||'')+' ← '+contaNome+' — '+brl(valor,true)+(mj>0?` + multa/juros ${brl(mj,true)}`:''));
+    registrarAuditoria('pagamento','Contas a Pagar','lancamentos', l.id, (l.fornecedor||'')+' ← '+contaNome+' — '+brlTxt(valor)+(mj>0?` + multa/juros ${brlTxt(mj)}`:''));
     fecharModalQuitar();
     refreshFinanceiro();
     showToast('✓ Pagamento confirmado: '+brlTxt(valor+mj)+(mj>0?` (inclui ${brlTxt(mj)} de multa/juros)`:''));
@@ -14622,7 +14657,7 @@ async function cancelarLancamento(idx, id=null){
   };
   lc[idx]=novo;
   sd('sf_lancamentos',lc);
-  registrarAuditoria('cancelamento', isRec?'Contas a Receber':'Contas a Pagar','lancamentos', l.id, (l.cliente||l.fornecedor||'')+' — '+brl(valor,true));
+  registrarAuditoria('cancelamento', isRec?'Contas a Receber':'Contas a Pagar','lancamentos', l.id, (l.cliente||l.fornecedor||'')+' — '+brlTxt(valor));
   refreshFinanceiro();
   showToast(jaPago>0 ? 'Resto cancelado. O que já foi baixado continua valendo.' : 'Título cancelado (mantido no histórico).');
 }
@@ -14638,7 +14673,7 @@ function estornarLancamento(idx, id=null){
   const isRec = l.status==='Recebido';
   const valor = isRec ? (l._valorOriginal||l.recebido||0) : (l._valorOriginal||l.pago||0);
   const contaNome = l.conta || '(conta original)';
-  const msg = `Estornar este ${isRec?'recebimento':'pagamento'} de ${brl(valor,true)}?\n\n`
+  const msg = `Estornar este ${isRec?'recebimento':'pagamento'} de ${brlTxt(valor)}?\n\n`
     + `• O estorno ocorre na conta ORIGINAL: ${contaNome}\n`
     + `• O título volta para "${isRec?'A Receber':'A Pagar'}"\n`
     + `• Transferências posteriores NÃO são alteradas. Se o valor já foi transferido, a conta original ficará negativa — isso é esperado.`;
@@ -14727,6 +14762,7 @@ function estornarLancamento(idx, id=null){
     estornadoPor: (u.email||u.nome||'sistema'),
     dataEfetivacao: null,
     valorLiquido: 0,
+    agendadoPara: null,
   };
   if(isRec){ novo.status='A Receber'; novo.aReceber=valor; novo.recebido=0; }
   else      { novo.status='A Pagar';  novo.aPagar=valor;  novo.pago=0; }
@@ -14736,7 +14772,7 @@ function estornarLancamento(idx, id=null){
   lc[idx]=novo;
   sd('sf_lancamentos',lc);
   registrarAuditoria('estorno', isRec?'Contas a Receber':'Contas a Pagar', 'lancamentos', l.id,
-    `${brl(valor,true)} estornado na conta original ${contaNome} — título reaberto`);
+    `${brlTxt(valor)} estornado na conta original ${contaNome} — título reaberto`);
   refreshFinanceiro();
   showToast('↩ Estorno realizado — título reaberto na conta '+contaNome+'.');
 }
@@ -16702,7 +16738,7 @@ function setLancTipo(t){
   const st=document.getElementById('l-status');
   st.innerHTML=t==='receber'?'<option value="A Receber">A Receber</option><option value="Recebido">Recebido</option>':'<option value="A Pagar">A Pagar</option><option value="Pago">Pago</option>';
   ['lg-cli','lg-ar','lg-rec'].forEach(id=>document.getElementById(id).style.display=t==='receber'?'':'none');
-  ['lg-for','lg-ap','lg-pag'].forEach(id=>document.getElementById(id).style.display=t==='pagar'?'':'none');
+  ['lg-for','lg-ap','lg-pag','lg-forma','lg-doc'].forEach(id=>document.getElementById(id).style.display=t==='pagar'?'':'none');
   atualizarResumoLanc();
 }
 
@@ -16763,6 +16799,8 @@ function abrirModalLancamento(tipo=null,idx=null){
       document.getElementById('l-hist').value=l.historico||'';
       document.getElementById('l-dorig').value=l.dataOriginal||'';
       document.getElementById('l-cheque').value=l.cheque||'';
+      document.getElementById('l-forma').value=l.formaPagamento||'';
+      document.getElementById('l-doc').value=l.documento||'';
     }
     document.getElementById('lanc-titulo').textContent='Editar Lançamento';
     // Oculta repetição na edição
@@ -16770,7 +16808,7 @@ function abrirModalLancamento(tipo=null,idx=null){
   } else {
     popularSelectContas('l-conta', '');
     ['l-data','l-dorig'].forEach(id=>document.getElementById(id).value=hoje());
-    ['l-cliente','l-fornecedor','l-hist','l-cheque'].forEach(id=>document.getElementById(id).value='');
+    ['l-cliente','l-fornecedor','l-hist','l-cheque','l-forma','l-doc'].forEach(id=>document.getElementById(id).value='');
     ['l-ar','l-rec','l-ap','l-pago'].forEach(id=>document.getElementById(id).value='');
     document.getElementById('l-plano').value=t==='receber'?'3.1 Receita de Vendas':'4.2 Custos com Fornecedores';
     document.getElementById('lanc-titulo').textContent='Novo Lançamento';
@@ -16806,6 +16844,7 @@ function salvarLancamento(){
     aReceber:aR,recebido:rec,aPagar:aP,pago:pg,
     cheque:document.getElementById('l-cheque').value,
     historico:document.getElementById('l-hist').value,
+    ...(isRec?{}:{formaPagamento:document.getElementById('l-forma').value||null, documento:document.getElementById('l-doc').value.trim()||null}),
   };
 
   const lc=gd('sf_lancamentos');
@@ -16825,7 +16864,7 @@ function salvarLancamento(){
     atualizarBadges();
     showToast('Lançamento atualizado!');
     const active=document.querySelector('.page.active')?.id?.replace('page-','');
-    if(active){const renders={intel:renderIntel,painel:renderPainel,diario:renderDiario,fluxo:renderFluxo,contas:renderContas,planejamento:renderPlan,clientes:()=>renderCadastro('clientes'),fornecedores:()=>renderCadastro('fornecedores')};renders[active]?.();}
+    if(active){const renders={pagar:()=>window.ContasPagar?.redesenhar(),intel:renderIntel,painel:renderPainel,diario:renderDiario,fluxo:renderFluxo,contas:renderContas,planejamento:renderPlan,clientes:()=>renderCadastro('clientes'),fornecedores:()=>renderCadastro('fornecedores')};renders[active]?.();}
     return;
   }
 
@@ -16858,12 +16897,12 @@ function salvarLancamento(){
       });
     }
     sd('sf_lancamentos',lc);
-    registrarAuditoria('criacao_parcelada', isRec?'Contas a Receber':'Contas a Pagar', 'lancamentos', null, `${nParc}x — ${baseItem.historico||baseItem.cliente||baseItem.fornecedor||''} — total ${brl(valTotal,true)}`);
+    auditarCriacao(lc[lc.length-nParc], 'criacao_parcelada', isRec?'Contas a Receber':'Contas a Pagar', `${nParc}x — ${baseItem.historico||baseItem.cliente||baseItem.fornecedor||''} — total ${brlTxt(valTotal)}`);
     fecharModal('modal-lanc');
     atualizarBadges();
     showToast(`${nParc} parcelas criadas!`);
     const active=document.querySelector('.page.active')?.id?.replace('page-','');
-    if(active){const renders={intel:renderIntel,painel:renderPainel,diario:renderDiario,fluxo:renderFluxo,contas:renderContas,planejamento:renderPlan,clientes:()=>renderCadastro('clientes'),fornecedores:()=>renderCadastro('fornecedores')};renders[active]?.();}
+    if(active){const renders={pagar:()=>window.ContasPagar?.redesenhar(),intel:renderIntel,painel:renderPainel,diario:renderDiario,fluxo:renderFluxo,contas:renderContas,planejamento:renderPlan,clientes:()=>renderCadastro('clientes'),fornecedores:()=>renderCadastro('fornecedores')};renders[active]?.();}
     return;
   }
 
@@ -16889,12 +16928,12 @@ function salvarLancamento(){
       });
     }
     sd('sf_lancamentos',lc);
-    registrarAuditoria('criacao_recorrente', isRec?'Contas a Receber':'Contas a Pagar', 'lancamentos', null, `${nRec}x — ${baseItem.historico||baseItem.cliente||baseItem.fornecedor||''}`);
+    auditarCriacao(lc[lc.length-nRec], 'criacao_recorrente', isRec?'Contas a Receber':'Contas a Pagar', `${nRec}x — ${baseItem.historico||baseItem.cliente||baseItem.fornecedor||''}`);
     fecharModal('modal-lanc');
     atualizarBadges();
     showToast(`${nRec} lançamentos recorrentes criados!`);
     const active=document.querySelector('.page.active')?.id?.replace('page-','');
-    if(active){const renders={intel:renderIntel,painel:renderPainel,diario:renderDiario,fluxo:renderFluxo,contas:renderContas,planejamento:renderPlan,clientes:()=>renderCadastro('clientes'),fornecedores:()=>renderCadastro('fornecedores')};renders[active]?.();}
+    if(active){const renders={pagar:()=>window.ContasPagar?.redesenhar(),intel:renderIntel,painel:renderPainel,diario:renderDiario,fluxo:renderFluxo,contas:renderContas,planejamento:renderPlan,clientes:()=>renderCadastro('clientes'),fornecedores:()=>renderCadastro('fornecedores')};renders[active]?.();}
     return;
   }
 
@@ -16906,12 +16945,12 @@ function salvarLancamento(){
   item.lin=lc.length+10;
   lc.push(item);
   sd('sf_lancamentos',lc);
-  registrarAuditoria('criacao', isRec?'Contas a Receber':'Contas a Pagar', 'lancamentos', null, (item.historico||item.cliente||item.fornecedor||'')+' — '+brl(Math.abs(liquido),true));
+  auditarCriacao(item, 'criacao', isRec?'Contas a Receber':'Contas a Pagar', (item.historico||item.cliente||item.fornecedor||'')+' — '+brlTxt(Math.abs(liquido)||aR||aP));
   fecharModal('modal-lanc');
   atualizarBadges();
   showToast('Lançamento salvo!');
   const active=document.querySelector('.page.active')?.id?.replace('page-','');
-  if(active){const renders={intel:renderIntel,painel:renderPainel,diario:renderDiario,fluxo:renderFluxo,contas:renderContas,planejamento:renderPlan,clientes:()=>renderCadastro('clientes'),fornecedores:()=>renderCadastro('fornecedores')};renders[active]?.();}
+  if(active){const renders={pagar:()=>window.ContasPagar?.redesenhar(),intel:renderIntel,painel:renderPainel,diario:renderDiario,fluxo:renderFluxo,contas:renderContas,planejamento:renderPlan,clientes:()=>renderCadastro('clientes'),fornecedores:()=>renderCadastro('fornecedores')};renders[active]?.();}
 }
 
 // ============================================================
@@ -19865,7 +19904,7 @@ function salvarTransferencia(){
     contaOrigNome:bancos[origIdx]?.nome||'',ts:Date.now(),pairId,usuarioNome:_un,
   });
   sdMov(mov);
-  registrarAuditoria('transferencia','Transferências','mov_bancarias', pairId, `${bancos[origIdx]?.nome||''} → ${bancos[destIdx]?.nome||''} — ${brl(valor,true)} — ${_un}`);
+  registrarAuditoria('transferencia','Transferências','mov_bancarias', pairId, `${bancos[origIdx]?.nome||''} → ${bancos[destIdx]?.nome||''} — ${brlTxt(valor)} — ${_un}`);
   fecharModal('modal-transf');
   refreshFinanceiro();
   showToast(`Transferência de ${brlTxt(valor)} realizada!`);
@@ -20051,7 +20090,7 @@ async function authEntrarCom(authUser,msgId){
    MESMAS de telas_do_grupo() no banco e de api/atendimento.js — um teste
    compara. Dentro do grupo a trava é de tela: quem tem Contas recebe também os
    dados do Fluxo. Cobrança e Métricas vêm do IXC pelo servidor: só tela. */
-const TELAS_FINANCEIRAS = ['painel','diario','fluxo','contas','compras','tesouraria','caixa','simulador',
+const TELAS_FINANCEIRAS = ['painel','diario','fluxo','pagar','contas','compras','tesouraria','caixa','simulador',
                            'governanca','planejamento','intel','analises','bancos','plano','fornecedores'];
 const TELAS_REQUISICOES = ['compras','cp-estoque'];
 // o banco entrega os dados financeiros a este usuário? (a mesma regra de pode_modulo('financeiro'))
@@ -20109,7 +20148,7 @@ function soVerBarra(dono){
 }
 const MODULOS_MOVIONE = [
   { g:'Principal',       telas:[['painel','Painel de Controle'],['diario','Livro Diário']] },
-  { g:'Financeiro',      telas:[['fluxo','Fluxo de Caixa / DRE'],['contas','Contas a Pagar/Receber'],['compras','Compras'],['tesouraria','Tesouraria'],
+  { g:'Financeiro',      telas:[['fluxo','Fluxo de Caixa / DRE'],['pagar','Contas a Pagar'],['contas','Contas a Receber'],['compras','Compras'],['tesouraria','Tesouraria'],
                                 ['caixa','Fechamento de caixa'],['simulador','Simulador de Lucros'],['governanca','Governança'],['planejamento','Planejamento Financeiro']] },
   { g:'Análises',        telas:[['intel','Inteligência Financeira'],['cobranca','Cobrança'],['metricas','Métricas recorrentes'],['analises','Diagnóstico']] },
   { g:'Cadastros',       telas:[['clientes','Clientes'],['frota','Veículos'],['fornecedores','Fornecedores'],['bancos','Contas Bancárias'],['plano','Plano de Contas']] },
@@ -20396,7 +20435,7 @@ const hubPode=(a,u)=>!a.pode||!!a.pode(u||{});
 const hubPlural=(n,um,varios)=>n===1?um:n.toLocaleString('pt-BR')+' '+varios;
 
 // atalhos rápidos: cada um some quando a tela dele não está liberada (Usuários › Módulos)
-const HUB_ATALHO_TELAS={ lancamento:['diario','contas'], contas:['contas'], cliente:['clientes'], cobranca:['cobranca'], fluxo:['fluxo'] };
+const HUB_ATALHO_TELAS={ lancamento:['diario','pagar','contas'], contas:['pagar'], cliente:['clientes'], cobranca:['cobranca'], fluxo:['fluxo'] };
 function hubAtalhosPorModulo(u){
   let algum=false;
   document.querySelectorAll('.hub-chip[data-hb]').forEach(c=>{
@@ -20438,7 +20477,7 @@ function hubSelo(id,texto,tom){
 
 function hubSeloMoviOne(){
   // o selo fala das contas a pagar: só para quem tem essa tela
-  if(!podeTela('contas')){ hubSelo('movione',''); return; }
+  if(!podeTela('pagar')){ hubSelo('movione',''); return; }
   const lc=gd('sf_lancamentos'), hj=hoje();
   const venc=lc.filter(l=>l.status==='A Pagar'&&(l.data||'')<hj).length;
   const vHoje=lc.filter(l=>l.status==='A Pagar'&&l.data===hj).length;
@@ -20867,7 +20906,7 @@ function hbLancPreencherJanela(v){
   const val=v.valor?String(v.valor):'';
   s('l-ar',v.rec&&!v.feito?val:''); s('l-rec',v.rec&&v.feito?val:'');
   s('l-ap',!v.rec&&!v.feito?val:''); s('l-pago',!v.rec&&v.feito?val:'');
-  s('l-hist',v.hist); s('l-cheque',''); s('parc-num',''); s('rec-meses','');
+  s('l-hist',v.hist); s('l-cheque',''); s('l-forma',''); s('l-doc',''); s('parc-num',''); s('rec-meses','');
   const rg=document.getElementById('lg-repeticao'); if(rg) rg.style.display='';
   document.getElementById('lanc-titulo').textContent='Novo Lançamento';
 }
@@ -20903,7 +20942,7 @@ function hbContas(el){
   const soma=a=>a.reduce((s,{l})=>s+(+l.aPagar||0),0);
   const venc=lista.filter(x=>(x.l.data||'')<hj), hoj=lista.filter(x=>x.l.data===hj), prox=lista.filter(x=>x.l.data>hj);
   const qtd=n=>`${n} conta${n===1?'':'s'}`;
-  const pode=!document.body.classList.contains('perfil-visualizador') && podeEditarTela('contas');
+  const pode=!document.body.classList.contains('perfil-visualizador') && podeEditarTela('pagar');
   el.innerHTML=`
     <div class="hb-kpis">
       <div class="hb-kpi verm"><small>Vencidas</small><b>${brl(soma(venc),true)}</b><span>${qtd(venc.length)}</span></div>
@@ -20920,7 +20959,7 @@ function hbContas(el){
         ${pode?`<button type="button" class="hb-btn2 hb-mini perm-edit" data-idx="${i}" data-id="${hbEsc(JSON.stringify(l.id??null))}" onclick="hbPagar(this)">Pagar</button>`:''}</div>`;
     }).join('')}</div>${lista.length>40?`<div class="hb-vazio" style="padding:4px">E mais ${lista.length-40} na tela completa.</div>`:''}`
     :'<div class="hb-vazio"><b>🎉</b>Nada vencido nem vencendo nos próximos 7 dias.</div>'}
-    <div class="hb-rodape"><button type="button" class="hb-link" onclick="hubFechar('contas')">Ver todas as contas a pagar →</button></div>`;
+    <div class="hb-rodape"><button type="button" class="hb-link" onclick="hubFechar('pagar')">Ver todas as contas a pagar →</button></div>`;
 }
 // a baixa usa a janela de quitação de sempre (conta, multa, juros, baixa parcial);
 // quando ela grava, o atualizarBadges redesenha o balão
@@ -25020,7 +25059,7 @@ async function cmpAbrirEntradaDet(id){
       <table class="cmp-parc" style="margin-bottom:12px"><thead><tr><th>Parcela</th><th>Vencimento</th><th class="num">Valor</th><th>Situação</th></tr></thead><tbody>${parc}</tbody></table>`:''}
     <div class="cmp-sec-h"><div><h4>Histórico</h4></div></div><ul class="cmp-tl" id="cmp-entdet-tl"><li>Carregando…</li></ul>`;
   cmpEl('cmp-entdet-rodape').innerHTML = `<button class="btn" type="button" style="margin-right:auto" onclick="fecharModal('modal-cmp-entdet')">Fechar</button>
-    ${parc?`<button class="btn" type="button" onclick="fecharModal('modal-cmp-entdet');navTo('contas')">Abrir Contas a Pagar</button>`:''}
+    ${parc?`<button class="btn" type="button" onclick="fecharModal('modal-cmp-entdet');navTo('pagar')">Abrir Contas a Pagar</button>`:''}
     ${!e.estornada && cmpGerencia() ? `<button class="btn" type="button" style="color:var(--danger)" onclick="cmpEstornarEntrada(${e.id})">↩ Estornar entrada</button>` : ''}`;
   abrirModal('modal-cmp-entdet');
   const evs = await cmpEventos('entrada', e.id);
@@ -25263,12 +25302,12 @@ function cmpRenderBi(){
     + `<button type="button" class="ebi-kpi" onclick="cmpAba('ped');cmpPedFiltro('aguardando')"><div class="k-rot">Aguardando a gerência</div><div class="k-val">${d.aguard.length}</div><div class="k-sub"><span class="val-monetario">${escHtml(cmpR(d.vAguard))}</span>${d.aguard.length?` · o mais antigo há ${cmpPlural(maisVelha,'dia')}`:''}</div></button>`
     + `<button type="button" class="ebi-kpi" onclick="cmpAba('ped');cmpPedFiltro('receber')"><div class="k-rot">A receber</div><div class="k-val">${d.aRec.length}</div><div class="k-sub"><span class="val-monetario">${escHtml(cmpR(d.vRec))}</span> em mercadoria${d.atrasados.length?` · <b>${d.atrasados.length} atrasado${d.atrasados.length>1?'s':''}</b>`:''}</div></button>`
     + `<div class="ebi-kpi"><div class="k-rot">Prazo médio de entrega</div><div class="k-val">${d.leadMed!=null?escHtml(ebiN(d.leadMed,1))+' <small>dias</small>':'—'}</div><div class="k-sub">do pedido até a entrada · ${cmpPlural(d.lead.length,'pedido')}</div></div>`
-    + `<button type="button" class="ebi-kpi" onclick="navTo('contas')"><div class="k-rot">Contas a pagar das compras</div><div class="k-val val-monetario">${escHtml(ebiR(d.vPagar))}</div><div class="k-sub">${d.parcelas.length?`${cmpPlural(d.parcelas.length,'parcela')} · próxima ${escHtml(cmpD(prox.venc))}: <span class="val-monetario">${escHtml(cmpR(prox.valor))}</span>`:'nada em aberto'}</div></button>`
+    + `<button type="button" class="ebi-kpi" onclick="navTo('pagar')"><div class="k-rot">Contas a pagar das compras</div><div class="k-val val-monetario">${escHtml(ebiR(d.vPagar))}</div><div class="k-sub">${d.parcelas.length?`${cmpPlural(d.parcelas.length,'parcela')} · próxima ${escHtml(cmpD(prox.venc))}: <span class="val-monetario">${escHtml(cmpR(prox.valor))}</span>`:'nada em aberto'}</div></button>`
     + `<button type="button" class="ebi-kpi" onclick="cmpAba('req')"><div class="k-rot">Requisições em andamento</div><div class="k-val">${d.reqAb.length}</div><div class="k-sub">${d.reqAb.length?`a mais antiga há ${cmpPlural(reqVelha,'dia')}`:'nenhuma esperando'}</div></button>`;
   // pontos de atenção
   const at = [];
   if(d.vencidas.length) at.push({ n:'crit', txt:`${cmpPlural(d.vencidas.length,'parcela de compra vencida','parcelas de compra vencidas')}: ${cmpR(d.vencidas.reduce((a,p)=>a+p.valor,0))}`, m:true,
-    sub:d.vencidas.slice(0,3).map(p=>`${p.e.fornecedor_nome} (${cmpD(p.venc)})`).join(', '), acao:['Abrir Contas a Pagar',"navTo('contas')"] });
+    sub:d.vencidas.slice(0,3).map(p=>`${p.e.fornecedor_nome} (${cmpD(p.venc)})`).join(', '), acao:['Abrir Contas a Pagar',"navTo('pagar')"] });
   if(d.atrasados.length) at.push({ n:'serio', txt:`${cmpPlural(d.atrasados.length,'pedido com entrega atrasada','pedidos com entrega atrasada')}`,
     sub:d.atrasados.slice(0,3).map(p=>`PC #${p.id} ${p.fornecedor_nome}`).join(', '), acao:['Ver pedidos',"cmpAba('ped');cmpPedFiltro('receber')"] });
   const velhos = d.aguard.filter(p=>Date.now()-cmpTs(p.created_at)>2*864e5);
@@ -25347,7 +25386,7 @@ function cmpBiPagar(d){
   const l = d.parcelas.slice(0,12);
   const h = hoje();
   const st = p => String(p.venc)<h ? '<span class="ebi-st crit"><i aria-hidden="true">✕</i>Vencida</span>' : String(p.venc)===h ? '<span class="ebi-st aviso"><i aria-hidden="true">!</i>Vence hoje</span>' : '<span class="ebi-st neutro"><i aria-hidden="true">○</i>A vencer</span>';
-  sec.innerHTML = _cmpCab('', 'Contas a pagar das compras', `Parcelas em aberto lançadas pelas entradas · total <span class="val-monetario">${escHtml(cmpR(d.vPagar))}</span>`, `<button class="btn" type="button" onclick="navTo('contas')">Abrir Contas a Pagar</button>`)
+  sec.innerHTML = _cmpCab('', 'Contas a pagar das compras', `Parcelas em aberto lançadas pelas entradas · total <span class="val-monetario">${escHtml(cmpR(d.vPagar))}</span>`, `<button class="btn" type="button" onclick="navTo('pagar')">Abrir Contas a Pagar</button>`)
     + (!l.length ? `<div class="ebi-vazio">Nenhuma parcela de compra em aberto.</div>`
       : `<div class="ebi-tabwrap"><table class="ebi-tab"><thead><tr><th>Vencimento</th><th>Fornecedor</th><th>Histórico</th><th class="num">Valor</th><th>Situação</th></tr></thead><tbody>`
         + l.map(p=>`<tr><td>${escHtml(cmpD(p.venc))}</td><td>${escHtml(p.e.fornecedor_nome)}</td><td><button type="button" class="pnome" onclick="cmpAbrirEntradaDet(${p.e.id})">${escHtml(p.l.historico||'Entrada #'+p.e.id)}</button></td><td class="num"><span class="val-monetario">${escHtml(cmpR(p.valor))}</span></td><td>${st(p)}</td></tr>`).join('')
@@ -29241,7 +29280,7 @@ const ixpMesNome = m => { const [a, n] = String(m || '').split('-'); return n ? 
 const ixpNum = n => Number(n || 0).toLocaleString('pt-BR');
 const ixpAdmin = () => !!window._usuario && window._usuario.perfil === 'admin';
 // pode decidir vínculo e de-para: o banco diz (financeiro sem "só ver") e a tela Contas não é "só ver"
-const ixpPode = () => !!(_ixp.d && _ixp.d.pode_editar) && podeEditarTela('contas');
+const ixpPode = () => !!(_ixp.d && _ixp.d.pode_editar) && podeEditarTela('pagar');
 const ixpErro = e => (e && e.code === '42501') ? MSG_SO_VER : ((e && e.message) || 'erro desconhecido');
 
 function ixpAbrir(){
@@ -29663,7 +29702,7 @@ function ixpRenderEnvio(){
 
 function ixpItemEnvio(i, e, envia){
   const lanc = Number(i.lanc), op = String(i.op || ''), g = i.grupo;
-  const pode = !!e.pode_editar && podeEditarTela('contas');
+  const pode = !!e.pode_editar && podeEditarTela('pagar');
   const pago = op === 'baixar' || (['criar', 'estornar'].includes(op) && i.status === 'Pago');
   // pago em partes: a linha é de um pagamento, e diz de quanto é o título
   const emPartes = op === 'baixar' && Math.abs(Number(i.valor || 0) - Number(i.pago || 0)) > 0.01;
@@ -34132,8 +34171,8 @@ function mtrLigarDicas(raiz){
 @media (max-width:820px), (max-width:940px) and (max-height:500px){
   /* menu: vira gaveta, a tela usa a largura toda */
   .sidebar{width:272px!important;z-index:400;height:100vh;height:100dvh;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);
-    transform:translateX(-102%);transition:transform .24s ease;box-shadow:0 0 40px rgba(0,0,0,.45)}
-  body.menu-cel-aberto .sidebar{transform:none}
+    transform:translateX(-102%);transition:transform .24s ease}
+  body.menu-cel-aberto .sidebar{transform:none;box-shadow:0 0 40px rgba(0,0,0,.45)}
   body.menu-cel-aberto #menu-cel-fundo{display:block;position:fixed;inset:0;background:rgba(8,9,28,.55);z-index:390}
   body.menu-cel-aberto{overflow:hidden}
   .main,.sidebar.collapsed~.main{margin-left:0!important;width:100%}
@@ -34277,7 +34316,7 @@ function menuCel(abrir){
 
 // Tabelas de lista no celular: cada célula ganha o nome da coluna e a linha vira um cartão (CSS acima).
 (function(){
-  const fora='.dre,.plan,.mdre,.mtr-tab,.ts-tbl,.cmp-mat';
+  const fora='.dre,.plan,.mdre,.mtr-tab,.ts-tbl,.cmp-mat,.cpg-tab';
   const ehTitulo=/^(cliente|fornecedor|nome|nome fantasia|peça|técnico|documento|requisição)$/i;
   const ehValor=/(valor|total|saldo|a receber|recebido|a pagar|^pago|deveria|contado|diferença)/i;
   const ehLarga=/(histórico|plano|descrição|motivo|endereço|módulos|itens|origem|decisão|aconteceu)/i;

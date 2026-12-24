@@ -9016,7 +9016,7 @@ async function avisarFilaNoChat(e, cfg) {
 // ============================================================================
 // Telas financeiras do MoviOne: a MESMA lista de index.html (TELAS_FINANCEIRAS)
 // e da função do banco telas_do_grupo('financeiro'). Um teste compara as três.
-export const TELAS_FINANCEIRAS = ['painel', 'diario', 'fluxo', 'contas', 'compras', 'tesouraria', 'caixa', 'simulador',
+export const TELAS_FINANCEIRAS = ['painel', 'diario', 'fluxo', 'pagar', 'contas', 'compras', 'tesouraria', 'caixa', 'simulador',
   'governanca', 'planejamento', 'intel', 'analises', 'bancos', 'plano', 'fornecedores'];
 
 async function autenticar(e, req) {
