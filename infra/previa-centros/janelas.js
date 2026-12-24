@@ -88,14 +88,15 @@
 
     // ---------- gravar ----------
     let gravando = false;
+    const reler = async () => { if (lendo) await lendo; return carregar(); };      // uma leitura que já ia no meio pode ser de antes da gravação
     async function banco(pedido) { try { const { error } = await pedido(); return error || null; } catch (e) { return e; } }
     async function gravar(passos, pronto) {
       if (gravando || (typeof soVerBarra === 'function' && soVerBarra())) return false; gravando = true;
       const b = document.querySelector('#cpg-janela button[type=submit]'); if (b) b.disabled = true;
       let e = null; for (const p of passos) { e = await banco(p); if (e) break; }
       gravando = false; if (b) b.disabled = false;
-      if (e) { console.warn('[centros de custo]', e); erro(e.code === '23505' ? 'Já existe um cadastro com esse nome.' : e.code === '42501' ? 'Seu usuário não pode mudar os centros de custo.' : 'Não deu para gravar. Confira a internet e tente de novo.'); if (!document.querySelector('#cpg-janela[open] .cpg-erro')) avisa('Não deu para gravar agora.', true); await carregar(); return false; }
-      fechar(); await carregar(); avisa(pronto); return true;
+      if (e) { console.warn('[centros de custo]', e); erro(e.code === '23505' ? 'Já existe um cadastro com esse nome.' : e.code === '42501' ? 'Seu usuário não pode mudar os centros de custo.' : 'Não deu para gravar. Confira a internet e tente de novo.'); if (!document.querySelector('#cpg-janela[open] .cpg-erro')) avisa('Não deu para gravar agora.', true); await reler(); return false; }
+      fechar(); await reler(); avisa(pronto); return true;
     }
     const anota = (chave, detalhe) => { const c = chave.startsWith('conta:'); registrarAuditoria('centro_custo', 'Contas a Pagar', c ? 'lancamentos' : 'centros_regras', c ? chave.slice(6) : chave, detalhe); };
     const nomeChave = k => { const v = k.slice(k.indexOf(':') + 1), t = k.startsWith('conta:') ? acha(v) : k.startsWith('serie:') ? titulos().find(x => x.serie && x.serie.grupo === v) : null; return k.startsWith('plano:') ? 'Plano ' + v : k.startsWith('nome:') ? `Nome “${v}”` : (k.startsWith('serie:') ? 'Recorrência de ' : '') + (t ? t.quem : 'conta ' + v); };
