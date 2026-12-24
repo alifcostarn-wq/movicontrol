@@ -484,6 +484,8 @@
     historico: d => ['ponto_historico', {p_empresa: d.empresa, p_antes: d.antes || null, p_limite: d.limite || 60}],
     restaurar: d => ['ponto_restaurar', {p_empresa: d.empresa, p_para: d.para, p_de: d.de}],
     equipe: () => ['ponto_equipe', {}],
+    tecnicos: () => ['ponto_tecnicos', {}],
+    'tecnico-acesso': d => ['ponto_tecnico_acesso', {p_tecnico: d.id, p_liberar: d.liberar}],
     os: d => ['ponto_os_periodo', {p_de: d.de, p_ate: d.ate}],
     conferencias: d => ['ponto_conferencias_mes', {p_empresa: d.empresa, p_mes: d.mes}],
     config: () => ['ponto_config_ler', {}],
@@ -493,7 +495,7 @@
       p_vencimento: d.vencimento, p_plano: d.plano, p_historico: d.historico}],
   };
   // Alteram dados: não deixam sair da página no meio.
-  const GRAVAM = new Set(['gravar','restaurar','config-gravar','custo-lancar']);
+  const GRAVAM = new Set(['gravar','restaurar','config-gravar','custo-lancar','tecnico-acesso']);
   async function abrir() {
     const ctx=ativo={uid:dono};
     try {

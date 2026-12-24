@@ -2122,7 +2122,44 @@ input.valor {
 .consulta [data-do^="nacionalDia:"] {
   pointer-events: none;
 }
+.acertos > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--line);
+}
+.acertos p {
+  flex: 1 1 320px;
+  margin: 0;
+}
+.tecCampo {
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 12px 14px;
+  margin: 14px 0;
+}
+.tecInfo dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 14px;
+  margin: 12px 0;
+  font-size: 13px;
+}
+.tecInfo dt,
+.tecInfo > small {
+  color: var(--muted);
+}
+.tecInfo dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
 @media (max-width: 740px) {
+  .acertos > div {
+    padding: 12px 14px;
+  }
   .equipeLinha {
     grid-template-columns: 24px minmax(0, 1fr);
   }
@@ -2501,6 +2538,7 @@ async function gravar(textos, origem) {
         if (agora.has(id))
           servidor.set(id, { versao, nivel: servidor.get(id)?.nivel || "editar", partes: agora.get(id) });
         else servidor.delete(id);
+      if (mudancas.some((x) => x.partes.cadastro)) tecCarregar();
       return { junto };
     }
     ensure(vez < 5, "Outras pessoas estão salvando ao mesmo tempo. Tente de novo em instantes.");
@@ -2650,6 +2688,7 @@ async function recarregar(aviso) {
   if (dono === c.id) owner = c;
   else clearFiles();
   render();
+  tecCarregar();
   const v = outros.at(-1);
   toast(aviso || (v ? v.nome + ": " + (v.textos[0] || "alteração salva") : "Base atualizada."));
 }
@@ -2690,13 +2729,27 @@ function render() {
  <nav>${Object.entries(nav)
    .map(
      ([k, v]) =>
-       `${v[2] ? `<h4>${v[2]}</h4>` : ""}${btn("go:" + k, v[0] + (k === "review" && stats.open.length ? `<span class="navnum">${stats.open.length}</span>` : "") + (k === "import" && mtcNovas() ? `<span class="navnum" title="Batidas novas do moviTec">${mtcNovas()}</span>` : ""), v[1], page === k ? "active" : "")}`,
+       `${v[2] ? `<h4>${v[2]}</h4>` : ""}${btn("go:" + k, v[0] + menuNumero(k), v[1], page === k ? "active" : "")}`,
    )
    .join("")}</nav>
  <div class="footnav">${btn("help", "Central de ajuda", "circle-help", "plain")}<small>MoviOne · Controle de ponto</small></div></aside>
  <div id="main"><header><div class="flex">${ib("menu", "panel-left", "Alternar menu")}${btn("quick", "Buscar funcionário ou tela <kbd>Ctrl K</kbd>", "search", "plain quick desktop")}</div>
  <div class="flex">${ib("quick", "search", "Busca rápida").replace('class="icon"', 'class="icon mobile"')}${btn("go:review", stats.open.length ? "<i></i>" : "", "bell", "icon notify", "Pendências")}<div class="sep"></div>${btn("companies", esc(c.name) + ico("chevron-down"), "building-2", "plain company")}${c.demo ? '<span class="demo">Demonstração</span>' : ""}${somenteLeitura && podeCriar === false && db.companies.some((x) => nivelDe(x) === "editar") ? '<span class="demo">Só ver</span>' : ""}<div class="sep"></div>${btn("go:config", `<span class="avatar">${initials(c.name)}</span>`, "", "plain", "Configurações")}</div></header>
  <main>${{ overview, review, closing, sheet, bank, people: () => listing("people"), leaves: () => listing("leaves"), catalog: () => listing(cat), scales: () => listing(scaleTab), import: imports, agl: aglScreen, reports, config, os: osTela }[page]()}</main></div>`;
+}
+// O número ao lado da tela, no menu: o que espera por alguém.
+function menuNumero(k) {
+  const [n, titulo] = {
+    review: () => [stats.open.length, ""],
+    import: () => [mtcNovas(), "Batidas novas do moviTec"],
+    people: () => [somenteLeitura ? 0 : tecAcertos().length, "Cadastros para acertar"],
+  }[k]?.() || [0];
+  return n ? `<span class="navnum" title="${titulo}">${n}</span>` : "";
+}
+function menuAtualizar(k) {
+  const b = document.querySelector(`aside nav [data-do="go:${k}"]`);
+  b?.querySelector(".navnum")?.remove();
+  b?.insertAdjacentHTML("beforeend", menuNumero(k));
 }
 function navigate(pg) {
   page = pg;
@@ -2754,7 +2807,7 @@ function sheet() {
     title +
     personBar() +
     (p.provisional
-      ? `<div class="row mb">${note("Cadastro provisório. Totais de jornada e banco aguardam a confirmação da escala e da admissão.")}${btn("edit:people:" + p.id, "Completar cadastro", "pencil", "small")}</div>`
+      ? `<div class="row mb">${note("Cadastro a completar. Faltas, extras e banco de horas aguardam a escala.")}${btn("edit:people:" + p.id, "Completar cadastro", "pencil", "small")}</div>`
       : "") +
     `<div class="metrics">${metric("Horas trabalhadas", hm(sum(rs, "worked")), "clock-3")}${metric("Horas extras", hm(sum(rs, "extra")), "clock-arrow-up", "green")}${metric("Horas em débito", hm(sum(rs, "debit")), "clock-arrow-down", "orange")}${metric("Saldo do período", hm(sum(rs, "balance"), true), "timer", "purple")}</div>
  <div class="print-only"><h2>${esc(c.name)} · Espelho gerencial</h2><p>${esc(p.name)} · ${esc(p.code)} · ${monthName(m)} · Trabalhadas ${hm(sum(rs, "worked"))} · Saldo ${hm(sum(rs, "balance"), true)}</p></div>` +
@@ -2861,14 +2914,14 @@ function companies() {
 function help() {
   dialog(
     "Central de ajuda",
-    `<h3>Como começar</h3><p>1. Em Funcionários, use Trazer da equipe para cadastrar técnicos e funcionários que já estão no MoviOne. Confira jornadas, escalas e feriados.</p><p>2. Quem é técnico bate o ponto no moviTec, com selfie e localização. As batidas chegam aqui e entram com um clique. Quem usa relógio: abra Importações e escolha o arquivo do pendrive.</p><p>3. Na planilha, selecione um dia para ajustar e registre a justificativa. Em Pendências aparecem dias incompletos, atrasos e faltas. Ponto × OS compara o horário batido com o das ordens de serviço.</p><p>4. Resolva as pendências e encerre o mês em Fechamento. O técnico recebe o espelho no moviTec e responde se confere.</p><h3>Segurança</h3><p>Cada alteração fica em Configurações › Histórico, com quem fez e quando. O administrador pode voltar a base para qualquer versão. Duas pessoas podem trabalhar ao mesmo tempo: as alterações são juntadas, e o NexoPonto avisa se as duas mexerem no mesmo registro.</p>${note("Uso gerencial, para controle interno. Não substitui o REP, o programa fiscal homologado nem a conferência da folha. Não emite AEJ, AFDT ou ACJEF.", true)}${btn("newCompany", "Nova empresa", "building-2")}`,
+    `<h3>Como começar</h3><p>1. Quem é cadastrado em Técnicos, no MoviOne, já aparece em Funcionários, ligado ao moviTec: falta escolher a escala. Para o restante da equipe, use Trazer da equipe. Confira jornadas e feriados.</p><p>2. Quem é técnico bate o ponto no moviTec, com selfie e localização. As batidas chegam aqui e entram com um clique. Quem usa relógio: abra Importações e escolha o arquivo do pendrive.</p><p>3. Na planilha, selecione um dia para ajustar e registre a justificativa. Em Pendências aparecem dias incompletos, atrasos e faltas. Ponto × OS compara o horário batido com o das ordens de serviço.</p><p>4. Resolva as pendências e encerre o mês em Fechamento. O técnico recebe o espelho no moviTec e responde se confere.</p><h3>Técnicos do moviTec</h3><p>O telefone é um só: mudar no NexoPonto ou em Técnicos muda nos dois. Um dia depois da rescisão, o acesso ao moviTec é bloqueado. Em Funcionários, o quadro Para acertar mostra o que ficou diferente entre os dois cadastros.</p><h3>Segurança</h3><p>Cada alteração fica em Configurações › Histórico, com quem fez e quando. O administrador pode voltar a base para qualquer versão. Duas pessoas podem trabalhar ao mesmo tempo: as alterações são juntadas, e o NexoPonto avisa se as duas mexerem no mesmo registro.</p>${note("Uso gerencial, para controle interno. Não substitui o REP, o programa fiscal homologado nem a conferência da folha. Não emite AEJ, AFDT ou ACJEF.", true)}${btn("newCompany", "Nova empresa", "building-2")}`,
   );
 }
 document.addEventListener("click", async (e) => {
   const el = e.target.closest("[data-do]");
   if (!el || locked) return;
   const [a, b, k] = el.dataset.do.split(":");
-  if (somenteLeitura && ["edit","delete","day","addMark","restoreDay","move","saveConfig","applyImport","acceptClock","undoClock","resolve","batch","closeMonth","reopen","aglDay","mtcVincular","mtcImportar","equipe","nacionais","nacionalDia","backup","custoLancar"].includes(a))
+  if (somenteLeitura && ["edit","delete","day","addMark","restoreDay","move","saveConfig","applyImport","acceptClock","undoClock","resolve","batch","closeMonth","reopen","aglDay","mtcVincular","mtcImportar","tecNovo","tecVincular","tecAcesso","equipe","nacionais","nacionalDia","backup","custoLancar"].includes(a))
     return toast("Seu acesso é de consulta.");
   if (a === "newCompany" && !podeCriar) return toast("Seu acesso não permite criar empresas.");
   try {
@@ -3199,13 +3252,14 @@ const catalogs = {
   },
   fem = (k) => (["shifts", "scales", "reasons"].includes(k) ? "a" : "o");
 function listing(k) {
+  if (k === "people" && Date.now() - tec.em > 60000) setTimeout(tecCarregar, 0);
   const group = catalogs[k]
     ? tabs(catalogs, k, "cat")
     : scaleNames[k]
       ? tabs(scaleNames, k, "scaleTab")
       : "";
   const headings = {
-    people: ["Funcionário", "Matrícula", "Departamento", "Escala", "Vínculo"],
+    people: ["Funcionário", "Matrícula", "Departamento", "Escala", "moviTec", "Vínculo"],
     leaves: ["Funcionário", "Motivo", "Início", "Fim"],
     shifts: ["Jornada", "Horários", "Carga"],
     scales: ["Escala", "Tipo", "Sequência"],
@@ -3217,12 +3271,13 @@ function listing(k) {
     switch (k) {
       case "people":
         return [
-          `<div class="flex">${avatar(x.name)}<div><b>${esc(x.name)}</b><br><small>${esc([x.role, Object.values(mtcLinks()).some((l) => l.id === x.id) && "bate ponto no moviTec"].filter(Boolean).join(" · "))}</small></div></div>`,
+          `<div class="flex">${avatar(x.name)}<div><b>${esc(x.name)}</b><br><small>${esc(x.role)}</small></div></div>`,
           esc(x.code),
           nameOf(c.departments, x.dept),
           nameOf(c.scales, x.scale),
+          tecSelo(x),
           x.provisional
-            ? badge("Provisório", "orange")
+            ? badge("A completar", "orange")
             : active(x, today())
               ? badge("Ativo", "green")
               : badge("Inativo"),
@@ -3269,6 +3324,7 @@ function listing(k) {
       (k === "people" ? btn("equipe", "Trazer da equipe", "contact-round") + btn("importPeople", "Importar", "upload") : "") + add,
     ) +
     group +
+    (k === "people" ? tecCard() : "") +
     (k === "holidays" ? nacionaisCard() : "") +
     card(
       strip(
@@ -3308,9 +3364,10 @@ function personFields(x) {
   return (
     (x.provisional
       ? note(
-          "Confira nome, matrícula, admissão e escala. A primeira batida foi em " +
-            fmt(x.start) +
-            ". Após confirmar o cadastro, dias úteis sem coleta poderão gerar faltas.",
+          (x.aglCode
+            ? "Confira nome e matrícula e escolha a escala. A primeira batida foi em " + fmt(x.start) + "."
+            : "Cadastro criado a partir do técnico do moviTec. Escolha a escala e complete os dados.") +
+            " A partir do dia em que o ponto começa a contar, dia de trabalho sem batida vira falta.",
           true,
         )
       : "") +
@@ -3319,13 +3376,8 @@ function personFields(x) {
         field("Matrícula", "code", x.code, "text", true) +
         field("CPF", "cpf", x.cpf) +
         field("PIS", "pis", x.pis) +
-        field(
-          "Admissão",
-          "start",
-          x.provisional ? "" : x.start || today(),
-          "date",
-          true,
-        ) +
+        field("Admissão", "admission", x.admission, "date") +
+        field("Contar o ponto a partir de", "start", x.start || today(), "date", true) +
         field("Rescisão", "end", x.end, "date") +
         sel("Departamento", "dept", c.departments, x.dept, "Sem departamento") +
         sel("Setor", "sector", c.sectors, x.sector, "Sem setor") +
@@ -3340,14 +3392,16 @@ function personFields(x) {
         ) +
         check("Considerar feriados", "holidays", x.holidays !== false) +
         field("E-mail", "email", x.email, "email") +
-        field("Telefone", "phone", x.phone),
+        field("Telefone (WhatsApp)", "phone", x.phone),
     ) +
+    tecCampo(x) +
     textarea("Observações", "notes", x.notes)
   );
 }
 function validatePerson(x, all = c.people) {
   ensure(x.name && x.code, "Nome e matrícula são obrigatórios.");
   datesOk(x);
+  ensure(!x.admission || !x.end || x.end >= x.admission, "A rescisão deve ser igual ou posterior à admissão.");
   ensure(get(c.scales, x.scale), "Cadastre e selecione uma escala.");
   if (x.sector)
     ensure(
@@ -3369,8 +3423,8 @@ function validatePerson(x, all = c.people) {
     }
   }
 }
-function edit(k, i) {
-  const x = get(c[k], i) || {},
+function edit(k, i, novo = {}) {
+  const x = get(c[k], i) || novo,
     base = field("Nome", "name", x.name, "text", true);
   let html = base;
   if (k === "people") html = personFields(x);
@@ -3422,6 +3476,8 @@ function edit(k, i) {
     (i ? "Editar " : "Nov" + fem(k) + " ") + singular[k],
     html,
     async (f) => {
+      const { tecnico } = f;
+      delete f.tecnico;
       f.id = i || id();
       ensure(f.name, "Informe um nome ou uma justificativa.");
       if (k === "people") {
@@ -3491,11 +3547,13 @@ function edit(k, i) {
       }
       if (i) Object.assign(x, f);
       else c[k].push(f);
-      await save(
+      await save([
         (i ? "Alteração" : "Cadastro") + " · " + singular[k] + " · " + f.name,
-      );
+        ...(k === "people" ? tecLigar(f.id, tecnico) : []),
+      ]);
     },
   );
+  if (k === "people" && !tec.dados) tecCarregar();
   if (k === "scales") {
     const update = () => {
       let cycle = $("[name=type]").value === "cycle";
@@ -3803,6 +3861,7 @@ function dataReport(kind, people) {
         "Setor",
         "Cargo",
         "Admissão",
+        "Ponto desde",
         "Rescisão",
       ],
       scale: ["Matrícula", "Nome", "Data", "Escala", "Jornada", "Previstas"],
@@ -3871,6 +3930,7 @@ function dataReport(kind, people) {
         findName(c.departments, x.dept),
         findName(c.sectors, x.sector),
         x.role,
+        fmt(x.admission),
         fmt(x.start),
         fmt(x.end),
       );
@@ -4098,6 +4158,7 @@ function previewImport() {
         id: id(),
         code,
         name,
+        admission: start,
         start,
         cpf,
         pis,
@@ -4653,9 +4714,7 @@ function overview() {
     (novas && !somenteLeitura
       ? `<div class="reviewNote">${note(novas === 1 ? "1 batida nova do moviTec esperando entrar no ponto." : novas + " batidas novas do moviTec esperando entrar no ponto.")}${btn("mtcImportar", "Importar agora", "check", "primary")}</div>`
       : "") +
-    (c.people.some((x) => x.provisional)
-      ? `<div class="row mb">${note("Complete os cadastros provisórios antes de apurar faltas e extras.")}${btn("go:agl", "Conferência AGL", "file-clock")}</div>`
-      : "") +
+    aCompletar() +
     `<div class="metrics dash">${metric("Funcionários", stats.people.length, "users")}${metric("Horas trabalhadas", hm(sum(stats.all, "worked")), "clock-3", "green")}${metric("Horas extras", hm(sum(stats.all, "extra")), "clock-arrow-up", "purple")}${metric("Pendências", stats.open.length, "clock-alert", "orange")}</div>` +
     `<div class="visual">${workChart()}${ring()}</div>` +
     card(
@@ -4665,6 +4724,23 @@ function overview() {
       ) + issueTable(stats.open.slice(0, 6), false),
     )
   );
+}
+// Quem ainda está sem escala: a conta de faltas, extras e banco só começa depois.
+function aCompletar() {
+  const xs = c.people.filter((x) => x.provisional);
+  if (!xs.length) return "";
+  return `<div class="reviewNote">${note(
+    (xs.length > 3 ? `Complete os ${xs.length} cadastros novos` : `Complete o cadastro de ${xs.map((x) => `<b>${esc(x.name)}</b>`).join(" e de ")}`) +
+      " para o ponto apurar faltas, extras e banco de horas.",
+  )}${
+    somenteLeitura
+      ? ""
+      : xs.length === 1
+        ? btn("edit:people:" + xs[0].id, "Completar", "pencil", "primary")
+        : xs.some((x) => x.aglCode)
+          ? btn("go:agl", "Conferência AGL", "file-clock")
+          : btn("go:people", "Ver funcionários", "users", "primary")
+  }</div>`;
 }
 function issueTable(rs, batch) {
   if (!rs.length)
@@ -5123,7 +5199,7 @@ function aglScreen() {
         ),
     ) +
     (people.some((x) => x.provisional)
-      ? `<div class="mt mb">${note("Cadastros provisórios. Confira os nomes, as admissões e as escalas em Completar. Até lá, faltas, extras e banco de horas ficam suspensos para essas pessoas.")}</div>`
+      ? `<div class="mt mb">${note("Cadastros a completar. Confira os nomes e escolha as escalas em Completar. Até lá, faltas, extras e banco de horas ficam suspensos para essas pessoas.")}</div>`
       : "") +
     card(
       strip(
@@ -5646,6 +5722,7 @@ function batchInfo(b) {
 function clockAction(a, b, k) {
   if (a.startsWith("agl")) return aglAction(a, b, k);
   if (a.startsWith("mtc")) return mtcAction(a, b, k);
+  if (a.startsWith("tec")) return tecAction(a, b, k);
   switch (a) {
     case "dateRange":
       return dialog(
@@ -6238,6 +6315,7 @@ const nomeSimples = (s) =>
       .map((v) => (["da", "de", "do", "das", "dos", "e"].includes(v) ? v : v.charAt(0).toUpperCase() + v.slice(1)))
       .join(" ");
   };
+const maiorMatricula = () => Math.max(0, ...c.people.map((x) => (/^\d{1,9}$/.test(x.code) ? Number(x.code) : 0)));
 async function trazerEquipe() {
   ensure(c.scales.length, "Cadastre uma escala primeiro.");
   const { tecnicos, ixc } = await pedirOk({ tipo: "equipe" });
@@ -6260,7 +6338,7 @@ async function trazerEquipe() {
       itens.push({ nome: nomeProprio(f.nome), cargo: "", de: "Funcionário no IXC" });
     }
   ensure(itens.length, "Toda a equipe do MoviOne já está no ponto.");
-  let proxima = Math.max(0, ...c.people.map((x) => (/^\d{1,9}$/.test(x.code) ? Number(x.code) : 0)));
+  let proxima = maiorMatricula();
   dialog(
     "Trazer da equipe",
     `<p>Marque quem bate ponto em ${esc(c.name)}. Técnicos já entram vinculados ao moviTec. Você completa CPF, PIS e departamento depois.</p>` +
@@ -6291,6 +6369,7 @@ async function trazerEquipe() {
             code: (f["c" + i] || "").trim(),
             cpf: "",
             pis: "",
+            admission: "",
             start: f.start,
             end: "",
             dept: "",
@@ -6309,6 +6388,7 @@ async function trazerEquipe() {
           textos.push("Cadastro · funcionário · " + pessoa.name);
         }
         if (x.tec) {
+          tecContato(pessoa, x.tec);
           links["movitec:" + x.tec.id] = { id: pessoa.id, label: x.tec.nome.slice(0, 120) };
           textos.push("Vínculo com o moviTec · " + x.tec.nome + " → " + pessoa.name);
         }
@@ -6735,14 +6815,7 @@ async function mtcCarregar(silencioso) {
 function mtcPintar() {
   if (!db) return;
   if (page === "import" && importType === "movitec") render();
-  else mtcAtualizarMenu();
-}
-function mtcAtualizarMenu() {
-  const b = document.querySelector('aside nav [data-do="go:import"]');
-  if (!b) return;
-  b.querySelector(".navnum")?.remove();
-  const n = mtcNovas();
-  if (n) b.insertAdjacentHTML("beforeend", `<span class="navnum" title="Batidas novas do moviTec">${n}</span>`);
+  else menuAtualizar("import");
 }
 function mtcAnalise() {
   const d = mtc.dados;
@@ -7026,6 +7099,7 @@ function mtcVincular() {
           x.name + " ficou em dois técnicos (" + usados.get(pid) + " e " + nome + "). Cada funcionário só pode ter um técnico.",
         );
         usados.set(pid, nome);
+        tecContato(x, get(tec.dados || [], Number(ref.slice(8))));
         novo[ref] = { id: pid, label: String(nome || "").slice(0, 120) };
       };
       tecs.forEach((t, i) => {
@@ -7167,13 +7241,198 @@ document.addEventListener("change", (e) => {
   mtc.offset = 0;
   $("#mtcTabela").innerHTML = mtcTabela(mtcAnalise());
 });
-// Ao abrir: conta as batidas novas para o menu; depois confere de 10 em 10 minutos.
+// Ao abrir: conta as batidas novas e os cadastros para acertar; depois confere de 10 em 10 minutos.
 function mtcIniciar() {
   mtcCarregar(true);
+  tecCarregar();
   setInterval(() => {
-    if (!document.hidden && db && !locked && !mtc.carregando) mtcCarregar(true);
+    if (document.hidden || !db || locked) return;
+    if (!mtc.carregando) mtcCarregar(true);
+    tecCarregar();
   }, 600000);
 }
+
+// ---- Funcionário × técnico: um cadastro só para o ponto, o contato e o acesso ao moviTec ----
+// Telefone, login e acesso são os de Técnicos, no MoviOne. O vínculo é o mesmo da importação das batidas.
+// Técnico novo já chega aqui cadastrado pelo banco (infra/ponto-cadastro.sql), que também leva o telefone
+// de um lado para o outro e bloqueia o moviTec depois da rescisão.
+const tec = { dados: null, em: 0, pedido: 0 };
+async function tecCarregar() {
+  const n = ++tec.pedido;
+  tec.em = Date.now();
+  const r = await pedir({ tipo: "tecnicos" });
+  if (n !== tec.pedido) return;
+  if (Array.isArray(r.dados)) tec.dados = r.dados;
+  const espera = $("#tecCampo.espera");
+  if (espera) espera.outerHTML = tec.dados ? tecCampo(tec.pessoa) : "";
+  if (page === "people" && !locked && !ocupado()) render();
+  else menuAtualizar("people");
+}
+// O técnico do funcionário. semDados: a lista ainda não chegou. excluido: saiu de Técnicos.
+function tecDe(x) {
+  const elo = Object.entries(mtcLinks()).find(([, l]) => l.id === x.id);
+  if (!elo) return null;
+  const id = Number(elo[0].slice(8));
+  return get(tec.dados || [], id) || { id, nome: elo[1].label, semDados: !tec.dados, excluido: !!tec.dados };
+}
+const tecSemTelefone = (t) => (t.telefone || "").replace(/\D/g, "").length < 10;
+function tecSelo(x) {
+  const t = tecDe(x);
+  if (!t) return '<span class="ghost">Não usa</span>';
+  if (t.semDados) return badge("Vinculado", "green");
+  if (t.excluido) return badge("Técnico excluído", "orange");
+  return (
+    badge(t.ativo ? "Acesso liberado" : "Acesso bloqueado", t.ativo ? "green" : "red") +
+    `<br><small>${esc(t.telefone || "Sem telefone")}</small>`
+  );
+}
+// O que está diferente entre os dois cadastros: [texto, botões].
+function tecAcertos() {
+  const hoje = today(),
+    itens = [],
+    ligados = new Set(db.companies.flatMap((x) => Object.keys(x.movitecLinks || {}))),
+    soltos = (tec.dados || []).filter((t) => t.ativo && !ligados.has("movitec:" + t.id)),
+    parecidos = mtcSugestoes(soltos),
+    novos = c.people.filter((x) => x.provisional);
+  for (const t of soltos) {
+    const x = get(c.people, parecidos.get(t.id));
+    itens.push(
+      x
+        ? [
+            `<b>${esc(t.nome)}</b>, do moviTec, é ${esc(x.code + " · " + x.name)}?`,
+            btn(`tecVincular:${t.id}:${x.id}`, "Sim, vincular", "link-2", "primary") + btn("tecNovo:" + t.id, "Não, cadastrar", "plus"),
+          ]
+        : [`<b>${esc(t.nome)}</b> usa o moviTec e ainda não está no ponto.`, btn("tecNovo:" + t.id, "Cadastrar", "plus", "primary")],
+    );
+  }
+  if (novos.length > 5) itens.push([`${novos.length} cadastros novos esperam a escala. Eles estão na lista como "A completar".`, ""]);
+  for (const x of c.people) {
+    const t = tecDe(x),
+      nome = `<b>${esc(x.name)}</b>`,
+      saiu = x.end && x.end < hoje,
+      abrir = (texto, cor) => btn("edit:people:" + x.id, texto, "pencil", cor);
+    if (x.provisional && novos.length <= 5)
+      itens.push([
+        `Falta completar o cadastro de ${nome}: escolha a escala${t?.telefone === "" ? " e informe o telefone" : ""}.`,
+        abrir("Completar", "primary"),
+      ]);
+    if (!t || t.semDados) continue;
+    if (t.excluido) {
+      if (!saiu) itens.push([`O técnico de ${nome} foi excluído em Técnicos, no MoviOne.`, abrir("Rever o cadastro")]);
+    } else if (saiu && t.ativo)
+      itens.push([`${nome} saiu em ${fmt(x.end)} e ainda entra no moviTec.`, btn(`tecAcesso:${t.id}:0`, "Bloquear acesso", "lock", "primary")]);
+    else if (saiu && t.os_abertas)
+      itens.push([
+        `${nome} saiu em ${fmt(x.end)} e ainda tem ${t.os_abertas} OS em aberto. No MoviOne, passe para outro técnico.`,
+        "",
+      ]);
+    else if (!saiu && !t.ativo)
+      itens.push([
+        `${nome} está no ponto e sem acesso ao moviTec.`,
+        btn(`tecAcesso:${t.id}:1`, "Liberar acesso", "lock-open") + abrir("Informar a rescisão"),
+      ]);
+    else if (!saiu && !x.provisional && tecSemTelefone(t))
+      itens.push([`${nome} está sem telefone com DDD: o lembrete de ponto pelo WhatsApp não chega.`, abrir("Informar")]);
+  }
+  return itens;
+}
+function tecCard() {
+  const itens = tecAcertos();
+  if (!itens.length) return "";
+  return `<div class="mb">${card(
+    strip("Para acertar", `<small>Funcionários e técnicos do moviTec</small>`) +
+      `<div class="acertos">${itens
+        .map(([texto, botoes]) => `<div><p>${texto}</p>${botoes && !somenteLeitura ? `<div class="actions">${botoes}</div>` : ""}</div>`)
+        .join("")}</div>`,
+  )}</div>`;
+}
+// No formulário do funcionário: de qual técnico ele é, com o contato e o acesso.
+function tecCampo(x) {
+  tec.pessoa = x;
+  if (!tec.dados) return '<div id="tecCampo" class="tecCampo espera"><small>Buscando os técnicos do moviTec…</small></div>';
+  const t = tecDe(x) || get(tec.dados, x.tecnico),
+    deOutro = new Set(
+      db.companies.flatMap((e) => Object.entries(e.movitecLinks || {}).filter(([, l]) => l.id !== x.id).map(([ref]) => ref)),
+    ),
+    livres = tec.dados.filter((y) => y.id === t?.id || !deOutro.has("movitec:" + y.id));
+  if (t?.excluido) livres.push(t);
+  if (!livres.length) return "";
+  return `<div id="tecCampo" class="tecCampo">${sel(
+    "Técnico do moviTec",
+    "tecnico",
+    livres.map((y) => ({ id: y.id, name: y.nome + (y.excluido ? " (excluído)" : y.ativo ? "" : " (inativo)") })),
+    t?.id,
+    "Não usa o moviTec",
+  )}<div class="tecInfo">${tecInfo(t)}</div></div>`;
+}
+function tecInfo(t) {
+  if (!t || t.excluido) return "";
+  return `<dl><dt>Acesso</dt><dd>${badge(t.ativo ? "Liberado" : "Bloqueado", t.ativo ? "green" : "red")}</dd>
+ <dt>Login</dt><dd>${esc(t.login || "Sem login")}</dd>
+ <dt>Notificações</dt><dd>${t.notificacoes ? "Ligadas no celular" : "Desligadas: o técnico liga no moviTec, em Mais › Notificações"}</dd>
+ <dt>Último acesso</dt><dd>${t.acesso_em ? esc(quando(t.acesso_em)) : "Ainda não entrou"}</dd></dl>
+ <small>O telefone é o mesmo de Técnicos, no MoviOne: mudar aqui muda lá. Um dia depois da rescisão, o acesso ao moviTec é bloqueado.</small>`;
+}
+// Quem está sem telefone ou e-mail no ponto fica com os do técnico.
+function tecContato(x, t) {
+  if (!x.phone && t?.telefone) x.phone = t.telefone;
+  if (!x.email && t?.login) x.email = t.login;
+}
+// Troca o técnico do funcionário e devolve o texto do histórico. undefined: a lista não carregou, fica como está.
+function tecLigar(pessoa, tecnico) {
+  const antes = Object.entries(mtcLinks()).find(([, l]) => l.id === pessoa),
+    nome = get(c.people, pessoa).name;
+  if (tecnico === undefined || tecnico === (antes ? antes[0].slice(8) : "")) return [];
+  const links = { ...mtcLinks() };
+  if (antes) delete links[antes[0]];
+  c.movitecLinks = links;
+  if (!tecnico) return ["Vínculo com o moviTec desfeito · " + nome];
+  const t = get(tec.dados, Number(tecnico));
+  links["movitec:" + t.id] = { id: pessoa, label: t.nome.slice(0, 120) };
+  return ["Vínculo com o moviTec · " + t.nome + " → " + nome];
+}
+async function tecAction(a, b, k) {
+  const t = get(tec.dados || [], Number(b));
+  ensure(t, "Técnico não encontrado. Recarregue a página.");
+  if (a === "tecNovo")
+    return edit("people", "", {
+      name: nomeProprio(t.nome),
+      code: String(maiorMatricula() + 1).padStart(4, "0"),
+      role: "Técnico de campo",
+      email: t.login || "",
+      phone: t.telefone,
+      tecnico: t.id,
+    });
+  if (a === "tecVincular") {
+    tecContato(get(c.people, k), t);
+    return save(tecLigar(k, b));
+  }
+  const liberar = k === "1";
+  dialog(
+    liberar ? "Liberar o moviTec" : "Bloquear o moviTec",
+    `<p>${
+      liberar
+        ? `<b>${esc(t.nome)}</b> volta a entrar no moviTec com o mesmo e-mail e a mesma senha.`
+        : `<b>${esc(t.nome)}</b> sai do moviTec e só entra de novo quando alguém liberar. As batidas e as OS continuam guardadas.`
+    }</p>` +
+      (!liberar && t.os_abertas ? note(`Ainda há ${t.os_abertas} OS em aberto com ${esc(t.nome)}. No MoviOne, passe para outro técnico.`, true) : ""),
+    async () => {
+      await pedirOk({ tipo: "tecnico-acesso", id: t.id, liberar });
+      modal.close();
+      toast(liberar ? "Acesso ao moviTec liberado." : "Acesso ao moviTec bloqueado.");
+      await tecCarregar();
+    },
+    liberar ? "Liberar acesso" : "Bloquear acesso",
+  );
+}
+document.addEventListener("change", (e) => {
+  if (e.target.name !== "tecnico" || !e.target.closest("#tecCampo")) return;
+  const t = get(tec.dados, Number(e.target.value)),
+    contato = { phone: $("#form [name=phone]"), email: $("#form [name=email]") };
+  $("#tecCampo .tecInfo").innerHTML = tecInfo(t);
+  if (!contato.phone.value) contato.phone.value = t?.telefone || "";
+  if (!contato.email.value) contato.email.value = t?.login || "";
+});
 
 start();
 </script>
