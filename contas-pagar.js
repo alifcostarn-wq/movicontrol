@@ -90,7 +90,7 @@
     ['5.5.5', 'Boxes'], ['5.4.1', 'Calculator'], ['5.2.4', 'Building2'], ['5.2.8', 'ShoppingCart'], ['5.5.2', 'ShoppingCart'], ['5.5.3', 'ShoppingCart'], ['5.5', 'Settings2'], ['4.1', 'Landmark'], ['5.1', 'Landmark'], ['7', 'Landmark'], ['3', 'Landmark'], ['6.1', 'ChartSpline']];
 
   // o que está escolhido na tela (vale enquanto a página está aberta)
-  const E = { aba: 0, mes: '', filtro: 'Todas', cat: '', conta: '', busca: '', vencEm: '', vencDatas: null, pagoEm: '', pagoDatas: null, ordem: 'Vencimento', linhas: 150, marcar: false, marcados: new Set(), meses: 6,
+  const E = { aba: 0, mes: '', filtro: 'Todas', cat: '', conta: '', busca: '', venc: ['', ''], pago: ['', ''], tudo: false, ordem: 'Vencimento', linhas: 150, marcar: false, marcados: new Set(), meses: 6,
     lente: 0, agrupa: 'cat', medida: 'valor', modo: 0, datas: null, cortes: {}, anoAntes: false, historico: 6,
     rel: 0, relBusca: '', relCol: -1, relDesce: false, relPag: 0, relTam: 15, relFora: {}, relGraf: 'cat',
     agPor: 'venc', agConta: '', agDia: '', agTodas: false, audEscopo: 0, audTipo: '', audBusca: '', dias: 30, porAgenda: true, cenario: null, comEntradas: true, projDia: '' };
@@ -225,66 +225,75 @@
   }
   const pagaCel = t => { const p = ultimoPg(t); return p ? `<small class="cpg-cel">${p.semData ? 'Pago, sem a data' : (D.aberta(t) ? 'Parte em ' : 'Pago em ') + diaPg(p).slice(0, D.aberta(t) ? 5 : 10)}</small>` : ''; };
   function tabela(l, curta) {
-    if (!l.length) return vazio(curta ? 'Nenhuma conta em aberto neste mês.' : E.pagoEm ? 'Nenhum pagamento com esses filtros.' : 'Nenhuma conta com esses filtros.');
+    if (!l.length) return vazio(curta ? 'Nenhuma conta em aberto neste mês.' : datasDe('pago') ? 'Nenhum pagamento com esses filtros.' : 'Nenhuma conta com esses filtros.');
     const muda = podeMudar(), marca = !curta && E.marcar, caixinha = (v, on, dica) => `<input type="checkbox" class="cpg-ck" data-f="m-${esc(v)}" ${on ? 'checked' : ''} aria-label="${esc(dica)}">`;
     return `<div class="cpg-rola"><table class="cpg-tab cpg-contas${curta ? ' cpg-curta' : ''}${marca ? ' cpg-marcando' : ''}${l[0].per ? ' cpg-porpago' : ''}"><thead><tr>${marca ? `<th class="c-marca" data-cp="marcaTudo">${caixinha('tudo', l.every(t => E.marcados.has(String(t.id))), 'Marcar todas')}</th>` : ''}<th>Quem recebe</th><th class="c-cat">Categoria</th><th>Vencimento</th>${curta ? '' : '<th>Pagamento</th><th class="n">Valor</th><th class="n">Pago</th>'}<th class="n">Em aberto</th><th>Situação</th><th><span class="cpg-so">Ações</span></th></tr></thead><tbody>${l.map(t =>
       `<tr data-cp="${marca ? 'marca' : 'conta'}" data-v="${esc(t.id)}" class="${D.aberta(t) ? 'cpg-deve' : ''}${marca && E.marcados.has(String(t.id)) ? ' on' : ''}">${marca ? `<td class="c-marca">${caixinha(t.id, E.marcados.has(String(t.id)), 'Marcar ' + t.quem)}</td>` : ''}<td class="c-quem">${dono(t)}</td><td class="c-cat">${esc(t.cat)}</td><td class="c-venc">${D.dataBr(t.venc)}${prazoDa(t)}${curta ? '' : pagaCel(t)}</td>${curta ? '' : `<td class="c-paga">${pagaEm(t)}</td><td class="n c-valor">${din(t.cancelada ? t.era : t.valor)}</td><td class="n c-pago">${din(t.per ? t.per.valor : t.pago)}${t.per && t.per.valor !== t.pago ? '<small>nessas datas</small>' : ''}</td>`}<td class="n c-aberto"><b>${din(t.aberto)}</b></td><td class="c-sit">${selo(t.situacao, TOM[t.situacao])}${t.restoCancelado ? '<small>resto cancelado</small>' : t.pago && D.aberta(t) && t.situacao !== 'Parcial' ? '<small class="c-parte">paga em parte</small>' : ''}</td><td class="cpg-ac">${marca ? '' : (D.aberta(t) && muda ? bt('pagar', t.id, 'Pagar', 'cpg-claro cpg-mini') : '') + bi('conta', t.id, 'Ellipsis', 'Abrir a conta')}</td></tr>`).join('')}</tbody></table></div>`;
   }
-  // Filtros por data, de vencimento (venc) e de pagamento (pago). Sem nenhum, a lista é a do mês do topo.
-  // Com um deles valem as datas escolhidas, de qualquer mês; com os dois, a conta tem de estar nos dois.
-  function datasDe(q, v = E[q + 'Em'], escolhidas = E[q + 'Datas']) {
-    if (!v || v === 'tudo') return null; const h = hoje(), dia = n => D.somar(h, n);
-    return { hoje: [h, h], ontem: [dia(-1), dia(-1)], amanha: [dia(1), dia(1)], sete: q === 'venc' ? [h, dia(6)] : [dia(-6), h], mes: [E.mes + '-01', D.fimDoMes(E.mes)], datas: escolhidas }[v];
-  }
-  const DIAS = { hoje: 'hoje', ontem: 'ontem', amanha: 'amanhã' }, noMesTal = () => D.rotuloMes(E.mes).toLowerCase();
+  // Filtros por data, de vencimento (venc) e de pagamento (pago): dois campos, de e até. Sem nenhum, a lista é a do mês do topo.
+  // Um campo só vale "a partir de" ou "até". Com datas entram contas de qualquer mês; com os dois filtros, a conta tem de estar nos dois.
+  const INICIO = '0000', FIM = '9999', emOrdem = ([a, b]) => (!a && !b ? null : a && b && a > b ? [b, a] : [a || INICIO, b || FIM]), datasDe = q => emOrdem(E[q]);
   function textoDatas(q) {
-    const v = E[q + 'Em'], [a, b] = datasDe(q); if (v === 'mes') return 'em ' + noMesTal();
-    return DIAS[v] ? `${DIAS[v]}, ${D.dataBr(a)}` : a === b ? 'em ' + D.dataBr(a) : `de ${D.dataBr(a).slice(0, a.slice(0, 4) === b.slice(0, 4) ? 5 : 10)} a ${D.dataBr(b)}`;
+    const [a, b] = datasDe(q), d = D.dataBr;
+    return a === INICIO ? 'até ' + d(b) : b === FIM ? 'a partir de ' + d(a) : a === b ? 'em ' + d(a) : `de ${d(a).slice(0, a.slice(0, 4) === b.slice(0, 4) ? 5 : 10)} a ${d(b)}`;
   }
-  // textos curtos, para caberem no celular (o resumo da lista traz as datas por extenso)
-  function opcoesData(q) {
-    const venc = q === 'venc', v = E[q + 'Em'], ano = '/' + hoje().slice(0, 4), curta = d => D.dataBr(d).replace(ano, ''), [a, b] = v === 'datas' ? datasDe(q) : [];
-    return [['', venc ? 'Data de vencimento' : 'Data de pagamento'], ['hoje', venc ? 'Vencimento hoje' : 'Pagas hoje'], venc ? ['amanha', 'Vencimento amanhã'] : ['ontem', 'Pagas ontem'], ['sete', venc ? 'Próximos 7 dias' : 'Últimos 7 dias'], ['mes', (venc ? 'Vencimento em ' : 'Pagas em ') + noMesTal().slice(0, -5)],
-      ...(venc ? [['tudo', 'Todos os meses']] : []), ...(a ? [['datas', `${venc ? 'Venc.' : 'Pagas'} ${curta(a)}${a === b ? '' : ' a ' + curta(b)}`]] : []), ['outras', a ? 'Outras datas…' : 'Escolher datas…']];
+  // troca as datas de um deles: a ordem da lista e o mês do topo acompanham
+  function porDatas(q, par) {
+    const f = emOrdem(par), h = hoje(), tinha = !!datasDe('pago'), tem = q === 'pago' ? !!f : tinha;
+    return { [q]: par, tudo: false, linhas: 150, ...(f ? { mes: (f[0] <= h && h <= f[1] ? h : f[1] === FIM ? f[0] : f[1]).slice(0, 7) } : {}), ...(f && E.filtro === 'Vencidas de antes' ? { filtro: 'Todas' } : {}),
+      ordem: tem && !tinha && E.ordem === 'Vencimento' ? 'Pagamento' : tinha && !tem && E.ordem === 'Pagamento' ? 'Vencimento' : E.ordem };
   }
-  // liga, troca ou desliga um deles: a ordem da lista e o mês do topo acompanham (o mês não muda se o outro filtro depende dele)
-  function porData(q, v, escolhidas = null) {
-    const f = E[(q === 'pago' ? 'venc' : 'pago') + 'Em'] !== 'mes' && datasDe(q, v, escolhidas), h = hoje(), liga = q === 'pago' && v && !E.pagoEm, tira = q === 'pago' && !v && E.pagoEm;
-    return { [q + 'Em']: v, [q + 'Datas']: escolhidas, linhas: 150, ordem: liga && E.ordem === 'Vencimento' ? 'Pagamento' : tira && E.ordem === 'Pagamento' ? 'Vencimento' : E.ordem,
-      ...(f ? { mes: (f[0] <= h && h <= f[1] ? h : f[1]).slice(0, 7) } : {}), ...(v && E.filtro === 'Vencidas de antes' ? { filtro: 'Todas' } : {}) };
+  const semDatas = () => ({ ...porDatas('pago', ['', '']), venc: ['', ''] });
+  // as setas e a escolha do mês: o pagamento passa para o mês novo inteiro; as datas de vencimento saem (o mês já é o do vencimento)
+  const noMes = mes => ({ mes, relPag: 0, agDia: '', tudo: false, venc: ['', ''], ...(datasDe('pago') ? { pago: [mes + '-01', D.fimDoMes(mes)] } : {}) });
+  // no toque quem aparece é o texto, com o campo do aparelho por cima (o iPhone mostra em branco o campo vazio)
+  const escrita = d => (d ? D.dataBr(d) : 'dd/mm/aaaa');
+  function caixaDatas(q) {
+    const nome = q === 'venc' ? 'Vencimento' : 'Pagamento', dia = (i, r) => `<label class="cpg-dt${E[q][i] ? ' tem' : ''}"><span aria-hidden="true">${escrita(E[q][i])}</span><input type="date" data-cpd="${q}" data-i="${i}" data-f="${q}${i}" value="${esc(E[q][i])}" min="2000-01-01" max="2099-12-31" aria-label="${nome} ${r}"></label>`;
+    return `<div class="cpg-entre${datasDe(q) ? ' on' : ''}" data-q="${q}" role="group" aria-label="Data de ${nome.toLowerCase()}"><b>${nome}<span> de</span></b>${dia(0, 'de')}<b>até</b>${dia(1, 'até')}${bi('tiraDatas', q, 'X', `Tirar as datas de ${nome.toLowerCase()}`)}</div>`;
   }
-  const semDatas = () => ({ ...porData('pago', ''), vencEm: '', vencDatas: null });
-  const escolheData = q => v => { if (v === 'outras') { desenhar(); return janDatas(q); } muda(porData(q, v)); };
-  function janDatas(q) {
-    const h = hoje(), [a, b] = datasDe(q) || [E.mes + '-01', q === 'pago' && E.mes === h.slice(0, 7) ? h : D.fimDoMes(E.mes)];
-    janela(q === 'venc' ? 'Datas de vencimento' : 'Datas de pagamento', formulario('datasLista', campo('De', 'de', a, 'date', 'required') + campo('Até', 'ate', b, 'date', 'required') + '<p class="cpg-nota cpg-todo">Para ver um dia só, ponha a mesma data nos dois.</p>', 'Ver as contas', `data-q="${q}"`));
+  // refaz a aba menos os campos de data: assim o calendário aberto e a digitação não se perdem
+  function refazEmVolta() {
+    const el = raiz(), cima = document.getElementById('cpg-f'); if (!cima.contains(document.activeElement)) cima.innerHTML = filtrosDeCima();
+    el.querySelector('.cpg-mes-nome span').textContent = D.rotuloMes(E.mes); el.querySelector('.cpg-cx-t h2').textContent = tituloDaLista(); document.getElementById('cpg-lista').innerHTML = resultado();
+    for (const c of el.querySelectorAll('.cpg-entre')) { const q = c.dataset.q; c.classList.toggle('on', !!datasDe(q)); c.querySelectorAll('.cpg-dt').forEach((l, i) => { l.classList.toggle('tem', !!E[q][i]); l.firstChild.textContent = escrita(E[q][i]); }); }
   }
-  // as setas e a escolha do mês: o pagamento passa a ser o do mês novo; datas de vencimento saem
-  const noMes = mes => ({ mes, relPag: 0, agDia: '', ...(E.pagoEm ? { pagoEm: 'mes', pagoDatas: null } : {}), ...(E.vencEm && E.vencEm !== 'mes' ? { vencEm: '', vencDatas: null } : {}) });
+  const pelaMetade = c => (c.value ? c.value < '2000' || c.value > '2100' : c.validity.badInput);
+  function mudaData(c) {
+    const q = c.dataset.cpd, i = +c.dataset.i, par = [...E[q]]; if (pelaMetade(c) || c.value === par[i]) return;
+    par[i] = c.value; Object.assign(E, porDatas(q, par)); refazEmVolta();
+  }
+  // saiu do campo sem terminar a data: ela não vale e o campo esvazia (a lista espera um instante, para não engolir o clique que tirou a pessoa dali)
+  function saiDaData(c) { if (c.isConnected && pelaMetade(c)) { c.value = ''; setTimeout(() => c.isConnected && mudaData(c), 250); } }
+  const mexendoNaData = () => E.aba === LANC && !!document.activeElement?.dataset?.cpd && raiz().contains(document.activeElement);
   const diaDoPg = t => (ultimoPg(t) || { data: '' }).data, vale = t => (t.per ? t.per.valor : t.valor);
   const ORDENS = { Vencimento: () => 0, Pagamento: (a, b) => diaDoPg(b).localeCompare(diaDoPg(a)) || vale(b) - vale(a), 'Maior valor': (a, b) => vale(b) - vale(a), Nome: (a, b) => a.quem.localeCompare(b.quem, 'pt-BR') };
   function filtradas(semData = false) {
     const h = hoje(), q = D.norm(E.busca), pago = semData ? null : datasDe('pago'), venc = semData ? null : datasDe('venc');
     // com a data de pagamento, a conta escolhida é a de onde saiu cada pagamento
-    const base = pago ? D.pagasEntre(titulos(), pago, E.conta) : (E.filtro === 'Vencidas de antes' ? deAntes() : semData || E.vencEm ? titulos() : D.doMes(titulos(), E.mes)).filter(t => !E.conta || t.conta === E.conta);
+    const base = pago ? D.pagasEntre(titulos(), pago, E.conta) : (E.filtro === 'Vencidas de antes' ? deAntes() : semData || venc || E.tudo ? titulos() : D.doMes(titulos(), E.mes)).filter(t => !E.conta || t.conta === E.conta);
     return base.filter(t => (!venc || (t.venc >= venc[0] && t.venc <= venc[1])) && D.casa(t, E.filtro, h) && (!E.cat || t.cat === E.cat) && (!q || D.norm([t.quem, t.nome, t.detalhe, t.plano, t.doc, t.id].join(' ')).includes(q)))
       .sort((a, b) => ORDENS[E.ordem](a, b) || a.venc.localeCompare(b.venc) || b.valor - a.valor);
   }
   // procurar vale para o mês (ou as datas) da tela; o que há fora aparece num aviso
   function resultado() {
-    const l = filtradas(), pago = datasDe('pago'), venc = datasDe('venc'), tudo = E.vencEm === 'tudo', tem = new Set(l.map(t => t.idx)), fora = E.busca.trim() && (pago || !tudo) && E.filtro !== 'Vencidas de antes' ? filtradas(true).filter(t => !tem.has(t.idx)).length : 0;
+    const l = filtradas(), pago = datasDe('pago'), venc = datasDe('venc'), tem = new Set(l.map(t => t.idx)), fora = E.busca.trim() && !E.tudo && E.filtro !== 'Vencidas de antes' ? filtradas(true).filter(t => !tem.has(t.idx)).length : 0;
     const n = pago ? D.soma(l, t => t.per.n) : 0, falta = D.soma(l, ab), comVenc = venc ? ' com vencimento ' + textoDatas('venc') : '';
     return `<p class="cpg-resumo">${pago ? `${contas(l.length)} ${l.length === 1 ? 'paga' : 'pagas'} ${textoDatas('pago')}${comVenc && ',' + comVenc}${n > l.length ? ` · ${n} pagamentos` : ''} · Pago <b>${din(D.soma(l, vale))}</b>${falta ? ` · Ainda em aberto <b>${din(falta)}</b>` : ''}`
-      : `${contas(l.length)}${tudo ? ' em todos os meses' : comVenc} · Em aberto <b>${din(falta)}</b> · Pago <b>${din(D.soma(l, pg))}</b>`}${tudo && !pago ? ' · ' + elo('soMes', '', 'Só ' + noMesTal()) : fora ? ' · ' + elo('todosMeses', '', `Mais ${fora} em ${pago || venc ? 'outras datas' : 'outros meses'}`) : ''}</p>${tabela(l.slice(0, E.linhas))}${l.length > E.linhas ? `<div class="cpg-centro">${elo('maisLinhas', '', `Mostrar mais (${l.length - E.linhas})`)}</div>` : ''}${E.marcar ? barraMarcadas() : ''}`;
+      : `${contas(l.length)}${E.tudo ? ' em todos os meses' : comVenc} · Em aberto <b>${din(falta)}</b> · Pago <b>${din(D.soma(l, pg))}</b>`}${E.tudo ? ' · ' + elo('soMes', '', 'Só ' + D.rotuloMes(E.mes).toLowerCase()) : fora ? ' · ' + elo('todosMeses', '', `Mais ${fora} em ${pago || venc ? 'outras datas' : 'outros meses'}`) : ''}</p>${tabela(l.slice(0, E.linhas))}${l.length > E.linhas ? `<div class="cpg-centro">${elo('maisLinhas', '', `Mostrar mais (${l.length - E.linhas})`)}</div>` : ''}${E.marcar ? barraMarcadas() : ''}`;
   }
   const marcadas = () => titulos().filter(t => E.marcados.has(String(t.id)));
   function barraMarcadas() {
     const l = marcadas(), n = l.length, abertas = n > 0 && l.every(D.aberta), b = (v, t, vale, porque, cls = 'cpg-claro') => bt('lote', v, t, cls + ' cpg-mini', vale ? '' : `disabled title="${porque}"`);
     return `<div class="cpg-lote" role="region" aria-label="Contas marcadas"><span><b>${n ? contas(n) + (n === 1 ? ' marcada' : ' marcadas') : 'Toque nas contas para marcar'}</b>${n ? `<small>${din(D.soma(l, t => t.aberto || t.valor))}</small>` : ''}</span><div class="cpg-lado">${b('agendar', 'Agendar', abertas && l.every(t => t.aprovada), 'Só contas em aberto')}${b('estornar', 'Estornar', n > 0 && l.every(t => t.quitada), 'Só contas pagas')}${b('cancelar', 'Cancelar', abertas, 'Só contas em aberto')}${centros.pode ? b('centro', 'Centro de custo', n > 0, 'Marque uma conta') : ''}${b('excluir', 'Excluir', n > 0, 'Marque uma conta', 'cpg-claro cpg-perigo')}</div>${bi('selecionar', '', 'X', 'Sair da seleção')}</div>`;
   }
-  function lancamentos() {
+  const tituloDaLista = () => (E.filtro === 'Vencidas de antes' ? 'Vencidas de meses anteriores' : 'Lançamentos');
+  function filtrosDeCima() {
     const nomes = [...new Set(titulos().map(t => t.conta))].sort();
-    return caixa(E.filtro === 'Vencidas de antes' ? 'Vencidas de meses anteriores' : 'Lançamentos', `<div class="cpg-filtros">${procura('busca', E.busca, 'Nome, plano de contas ou nº')}${sel('vencEm', opcoesData('venc'), E.vencEm, 'Data de vencimento')}${sel('pagoEm', opcoesData('pago'), E.pagoEm, 'Data de pagamento')}${sel('filtro', [...Object.keys(D.FILTROS), ...(deAntes().length ? ['Vencidas de antes'] : [])], E.filtro, 'Situação')}${sel('cat', [['', 'Categorias'], ...D.CATEGORIAS], E.cat, 'Categoria')}${sel('conta', [['', 'Contas'], ...nomes], E.conta, 'Conta de saída')}${sel('ordem', Object.keys(ORDENS).map(o => [o, 'Ordem: ' + o.toLowerCase()]), E.ordem, 'Ordem')}${E.busca || E.cat || E.conta || E.vencEm || E.pagoEm || E.filtro !== 'Todas' ? elo('ver', 'Todas', 'Limpar') : ''}</div><div id="cpg-lista">${resultado()}</div>`, (podeMudar() ? bt('selecionar', '', ic('ListChecks', 16) + 'Selecionar', 'cpg-claro' + (E.marcar ? ' on' : ''), `aria-pressed="${E.marcar}"`) : '') + bt('csvLista', '', ic('Download', 16) + 'CSV', 'cpg-claro'));
+    return `${procura('busca', E.busca, 'Nome, plano de contas ou nº')}${sel('filtro', [...Object.keys(D.FILTROS), ...(deAntes().length ? ['Vencidas de antes'] : [])], E.filtro, 'Situação')}${sel('cat', [['', 'Categorias'], ...D.CATEGORIAS], E.cat, 'Categoria')}${sel('conta', [['', 'Contas'], ...nomes], E.conta, 'Conta de saída')}${sel('ordem', Object.keys(ORDENS).map(o => [o, 'Ordem: ' + o.toLowerCase()]), E.ordem, 'Ordem')}${E.busca || E.cat || E.conta || datasDe('venc') || datasDe('pago') || E.filtro !== 'Todas' ? elo('ver', 'Todas', 'Limpar') : ''}`;
+  }
+  function lancamentos() {
+    return caixa(tituloDaLista(), `<div class="cpg-filtros" id="cpg-f">${filtrosDeCima()}</div><div class="cpg-filtros cpg-datas">${caixaDatas('venc')}${caixaDatas('pago')}</div><div id="cpg-lista">${resultado()}</div>`, (podeMudar() ? bt('selecionar', '', ic('ListChecks', 16) + 'Selecionar', 'cpg-claro' + (E.marcar ? ' on' : ''), `aria-pressed="${E.marcar}"`) : '') + bt('csvLista', '', ic('Download', 16) + 'CSV', 'cpg-claro'));
   }
 
   // ---------- agendamentos ----------
@@ -558,9 +567,9 @@
     conta, lista: v => verLista(+v), pagar: comConta((i, id) => abrirModalQuitar(i, id)), editar: comConta(i => abrirModalLancamento(null, i)), cancelar: comConta((i, id) => cancelarLancamento(i, id)), excluir: comConta((i, id) => deletarLanc(i, id)), estornar: comConta((i, id) => estornarLancamento(i, id)),
     agendar, desagendar: id => { const t = acha(id); if (t) grava([t], { agendadoPara: null }, 'desagendamento', () => `${t.quem}: saiu da agenda de ${D.dataBr(t.agenda)}`, 'Tirada da agenda.'); }, aprovar: id => { const t = acha(id); if (t) grava([t], { aprovacao: null }, 'aprovacao', () => `${t.quem} — ${D.reais(t.aberto)}`, 'Conta aprovada.'); },
     irmas: id => { const t = acha(id), g = t?.serie?.grupo; if (g) verLista(guarda(t.quem, titulos().filter(x => x.serie && x.serie.grupo === g).sort((a, b) => (a.serie.n || 0) - (b.serie.n || 0)))); },
-    todosMeses: () => muda({ ...semDatas(), vencEm: 'tudo' }), soMes: () => muda(porData('venc', '')), maisLinhas: () => muda({ linhas: E.linhas + 150 }),
+    todosMeses: () => muda({ ...semDatas(), tudo: true }), soMes: () => muda({ tudo: false, linhas: 150 }), tiraDatas: q => muda(porDatas(q, ['', ''])), maisLinhas: () => muda({ linhas: E.linhas + 150 }),
     selecionar: () => { E.marcados.clear(); muda({ marcar: !E.marcar }); }, marca: v => { if (!E.marcados.delete(v)) E.marcados.add(v); relista(); }, marcaTudo: () => { const l = filtradas().slice(0, E.linhas).map(t => String(t.id)), todas = l.every(x => E.marcados.has(x)); l.forEach(x => (todas ? E.marcados.delete(x) : E.marcados.add(x))); relista(); }, lote,
-    csvLista: () => { const p = datasDe('pago'), f = p || datasDe('venc'); salvaCsv(p ? CAB.map(c => (c === 'Pago' ? 'Pago nessas datas' : c)) : CAB, emLinhas(filtradas()), f ? `MoviOne-contas-${p ? 'pagas' : 'a-pagar'}-${f[0] === f[1] ? f[0] : f.join('-a-')}` : E.vencEm ? 'MoviOne-contas-a-pagar-todos-os-meses' : nomeArq('contas a pagar')); }, csvGuardado: v => { const g = guardados[+v]; if (g) salvaCsv(CAB, emLinhas(g.itens), nomeArq(g.nome)); }, csvComp: v => { const g = guardados[+v]; if (g) salvaCsv(g.nome, g.itens, nomeArq('comparativo')); },
+    csvLista: () => { const p = datasDe('pago'), f = p || datasDe('venc'); salvaCsv(p ? CAB.map(c => (c === 'Pago' ? 'Pago nessas datas' : c)) : CAB, emLinhas(filtradas()), f ? `MoviOne-contas-${p ? 'pagas' : 'a-pagar'}-${f[0] === INICIO ? 'ate-' + f[1] : f[1] === FIM ? 'desde-' + f[0] : f[0] === f[1] ? f[0] : f.join('-a-')}` : E.tudo ? 'MoviOne-contas-a-pagar-todos-os-meses' : nomeArq('contas a pagar')); }, csvGuardado: v => { const g = guardados[+v]; if (g) salvaCsv(CAB, emLinhas(g.itens), nomeArq(g.nome)); }, csvComp: v => { const g = guardados[+v]; if (g) salvaCsv(g.nome, g.itens, nomeArq('comparativo')); },
     calendario, agDia: v => { fechar(); muda({ agDia: v, ...(v ? { agPor: 'agenda' } : {}) }); }, agTodas: () => muda({ agTodas: true }),
     projetar: v => { Object.assign(E, { lente: 4, dias: +v, projDia: '' }); ir(BI); }, biDe: v => { Object.assign(E, { lente: 0, agrupa: v }); ir(BI); }, lente: v => muda({ lente: +v }), filtros, datas, tiraCorte: v => { delete E.cortes[v]; muda({ relPag: 0 }); }, limpaBi: () => muda({ cortes: {}, modo: 0, anoAntes: false, relPag: 0 }),
     projDia: v => { E.projDia = v; const p = proj.pontos.find(x => x.data === v); document.getElementById('cpg-dia').innerHTML = diaDaProjecao(p); raiz().querySelectorAll('.cpg-alta .cpg-ponto').forEach(b => b.classList.toggle('on', b.dataset.v === v)); },
@@ -572,12 +581,11 @@
     meuAbre: v => { const m = meus()[+v]; if (m) { const { nome, ...c } = m; Object.assign(E, c, { relPag: 0 }); fechar(); desenhar(); } }, meuTira: v => { if (guardaMeus(meus().filter((_, i) => i !== +v))) janMeus(); },
     audEscopo: v => muda({ audEscopo: +v }), audDeNovo: () => { aud.mes = ''; desenhar(); }, audCsv: () => salvaCsv(['Quando', 'Quem fez', 'Nº', 'Conta', 'O que foi', 'Detalhe'], audFiltra().map(l => [horaBr(l.quando), l.usuario_nome || l.usuario_email || '', l.registro_id || '', l.titulo ? l.titulo.quem : '', (EVENTOS[l.acao] || [l.acao])[0], l.texto]), nomeArq('historico')),
   };
-  const MUDA = { filtro: v => muda({ ...(v === 'Vencidas de antes' ? semDatas() : {}), filtro: v }), vencEm: escolheData('venc'), pagoEm: escolheData('pago'), cat: v => muda({ cat: v }), conta: v => muda({ conta: v }), ordem: v => muda({ ordem: v }), meses: v => muda({ meses: +v }), agPor: v => muda({ agPor: v, agDia: '' }), agConta: v => muda({ agConta: v }), anoAntes: v => muda({ anoAntes: !!v }), historico: v => muda({ historico: +v }), agrupa: v => muda({ agrupa: v }), medida: v => muda({ medida: v }),
+  const MUDA = { filtro: v => muda({ ...(v === 'Vencidas de antes' ? semDatas() : {}), filtro: v }), cat: v => muda({ cat: v }), conta: v => muda({ conta: v }), ordem: v => muda({ ordem: v }), meses: v => muda({ meses: +v }), agPor: v => muda({ agPor: v, agDia: '' }), agConta: v => muda({ agConta: v }), anoAntes: v => muda({ anoAntes: !!v }), historico: v => muda({ historico: +v }), agrupa: v => muda({ agrupa: v }), medida: v => muda({ medida: v }),
     dias: v => muda({ dias: +v, projDia: '' }), porAgenda: v => muda({ porAgenda: !!v, projDia: '' }), rel: v => ACOES.relatorio(v), relTam: v => muda({ relTam: +v, relPag: 0 }), relGraf: v => muda({ relGraf: v }), audTipo: v => muda({ audTipo: v }), modo: v => { if (+v === 5) { desenhar(); return datas(); } muda({ modo: +v, relPag: 0 }); } };
   const DIGITA = { busca: v => { Object.assign(E, { busca: v, linhas: 150 }); document.getElementById('cpg-lista').innerHTML = resultado(); }, relBusca: v => { Object.assign(E, { relBusca: v, relPag: 0 }); document.getElementById('cpg-rel').innerHTML = relCorpo(); }, audBusca: v => { E.audBusca = v; document.getElementById('cpg-aud').innerHTML = audTabela(); } };
   const ENVIA = {
     mes: (f, d) => { fechar(); muda(noMes(d.get('mes'))); },
-    datasLista: (f, d) => { const a = d.get('de'), b = d.get('ate'); if (!a || !b || a > b) return erro('A primeira data tem de vir antes da última.'); fechar(); muda(porData(f.dataset.q, 'datas', [a, b])); },
     datas: (f, d) => { const a = d.get('de'), b = d.get('ate'); if (!a || !b || a > b) return erro('A primeira data tem de vir antes da última.'); fechar(); muda({ datas: [a, b], modo: 5, mes: b.slice(0, 7), relPag: 0 }); },
     filtros: (f, d) => { fechar(); muda({ cortes: Object.fromEntries([...d].filter(([, v]) => v)), relPag: 0 }); },
     colunas: (f, d) => { const fica = d.getAll('c').map(Number); E.relFora[E.rel] = rel.cab.map((_, i) => i).filter(i => i && !fica.includes(i)); if (E.relFora[E.rel].includes(E.relCol)) E.relCol = -1; fechar(); desenhar(); },
@@ -596,7 +604,9 @@
   Object.assign(ACOES, centros.ACOES); Object.assign(MUDA, centros.MUDA); Object.assign(DIGITA, centros.DIGITA); Object.assign(ENVIA, centros.ENVIA);
   function ouvir(el) {
     el.addEventListener('click', e => { const b = e.target.closest('[data-cp]'); if (b && el.contains(b) && !b.disabled) ACOES[b.dataset.cp]?.(b.dataset.v, b); });
-    el.addEventListener('change', e => { const c = e.target.closest('[data-cpm]'); if (c) MUDA[c.dataset.cpm]?.(c.value); });
+    el.addEventListener('change', e => { const c = e.target.closest('[data-cpm],[data-cpd]'); if (c) c.dataset.cpd ? mudaData(c) : MUDA[c.dataset.cpm]?.(c.value); });
+    el.addEventListener('keyup', e => { if (e.target.dataset?.cpd) mudaData(e.target); });          // apagar pelo teclado não dispara o change
+    el.addEventListener('focusout', e => { if (e.target.dataset?.cpd) saiDaData(e.target); });
     el.addEventListener('input', e => { const c = e.target.closest('[data-cpi]'); if (c) DIGITA[c.dataset.cpi]?.(c.value); });
     el.addEventListener('submit', e => { const f = e.target.closest('[data-cps]'); if (f) { e.preventDefault(); ENVIA[f.dataset.cps]?.(f, new FormData(f)); } });
   }
@@ -623,5 +633,5 @@
     if (oque === 'Pagos') { Object.assign(E, { modo: 0, cortes: {} }); ACOES.relatorio(1); } else ir(LANC, oque);
   }
   const naTela = () => !!document.getElementById('page-' + TELA)?.classList.contains('active');
-  window.ContasPagar = { abrir, redesenhar: () => { if (naTela()) desenhar(); }, ir, conta, ver };
+  window.ContasPagar = { abrir, redesenhar: () => { if (naTela()) mexendoNaData() ? refazEmVolta() : desenhar(); }, ir, conta, ver };
 })();
