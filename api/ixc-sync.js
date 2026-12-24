@@ -439,6 +439,17 @@ async function rodarPagar(cfg, prazo, { manual = null } = {}) {
   if (!guardar.ok) console.error('[ixc-sync] contas a pagar:', guardar.erro);
   return guardar;
 }
+/* Só a sondagem pedida (leitura do IXC, sem dado de cliente), sem o resto da
+   rodada: a leitura longa não atrasa as OS nem faz o contas a pagar tentar de novo. */
+async function rodarSondagem(cfg, prazo) {
+  if (!Array.isArray(cfg.sondagem_pedido) || !cfg.sondagem_pedido.length) return { ok: true, pulado: 'nada pedido' };
+  if (!process.env.IXC_USER || !process.env.IXC_TOKEN) return { ok: false, erro: 'IXC não configurado no servidor' };
+  let resultado;
+  try { resultado = await sondarIxc({ ixcListar: (t, f, o = {}) => ixcListar(t, f, { ...o, prazo }), sb }, cfg.sondagem_pedido, { agora: new Date() }); }
+  catch (err) { resultado = { em: new Date().toISOString(), erro: semDadosDoCliente(err.message || err) }; }
+  await sb('ixc_sync_config?id=eq.1', { method: 'PATCH', prefer: 'return=minimal', body: { sondagem_resultado: resultado, sondagem_pedido: null } });
+  return { ok: !resultado.erro, erro: resultado.erro };
+}
 async function rodarOs(cfg, prazo) {
   const modo = cfg.os_modo || 'desligado';
   if (modo === 'desligado') return { ok: true, modo };
@@ -830,11 +841,12 @@ async function handler(req, res) {
   const acao = String(b.acao || '');
   try {
     // ---- o agendador do banco: sem pessoa, com o token da tabela ----
-    if (acao === 'rodar' || acao === 'os') {
+    if (acao === 'rodar' || acao === 'os' || acao === 'sondar') {
       let cfg = null;
       try { cfg = await lerConfig(); } catch { cfg = null; }
       if (!cfg || !tokenConfere(req.headers['x-sync-token'], cfg.token)) return res.status(401).json({ erro: 'token do agendador inválido' });
       if (acao === 'os') return res.status(200).json(await rodarOs(cfg, Date.now() + 50e3));
+      if (acao === 'sondar') return res.status(200).json(await rodarSondagem(cfg, Date.now() + 50e3));
       return res.status(200).json(await rodar(cfg));
     }
 

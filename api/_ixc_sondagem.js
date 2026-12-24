@@ -190,8 +190,58 @@ export async function sondarContasFinanceiro(io, { dias = 30, agora = new Date()
     recebimentos_desde: desde, titulos_lidos: titulos.length, campo_da_conta, erro_recebimentos: erroRec, contas };
 }
 
+/* Recebimentos do IXC somados por dia e por conta, para comparar com o que a
+   equipe digita no MoviOne. Saem só somas, contagens e números de conta: nada
+   de cliente, título, PIX, boleto ou texto. Do título (fn_areceber) vêm as três
+   datas (pagamento, baixa e crédito); da baixa (fn_areceber_baixas, filtrada por
+   fn_movim_finan), cada entrada, com acréscimo, desconto e o valor líquido. */
+const DIA = /^\d{4}-\d{2}-\d{2}$/;
+const diaDe = v => { const d = String(v || '').slice(0, 10); return DIA.test(d) && !d.startsWith('0000') ? d : null; };
+const temId = v => /^[1-9]\d*$/.test(String(v ?? '').trim());
+const somador = campos => {
+  const m = new Map();
+  return { por(chave, valores) { const x = m.get(chave) || { n: 0, ...Object.fromEntries(campos.map(c => [c, 0])) }; x.n++; for (const c of campos) x[c] += valores[c] || 0; m.set(chave, x); },
+    tudo: () => Object.fromEntries([...m.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([k, x]) => [k, { n: x.n, ...Object.fromEntries(campos.map(c => [c, reais(x[c])])) }])) };
+};
+export async function sondarRecebimentos(io, { desde } = {}) {
+  if (!DIA.test(String(desde || ''))) return { erro: 'data inválida' };
+  const t = await io.ixcListar('fn_areceber', { qtype: 'fn_areceber.pagamento_data', query: desde, oper: '>=', sortorder: 'asc' }, { paginas: MAX_PAGINAS, rp: 1000 });
+  const pagos = ((t && t.registros) || []).filter(r => ['R', 'P'].includes(String(r.status || '').toUpperCase()));
+  const porData = { pagamento_data: somador(['v']), baixa_data: somador(['v']), credito_data: somador(['v']) }, tipo = somador(['v']), atraso = { baixa: {}, credito: {} };
+  for (const r of pagos) {
+    const conta = codigo(r.conta_recebimento), v = valor(r.valor_recebido) || valor(r.pagamento_valor), pg = diaDe(r.pagamento_data), venc = diaDe(r.data_vencimento);
+    for (const c of Object.keys(porData)) porData[c].por(`${diaDe(r[c]) || 'sem data'}|${conta}`, { v });
+    for (const [k, c] of [['baixa', 'baixa_data'], ['credito', 'credito_data']]) { const d = diaDe(r[c]), n = d && pg ? Math.round((Date.parse(d) - Date.parse(pg)) / 864e5) : 'sem data', q = typeof n === 'number' && Math.abs(n) > 5 ? 'mais de 5' : String(n); atraso[k][q] = (atraso[k][q] || 0) + 1; }
+    // o que é: venda (tem saída de produto), avulso (sem contrato) ou mensalidade do mês ou de mês anterior
+    const que = temId(r.id_saida) ? 'venda' : temId(r.id_contrato_avulso) || !temId(r.id_contrato) ? 'avulso' : venc && pg && venc.slice(0, 7) < pg.slice(0, 7) ? 'mensalidade de mes anterior' : 'mensalidade do mes ou adiantada';
+    tipo.por(`${(pg || '').slice(0, 7)}|${que}`, { v });
+  }
+  const b = await io.ixcListar('fn_areceber_baixas', { qtype: 'fn_movim_finan.data', query: desde, oper: '>=', sortname: 'fn_movim_finan.id', sortorder: 'asc' }, { paginas: MAX_PAGINAS, rp: 1000 });
+  const linhas = ((b && b.registros) || []).filter(r => temId(r.id_receber)), baixas = somador(['credito', 'liquido', 'acrescimo', 'desconto', 'desconto_adicional']);
+  for (const r of linhas) baixas.por(`${diaDe(r.data) || 'sem data'}|${codigo(r.conta_)}`, { credito: valor(r.credito), liquido: valor(r.valor_liquido_recebido), acrescimo: valor(r.vacrescimo), desconto: valor(r.vdesconto), desconto_adicional: valor(r.descontos_adicionais) });
+  return { desde, titulos: pagos.length, por_pagamento: porData.pagamento_data.tudo(), por_baixa: porData.baixa_data.tudo(), por_credito: porData.credito_data.tudo(), dias_ate: atraso, tipos: tipo.tudo(),
+    baixas: { total_no_ixc: Number((b && b.total) || 0), lidas: ((b && b.registros) || []).length, recebimentos: linhas.length, por_dia: baixas.tudo() } };
+}
+/* O movimento de uma conta do razão do IXC (a do banco): entradas e saídas por
+   tipo de lançamento, mês a mês e, desde a data pedida, dia a dia; e o saldo.
+   Só somas. */
+export async function sondarMovimentoDaConta(io, { razao, desde } = {}) {
+  if (!temId(razao) || !DIA.test(String(desde || ''))) return { erro: 'conta ou data inválida' };
+  const v = await io.ixcListar('fn_movim_finan', { qtype: 'fn_movim_finan.id_conta', query: String(razao), oper: '=', sortname: 'fn_movim_finan.id', sortorder: 'asc' }, { paginas: 10, rp: 1000 });
+  const regs = (v && v.registros) || [], mes = somador(['credito', 'debito']), dia = somador(['credito', 'debito']), total = { credito: 0, debito: 0 }, antes = { credito: 0, debito: 0 };
+  for (const r of regs) {
+    const d = diaDe(r.data) || 'sem data', x = { credito: valor(r.credito), debito: valor(r.debito) }, tp = codigo(r.tipo_lanc) + (temId(r.id_fn_tranferencia_caixa) ? ' transferencia' : '');
+    total.credito += x.credito; total.debito += x.debito; mes.por(`${d.slice(0, 7)}|${tp}`, x);
+    if (d >= desde) dia.por(`${d}|${tp}`, x); else { antes.credito += x.credito; antes.debito += x.debito; }
+  }
+  return { razao: String(razao), total_no_ixc: Number((v && v.total) || 0), lidos: regs.length, saldo: { credito: reais(total.credito), debito: reais(total.debito) }, antes_de_desde: { credito: reais(antes.credito), debito: reais(antes.debito) },
+    por_mes: mes.tudo(), por_dia: dia.tudo() };
+}
+
 /* Pedido: [{ tabela, contar?: [campos], filtro?: { qtype, query, oper }, ordem? }]
-   ou { contas_financeiro: true, dias? } para os caixas e contas do financeiro. */
+   ou { contas_financeiro: true, dias? } para os caixas e contas do financeiro,
+   { recebimentos_desde: 'aaaa-mm-dd' } para os recebimentos somados por dia e conta,
+   { movimento_razao: id, desde: 'aaaa-mm-dd' } para o movimento de uma conta do razão. */
 /* O usuário da API pode INCLUIR no contas a pagar do IXC? Teste sem criar
    nada: um POST em fn_apagar SEM NENHUM CAMPO. Com permissão, o IXC recusa
    pelos campos obrigatórios (fornecedor, valor, vencimento...); sem permissão,
@@ -235,6 +285,12 @@ export async function sondarIxc(io, pedido, { agora = new Date() } = {}) {
     if (it && it.contas_financeiro === true) {
       try { tabelas.contas_financeiro = await sondarContasFinanceiro(io, { dias: it.dias, agora }); }
       catch (err) { tabelas.contas_financeiro = { erro: String((err && err.message) || err).replace(/\d{6,}/g, '(número)').slice(0, 200) }; }
+      continue;
+    }
+    if (it && (it.recebimentos_desde != null || it.movimento_razao != null)) {
+      const k = it.recebimentos_desde != null ? 'recebimentos' : `movimento_${String(it.movimento_razao).replace(/\D/g, '').slice(0, 9)}`;
+      try { tabelas[k] = it.recebimentos_desde != null ? await sondarRecebimentos(io, { desde: it.recebimentos_desde }) : await sondarMovimentoDaConta(io, { razao: it.movimento_razao, desde: it.desde }); }
+      catch (err) { tabelas[k] = { erro: String((err && err.message) || err).replace(/\d{6,}/g, '(número)').slice(0, 200) }; }
       continue;
     }
     if (it && it.localizacao_cliente != null) {
