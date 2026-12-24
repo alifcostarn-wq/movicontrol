@@ -77,7 +77,7 @@
       const k = +x.l.parcialDe; if (!partes.has(k)) partes.set(k, []);
       partes.get(k).push(x);
     }
-    const pagamento = ({ l, idx }, ultimo) => ({ valor: cent(l.pago), data: String(l.dataEfetivacao || l.data || '').slice(0, 10), conta: l.conta || 'Sem conta', forma: l.formaPagamento || '', id: l.id ?? null, idx, ultimo });
+    const pagamento = ({ l, idx }, ultimo) => ({ valor: cent(l.pago), data: String(l.dataEfetivacao || l.data || '').slice(0, 10), semData: !l.dataEfetivacao, conta: l.conta || 'Sem conta', forma: l.formaPagamento || '', id: l.id ?? null, idx, ultimo });
     const titulos = [];
     for (const x of linhas) {
       const { l, idx } = x, solta = l.parcialDe != null && !donos.has(+l.parcialDe);
@@ -152,6 +152,15 @@
     }
     const dia = x => (base === 'baixa' ? x.data : base === 'agenda' ? x.agenda : x.venc);
     return out.sort((a, b) => dia(a).localeCompare(dia(b)));
+  }
+  // as contas com algum pagamento entre as duas datas, seja qual for o vencimento. O que foi pago nelas fica em "per"
+  function pagasEntre(titulos, [de, ate], conta = '') {
+    const out = [];
+    for (const t of titulos) {
+      const p = t.cancelada ? [] : t.pagamentos.filter(x => x.data >= de && x.data <= ate && (!conta || x.conta === conta));
+      if (p.length) out.push({ ...t, per: { valor: soma(p), n: p.length, ultimo: p.at(-1) } });
+    }
+    return out;
   }
   function grupos(lista, chave, f = x => x.valor) {
     const m = new Map();
@@ -308,5 +317,5 @@
   }
 
   raiz.ContasPagarDados = { pad, somar, dif, mesMais, fimDoMes, rotuloMes, mesCurto, dataBr, cent, reais, semRS, soma, pct, variacao, lerValor, CATEGORIAS, categoria, codigoPlano, nomePlano, nomeDaConta, caixaBoa, norm,
-    montar, aberta, vencida, quando, FILTROS, casa, doMes, ativas, CAMPOS, PERIODOS, intervalo, anterior, recorte, grupos, enxugar, FAIXAS, faixaDe, noPrazo, comparar, projecao, indicadores, CATALOGO, relatorio, ordenar, texto, csv, planilha };
+    montar, aberta, vencida, quando, FILTROS, casa, doMes, ativas, CAMPOS, PERIODOS, intervalo, anterior, recorte, pagasEntre, grupos, enxugar, FAIXAS, faixaDe, noPrazo, comparar, projecao, indicadores, CATALOGO, relatorio, ordenar, texto, csv, planilha };
 })(typeof window !== 'undefined' ? window : globalThis);
