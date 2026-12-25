@@ -11,10 +11,16 @@ set -euo pipefail
 
 principal() {
   local base="${MEDIDOR_BASE:-https://movicontrol.vercel.app/medidor}"
-  local resumo="11eb5bc32b6896d053be7696efae5c734f35cea9edca9eef326133d3a5ef8754"                       # sha256 do medidor.py desta versão
+  local resumo="b1c5dcb06ff236b21d507546ce7dabc2ee4122e5ba505ff6073e6f8b6d3d8425"                       # sha256 do medidor.py desta versão
   local pasta=/opt/movione-medidor config=/etc/movione-medidor.json estado=/var/lib/movione-medidor
   local conta=movione-medidor unidade=/etc/systemd/system/movione-medidor.service py baixado
   parar() { printf '\n%s\n' "$1" >&2; exit 1; }
+  de_pe() {
+    if systemctl is-active --quiet movione-medidor.service; then echo "Serviço: ligado."; return 0; fi
+    echo "O serviço não ficou ligado. Mande estas linhas no chat (não têm senha):"
+    journalctl -u movione-medidor.service -n 8 --no-pager 2>/dev/null || true
+    return 1
+  }
 
   if [ "$(id -u)" -ne 0 ]; then
     command -v sudo >/dev/null || parar "Entre como root neste servidor e rode o comando de novo."
@@ -81,6 +87,9 @@ FIM
   systemctl daemon-reload
   systemctl enable movione-medidor.service >/dev/null 2>&1
   systemctl restart movione-medidor.service
+  sleep 3
+  de_pe || return 1
   "$py" -I "$pasta/medidor.py" --assistente
+  de_pe
 }
 principal "$@"

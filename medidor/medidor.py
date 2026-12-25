@@ -32,6 +32,7 @@ import secrets
 import socket
 import ssl
 import struct
+import subprocess
 import sys
 import time
 import urllib.parse
@@ -643,19 +644,22 @@ def passos(cfg):
          ':if ($mvl) do={/ip service set api-ssl address=%s/32}' % ip,
          ':if ($mvl) do={/ip service set api-ssl disabled=no}',
          ':if (!$mvl) do={:put "PARE: a porta api-ssl ja tem outro uso"}'],
-        ['/ip firewall filter',
-         'add chain=input action=accept comment=%s disabled=yes' % NOME,
-         'set [find comment=%s] protocol=tcp dst-port=%s' % (NOME, mk['porta']),
-         'set [find comment=%s] src-address=%s' % (NOME, ip),
-         'move [find comment=%s] [:pick [find dynamic=no] 0]' % NOME,
-         'enable [find comment=%s]' % NOME,
+        # a regra já nasce completa: se alguma linha se perder na colagem, ela não libera nada a mais
+        ['/ip firewall address-list add list=%s address=%s' % (NOME, ip),
+         '/ip firewall filter',
+         'add chain=input src-address-list=%s protocol=tcp dst-port=%s' % (NOME, mk['porta']),
+         'move [find src-address-list=%s] [:pick [find dynamic=no] 0]' % NOME,
          '/'],
     ]
 
 
 def desfazer():
-    return ['/ip firewall filter remove [find comment=%s]' % NOME,
-            '/ip service set api-ssl disabled=yes certificate=none address=""',
+    return ['/ip firewall filter remove [find src-address-list=%s]' % NOME,
+            '/ip firewall address-list remove [find list=%s]' % NOME,
+            ':global mvc [/ip service get api-ssl certificate]',
+            ':global mvl ($mvc="%s")' % NOME,
+            ':if ($mvl) do={/ip service set api-ssl disabled=yes certificate=none}',
+            ':if ($mvl) do={/ip service set api-ssl address=""}',
             '/user remove [find name=%s]' % NOME,
             '/user group remove [find name=%s]' % NOME,
             '/certificate remove [find common-name=%s]' % NOME]
@@ -680,30 +684,61 @@ def bloco(titulo, linhas, depois):
     print('-' * 64 + '\n ' + depois + '\n')
 
 
+IPV4 = re.compile(r'^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$')
+
+
+def interno(ip):
+    a, b = (int(x) for x in ip.split('.')[:2])
+    return a in (10, 127) or (a, b) == (192, 168) or (a == 172 and 16 <= b < 32) or (a == 100 and 64 <= b < 128)
+
+
+def meu_endereco(host, visto):
+    """O endereço com que este servidor chega ao MikroTik: o da própria saída, quando
+    ele é público ou o MikroTik está na rede interna; senão, o que o banco enxergou."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect((host, 8729))                    # só escolhe a rota: nada é enviado
+            daqui, la = s.getsockname()[0], s.getpeername()[0]
+        if not interno(daqui) or interno(la):
+            return daqui
+    except OSError:
+        pass
+    return visto
+
+
+def qual_mikrotik(sugerido):
+    novo = perguntar('Endereço do MikroTik%s: ' % (' [%s] (ENTER confirma)' % sugerido if sugerido else ''))
+    while novo or not sugerido:
+        if IPV4.match(novo) or re.match(r'^[A-Za-z0-9.-]{4,80}$', novo) and '.' in novo:
+            return novo
+        novo = perguntar('Não entendi. Digite só o endereço, por exemplo 192.168.88.1: ')
+    return sugerido
+
+
 def parear(codigo):
+    velho = ler_json(CONFIG, {}) or {}
     token = secrets.token_urlsafe(32)
     r = chamar('medidor_parear', {'p_codigo': codigo, 'p_token_hash': hashlib.sha256(token.encode()).hexdigest(), 'p_versao': VERSAO})
     if not r.get('ok'):
+        # o mesmo comando rodado de novo: o código já valeu uma vez, e este servidor continua ligado
+        if velho.get('token') and chamar('medidor_ciclo', {'p_token': velho['token'], 'p': {'versao': VERSAO}}).get('ok'):
+            print('Este servidor já está ligado ao MoviOne.')
+            return 0
         print('\nO código não valeu: ele já foi usado, venceu ou foi digitado errado.\nPeça um código novo no chat.')
         return 1
-    ip = str(r.get('ip') or '')
-    host = str(r.get('mk_host') or '')
-    ipv4 = re.compile(r'^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$')
+    host, ip = str(r.get('mk_host') or ''), str(r.get('ip') or '')
     try:
-        while not ipv4.match(ip):
+        host = qual_mikrotik(host)
+        ip = meu_endereco(host, ip)
+        while not IPV4.match(ip):
             ip = perguntar('Qual é o endereço IP fixo deste servidor? ')
-        novo = perguntar('Endereço do MikroTik%s: ' % (' [%s] (ENTER confirma)' % host if host else ''))
-        while novo or not host:
-            if ipv4.match(novo) or re.match(r'^[A-Za-z0-9.-]{4,80}$', novo) and '.' in novo:
-                host = novo
-                break
-            novo = perguntar('Não entendi. Digite só o endereço, por exemplo 192.168.88.1: ')
     except EOFError:
-        if not host or not ipv4.match(ip):
+        ip = meu_endereco(host, ip) if host else ip
+        if not host or not IPV4.match(ip):
             print('Não consegui perguntar o endereço do MikroTik neste terminal.')
             return 1
     letras = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'
-    senha = str(((ler_json(CONFIG, {}) or {}).get('mk') or {}).get('senha') or '')      # instalando de novo: a mesma
+    senha = str((velho.get('mk') or {}).get('senha') or '')                             # instalando de novo: a mesma
     while not (len(senha) == 20 and re.search('[A-Z]', senha) and re.search('[a-z]', senha) and re.search('[0-9]', senha)):
         senha = ''.join(secrets.choice(letras) for _ in range(20))                      # só letras e números
     gravar_json(CONFIG, {'token': token, 'topico': r['topico'], 'ip': ip,
@@ -727,7 +762,7 @@ def assistente(cfg):
         perguntar('Depois volte aqui e aperte ENTER para ver o passo 2: ')
         bloco('PASSO 2: cole estas linhas no mesmo terminal do WinBox', dois, 'Aperte ENTER no WinBox. Se aparecer "PARE", não continue e avise no chat.')
         perguntar('Depois volte aqui e aperte ENTER para testar: ')
-        mostrou = False
+        recusas = 0
         while True:
             print('Testando a ligação com o MikroTik...')
             r = rodar(testar(cfg['mk']))
@@ -735,17 +770,26 @@ def assistente(cfg):
                 print('\n' + '=' * 64 + '\n PRONTO! O MikroTik respondeu: %s.\n Pode fechar esta janela e avisar no chat.\n' % r['detalhe'] + '=' * 64)
                 return 0
             print('\nAinda não: ' + r['_texto'] + '  [%s]' % r['situacao'])
-            if r['situacao'] == 'porta_fechada' and not mostrou:
-                mostrou = True
+            calado = r['situacao'] == 'porta_fechada' and 'recusou' not in r['detalhe']
+            recusas += r['situacao'] == 'porta_fechada' and not calado
+            if calado or recusas > 1:                  # não respondeu: é o firewall
                 bloco('PASSO 3: a porta está fechada. Cole estas linhas no MikroTik', tres, 'Aperte ENTER no WinBox. Libera só este servidor (%s), só nesta porta.' % cfg['ip'])
-            elif r['situacao'] == 'porta_incompleta':
-                bloco('Cole de novo o PASSO 2 no MikroTik', dois, 'Se aparecer "PARE", não continue e avise no chat.')
+            elif r['situacao'] in ('porta_fechada', 'porta_incompleta'):       # respondeu, mas o serviço não está pronto
+                bloco('Cole de novo o PASSO 2 no MikroTik', dois, 'Aperte ENTER no WinBox. Se aparecer "PARE", não continue e avise no chat.')
             elif r['situacao'] == 'senha_recusada':
-                bloco('Cole estas linhas no MikroTik', ['/user set %s password=%s' % (NOME, cfg['mk']['senha']), '/user set %s address=%s/32' % (NOME, cfg['ip'])], 'Elas acertam a senha do usuário de leitura.')
+                bloco('Cole estas linhas no MikroTik', ['/user set %s password=%s' % (NOME, cfg['mk']['senha']), '/user set %s address=%s/32' % (NOME, cfg['ip'])], 'Aperte ENTER no WinBox. Elas acertam a senha e o endereço do usuário de leitura.')
             else:
                 print('Avise no chat o código entre colchetes: [%s]' % r['situacao'])
-            if perguntar('ENTER testa de novo. Para sair, digite S e ENTER: ').lower().startswith('s'):
+            print('MikroTik: %s. Endereço deste servidor, liberado nele: %s.' % (cfg['mk']['host'], cfg['ip']))
+            fala = perguntar('ENTER testa de novo. E muda o endereço do MikroTik. S sai: ').lower()
+            if fala.startswith('s'):
                 break
+            if fala.startswith('e'):
+                cfg['mk']['host'] = qual_mikrotik(cfg['mk']['host'])
+                cfg['ip'] = meu_endereco(cfg['mk']['host'], cfg['ip'])
+                gravar_json(CONFIG, cfg)
+                um, dois, tres = passos(cfg)
+                subprocess.call(['systemctl', 'restart', 'movione-medidor.service'])
     except EOFError:
         print('\nEste terminal não aceita perguntas. Rode depois: sudo python3 /opt/movione-medidor/medidor.py --assistente')
     print('O programa continua tentando sozinho a cada minuto.')
