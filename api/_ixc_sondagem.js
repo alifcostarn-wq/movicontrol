@@ -238,10 +238,66 @@ export async function sondarMovimentoDaConta(io, { razao, desde } = {}) {
     por_mes: mes.tudo(), por_dia: dia.tudo() };
 }
 
+/* De quanto em quanto tempo o IXC atualiza o que cada cliente ligado baixou e
+   enviou? Lê duas vezes, com uma espera no meio, os logins ligados (radusuarios)
+   e as sessões mais novas do Radius (radacct). Do registro, que tem senha e
+   endereço, só entram na conta os contadores, as horas e o concentrador. Saem só
+   contagens por faixa: nenhum login, cliente, IP ou número de sessão. */
+const horaLocal = v => { const s = String(v || '').trim().replace('T', ' '); return /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?$/.test(s) && !s.startsWith('0000') ? Date.parse(s.replace(' ', 'T') + '-03:00') : null; };
+const FAIXAS_SEG = [[30, 'ate 30 s'], [60, 'ate 1 min'], [120, 'ate 2 min'], [300, 'ate 5 min'], [600, 'ate 10 min'], [900, 'ate 15 min'], [1800, 'ate 30 min'], [3600, 'ate 1 h'], [21600, 'ate 6 h'], [86400, 'ate 1 dia']];
+const faixaSeg = n => (!Number.isFinite(n) ? 'sem valor' : n < -120 ? 'no futuro' : (FAIXAS_SEG.find(([t]) => n <= t) || [0, 'mais de 1 dia'])[1]);
+const contador = () => { const m = {}; return { soma: k => { m[k] = (m[k] || 0) + 1; }, tudo: () => maiores(m, 15) }; };
+const redeDoIp = v => { const s = String(v || '').trim(), p = s.split('.').map(Number); if (p.length !== 4 || p.some(x => !(x >= 0 && x <= 255))) return s ? 'nome' : 'vazio';
+  return p[0] === 10 || (p[0] === 172 && p[1] > 15 && p[1] < 32) || (p[0] === 192 && p[1] === 168) ? 'interno' : p[0] === 100 && p[1] > 63 && p[1] < 128 ? 'cgnat' : p[0] === 127 ? 'local' : 'publico'; };
+const inteiroDe = v => { const n = Number(String(v ?? '').trim()); return Number.isFinite(n) && n >= 0 ? n : null; };
+export async function sondarConsumo(io, { espera = 20e3, agora = () => Date.now(), dormir = ms => new Promise(r => setTimeout(r, ms)) } = {}) {
+  const logins = async () => {
+    const t0 = agora(), v = await io.ixcListar('radusuarios', { qtype: 'radusuarios.online', query: 'S', oper: '=', sortname: 'radusuarios.id', sortorder: 'asc' }, { paginas: 2, rp: 500 });
+    return { em: agora(), ms: agora() - t0, regs: new Map(((v && v.registros) || []).map(r => [String(r.id), { d: inteiroDe(r.download_atual), u: inteiroDe(r.upload_atual), at: horaLocal(r.ultima_atualizacao), t: formato(r.tempo_conectado),
+      conc: `${codigo(r.id_concentrador)}|${String(r.concentrador || '').replace(/[^A-Za-z0-9 _.-]/g, '').slice(0, 24)}|${redeDoIp(r.ip_concentrador)}` }])) };
+  };
+  const sessoes = async () => {
+    const t0 = agora(), v = await io.ixcListar('radacct', { qtype: 'radacct.radacctid', query: '0', oper: '>', sortname: 'radacct.radacctid', sortorder: 'desc' }, { paginas: 1, rp: 500 });
+    return { em: agora(), ms: agora() - t0, total: (v && v.total) || 0, campos: v && v.registros && v.registros[0] ? Object.keys(v.registros[0]).filter(k => /^acct(update|interval|session|start|stop|in|out)/.test(k)).sort() : [],
+      regs: new Map(((v && v.registros) || []).map(r => [String(r.radacctid ?? r.id), { d: inteiroDe(r.acctoutputoctets), u: inteiroDe(r.acctinputoctets), at: horaLocal(r.acctupdatetime), ini: horaLocal(r.acctstarttime), aberta: !horaLocal(r.acctstoptime), dura: inteiroDe(r.acctsessiontime),
+        cada: inteiroDe(r.acctinterval), nas: redeDoIp(r.nasipaddress), porta: codigo(r.nasporttype) }])) };
+  };
+  const tenta = async f => { try { return await f(); } catch (err) { return { erro: String((err && err.message) || err).replace(/\d{6,}/g, '(número)').slice(0, 160) }; } };
+  const resumo = (a, b, abertas) => {
+    if (a.erro) return { erro: a.erro };
+    const idade = contador(), out = { lidos: a.regs.size, ms: a.ms };
+    let mudou = 0, vistos = 0; const deltas = [];
+    for (const [id, x] of a.regs) {
+      if (abertas && !x.aberta) continue;
+      idade.soma(x.at == null ? 'sem hora' : faixaSeg((a.em - x.at) / 1000));
+      const y = b && !b.erro && b.regs.get(id);
+      if (y) { vistos++; if (y.d !== x.d || y.u !== x.u) { mudou++; deltas.push((y.d - x.d) + (y.u - x.u)); } }
+    }
+    deltas.sort((p, q) => p - q);
+    return { ...out, idade_do_contador: idade.tudo(), segunda_leitura: b && !b.erro ? { depois_de_s: Math.round((b.em - a.em) / 1000), vistos, mudaram: mudou, mediana_bytes: deltas.length ? deltas[deltas.length >> 1] : null } : { erro: (b && b.erro) || 'não leu' } };
+  };
+  const [l1, s1] = [await tenta(logins), await tenta(sessoes)];
+  await dormir(espera);
+  const [l2, s2] = [await tenta(logins), await tenta(sessoes)];
+  const r = { logins: resumo(l1, l2), sessoes: resumo(s1, s2, true) };
+  if (!l1.erro) {
+    const conc = contador(), tempo = contador(); let com = 0;
+    for (const x of l1.regs.values()) { conc.soma(x.conc); tempo.soma(x.t || 'vazio'); if (x.d != null && x.u != null && x.d + x.u > 0) com++; }
+    Object.assign(r.logins, { com_contador: com, concentradores: conc.tudo(), formato_do_tempo: tempo.tudo() });
+  }
+  if (!s1.erro) {
+    const cada = contador(), nas = contador(), porta = contador(), abertas = [...s1.regs.values()].filter(x => x.aberta);
+    for (const x of abertas) { cada.soma(x.cada == null ? 'vazio' : x.cada === 0 ? 'zero' : faixaSeg(x.cada)); nas.soma(x.nas); porta.soma(x.porta || 'vazio'); }
+    Object.assign(r.sessoes, { total_no_ixc: s1.total, abertas: abertas.length, campos: s1.campos, intervalo_entre_leituras: cada.tudo(), nas: nas.tudo(), tipo_de_porta: porta.tudo() });
+  }
+  return r;
+}
+
 /* Pedido: [{ tabela, contar?: [campos], filtro?: { qtype, query, oper }, ordem? }]
    ou { contas_financeiro: true, dias? } para os caixas e contas do financeiro,
    { recebimentos_desde: 'aaaa-mm-dd' } para os recebimentos somados por dia e conta,
-   { movimento_razao: id, desde: 'aaaa-mm-dd' } para o movimento de uma conta do razão. */
+   { movimento_razao: id, desde: 'aaaa-mm-dd' } para o movimento de uma conta do razão,
+   { consumo: true } para o ritmo com que o IXC atualiza o consumo dos clientes ligados. */
 /* O usuário da API pode INCLUIR no contas a pagar do IXC? Teste sem criar
    nada: um POST em fn_apagar SEM NENHUM CAMPO. Com permissão, o IXC recusa
    pelos campos obrigatórios (fornecedor, valor, vencimento...); sem permissão,
@@ -291,6 +347,11 @@ export async function sondarIxc(io, pedido, { agora = new Date() } = {}) {
       const k = it.recebimentos_desde != null ? 'recebimentos' : `movimento_${String(it.movimento_razao).replace(/\D/g, '').slice(0, 9)}`;
       try { tabelas[k] = it.recebimentos_desde != null ? await sondarRecebimentos(io, { desde: it.recebimentos_desde }) : await sondarMovimentoDaConta(io, { razao: it.movimento_razao, desde: it.desde }); }
       catch (err) { tabelas[k] = { erro: String((err && err.message) || err).replace(/\d{6,}/g, '(número)').slice(0, 200) }; }
+      continue;
+    }
+    if (it && it.consumo === true) {
+      try { tabelas.consumo = await sondarConsumo(io); }
+      catch (err) { tabelas.consumo = { erro: String((err && err.message) || err).replace(/\d{6,}/g, '(número)').slice(0, 200) }; }
       continue;
     }
     if (it && it.localizacao_cliente != null) {
