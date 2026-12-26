@@ -115,19 +115,32 @@ function normalizarFone(v) {
 
 /* O WhatsApp está trocando o endereço dos contatos por um identificador
    (xxxx@lid) que não é telefone. A Evolution manda o número de verdade ao lado
-   (remoteJidAlt / senderPn): é por ele que a conversa é achada e respondida. */
+   (remoteJidAlt / senderPn): é por ele que a conversa é achada e respondida.
+   No HISTÓRICO que o celular devolve depois de ler o QR Code vem só o
+   identificador: sem o número ao lado, a conversa fica guardada com ele mesmo
+   ("xxxx@lid"). Antes ele virava um "telefone" (55 + identificador), que não
+   existe, e a resposta do atendente não saía (visto em 26/12/2026). */
 function foneDoAviso(d) {
   const key = (d && d.key) || {};
   const jid = String(key.remoteJid || '');
   if (jid.endsWith('@lid')) {
     const alt = key.remoteJidAlt || key.senderPn || (d && d.senderPn) || '';
     if (alt && !String(alt).endsWith('@lid')) return normalizarFone(alt);
+    const codigo = jid.split('@')[0].split(':')[0].replace(/\D/g, '');
+    if (codigo) return `${codigo}@lid`;
   }
   return normalizarFone(key.remoteJid || (d && (d.from || d.number)) || '');
 }
 
+// conversa guardada com o identificador do WhatsApp, por falta do telefone
+const semTelefone = fone => /^\d+@lid$/.test(String(fone || ''));
+// para onde a mensagem vai: o telefone ou, sem ele, o identificador (chega igual)
+const numeroWa = fone => (semTelefone(fone) ? String(fone) : normalizarFone(fone));
+const jidWa = fone => (semTelefone(fone) ? String(fone) : `${normalizarFone(fone)}@s.whatsapp.net`);
+
 // O Brasil tem o problema do 9º dígito: gera as duas formas para busca
 function variantesFone(fone) {
+  if (semTelefone(fone)) return [String(fone)];
   const f = normalizarFone(fone);
   const out = new Set([f]);
   const m = f.match(/^55(\d{2})(\d+)$/);
@@ -322,14 +335,13 @@ async function waEnviar(e, fone, texto, opts = {}) {
   if (!e.EVO_URL || !e.EVO_KEY || !e.EVO_INST) {
     throw new Error('Evolution API não configurada (EVOLUTION_URL / EVOLUTION_APIKEY / EVOLUTION_INSTANCE).');
   }
-  const numero = normalizarFone(fone);
-  await exigirNaoBloqueado(e, numero);
-  const corpo = { number: numero, text: texto };
+  await exigirNaoBloqueado(e, fone);
+  const corpo = { number: numeroWa(fone), text: texto };
   if (opts.quoted && opts.quoted.wa_id) {
     corpo.quoted = {
       key: {
         id: opts.quoted.wa_id,
-        remoteJid: `${numero}@s.whatsapp.net`,
+        remoteJid: jidWa(fone),
         fromMe: !!opts.quoted.fromMe,
       },
       message: { conversation: String(opts.quoted.texto || '').slice(0, 500) },
@@ -349,6 +361,94 @@ function horaDaMensagemWa(d) {
   const ms = t < 1e12 ? t * 1000 : t;
   if (ms > Date.now() + 60000) return null;
   return new Date(ms).toISOString();
+}
+
+/* O telefone de quem só veio com o identificador (xxxx@lid). As mensagens que
+   essa pessoa mandou AO VIVO guardam o par na Evolution (remoteJid e
+   remoteJidAlt, em qualquer ordem); se não houver, o cadastro de números dela
+   às vezes sabe. Contato novo, que nunca escreveu ao vivo: null. */
+async function telefoneDoIdentificador(e, lid) {
+  const jid = String(lid || '');
+  if (!semTelefone(jid) || !e.EVO_URL || !e.EVO_KEY || !e.EVO_INST) return null;
+  const ehNumero = j => /^\d{10,15}@s\.whatsapp\.net$/.test(String(j || ''));
+  const pedir = async (rota, corpo) => {
+    const r = await fetchComPrazo(`${e.EVO_URL}/${rota}/${e.EVO_INST}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', apikey: e.EVO_KEY }, body: JSON.stringify(corpo),
+    }, 15000);
+    return r.ok ? await r.json().catch(() => null) : null;
+  };
+  try {
+    const j = await pedir('chat/findMessages', { where: { key: { remoteJid: jid, remoteJidAlt: jid } }, page: 1, offset: 100 });
+    for (const x of (Array.isArray(j?.messages?.records) ? j.messages.records : [])) {
+      const a = String(x?.key?.remoteJid || ''), b = String(x?.key?.remoteJidAlt || '');
+      if (a === jid && ehNumero(b)) return normalizarFone(b);
+      if (b === jid && ehNumero(a)) return normalizarFone(a);
+    }
+  } catch (err) { console.error('[identificador] mensagens:', String(err.message).slice(0, 120)); }
+  try {
+    const j = await pedir('chat/whatsappNumbers', { numbers: [jid] });
+    const n = (Array.isArray(j) ? j : []).find(x => x && String(x.number) === jid && ehNumero(x.jid));
+    if (n) return normalizarFone(n.jid);
+  } catch (err) { console.error('[identificador] números:', String(err.message).slice(0, 120)); }
+  return null;
+}
+
+/* Conversas guardadas com o identificador. "55" + 14 dígitos ou mais é a forma
+   errada de antes da correção (telefone não passa de 13): entra no conserto. */
+const SEM_TELEFONE_NO_BANCO = 'or=(contato_fone.like.*@lid,contato_fone.like.55______________*)&deleted_at=is.null';
+const identificadorDe = fone => (semTelefone(fone) ? String(fone) : `${String(fone).replace(/\D/g, '').slice(2)}@lid`);
+
+/* Quem só tinha o identificador escreveu ao vivo, e agora com o telefone: é a
+   mesma conversa, não uma nova. Só roda quando nasceria uma conversa. */
+async function conversaDoIdentificador(e, fone) {
+  try {
+    const lista = await sb(e, `atend_conversas?${SEM_TELEFONE_NO_BANCO}&select=*&order=id.desc&limit=10`);
+    for (const c of (lista || [])) {
+      const f = await telefoneDoIdentificador(e, identificadorDe(c.contato_fone));
+      if (f && variantesFone(f).includes(normalizarFone(fone))) return c;
+    }
+  } catch (err) { console.error('[identificador] conversa:', String(err.message).slice(0, 120)); }
+  return null;
+}
+
+/* Conserta as conversas sem telefone: acha o número e junta com a conversa que
+   a pessoa já tem (as mensagens vão para lá, e ela entra na fila se não está
+   com um atendente); se não tem outra, só troca o identificador pelo número.
+   Sem achar o número, fica com o identificador certo, que dá para responder.
+   Devolve só os números das conversas. Sem aplicar, não muda nada. */
+async function consertarSemTelefone(e, aplicar) {
+  const feitas = [];
+  for (const c of (await sb(e, `atend_conversas?${SEM_TELEFONE_NO_BANCO}&select=*&order=id.asc&limit=20`)) || []) {
+    const lid = identificadorDe(c.contato_fone);
+    const fone = await telefoneDoIdentificador(e, lid);
+    const dona = fone ? await conversaPorFone(e, fone) : null;
+    const x = { conversa: c.id, achou_telefone: !!fone, juntar_com: dona ? dona.id : null };
+    feitas.push(x);
+    if (!aplicar) continue;
+    const mudar = (id, body) => sb(e, `atend_conversas?id=eq.${id}`, { method: 'PATCH', prefer: 'return=minimal', body });
+    const agora = new Date().toISOString();
+    if (!dona) {
+      const nome = /^\d{10,}$/.test(String(c.contato_nome || '')) ? (fone || 'Contato sem telefone') : c.contato_nome;
+      await mudar(c.id, { contato_fone: fone || lid, contato_nome: nome });
+      x.feito = fone ? 'telefone trocado' : 'identificador certo';
+      continue;
+    }
+    await sb(e, `atend_mensagens?conversa_id=eq.${c.id}`, { method: 'PATCH', prefer: 'return=minimal', body: { conversa_id: dona.id } });
+    const comAtendente = dona.coluna === 'atendimento' || (dona.coluna === 'aguardando' && dona.assumido_por);
+    const maisNova = c.ultima_msg_em && (!dona.ultima_msg_em || Date.parse(c.ultima_msg_em) > Date.parse(dona.ultima_msg_em));
+    await mudar(dona.id, {
+      ...(maisNova ? { ultima_msg: c.ultima_msg, ultima_msg_em: c.ultima_msg_em } : {}),
+      nao_lidas: (Number(dona.nao_lidas) || 0) + Math.max(1, Number(c.nao_lidas) || 0),
+      ...(comAtendente
+        ? { coluna: 'atendimento', bot_ativo: false, aguardando_desde: null, aviso_inatividade_em: null }
+        : { coluna: 'fila', bot_ativo: false, fila_desde: c.fila_desde || agora, aguardando_desde: null, aviso_inatividade_em: null,
+            // atendimento que já tinha acabado: começa outro, sem setor e sem dono
+            ...(dona.coluna === 'resolvidos' ? { rating: null, setor: null, atendente_id: null, assumido_em: null, assumido_por: null } : {}) }),
+    });
+    await mudar(c.id, { deleted_at: agora, nao_lidas: 0, coluna: 'resolvidos' });
+    x.feito = 'juntada';
+  }
+  return feitas;
 }
 
 /* MENSAGENS QUE CHEGARAM COM O SISTEMA FORA DO AR
@@ -388,9 +488,19 @@ async function recuperarMensagens(e, { desde, ate, importar = false, prazoAte = 
   const faltando = recebidas.filter(x => !ja.has(String(x.key.id))).sort((a, b) => quando(a) - quando(b));
   const tipos = {};
   for (const x of faltando) { const t = String(x.messageType || 'outro').slice(0, 40); tipos[t] = (tipos[t] || 0) + 1; }
+  // o histórico traz só o identificador (xxxx@lid) de alguns contatos: acha o
+  // telefone antes, para a mensagem entrar na conversa certa
+  const telefones = new Map();
+  for (const x of faltando) {
+    const jid = foneDoAviso(x);
+    if (!semTelefone(jid)) continue;
+    if (!telefones.has(jid)) telefones.set(jid, await telefoneDoIdentificador(e, jid));
+    if (telefones.get(jid)) x.key.remoteJidAlt = `${telefones.get(jid)}@s.whatsapp.net`;
+  }
   const resumo = {
     no_periodo: registros.length, recebidas: recebidas.length, ja_no_movitalk: recebidas.length - faltando.length,
     faltando: faltando.length, conversas: new Set(faltando.map(x => x.key.remoteJid)).size, tipos,
+    so_identificador: telefones.size, telefone_achado: [...telefones.values()].filter(Boolean).length,
   };
   if (!importar) return resumo;
   let importadas = 0, puladas = 0, erros = 0;
@@ -752,7 +862,7 @@ async function waEnviarMidia(e, fone, { base64, tipo = 'document', mimetype, nom
   if (!limpo) throw new Error('Arquivo vazio.');
   await exigirNaoBloqueado(e, fone);
   return evoPost(e, 'message/sendMedia', {
-    number: normalizarFone(fone),
+    number: numeroWa(fone),
     mediatype: tipo,                        // 'document' | 'image' | 'video'
     mimetype: mimetype || (tipo === 'image' ? 'image/png' : 'application/pdf'),
     media: limpo,
@@ -773,7 +883,7 @@ async function waEnviarAudio(e, fone, base64) {
 
   // a rota aceita apenas number e audio; campo extra é recusado
   return evoPost(e, 'message/sendWhatsAppAudio',
-    { number: normalizarFone(fone), audio: limpo }, 45000);
+    { number: numeroWa(fone), audio: limpo }, 45000);
 }
 
 // O IXC devolve o PDF do boleto em base64, mas a chave muda por versão.
@@ -4937,7 +5047,7 @@ async function fetchComPrazo(url, opts = {}, ms = 20000) {
 // resultado válido (não é erro) e vira o avatar de iniciais de sempre.
 async function waFotoPerfil(e, fone) {
   if (!e.EVO_URL || !e.EVO_KEY || !e.EVO_INST) return null;
-  const numero = normalizarFone(fone);
+  const numero = numeroWa(fone);
   try {
     const r = await fetchComPrazo(`${e.EVO_URL}/chat/fetchProfilePictureUrl/${e.EVO_INST}`, {
       method: 'POST',
@@ -4963,7 +5073,7 @@ async function waFotoPerfil(e, fone) {
 // que vier atrás de pares (key.id, status) em vez de apostar num caminho fixo.
 async function waStatusDoChat(e, fone, limite = 60) {
   if (!e.EVO_URL || !e.EVO_KEY || !e.EVO_INST) return { achados: [], erro: 'Evolution não configurada.' };
-  const jid = `${normalizarFone(fone)}@s.whatsapp.net`;
+  const jid = jidWa(fone);
   let dados = null, erro = null;
 
   // A rota mudou de assinatura entre as versões da Evolution. Tentamos as duas
@@ -5219,7 +5329,7 @@ function rotuloLocalizacao(loc) {
    histórico do contato. */
 async function localizacaoNaEvolution(e, waId, fone) {
   if (!e.EVO_URL || !e.EVO_KEY || !e.EVO_INST) throw new Error('Evolution não configurada.');
-  const jid = `${normalizarFone(fone)}@s.whatsapp.net`;
+  const jid = jidWa(fone);
   const tentativas = [
     { where: { key: { id: waId } } },
     { where: { key: { remoteJid: jid } }, page: 1, offset: 300 },
@@ -5672,6 +5782,7 @@ async function tratarWebhookInterno(e, body) {
   // se já resolveu antes, REABRE a mesma conversa e mantém todo o histórico.
   // Nunca cria um card novo pra quem já é conhecido pelo número.
   let conversa = await conversaPorFone(e, fone);
+  if (!conversa && !semTelefone(fone)) conversa = await conversaDoIdentificador(e, fone);
   // setor e dono que a conversa tinha antes de ser reaberta por esta mensagem
   let atendimentoAnterior = null;
   // o número de quem escreveu passa a ser o número da conversa
@@ -5682,7 +5793,8 @@ async function tratarWebhookInterno(e, body) {
       method: 'POST',
       body: {
         contato_fone: fone,
-        contato_nome: d.pushName || body.pushName || fone,
+        // sem o nome, a Evolution repete ali o próprio identificador
+        contato_nome: semTelefone(fone) && !/\D/.test(String(d.pushName || '')) ? 'Contato sem telefone' : (d.pushName || body.pushName || fone),
         coluna: 'novos',
         ultima_msg: texto.slice(0, 200),
         ultima_msg_em: quandoOriginal || new Date().toISOString(),
@@ -9930,6 +10042,8 @@ async function handler(req, res) {
       }
       try {
         const r = await recuperarMensagens(e, { desde, ate, importar: body.importar === true, prazoAte: inicioReq + 45000 });
+        // conversas que nasceram com o identificador no lugar do telefone
+        if (body.sem_telefone) r.sem_telefone = await consertarSemTelefone(e, body.sem_telefone === 'consertar');
         return res.status(200).json({ ok: true, ...r });
       } catch (err) {
         return res.status(200).json({ ok: false, error: String(err.message).slice(0, 200) });
@@ -13086,9 +13200,8 @@ async function handler(req, res) {
         const novo = emoji && emoji !== atual ? emoji : '';
         if (!novo && !minhas.length) return res.status(200).json({ ok: true, reacao: null, sem_mudanca: true });
 
-        const numero = normalizarFone(acesso.c.contato_fone);
-        await exigirNaoBloqueado(e, numero);
-        const key = { remoteJid: `${numero}@s.whatsapp.net`, fromMe: m.direcao !== 'in', id: m.wa_id };
+        await exigirNaoBloqueado(e, acesso.c.contato_fone);
+        const key = { remoteJid: jidWa(acesso.c.contato_fone), fromMe: m.direcao !== 'in', id: m.wa_id };
         let resp;
         try {
           resp = await evoPost(e, 'message/sendReaction', { key, reaction: novo }, 15000, 2);
@@ -13155,7 +13268,7 @@ async function handler(req, res) {
             headers: { 'Content-Type': 'application/json', apikey: e.EVO_KEY },
             body: JSON.stringify({
               id: m.wa_id,
-              remoteJid: `${normalizarFone(conv.contato_fone)}@s.whatsapp.net`,
+              remoteJid: jidWa(conv.contato_fone),
               fromMe: true,
             }),
           }, 15000);
@@ -13240,14 +13353,13 @@ async function handler(req, res) {
           return res.status(400).json({ ok: false, error: 'Evolution API não configurada.' });
         }
 
-        const numero = normalizarFone(conv.contato_fone);
         const pedido = (metodo) => fetchComPrazo(`${e.EVO_URL}/chat/updateMessage/${e.EVO_INST}`, {
           method: metodo,
           headers: { 'Content-Type': 'application/json', apikey: e.EVO_KEY },
           body: JSON.stringify({
-            number: numero,
+            number: numeroWa(conv.contato_fone),
             text: texto,
-            key: { id: m.wa_id, remoteJid: `${numero}@s.whatsapp.net`, fromMe: true },
+            key: { id: m.wa_id, remoteJid: jidWa(conv.contato_fone), fromMe: true },
           }),
         }, 15000);
         let r;
