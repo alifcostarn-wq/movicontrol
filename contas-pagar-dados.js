@@ -87,10 +87,11 @@
       pagamentos.sort((a, b) => a.data.localeCompare(b.data) || a.ultimo - b.ultimo || (a.id || 0) - (b.id || 0));
       const pago = soma(pagamentos), aberto = !cancelada(l) && l.status === 'A Pagar' ? cent(l.aPagar) : 0;
       const era = /era R\$\s*([\d.]+,\d{2})/i.exec(String(l.historico || '').replace(/<[^>]*>/g, ''));
-      const nome = nomeDaConta(l.historico), quem = String(l.fornecedor || '').trim() || nome || nomePlano(l.plano);
+      const ixc = l.origem === 'ixc';                                       // a tarifa dos boletos vem do IXC, uma linha por dia: aqui só se consulta
+      const nome = nomeDaConta(l.historico), quem = ixc ? 'Tarifa dos boletos' : String(l.fornecedor || '').trim() || nome || nomePlano(l.plano);
       const serie = l.parcGroupId || l.parcTotal ? { tipo: 'parcela', n: l.parcNum, de: l.parcTotal, grupo: l.parcGroupId || '' } : l.recGroupId ? { tipo: 'recorrência', n: l.recNum, de: l.recTotal, grupo: l.recGroupId } : null;
       titulos.push({
-        id: l.id ?? null, idx, quem, chaveQuem: norm(quem), detalhe: l.fornecedor && nome ? nome : nomePlano(l.plano), nome,
+        id: l.id ?? null, idx, quem, chaveQuem: norm(quem), detalhe: (l.fornecedor || ixc) && nome ? nome : nomePlano(l.plano), nome, ixc,
         plano: String(l.plano || '').trim() || 'Sem plano de contas', codigo: codigoPlano(l.plano), cat: categoria(l.plano),
         conta: l.conta || 'Sem conta', forma: l.formaPagamento || '', doc: l.documento || '', venc: String(l.data || '').slice(0, 10), emissao: String(l.dataOriginal || l.data || '').slice(0, 10),
         agenda: aberto ? String(l.agendadoPara || '').slice(0, 10) : '', aprovada: l.aprovacao !== 'pendente', pagamentos, pago, aberto, valor: pago + aberto,

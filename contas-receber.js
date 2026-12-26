@@ -1,0 +1,385 @@
+/* Contas a Receber do MoviOne: o IXC manda, aqui só se consulta. Os dados vêm de
+   ixc_receber_ler (infra/ixc-receber.sql), que o servidor atualiza a cada 15 minutos
+   (api/_ixc_receber.js). A última aba guarda a tela antiga, dos títulos lançados à mão.
+
+   Ícones: Lucide, Copyright (c) 2026 Lucide Icons and Contributors (licença ISC), e parte
+   deles do Feather, Copyright (c) 2013-present Cole Bemis (licença MIT). O texto das
+   licenças está em contas-pagar.js. */
+(function () {
+  'use strict';
+  const D = window.ContasPagarDados;
+  const TELA = 'contas';
+  const ICONES = {
+    LayoutDashboard: '<rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/>',
+    ReceiptText: '<path d="M13 16H8"/><path d="M14 8H8"/><path d="M16 12H8"/><path d="M4 3a1 1 0 0 1 1-1 1.3 1.3 0 0 1 .7.2l.933.6a1.3 1.3 0 0 0 1.4 0l.934-.6a1.3 1.3 0 0 1 1.4 0l.933.6a1.3 1.3 0 0 0 1.4 0l.933-.6a1.3 1.3 0 0 1 1.4 0l.934.6a1.3 1.3 0 0 0 1.4 0l.933-.6A1.3 1.3 0 0 1 19 2a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1 1.3 1.3 0 0 1-.7-.2l-.933-.6a1.3 1.3 0 0 0-1.4 0l-.934.6a1.3 1.3 0 0 1-1.4 0l-.933-.6a1.3 1.3 0 0 0-1.4 0l-.933.6a1.3 1.3 0 0 1-1.4 0l-.934-.6a1.3 1.3 0 0 0-1.4 0l-.933.6a1.3 1.3 0 0 1-.7.2 1 1 0 0 1-1-1z"/>',
+    CalendarClock: '<path d="M16 14v2.2l1.6 1"/><path d="M16 2v4"/><path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5"/><path d="M3 10h5"/><path d="M8 2v4"/><circle cx="16" cy="16" r="6"/>',
+    Wallet: '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
+    CircleAlert: '<circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/>',
+    CircleCheck: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+    ChevronLeft: '<path d="m15 18-6-6 6-6"/>',
+    ChevronRight: '<path d="m9 18 6-6-6-6"/>',
+    CalendarDays: '<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="M8 14h.01"/><path d="M12 14h.01"/><path d="M16 14h.01"/><path d="M8 18h.01"/><path d="M12 18h.01"/><path d="M16 18h.01"/>',
+    Search: '<path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/>',
+    X: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    Banknote: '<rect width="20" height="12" x="2" y="6" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/>',
+    Landmark: '<path d="M10 18v-7"/><path d="M11.12 2.198a2 2 0 0 1 1.76.006l7.866 3.847c.476.233.31.949-.22.949H3.474c-.53 0-.695-.716-.22-.949z"/><path d="M14 18v-7"/><path d="M18 18v-7"/><path d="M3 22h18"/><path d="M6 18v-7"/>',
+    FileSpreadsheet: '<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M8 13h2"/><path d="M14 13h2"/><path d="M8 17h2"/><path d="M14 17h2"/>',
+    ChevronsUpDown: '<path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>',
+    ChevronDown: '<path d="m6 9 6 6 6-6"/>',
+    Users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><path d="M16 3.128a4 4 0 0 1 0 7.744"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4"/>',
+    CalendarCheck: '<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="m9 16 2 2 4-4"/>',
+    Check: '<path d="M20 6 9 17l-5-5"/>',
+    Info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+    TriangleAlert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+    Undo2: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/>',
+    ArrowDown: '<circle cx="12" cy="12" r="10"/><path d="M12 8v8"/><path d="m8 12 4 4 4-4"/>',
+    QrCode: '<rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/>',
+    Barcode: '<path d="M3 5v14"/><path d="M8 5v14"/><path d="M12 5v14"/><path d="M17 5v14"/><path d="M21 5v14"/>',
+    RefreshCw: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+    Pencil: '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>',
+  };
+  const ABAS = [['Dashboard', 'LayoutDashboard'], ['Títulos', 'ReceiptText'], ['Recebimentos', 'CalendarCheck'], ['Em atraso', 'CircleAlert'], ['Lançados à mão', 'Pencil']];
+  const [PAINEL, TITULOS, DIAS, ATRASO, MANUAL] = ABAS.keys();
+  // a última faixa (dívida com mais de 1 ano) não entra no total "Em atraso"
+  const UM_ANO = 365, FAIXAS = [['1 a 15 dias', 1, 15], ['16 a 30 dias', 16, 30], ['31 a 60 dias', 31, 60], ['Mais de 60 dias', 61, UM_ANO], ['Mais de 1 ano', UM_ANO + 1, 1e6]], ANTIGA = FAIXAS.length - 1;
+  const TOM = { Recebido: 'verde', 'Em atraso': 'verm', 'Vence hoje': 'lar', 'Em parte': 'azul', 'A vencer': 'cinza', Cancelado: 'cinza' };
+  const NET = { A: 'Ativa', B: 'Bloqueada', D: 'Desligada' }, TOM_NET = { Ativa: 'verde', Bloqueada: 'lar', Desligada: 'cinza' };
+  // cada banco com o nome curto, como o dinheiro chega por ele e a cor; banco novo cai no último
+  const BANCOS = [[/modo/i, 'modo', 'ModoBank', 'Pix', 'QrCode', 'roxo'], [/lytex/i, 'lytex', 'Lytex', 'Boleto', 'Barcode', 'verde'], [/ita[uú]/i, 'itau', 'Itaú', 'Pix ou transferência', 'Landmark', 'azul'],
+    [/caixa di|dinheiro/i, 'caixa', 'Dinheiro', 'Caixa da loja', 'Banknote', 'lar'], [/./, 'outro', '', 'Outra conta', 'Landmark', 'cinza']];
+  const LER_CADA_MS = 5 * 60e3;                                             // com a tela aberta, confere se o IXC trouxe algo
+
+  let F = null, jan = null, HOJE = '', falha = '', pedindo = null;
+  const E = { aba: 0, mes: '', busca: '', sit: 'Todas', banco: '', venc: ['', ''], pago: ['', ''], linhas: 40, tudo: false, ord: 'venc', desce: true, faixa: -1, buscaA: '', ordemA: 'valor', linhasA: 25, lendo: false };
+
+  // ---------- peças ----------
+  const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const ic = (n, t = 18) => `<svg aria-hidden="true" width="${t}" height="${t}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">${ICONES[n] || ICONES.ReceiptText}</svg>`;
+  const reais = c => (c < 0 ? '−' : '') + 'R$ ' + (Math.abs(c) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const din = c => `<span class="val-monetario cpg-rs">${reais(c)}</span>`;
+  const br = d => (d ? d.slice(8) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : '—'), curta = d => br(d).slice(0, 5);
+  const qt = (n, a, b) => `${n.toLocaleString('pt-BR')} ${n === 1 ? a : b}`;
+  const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'], SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+  const raiz = () => document.getElementById('crc');
+  const rotulo = m => MESES[+m.slice(5) - 1] + ' ' + m.slice(0, 4), nomeMes = m => MESES[+m.slice(5) - 1].toLowerCase();
+  const mesMais = (m, n) => { const x = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5) - 1 + n, 1)); return x.toISOString().slice(0, 7); };
+  const diaMais = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+  const dias = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5), diaSem = d => SEMANA[new Date(d + 'T12:00:00Z').getUTCDay()];
+  const soma = (l, f) => l.reduce((a, x) => a + f(x), 0), pct = (a, b) => (b ? Math.round(a / b * 100) : 0) + '%';
+  const bt = (acao, v, miolo, cls = '', extra = '') => `<button type="button" class="cpg-b ${cls}" data-cr="${acao}" data-v="${esc(v)}" ${extra}>${miolo}</button>`;
+  const bi = (acao, v, icone, dica, cls = '') => bt(acao, v, ic(icone), 'cpg-bi ' + cls, `aria-label="${esc(dica)}" title="${esc(dica)}"`);
+  const elo = (acao, v, t) => bt(acao, v, t, 'cpg-elo');
+  const sel = (nome, l, v, rot) => `<select class="cpg-campo" data-crm="${nome}" data-f="${nome}" aria-label="${esc(rot)}">${l.map(o => { const [a, t] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(a)}"${String(a) === String(v) ? ' selected' : ''}>${esc(t)}</option>`; }).join('')}</select>`;
+  const procura = (nome, v, dica) => `<label class="cpg-busca">${ic('Search', 17)}<input type="search" data-cri="${nome}" data-f="${nome}" value="${esc(v)}" placeholder="${esc(dica)}" aria-label="${esc(dica)}"></label>`;
+  const caixa = (t, corpo, lado = '') => `<article class="cpg-cx"><div class="cpg-cx-t"><h2>${t}</h2>${lado ? `<div class="cpg-lado">${lado}</div>` : ''}</div>${corpo}</article>`;
+  const selo = (t, tom = 'cinza') => `<span class="cpg-selo cpg-${tom}">${esc(t)}</span>`;
+  const bola = (icone, tom, t = 18) => `<span class="cpg-bola cpg-${tom}">${ic(icone, t)}</span>`;
+  const vazio = t => `<div class="cpg-vazio">${ic('CircleCheck', 24)}<span>${t}</span></div>`;
+  const banco = id => F.porBanco.get(id) || F.porBanco.get(0), bolaBanco = (id, t) => bola(banco(id).icone, banco(id).tom, t);
+  const semAcento = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+  const avisa = (t, ruim) => (typeof showToast === 'function' ? showToast(t, ruim) : 0);
+  const cinzaSe = (l, t) => (l ? t : `<span class="cr-zero">—</span>`);
+
+  // ---------- do banco para a tela ----------
+  const LIGA = new Set('de da do das dos e'.split(' '));
+  // o cadastro do IXC vem todo em maiúsculas: "MARIA DA SILVA" → "Maria da Silva" (só na tela)
+  function nomeBom(t) {
+    if (!t || t !== t.toUpperCase()) return t || '';
+    return t.toLowerCase().split(/(\s+|[/(.-])/).map((p, i) => (i && LIGA.has(p) ? p : /^(ltda|me|epp|eireli|cnpj|sa|s\/a|rn|br|ii|iii|iv)$/.test(p) ? p.toUpperCase() : p.charAt(0).toUpperCase() + p.slice(1))).join('');
+  }
+  const TIPOS = { 1: 'Mensalidade', 2: 'Taxa', 3: 'Venda' };
+  function encaixa(v) {
+    const bancos = v.bancos.map(([id, nome]) => { const [, cor, curto, como, icone, tom] = BANCOS.find(([r]) => r.test(nome)); return { id, nome: curto || nome, inteiro: nome, cor, como, icone, tom, ordem: BANCOS.findIndex(b => b[1] === cor) }; }).sort((a, b) => a.ordem - b.ordem || a.id - b.id);
+    const porBanco = new Map(bancos.map(b => [b.id, b])); if (!porBanco.has(0)) porBanco.set(0, { id: 0, nome: 'Sem conta', inteiro: 'Sem conta no IXC', cor: 'outro', como: 'Outra conta', icone: 'Landmark', tom: 'cinza', ordem: 9 });
+    const clientes = new Map(Object.entries(v.clientes).map(([id, [nome, bairro, net]]) => [id, { id, nome: nomeBom(nome), bairro: nomeBom(bairro) || 'Sem bairro', internet: NET[net] || NET.D }]));
+    const titulos = v.titulos.map(([n, c, venc, emissao, valor, falta, sit, tipo, prop, contrato]) => ({ n: String(n), cli: clientes.get(String(c)) || { id: String(c), nome: 'Cliente ' + c, bairro: 'Sem bairro', internet: NET.D }, venc, emissao, valor, falta, sit, contrato: contrato || '',
+      que: tipo === '1' ? `${prop ? 'Proporcional' : TIPOS[1]} ${venc.slice(5, 7)}/${venc.slice(0, 4)}` : tipo === '2' ? 'Instalação ou mudança' : TIPOS[3], tipo, baixas: [] })), porN = new Map(titulos.map(t => [t.n, t]));
+    for (const [n, dia, b, valor, acr, desc] of v.baixas) { const t = porN.get(String(n)); if (t) t.baixas.push({ dia, banco: b, valor, acr, desc, t }); }
+    return { ...v, bancos: bancos.concat(v.baixas.some(b => b[2] === 0) ? [porBanco.get(0)] : []), porBanco, titulos, porN };
+  }
+  /* Lê do banco do MoviOne (não é o IXC): inteiro na primeira vez; depois manda a versão que
+     tem e, se nada mudou, volta só a hora da leitura. */
+  function carregar() {
+    if (pedindo) return pedindo;
+    pedindo = (async () => {
+      try {
+        const { data, error } = await sbClient.rpc('ixc_receber_ler', { p_versao: F ? F.versao : null });
+        if (error) throw error;
+        F = data.igual && F ? { ...F, ...data } : encaixa(data); HOJE = F.hoje; falha = ''; return true;
+      } catch (e) { falha = String((e && e.message) || e).slice(0, 160); return false; } finally { pedindo = null; }
+    })();
+    return pedindo;
+  }
+  const horaDe = iso => { const d = new Date(iso); if (!iso || isNaN(d)) return ''; const h = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Fortaleza', hour: '2-digit', minute: '2-digit' }).format(d), dia = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Fortaleza' }).format(d); return dia === HOJE ? h : `${h} de ${curta(dia)}`; };
+  const atrasada = () => !F.lido_em || Date.now() - Date.parse(F.lido_em) > 3 * 3600e3;      // a leitura parou?
+
+  // ---------- contas ----------
+  const recebido = t => soma(t.baixas, b => b.valor), aberto = t => (t.sit === 'A' || t.sit === 'P' ? t.falta : 0);
+  const situacao = t => (t.sit === 'C' ? 'Cancelado' : t.sit === 'R' ? 'Recebido' : t.venc < HOJE ? 'Em atraso' : t.venc === HOJE ? 'Vence hoje' : t.sit === 'P' ? 'Em parte' : 'A vencer');
+  const validos = () => F.titulos.filter(t => t.sit !== 'C');
+  const baixasDe = f => F.titulos.flatMap(t => t.baixas.filter(f).map(b => ({ ...b, t })));
+  const doMes = (m = E.mes) => baixasDe(b => b.dia.startsWith(m));
+  const deve = () => validos().filter(t => aberto(t) > 0 && t.venc < HOJE), antiga = t => dias(t.venc, HOJE) > UM_ANO;
+  const atrasados = () => deve().filter(t => !antiga(t)), antigas = () => deve().filter(antiga);
+
+  // listas que se abrem ao tocar num número
+  let guardados = [];
+  const guarda = (nome, itens) => guardados.push({ nome, itens }) - 1;
+  const abre = (nome, itens, miolo, cls = '', extra = '') => (itens.length ? bt('lista', guarda(nome, itens), miolo, cls, extra) : `<span class="cpg-b cpg-parado ${cls}">${miolo}</span>`);
+
+  // ---------- moldura ----------
+  function topo() {
+    const h = F ? horaDe(F.lido_em) : '', ruim = F && (F.erro || F.erro_diario || falha || atrasada() || F.pendencias.length);
+    return `<div class="cpg-topo"><div class="cpg-mes" ${E.aba === MANUAL ? 'hidden' : ''}>${bi('mes', -1, 'ChevronLeft', 'Mês anterior')}${bt('mesHoje', '', ic('CalendarDays', 17) + `<span>${rotulo(E.mes)}</span>`, 'cpg-mes-nome', 'title="Voltar para o mês atual"')}${bi('mes', 1, 'ChevronRight', 'Próximo mês')}</div>
+      <div class="cpg-ferr">${F ? bt('ixc', '', `<i class="cr-luz${ruim ? ' cr-atencao' : ''}" aria-hidden="true"></i><span>${h ? 'Lido do IXC às ' + h : 'Ainda não leu o IXC'}</span>`, 'cpg-claro cr-ixc', 'title="Ver a leitura do IXC"') : ''}${podeLer() ? bt('ler', '', ic('RefreshCw', 17) + `<span>${E.lendo ? 'Lendo…' : 'Atualizar'}</span>`, 'cpg-claro cr-ler' + (E.lendo ? ' lendo' : ''), `aria-label="Ler o IXC agora"${E.lendo ? ' disabled' : ''}`) : ''}</div></div>
+      <nav class="cpg-abas" aria-label="Partes do Contas a Receber">${ABAS.map(([t, i], k) => bt('aba', k, ic(i) + t, k === E.aba ? 'on' : '', k === E.aba ? 'aria-current="page"' : '')).join('')}</nav>`;
+  }
+  const podeLer = () => ['admin', 'operador'].includes((window._usuario || {}).perfil);
+  function desenhar() {
+    const el = raiz(); if (!el) return;
+    if (!E.mes) E.mes = hoje().slice(0, 7);
+    if (!jan || !jan.open) guardados = [];
+    const velha = document.getElementById('crc-antiga'); if (velha) velha.hidden = E.aba !== MANUAL;
+    if (E.aba === MANUAL) { el.innerHTML = topo() + `<section class="cpg-corpo">${manual()}</section>`; return centra(el); }
+    if (!F) { el.innerHTML = topo() + `<section class="cpg-corpo"><article class="cpg-cx">${falha ? `<div class="cpg-vazio">${ic('CircleAlert', 24)}<span>Não deu para abrir: ${esc(falha)}</span>${bt('denovo', '', 'Tentar de novo', 'cpg-claro')}</div>` : `<div class="cpg-vazio cr-abrindo">${ic('RefreshCw', 24)}<span>Abrindo os recebimentos…</span></div>`}</article></section>`; return centra(el); }
+    const ativo = el.contains(document.activeElement) ? document.activeElement : null, foco = ativo ? ativo.dataset.f : '', cur = ativo && ativo.type === 'search' ? ativo.selectionStart : null;
+    el.innerHTML = topo() + `<section class="cpg-corpo">${[painel, titulos, porDia, emAtraso][E.aba]()}</section>`;
+    centra(el);
+    const volta = foco ? el.querySelector(`[data-f="${CSS.escape(foco)}"]`) : null;
+    if (volta) { volta.focus({ preventScroll: true }); if (cur != null) volta.setSelectionRange(cur, cur); }
+  }
+  const centra = el => { const at = el.querySelector('.cpg-abas .on'); if (at) at.parentElement.scrollLeft = at.offsetLeft - 24; };
+  // a tela antiga continua inteira, para o que é lançado à mão
+  function manual() {
+    const antes = hoje() < (F ? F.diario_desde : '2027-01-01'), dia = br(F ? F.diario_desde : '2027-01-01'), vespera = br(diaMais(F ? F.diario_desde : '2027-01-01', -1));
+    return `<div class="cpg-aviso">${ic('Info', 20)}<span>${antes ? `<b>Até ${vespera}, continue lançando aqui, como hoje.</b> A partir de ${dia}, os recebimentos dos clientes vêm do IXC sozinhos.` : '<b>Use só para o que não passa pelo IXC.</b> Os recebimentos dos clientes já entram sozinhos: lançar aqui contaria duas vezes.'}</span></div>`;
+  }
+  function ir(aba, muda = {}) { Object.assign(E, { aba, busca: '', sit: 'Todas', banco: '', venc: ['', ''], pago: ['', ''], linhas: 40, tudo: false, faixa: -1, buscaA: '' }, muda); fechar(); if (aba === MANUAL && typeof renderContas === 'function') try { renderContas(); } catch (e) { console.warn('contas', e); } desenhar(); window.scrollTo(0, 0); }
+
+  // ---------- dashboard ----------
+  const ONDA = Array.from({ length: 16 }, (_, k) => `<path d="M1 ${58 + k * 1.5} C45 ${65 - k * 2} 60 ${3 + k * 4} 96 ${21 + k * 2} S141 ${5 + k * 5} 154 ${2 + k * 2}" stroke="currentColor" stroke-opacity="${(.42 - k * .021).toFixed(3)}" stroke-width="1.25"/>`).join('');
+  const cartao = (acao, v, icone, tom, nome, valor, sub) => bt(acao, v, `<span class="cpg-cart-t">${bola(icone, tom, 20)}${nome}</span><strong>${din(valor)}</strong><small>${sub}</small><svg class="cpg-onda" viewBox="0 0 135 66" fill="none" aria-hidden="true">${ONDA}</svg>`, 'cpg-cart cpg-' + tom);
+  function painel() {
+    const bx = doMes(), rec = soma(bx, b => b.valor), prev = validos().filter(t => t.venc.startsWith(E.mes)), vPrev = soma(prev, t => t.valor), vEnt = soma(prev, t => Math.min(t.valor, recebido(t)));
+    const av = prev.filter(t => aberto(t) > 0 && t.venc >= HOJE), at = atrasados(), cli = new Set(at.map(t => t.cli.id)).size;
+    const ate = diaMais(HOJE, 7), prox = validos().filter(t => aberto(t) > 0 && t.venc >= HOJE && t.venc <= ate), atual = E.mes === HOJE.slice(0, 7);
+    return `<div class="cpg-g4">${cartao('aba', DIAS, 'CircleCheck', 'verde', 'Recebido', rec, qt(bx.length, 'recebimento', 'recebimentos'))}${cartao('sit', 'A vencer', 'CalendarClock', 'roxo', 'A vencer', soma(av, aberto), av.length ? qt(av.length, 'título', 'títulos') + ' neste mês' : 'nenhum neste mês')}${cartao('aba', ATRASO, 'CircleAlert', 'verm', 'Em atraso', soma(at, aberto), `${qt(at.length, 'título', 'títulos')} · ${qt(cli, 'cliente', 'clientes')}`)}${cartao('sit', 'Todas', 'Wallet', 'azul', 'Previsto no mês', vPrev, vPrev ? pct(vEnt, vPrev) + ' já recebido' : 'nenhum título')}</div>
+      ${pendente()}
+      ${atual && prox.length ? `<div class="cpg-prox"><div><b>${din(soma(prox, aberto))} vencem nos próximos 7 dias</b><small>${curta(HOJE)} a ${curta(ate)} · ${qt(prox.length, 'título', 'títulos')}</small></div>${bt('prox', '', ic('ReceiptText') + 'Ver títulos', 'cpg-branco')}</div>` : ''}
+      <div class="cpg-g2 cr-g">${caixa('Recebido por dia', colunas(bx), comparado(rec))}${caixa('Por onde entrou', porBanco(bx, rec))}</div>
+      <div class="cpg-g2">${caixa('Há quanto tempo está em atraso', faixas(deve()), elo('aba', ATRASO, 'Ver clientes'))}${caixa('Últimos recebimentos', ultimos(), elo('aba', DIAS, 'Ver todos'))}</div>`;
+  }
+  // o que o IXC tem e não entrou no Livro Diário, e por quê
+  function pendente() {
+    const p = F.pendencias; if (F.erro_diario) return `<div class="cpg-aviso cpg-falta">${ic('TriangleAlert', 20)}<span><b>Os recebimentos foram lidos, mas não chegaram ao Livro Diário.</b> O MoviOne tenta de novo na próxima leitura. ${esc(F.erro_diario)}</span></div>`;
+    if (!p.length) return ''; const n = c => p.filter(x => x.motivo === c), f = n('caixa_fechado'), s = n('sem_banco'), r = n('recusado'), cent = v => Math.round((+v || 0) * 100);
+    const linhas = [...f.map(x => `<b>${curta(x.dia)}, ${esc(x.conta)}:</b> o caixa desse dia já foi fechado. No IXC são ${reais(cent(x.valor))} e no Livro Diário ${reais(cent(x.lancado))}. Se o administrador reabrir o dia, entra sozinho.`),
+      ...[...new Set(s.map(x => x.conta))].map(c => `<b>${esc(c)}:</b> essa conta do IXC não tem banco no MoviOne. ${reais(soma(s.filter(x => x.conta === c), x => cent(x.valor)))} estão de fora.`), ...r.map(x => `<b>${curta(x.dia)}:</b> ${reais(cent(x.valor))} não entraram. ${esc(x.erro || '')}`)];
+    return `<div class="cpg-aviso cpg-falta">${ic('TriangleAlert', 20)}<span><b>${qt(p.length, 'linha do IXC ficou', 'linhas do IXC ficaram')} fora do Livro Diário</b><ul class="cr-lista">${linhas.slice(0, 6).map(x => `<li>${x}</li>`).join('')}${linhas.length > 6 ? `<li>E mais ${linhas.length - 6}.</li>` : ''}</ul></span></div>`;
+  }
+  function comparado(rec) {
+    const atual = E.mes === HOJE.slice(0, 7), antes = mesMais(E.mes, -1), lim = atual ? HOJE.slice(8) : '31', v = soma(doMes(antes).filter(b => b.dia.slice(8) <= lim), b => b.valor); if (!v || !rec) return '';
+    const d = rec - v; return `<span class="cpg-selo cpg-${d >= 0 ? 'verde' : 'verm'}" title="${rotulo(antes)}${atual ? ' até o dia ' + +lim : ''}: ${reais(v)}">${reais(Math.abs(d))} ${d >= 0 ? 'a mais' : 'a menos'} que ${nomeMes(antes)}</span>`;
+  }
+  function colunas(bx) {
+    if (!bx.length) return vazio('Nenhum recebimento neste mês.');
+    const ult = new Date(Date.UTC(+E.mes.slice(0, 4), +E.mes.slice(5), 0)).getUTCDate(), q = Array.from({ length: ult }, (_, i) => { const d = `${E.mes}-${String(i + 1).padStart(2, '0')}`; return { d, itens: bx.filter(b => b.dia === d) }; });
+    for (const g of q) g.v = soma(g.itens, b => b.valor);
+    const usados = F.bancos.filter(b => bx.some(x => x.banco === b.id));
+    const m = Math.max(...q.map(g => g.v)), u = 10 ** Math.floor(Math.log10(m / 4)), topoV = Math.ceil(m / 4 / u) * u * 4, eixo = c => (c >= 1e5 ? (c / 1e5).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mil' : (c / 100).toLocaleString('pt-BR'));
+    return `<div class="cpg-chave cr-chave">${usados.map(b => `<span class="cr-${b.cor}">${esc(b.nome)}</span>`).join('')}</div><div class="cpg-colrola"><div class="cpg-cols cr-cols">${[0, 1, 2, 3, 4].map(i => `<u style="bottom:${i * 25}%"><span class="val-monetario">${eixo(topoV * i / 4)}</span></u>`).join('')}${q.map(g => {
+      const partes = usados.map(b => [b, soma(g.itens.filter(x => x.banco === b.id), x => x.valor)]).filter(p => p[1]), n = +g.d.slice(8);
+      return abre(`Recebido em ${br(g.d)}`, g.itens, `<span class="cr-torre" style="height:${g.v / topoV * 100}%">${partes.map(([b, v]) => `<i class="cr-${b.cor}" style="flex:${v}"></i>`).join('')}</span><span class="cpg-eixox">${n === 1 || n % 5 === 0 ? n : ''}</span>${g.v ? `<span class="cpg-dica"><b>${curta(g.d)} (${diaSem(g.d)}) · ${din(g.v)}</b>${partes.map(([b, v]) => `${esc(b.nome)} · ${din(v)}`).join('<br>')}</span>` : ''}`, 'cpg-col', `aria-label="${br(g.d)}: ${reais(g.v)}"`);
+    }).join('')}</div></div>`;
+  }
+  const tarifaDe = quando => soma(F.tarifas.filter(x => x[0].startsWith(quando)), x => x[2]);      // de um mês ou de um dia
+  function porBanco(bx, rec) {
+    if (!bx.length) return vazio('Nenhum recebimento neste mês.');
+    const g = F.bancos.map(b => { const l = bx.filter(x => x.banco === b.id); return { b, l, v: soma(l, x => x.valor) }; }).filter(x => x.l.length).sort((a, b) => b.v - a.v), tar = tarifaDe(E.mes);
+    return `<div class="cpg-barras cr-bancos">${g.map(x => abre(`${x.b.nome} em ${rotulo(E.mes)}`, x.l, `<span>${esc(x.b.nome)}<small>${x.b.como} · ${x.l.length}</small></span><b>${din(x.v)}</b><small>${pct(x.v, rec)}</small><em><i class="cr-${x.b.cor}" style="width:${100 * x.v / g[0].v}%"></i></em>`, 'cpg-barra')).join('')}</div>
+      ${tar ? `<p class="cpg-nota cr-tarifa">Tarifa dos boletos no mês: <b>${din(tar)}</b>. O IXC lança sozinho e ela vem junto.</p>` : ''}`;
+  }
+  function faixas(at) {
+    if (!at.length) return vazio('Ninguém em atraso.');
+    const velhas = at.filter(antiga);
+    const g = FAIXAS.map(([nome, a, b], i) => { const l = at.filter(t => { const d = dias(t.venc, HOJE); return d >= a && d <= b; }); return { nome, i, l, v: soma(l, aberto) }; }).filter(x => x.i !== ANTIGA), m = Math.max(...g.map(x => x.v));
+    return `<div class="cpg-faixas cr-faixas">${g.map(x => bt('faixa', x.i, `<span>${x.nome}<small>${qt(x.l.length, 'título', 'títulos')}</small></span><b>${din(x.v)}</b><em><i style="width:${m ? 100 * x.v / m : 0}%"></i></em>`, 'cpg-barra')).join('')}</div>${velhas.length ? `<p class="cpg-nota cr-tarifa">Dívidas com mais de 1 ano: ${elo('faixa', ANTIGA, din(soma(velhas, aberto)))} em ${qt(velhas.length, 'título', 'títulos')}. Não entram no total em atraso.</p>` : ''}`;
+  }
+  function ultimos() {
+    const l = F.baixas.slice(-60).reverse().map(b => { const t = F.porN.get(String(b[0])); return t && t.baixas.find(x => x.dia === b[1] && x.valor === b[3]); }).filter(Boolean).slice(0, 5); if (!l.length) return vazio('Nenhum recebimento ainda.');
+    return `<div class="cr-ultimos">${l.map(b => bt('titulo', b.t.n, `${bolaBanco(b.banco)}<span><b>${esc(b.t.cli.nome)}</b><small>${esc(banco(b.banco).nome)} · venc. ${curta(b.t.venc)}</small></span><span class="cr-dir"><b>${din(b.valor)}</b><small>${b.dia === HOJE ? 'hoje' : curta(b.dia)}</small></span>`, 'cpg-item')).join('')}</div>`;
+  }
+
+  // ---------- títulos ----------
+  const ORDENS = { cli: t => t.cli.nome, venc: t => t.venc, pago: t => pagoEm(t), valor: t => t.valor, receb: t => recebido(t), aberto: t => aberto(t) };
+  const temData = () => E.venc[0] || E.venc[1] || E.pago[0] || E.pago[1];
+  function filtrados() {
+    const q = semAcento(E.busca.trim()), dentro = (d, [a, b]) => d && (!a || d >= a) && (!b || d <= b);
+    return F.titulos.filter(t => (E.tudo || temData() || t.venc.startsWith(E.mes))
+      && (E.sit === 'Todas' ? t.sit !== 'C' : E.sit === 'Em aberto' ? aberto(t) > 0 : situacao(t) === E.sit || (E.sit === 'Em parte' && t.sit === 'P'))
+      && (!E.banco || t.baixas.some(b => String(b.banco) === E.banco))
+      && (!(E.venc[0] || E.venc[1]) || dentro(t.venc, E.venc)) && (!(E.pago[0] || E.pago[1]) || t.baixas.some(b => dentro(b.dia, E.pago)))
+      && (!q || semAcento(t.cli.nome).includes(q) || t.n.includes(q) || String(t.contrato).includes(q)))
+      .sort((a, b) => { const x = ORDENS[E.ord](a), y = ORDENS[E.ord](b), r = typeof x === 'number' ? x - y : String(x).localeCompare(String(y)); return (E.desce ? -r : r) || a.cli.nome.localeCompare(b.cli.nome); });
+  }
+  const entre = (k, nome, [a, b]) => `<div class="cpg-entre ${a || b ? 'on' : ''}"><b>${nome}</b>${[0, 1].map(i => `${i ? '<b>até</b>' : ''}<label class="cpg-dt ${E[k][i] ? 'tem' : ''}"><span>${E[k][i] ? br(E[k][i]) : i ? 'fim' : 'início'}</span><input type="date" data-cpd data-crd="${k}${i}" value="${E[k][i]}" aria-label="${nome} ${i ? 'até' : 'de'}"></label>`).join('')}${bi('limpaData', k, 'X', 'Tirar as datas de ' + nome.toLowerCase())}</div>`;
+  function titulos() {
+    const l = filtrados(), filtrando = E.busca || E.sit !== 'Todas' || E.banco || temData() || E.tudo, v = l.slice(0, E.linhas);
+    return `<article class="cpg-cx" id="crc-lista"><div class="cpg-cx-t"><h2>Títulos</h2><div class="cpg-lado">${bt('planilha', '', ic('FileSpreadsheet', 17) + 'Excel', 'cpg-claro')}</div></div>
+      <div class="cpg-filtros">${procura('busca', E.busca, 'Cliente, nº do título ou contrato')}${sel('sit', ['Todas', 'Em aberto', 'A vencer', 'Vence hoje', 'Em atraso', 'Em parte', 'Recebido', 'Cancelado'], E.sit, 'Situação')}${sel('banco', [['', 'Todos os bancos'], ...F.bancos.map(b => [b.id, b.nome])], E.banco, 'Banco')}${sel('tudo', [['', 'Só o mês'], ['1', 'Todos os meses']], E.tudo ? '1' : '', 'Quais meses')}</div>
+      <div class="cpg-filtros">${entre('venc', 'Vencimento', E.venc)}${entre('pago', 'Pagamento', E.pago)}${filtrando ? elo('limpar', '', 'Limpar') : ''}</div>
+      <div class="cpg-resumo">${qt(l.length, 'título', 'títulos')} · Em aberto <b>${din(soma(l, aberto))}</b> · Recebido <b>${din(soma(l, recebido))}</b></div>${v.length ? tabela(v) : vazio('Nenhum título com esses filtros.')}
+      ${l.length > v.length ? `<div class="cpg-centro cr-mais">${bt('mais', '', `Mostrar mais ${Math.min(40, l.length - v.length)} de ${l.length - v.length}`, 'cpg-claro')}</div>` : ''}</article>`;
+  }
+  const pagoEm = t => (t.baixas.length ? t.baixas[t.baixas.length - 1].dia : '');
+  const obs = t => { const a = soma(t.baixas, b => b.acr), d = soma(t.baixas, b => b.desc); return a ? `com ${reais(a)} de juros` : d ? `com ${reais(d)} de desconto` : ''; };
+  const th = (k, nome, cls = '') => `<th class="${cls}" aria-sort="${E.ord === k ? (E.desce ? 'descending' : 'ascending') : 'none'}">${bt('ordem', k, nome + ic(E.ord === k ? 'ChevronDown' : 'ChevronsUpDown', 14), 'cpg-ord' + (E.ord === k ? ' cr-ord' + (E.desce ? '' : ' cr-sobe') : ''), `title="Ordenar por ${nome.toLowerCase()}"`)}</th>`;
+  function tabela(l) {
+    return `<div class="cpg-rola"><table class="cpg-tab cpg-contas cr-tits"><thead><tr>${th('cli', 'Cliente', 'c-quem')}<th class="c-cat">Banco</th>${th('venc', 'Vencimento', 'c-venc')}${th('pago', 'Pagamento', 'c-paga')}${th('valor', 'Valor', 'n c-valor')}${th('receb', 'Recebido', 'n c-pago')}${th('aberto', 'Em aberto', 'n c-aberto')}<th class="c-sit">Situação</th></tr></thead><tbody>${l.map(t => {
+      const a = aberto(t), st = situacao(t), b = t.baixas[t.baixas.length - 1], o = obs(t);
+      return `<tr data-cr="titulo" data-v="${t.n}" tabindex="0" class="${a ? 'cpg-deve' : ''}"><td class="c-quem"><div class="cpg-dono">${b ? bolaBanco(b.banco) : bola('ReceiptText', st === 'Em atraso' ? 'verm' : 'cinza')}<div><b>${esc(t.cli.nome)}</b><small>${esc(t.que)} · nº ${t.n}</small></div></div></td><td class="c-cat">${b ? esc(banco(b.banco).nome) : '—'}</td><td class="c-venc">${br(t.venc)}${b ? `<small class="cpg-cel">Pago ${curta(b.dia)}</small>` : ''}</td><td class="c-paga">${b ? br(pagoEm(t)) : '—'}</td><td class="n c-valor">${din(t.valor)}</td><td class="n c-pago">${b ? din(recebido(t)) : '—'}${o ? `<small>${o}</small>` : ''}</td><td class="n c-aberto"><b>${a ? din(a) : '—'}</b></td><td class="c-sit">${selo(st, TOM[st])}${st === 'Em atraso' ? `<small>${qt(dias(t.venc, HOJE), 'dia', 'dias')}</small>` : ''}</td></tr>`;
+    }).join('')}</tbody></table></div>`;
+  }
+
+  // ---------- recebimentos: dia × banco ----------
+  function porDia() {
+    const bx = doMes(), ds = [...new Set(bx.map(b => b.dia))].sort().reverse(), tar = tarifaDe(E.mes), bs = F.bancos.filter(b => bx.some(x => x.banco === b.id));
+    const cel = (l, nome) => (l.length ? abre(nome, l, din(soma(l, b => b.valor)), 'cpg-elo') : '<span class="cr-zero">—</span>');
+    return `${pendente() || recado()}
+      <article class="cpg-cx"><div class="cpg-cx-t"><h2>Por dia e banco</h2><div class="cpg-lado">${bt('planilha', '', ic('FileSpreadsheet', 17) + 'Excel', 'cpg-claro')}</div></div>${ds.length ? `<div class="cpg-rola"><table class="cpg-tab cr-dias"><thead><tr><th>Dia</th>${bs.map(b => `<th class="n"><span class="cr-cab"><i class="cr-${b.cor}"></i>${esc(b.nome)}</span></th>`).join('')}<th class="n">Tarifas</th><th class="n">Total</th></tr></thead><tbody>${ds.map(d => {
+        const l = bx.filter(b => b.dia === d), t = tarifaDe(d);
+        return `<tr><td class="c-dia"><b>${curta(d)}</b> <small>${d === HOJE ? 'hoje' : diaSem(d)} · ${l.length}</small></td>${bs.map(b => { const x = l.filter(y => y.banco === b.id); return `<td class="n c-b${x.length ? '' : ' c-nada'}" data-n="${esc(b.nome)}">${cel(x, `${b.nome} em ${br(d)}`)}</td>`; }).join('')}<td class="n c-b c-tar${t ? '' : ' c-nada'}" data-n="Tarifas">${t ? din(-t) : '<span class="cr-zero">—</span>'}</td><td class="n c-tot"><b>${abre(`Recebido em ${br(d)}`, l, din(soma(l, b => b.valor)), 'cpg-elo')}</b></td></tr>`;
+      }).join('')}</tbody><tfoot><tr><td class="c-dia">${rotulo(E.mes)}</td>${bs.map(b => `<td class="n c-b" data-n="${esc(b.nome)}">${din(soma(bx.filter(x => x.banco === b.id), x => x.valor))}</td>`).join('')}<td class="n c-b c-tar" data-n="Tarifas">${tar ? din(-tar) : cinzaSe(0)}</td><td class="n c-tot">${din(soma(bx, b => b.valor))}</td></tr></tfoot></table></div>` : vazio('Nenhum recebimento neste mês.')}</article>`;
+  }
+
+  function recado() {
+    const antes = HOJE < F.diario_desde;
+    return `<div class="cpg-aviso ${antes ? '' : 'cr-ok'}">${ic(antes ? 'Info' : 'CircleCheck', 20)}<span>${antes ? `<b>A partir de ${br(F.diario_desde)}, a equipe deixa de digitar os recebimentos.</b> Eles vão sozinhos daqui para o Livro Diário, o Fluxo de Caixa e o saldo dos bancos. Até ${br(diaMais(F.diario_desde, -1))}, continue digitando como hoje.`
+      : '<b>A equipe não digita mais os recebimentos.</b> Eles vêm do IXC e já estão no Livro Diário, no Fluxo de Caixa e no saldo dos bancos.'}</span></div>`;
+  }
+
+  // ---------- em atraso: por cliente ----------
+  function devedores() {
+    const g = new Map(); for (const t of E.faixa === ANTIGA ? antigas() : atrasados()) { const x = g.get(t.cli.id) || { cli: t.cli, l: [] }; x.l.push(t); g.set(t.cli.id, x); }
+    return [...g.values()].map(x => ({ ...x, v: soma(x.l, aberto), desde: x.l.map(t => t.venc).sort()[0] })).map(x => ({ ...x, d: dias(x.desde, HOJE) }));
+  }
+  function quemDeve() {
+    const q = semAcento(E.buscaA.trim()), f = FAIXAS[E.faixa];
+    return devedores().filter(x => (!f || (x.d >= f[1] && x.d <= f[2])) && (!q || semAcento(x.cli.nome).includes(q) || semAcento(x.cli.bairro).includes(q))).sort((a, b) => (E.ordemA === 'valor' ? b.v - a.v || b.d - a.d : b.d - a.d || b.v - a.v));
+  }
+  function emAtraso() {
+    const l = quemDeve(), v = l.slice(0, E.linhasA);
+    const total = soma(l, x => x.v), bloq = l.filter(x => x.cli.internet === 'Bloqueada').length, nota = E.faixa === ANTIGA ? '' : (v => (v.length ? `<p class="cpg-nota cr-antigas">Fora desta lista: ${elo('faixa', ANTIGA, din(soma(v, aberto)))} em dívidas com mais de 1 ano (${qt(v.length, 'título', 'títulos')}).</p>` : ''))(antigas());
+    return `<div class="cpg-topo cr-linha"><div class="cpg-seg">${bt('faixa', -1, 'Todos', E.faixa < 0 ? 'on' : '', `aria-pressed="${E.faixa < 0}"`)}${FAIXAS.map(([n], i) => bt('faixa', i, n.replace(' dias', i < 3 ? '' : ' dias'), E.faixa === i ? 'on' : '', `aria-pressed="${E.faixa === i}"`)).join('')}</div></div>
+      <article class="cpg-cx"><div class="cpg-numeros"><div><small>Em atraso</small><b>${din(total)}</b></div><div><small>Clientes</small><b>${l.length}</b></div><div><small>Com internet bloqueada</small><b>${bloq}</b></div><div><small>Atraso mais antigo</small><b>${l.length ? qt(Math.max(...l.map(x => x.d)), 'dia', 'dias') : '—'}</b></div></div>${nota}</article>
+      <article class="cpg-cx"><div class="cpg-cx-t"><h2>Clientes em atraso</h2><div class="cpg-lado">${bt('planilha', '', ic('FileSpreadsheet', 17) + 'Excel', 'cpg-claro')}</div></div><div class="cpg-filtros">${procura('buscaA', E.buscaA, 'Cliente ou bairro')}${sel('ordemA', [['valor', 'Maior valor primeiro'], ['tempo', 'Mais antigo primeiro']], E.ordemA, 'Ordem')}</div>
+      ${v.length ? `<div class="cpg-rola"><table class="cpg-tab cr-deve"><thead><tr><th>Cliente</th><th>Vencido desde</th><th class="n">Dias</th><th class="n">Títulos</th><th>Internet</th><th class="n">Em atraso</th></tr></thead><tbody>${v.map(x => `<tr data-cr="lista" data-v="${guarda(x.cli.nome, x.l)}" tabindex="0"><td class="c-quem"><div class="cpg-dono">${bola('Users', x.d > 30 ? 'verm' : 'lar')}<div><b>${esc(x.cli.nome)}</b><small>${esc(x.cli.bairro)}</small></div></div></td><td class="c-desde">${br(x.desde)}<small class="cr-so-cel">${qt(x.d, 'dia', 'dias')} · ${qt(x.l.length, 'título', 'títulos')}</small></td><td class="n c-dias">${x.d}</td><td class="n c-qt">${x.l.length}</td><td class="c-net">${selo(x.cli.internet, TOM_NET[x.cli.internet])}</td><td class="n c-deve"><b>${din(x.v)}</b></td></tr>`).join('')}</tbody></table></div>${l.length > v.length ? `<div class="cpg-centro cr-mais">${bt('maisA', '', `Mostrar mais ${Math.min(25, l.length - v.length)} de ${l.length - v.length}`, 'cpg-claro')}</div>` : ''}` : vazio('Ninguém em atraso com esses filtros.')}</article>`;
+  }
+
+  // ---------- janelas ----------
+  function janela(titulo, corpo, cls = '') {
+    if (!jan) { jan = document.createElement('dialog'); document.body.append(jan); jan.addEventListener('click', e => { if (e.target === jan) fechar(); else clique(e); }); }
+    jan.className = 'cpg cpg-jan ' + cls; jan.setAttribute('aria-label', titulo);
+    jan.innerHTML = `<div class="cpg-jan-t"><h2 tabindex="-1">${esc(titulo)}</h2>${bi('fecha', '', 'X', 'Fechar')}</div><div class="cpg-jan-c">${corpo}</div>`;
+    if (!jan.open) jan.showModal(); jan.scrollTop = 0; jan.querySelector('h2').focus({ preventScroll: true });
+  }
+  const fechar = () => { if (jan && jan.open) jan.close(); };
+  const dado = (n, v) => `<div><small>${n}</small><b>${v}</b></div>`;
+  function verTitulo(n) {
+    const t = F.porN.get(String(n)); if (!t) return; const st = situacao(t), a = aberto(t), acr = soma(t.baixas, b => b.acr), desc = soma(t.baixas, b => b.desc);
+    janela('Título nº ' + t.n, `<div class="cpg-tit"><div><h3>${esc(t.cli.nome)}</h3><small>${esc(t.que)}${t.contrato ? ' · contrato ' + esc(t.contrato) : ''} · ${esc(t.cli.bairro)}</small></div>${selo(st, TOM[st])}</div>
+      <div class="cpg-dados">${dado('Vencimento', br(t.venc))}${dado('Emissão', br(t.emissao))}${dado('Valor', din(t.valor))}${a ? dado('Em aberto', din(a)) : t.sit === 'C' ? dado('Situação', 'Cancelado no IXC') : dado('Recebido', din(recebido(t)))}${acr ? dado('Juros e multa', din(acr)) : ''}${desc ? dado('Desconto', din(desc)) : ''}${a && t.venc < HOJE ? dado('Em atraso há', qt(dias(t.venc, HOJE), 'dia', 'dias')) : ''}${dado('Internet', selo(t.cli.internet, TOM_NET[t.cli.internet]))}</div>
+      ${t.baixas.length ? `<h3 class="cpg-sub">${t.sit === 'P' ? 'Recebido em parte' : t.baixas.length > 1 ? 'Recebimentos' : 'Recebimento'}</h3>${t.baixas.map(b => `<div class="cpg-pagto">${bolaBanco(b.banco)}<span><b>${din(b.valor)}</b><small>${br(b.dia)} · ${esc(banco(b.banco).nome)}</small></span></div>`).join('')}` : ''}
+      <div class="cpg-aviso cr-fim">${ic('Info', 19)}<span>Para mudar, dar baixa ou estornar, use o IXC. A mudança aparece aqui na leitura seguinte.</span></div>`);
+  }
+  // a lista atrás de um número: recebimentos (têm o título em .t) ou títulos em aberto
+  function verLista(i) {
+    const g = guardados[+i]; if (!g || !g.itens.length) return;
+    const receb = !!g.itens[0].t, l = [...g.itens].sort((a, b) => (receb ? b.valor - a.valor : a.venc.localeCompare(b.venc))), v = x => (receb ? x.valor : aberto(x)), c = l[0].cli;
+    janela(g.nome, `<p class="cpg-nota cr-cima">${receb ? qt(l.length, 'recebimento', 'recebimentos') : qt(l.length, 'título', 'títulos')} · <b>${din(soma(l, v))}</b>${receb ? '' : ` · ${esc(c.bairro)} · internet ${c.internet.toLowerCase()}`}</p>${l.slice(0, 80).map(x => { const t = receb ? x.t : x; return bt('titulo', t.n, `${receb ? bolaBanco(x.banco) : bola('ReceiptText', TOM[situacao(t)])}<span><b>${esc(receb ? t.cli.nome : t.que)}</b><small>${receb ? `${esc(t.que)} · venc. ${curta(t.venc)}` : `venceu ${br(t.venc)} · ${qt(dias(t.venc, HOJE), 'dia', 'dias')}`}</small></span><b>${din(v(x))}</b>`, 'cpg-item'); }).join('')}${l.length > 80 ? `<p class="cpg-nota cr-cima">E mais ${l.length - 80}. A planilha traz todos.</p>` : ''}`);
+  }
+  function verIxc() {
+    const h = horaDe(F.lido_em), ruim = F.erro || falha, velha = atrasada();
+    janela('Leitura do IXC', `<div class="cpg-aviso ${ruim || velha ? 'cpg-falta' : 'cr-ok'}">${ic(ruim || velha ? 'TriangleAlert' : 'CircleCheck', 20)}<span>${ruim ? `<b>A última tentativa não deu certo.</b> ${esc(ruim)}. Os números são os da leitura ${h ? 'das ' + h : 'anterior'}.` : velha ? `<b>${h ? 'A última leitura foi às ' + h + '.' : 'Ainda não houve leitura.'}</b> O MoviOne lê de 15 em 15 minutos, das 7h às 22h.` : `<b>Tudo em dia.</b> Última leitura às ${h}. O MoviOne lê de 15 em 15 minutos, das 7h às 22h.`}</span></div>
+      ${pendente()}
+      <h3 class="cpg-sub">Como funciona</h3><ul class="cr-lista"><li>O IXC manda: título, vencimento, baixa, juros, desconto, tarifa e cancelamento.</li><li>O MoviOne só lê. Nada daqui muda o IXC.</li><li>Estornou ou cancelou no IXC? Na leitura seguinte sai daqui também.</li><li>A partir de ${br(F.diario_desde)}, cada dia vira uma linha por banco no Livro Diário.</li></ul>
+      <h3 class="cpg-sub">Como separa por plano de contas</h3><ul class="cr-lista"><li><b>Mensalidade de Internet:</b> venceu no mês em que foi paga, ou depois.</li><li><b>Mensalidade Meses Anterior:</b> venceu em mês que já passou.</li><li><b>Taxa Comodato:</b> cobrança com o item TAXA - COMODATO no IXC (instalação, mudança).</li><li><b>Vendas:</b> cobrança com um produto do estoque.</li></ul>`);
+  }
+
+  // ---------- ler o IXC agora ----------
+  async function ler() {
+    if (E.lendo) return; E.lendo = true; desenhar(); let r = null, erro = '';
+    try { r = await ixaAPI('receber.sincronizar', {}, 58e3); if (r && r.ok === false) erro = r.erro || 'o IXC não respondeu'; } catch (e) { erro = String((e && e.message) || e); }
+    await carregar(); E.lendo = false; if (naTela()) desenhar();
+    if (erro) return avisa('Não deu para ler o IXC agora: ' + erro, true);
+    if (r && r.pulado) return avisa(/andamento/.test(r.pulado) ? 'O IXC já está sendo lido. Aguarde um instante.' : 'A leitura do IXC está desligada.');
+    const b = (r && r.baixas) || {}, p = [b.novas ? qt(b.novas, 'recebimento novo', 'recebimentos novos') : '', b.mudadas ? qt(b.mudadas, 'corrigido', 'corrigidos') : '', b.desfeitas ? qt(b.desfeitas, 'estornado', 'estornados') : ''].filter(Boolean);
+    avisa(p.length ? 'Do IXC: ' + p.join(', ') + '.' : 'Nada novo no IXC.');
+  }
+
+  // ---------- planilhas ----------
+  const EXCEL = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  function baixar(conteudo, nome) { const a = document.createElement('a'); a.download = nome; a.href = URL.createObjectURL(new Blob([conteudo], { type: EXCEL })); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+  function planilha() {
+    let p;
+    if (E.aba === TITULOS) {
+      const l = filtrados(); p = { titulo: 'Títulos a receber', descricao: E.tudo ? 'Todos os meses' : temData() ? 'Com os filtros da tela' : 'Vencimento em ' + rotulo(E.mes), arquivo: 'titulos', cab: ['Nº', 'Cliente', 'Bairro', 'O que é', 'Contrato', 'Vencimento', 'Pagamento', 'Banco', 'Valor', 'Recebido', 'Em aberto', 'Situação'], tipos: ['s', 's', 's', 's', 's', 'd', 'd', 's', 'm', 'm', 'm', 's'],
+        linhas: l.map(t => [t.n, t.cli.nome, t.cli.bairro, t.que, t.contrato, t.venc, pagoEm(t), t.baixas.length ? banco(t.baixas.at(-1).banco).nome : '', t.valor, recebido(t), aberto(t), situacao(t)]), rodape: ['', '', '', '', '', '', '', '', soma(l, t => t.valor), soma(l, recebido), soma(l, aberto), ''] };
+    } else if (E.aba === DIAS) {
+      const l = doMes().sort((a, b) => a.dia.localeCompare(b.dia) || a.banco - b.banco); p = { titulo: 'Recebimentos do IXC', descricao: rotulo(E.mes), arquivo: 'recebimentos', cab: ['Dia', 'Banco', 'Cliente', 'O que é', 'Nº do título', 'Vencimento', 'Juros e multa', 'Desconto', 'Recebido'], tipos: ['d', 's', 's', 's', 's', 'd', 'm', 'm', 'm'],
+        linhas: l.map(b => [b.dia, banco(b.banco).nome, b.t.cli.nome, b.t.que, b.t.n, b.t.venc, b.acr, b.desc, b.valor]), rodape: ['', '', '', '', '', '', soma(l, b => b.acr), soma(l, b => b.desc), soma(l, b => b.valor)] };
+    } else {
+      const l = quemDeve().flatMap(x => x.l.map(t => [x.cli.nome, x.cli.bairro, x.cli.internet, t.que, t.n, t.venc, dias(t.venc, HOJE), aberto(t)])); p = { titulo: 'Clientes em atraso', descricao: 'Posição de ' + br(HOJE), arquivo: 'em-atraso', cab: ['Cliente', 'Bairro', 'Internet', 'O que é', 'Nº do título', 'Vencimento', 'Dias', 'Em aberto'], tipos: ['s', 's', 's', 's', 's', 'd', 'n', 'm'], linhas: l, rodape: ['', '', '', '', '', '', '', soma(l, x => x[7])] };
+    }
+    if (!p.linhas.length) return avisa('Não há linhas para exportar.', true);
+    baixar(D.planilha(p), `MoviOne-receber-${p.arquivo}-${E.aba === ATRASO ? HOJE : E.mes}.xlsx`);
+  }
+
+  // ---------- comandos ----------
+  const ACOES = {
+    aba: v => ir(+v), mes: v => { const m = mesMais(E.mes, +v); if (F && (m < F.desde.slice(0, 7) || m > mesMais(HOJE.slice(0, 7), 12))) return avisa(+v < 0 ? 'A tela guarda os últimos 12 meses.' : 'Ainda não há títulos tão à frente.'); E.mes = m; E.linhas = 40; desenhar(); },
+    mesHoje: () => { E.mes = hoje().slice(0, 7); E.linhas = 40; desenhar(); }, sit: v => ir(TITULOS, { sit: v }), prox: () => ir(TITULOS, { sit: 'Em aberto', venc: [HOJE, diaMais(HOJE, 7)] }), faixa: v => ir(ATRASO, { faixa: +v }),
+    lista: verLista, titulo: verTitulo, fecha: fechar, ixc: verIxc, ler, planilha, denovo: () => { falha = ''; desenhar(); abrir(); },
+    ordem: k => { if (E.ord === k) E.desce = !E.desce; else { E.ord = k; E.desce = k !== 'cli'; } desenhar(); },
+    mais: () => { E.linhas += 40; desenhar(); }, maisA: () => { E.linhasA += 25; desenhar(); }, limpar: () => ir(TITULOS), limpaData: k => { E[k] = ['', '']; desenhar(); },
+  };
+  function clique(e) { const b = e.target.closest('[data-cr]'); if (!b || b.disabled) return; ACOES[b.dataset.cr]?.(b.dataset.v); }
+  // data digitada: vale quando está completa; a lista se refaz sem tirar a pessoa do campo
+  let esperaData = 0;
+  function mudaData(c) { const k = c.dataset.crd.slice(0, -1), i = +c.dataset.crd.slice(-1); if (c.value === E[k][i] || (c.value && c.value < '2000-01-01')) return; E[k][i] = c.value; E.linhas = 40; clearTimeout(esperaData); esperaData = setTimeout(desenhar, document.activeElement === c ? 700 : 0); }
+  function ouvir(el) {
+    el.addEventListener('click', clique);
+    el.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('tr[data-cr]')) { e.preventDefault(); clique(e); } });
+    el.addEventListener('input', e => { const k = e.target.dataset.cri; if (k) { E[k] = e.target.value; E.linhas = 40; E.linhasA = 25; desenhar(); } });
+    el.addEventListener('change', e => { const k = e.target.dataset.crm; if (k) { E[k] = k === 'tudo' ? e.target.value === '1' : e.target.value; E.linhas = 40; desenhar(); } else if (e.target.dataset.crd) mudaData(e.target); });
+    el.addEventListener('keyup', e => { if (e.target.dataset.crd) mudaData(e.target); });                 // apagar pelo teclado não dispara o change
+    el.addEventListener('focusout', e => { const c = e.target; if (c.dataset.crd) { if (c.validity && c.validity.badInput) c.value = ''; mudaData(c); } });
+  }
+
+  // ---------- entrada ----------
+  const naTela = () => !!document.getElementById('page-' + TELA)?.classList.contains('active');
+  let pronto = false, relogio = 0;
+  async function abrir() {
+    const el = raiz(); if (!el) return;
+    if (!pronto) { ouvir(el); pronto = true; }
+    if (!E.mes) E.mes = hoje().slice(0, 7);
+    if (E.aba === MANUAL && typeof renderContas === 'function') try { renderContas(); } catch (e) { console.warn('contas', e); }
+    desenhar(); clearInterval(relogio); relogio = setInterval(vigiar, LER_CADA_MS);
+    await carregar(); if (naTela()) desenhar();
+  }
+  // a tela aberta acompanha sozinha; quem está digitando não é interrompido
+  async function vigiar() {
+    if (!naTela()) return clearInterval(relogio);
+    if (document.hidden || E.lendo || (jan && jan.open)) return;
+    await carregar(); const digita = raiz()?.contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName);
+    if (naTela() && !digita && E.aba !== MANUAL) desenhar();
+  }
+  // atalho dos outros módulos: abre já no lugar certo
+  function ver(oque, mes) {
+    navTo(TELA); if (!naTela()) return; const m = mes || hoje().slice(0, 7), h = hoje();
+    if (oque === 'Recebidos') ir(DIAS); else if (oque === 'Hoje') ir(TITULOS, { sit: 'Em aberto', venc: [h, h] }); else if (oque === 'Semana') ir(TITULOS, { sit: 'Em aberto', venc: [diaMais(h, 1), diaMais(h, 7)] }); else if (oque === 'Atraso') ir(ATRASO); else ir(TITULOS, { sit: 'Em aberto' });
+    E.mes = m; desenhar();
+  }
+  window.ContasReceber = { abrir, ir, ver, carregar, nomeBom, redesenhar: () => { if (!naTela()) return; if (E.aba === MANUAL && typeof renderContas === 'function') renderContas(); }, abas: { PAINEL, TITULOS, DIAS, ATRASO, MANUAL } };
+})();

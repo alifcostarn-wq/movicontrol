@@ -576,7 +576,7 @@ end $$;
 /* Tudo o que a tela Contas a Receber precisa, numa chamada: títulos e recebimentos
    dos últimos 12 meses e tudo o que está em aberto, de qualquer data. Vem enxuto
    (listas sem nome de campo, dinheiro em centavos), porque a lista é grande. Com
-   p_versao igual à que a tela já tem, volta só o estado da leitura. */
+   p_versao igual à que a tela já tem, ou 'estado', volta só o estado da leitura. */
 create or replace function public.ixc_receber_ler(p_versao text default null)
 returns jsonb language plpgsql stable security definer set search_path = public as $$
 declare
@@ -590,13 +590,13 @@ begin
   select jsonb_build_object('versao', v_versao, 'hoje', v_hoje, 'desde', v_desde, 'modo', c.receber_modo, 'lido_em', c.receber_em, 'inteira_em', c.receber_completo_em,
       'lendo', coalesce(c.receber_rodando_desde > now() - interval '2 minutes', false),
       'erro', case when coalesce((c.receber_resultado->>'ok')::boolean, true) then null else c.receber_resultado->>'erro' end,
-      'suspeita', c.receber_resultado->>'suspeita', 'tentou_em', c.receber_resultado->>'em',
+      'suspeita', c.receber_resultado->>'suspeita', 'tentou_em', c.receber_resultado->>'em', 'erro_diario', c.receber_resultado->'diario'->>'erro',
       'diario_desde', greatest(c.receber_diario_desde, date '2027-01-01'), 'lancado', c.receber_lancado,
       'pendencias', coalesce((select jsonb_agg(x || jsonb_build_object('conta', coalesce(b.nome, cb.descricao, 'Conta ' || (x->>'conta_ixc') || ' do IXC')))
                                 from jsonb_array_elements(coalesce(c.receber_pendencias, '[]'::jsonb)) x
                                 left join bancos b on b.id = (x->>'banco')::bigint left join ixc_contas_bancarias cb on cb.id = (x->>'conta_ixc')::bigint), '[]'::jsonb))
     into v from ixc_sync_config c where c.id = 1;
-  if p_versao is not null and p_versao = v_versao then return v || jsonb_build_object('igual', true); end if;
+  if p_versao in (v_versao, 'estado') then return v || jsonb_build_object('igual', true); end if;
 
   return v || (with ti as materialized (
       select t.*, y.codigo from ixc_areceber t join ixc_receber_tipos() y on y.titulo_id = t.id

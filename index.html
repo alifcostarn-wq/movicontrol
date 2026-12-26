@@ -23,9 +23,11 @@
 <script src="/frota-pdf.js" defer></script>
 <script src="/frota.js" defer></script>
 <link rel="stylesheet" href="/contas-pagar.css">
+<link rel="stylesheet" href="/contas-receber.css">
 <script src="/contas-pagar-dados.js" defer></script>
 <script src="/contas-pagar-centros.js" defer></script>
 <script src="/contas-pagar.js" defer></script>
+<script src="/contas-receber.js" defer></script>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 :root{
@@ -332,9 +334,9 @@ table.t tr:hover td{background:var(--surface2)}
 .td-muted{color:var(--text3)}
 .td-green{color:var(--fin-green);font-weight:600}
 .td-red{color:var(--fin-red);font-weight:600}
-.paginacao{display:flex;align-items:center;justify-content:space-between;padding:11px 14px;border-top:1px solid var(--border)}
+.paginacao{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:11px 14px;border-top:1px solid var(--border)}
 .pag-info{font-size:11.5px;color:var(--text3)}
-.pag-btns{display:flex;gap:3px}
+.pag-btns{display:flex;gap:3px;flex-wrap:wrap}
 .pag-btn{min-width:28px;height:28px;padding:0 7px;border-radius:6px;border:1px solid var(--border);background:none;font-family:inherit;font-size:12px;color:var(--text2);cursor:pointer;transition:all 0.13s}
 .pag-btn:hover{background:var(--surface2)}
 .pag-btn.active{background:var(--accent-fill);color:#fff;border-color:var(--accent)}
@@ -1970,6 +1972,23 @@ table.cpt{width:100%;border-collapse:collapse;min-width:800px}
 .dias-atraso{font-size:9.5px;font-weight:700;color:var(--danger);background:var(--danger-bg);padding:2px 6px;border-radius:10px;white-space:nowrap}
 .btn-quitar{padding:4px 10px;border-radius:6px;border:1px solid var(--accent);background:var(--accent2);color:var(--accent);font-size:10.5px;font-weight:600;cursor:pointer;font-family:inherit;transition:all 0.13s;white-space:nowrap}
 .btn-quitar:hover{background:var(--accent-fill);color:#fff}
+/* Livro Diário: a linha que vem do IXC, que abre para mostrar os clientes */
+#d-tbody .td-mono{white-space:nowrap}
+@media (min-width:601px) and (max-width:1500px){#page-diario table.t th,#page-diario table.t td{padding-left:8px;padding-right:8px}}
+.dx-abre{cursor:pointer}
+.dx>td:first-child{box-shadow:inset 3px 0 0 #5056E0}
+.dx-s{display:inline-grid;place-items:center;width:22px;height:22px;padding:0;border:0;border-radius:7px;color:#5056E0;background:rgba(80,86,224,.12);cursor:pointer;transition:transform .15s}
+.dx-s:focus-visible{outline:2px solid #5056E0;outline-offset:2px}
+.dx.ab .dx-s{transform:rotate(90deg)}
+.dx.ab td{background:rgba(80,86,224,.055)}
+.dx-elo{font-weight:600;color:#5056E0;white-space:nowrap}
+.dx-ixc{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:20px;font-size:11px;font-weight:700;color:#5056E0;background:rgba(80,86,224,.12);white-space:nowrap}
+.dx-d td{background:rgba(80,86,224,.028);padding-top:7px!important;padding-bottom:7px!important;border-bottom-style:dashed!important}
+.dx-d>td:first-child{box-shadow:inset 3px 0 0 rgba(80,86,224,.35)}
+.dx-d .td-green{font-weight:500}
+#d-tbody .dx-que{color:var(--text2);font-size:11px;white-space:nowrap}
+body.dark-mode .dx-s,body.dark-mode .dx-elo,body.dark-mode .dx-ixc{color:#aaa4ff}
+@media (prefers-reduced-motion:reduce){.dx-s{transition:none}}
 .btn-estornar{padding:4px 10px;border-radius:6px;border:1px solid var(--warn);background:var(--warn-bg);color:var(--warn);font-size:10.5px;font-weight:600;cursor:pointer;font-family:inherit;transition:all 0.13s;white-space:nowrap}
 .btn-estornar:hover{background:var(--warn-fill);color:#fff}
 .mq-desc.mq-rec{border-left-color:var(--accent)}
@@ -5667,6 +5686,9 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
     <!-- ====== CONTAS ====== -->
     <div class="page" id="page-pagar"><div id="cpg" class="cpg"></div></div>
     <div class="page" id="page-contas">
+      <div id="crc" class="cpg"></div>
+      <!-- a tela antiga, para o que é lançado à mão (aba "Lançados à mão" de contas-receber.js) -->
+      <div id="crc-antiga" hidden>
 
       <!-- ===== SWITCH DE PÁGINA: A PAGAR | A RECEBER ===== -->
       <div class="ctx-switch-bar">
@@ -5923,6 +5945,7 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
           </div>
         </div>
       </div>
+      </div><!-- /crc-antiga -->
     </div>
 
 
@@ -7690,6 +7713,9 @@ const _SYNC_MAP = {
       formaPagamento: r.forma_pagamento,
       documento: r.documento,
       aprovacao: r.aprovacao,
+      origem: r.origem || null,                 // 'ixc' = veio do Contas a Receber do IXC: só leitura (o banco ignora mudança)
+      origemChave: r.origem_chave || null,
+      origemInfo: r.origem_info || null,
     }),
   },
   sf_clientes: {
@@ -8183,7 +8209,7 @@ function _reRenderAtual(){
             || 'painel';
   const renders = {
     pagar:()=>window.ContasPagar?.redesenhar(),
-    painel:renderPainel, diario:renderDiario, fluxo:renderFluxo, contas:renderContas,
+    painel:renderPainel, diario:renderDiario, fluxo:renderFluxo, contas:()=>window.ContasReceber?ContasReceber.redesenhar():renderContas(),
     planejamento:renderPlan, analises:renderAnalises, cobranca:renderCobrancaModulo,
     clientes:()=>renderCadastro('clientes'), fornecedores:()=>renderCadastro('fornecedores'),
     plano:renderPlano, bancos:renderBancos, usuarios:renderUsuarios,
@@ -8224,9 +8250,34 @@ async function _recarregarTabela(table){
   }catch(e){ console.warn('recarregar', table, e); }
 }
 
+/* Recebimento do IXC muda várias vezes por dia. Recarregar a lista inteira a cada vez, em
+   cada computador aberto, gastaria a cota do Supabase: quando a mudança é só em linha do
+   IXC, ela é encaixada como veio. Qualquer dúvida (linha incompleta, erro, linha da equipe
+   no meio) volta para a recarga inteira. */
+const _rtIxc = new Map();                  // id → linha do banco (null = saiu)
+function _rtLinhaIxc(p){
+  if(!p || (p.errors && p.errors.length) || !Array.isArray(_cache.sf_lancamentos)) return false;
+  if(p.eventType==='DELETE'){
+    const id=p.old && p.old.id; if(id==null) return false;
+    const tem=_cache.sf_lancamentos.find(l=>l.id===id);
+    if(tem ? !doIxc(tem) : !_rtIxc.has(id)) return false;
+    _rtIxc.set(id, null); return true;
+  }
+  const n=p.new||{};
+  if(n.origem!=='ixc' || n.id==null || !['tipo','data','data_efetivacao','status','plano','conta','conta_id','a_receber','recebido','pago','historico','origem_chave','origem_info','deletado','conciliado'].every(k=>k in n)) return false;
+  _rtIxc.set(n.id, n.deletado ? null : n); return true;
+}
+function _rtEncaixaIxc(){
+  if(!_rtIxc.size) return;
+  const m=_SYNC_MAP.sf_lancamentos, novas=new Map([..._rtIxc].map(([id,r])=>[id, r && m.fromRow(r)])); _rtIxc.clear();
+  const lista=_cache.sf_lancamentos.filter(l=>novas.get(l.id)!==null).map(l=>{ const n=novas.get(l.id); if(n) novas.delete(l.id); return n||l; });
+  _cache.sf_lancamentos=lista.concat([...novas.values()].filter(Boolean));
+}
+
 // Aplica as tabelas marcadas (debounced) e re-renderiza a tela atual
 function _rtFlush(){
   const tabelas = [..._rtDirty]; _rtDirty.clear();
+  if(tabelas.includes('lancamentos')) _rtIxc.clear(); else _rtEncaixaIxc();
   const temCampo = tabelas.some(t=>t.startsWith('campo_'));
   const temCompras = tabelas.some(t=>t.startsWith('compras_'));
   if(tabelas.some(t=>/^campo_(estoque_mov|comodato|os_equipamentos)$/.test(t))) _ebi.velho = true;
@@ -8238,8 +8289,8 @@ function _rtFlush(){
   Promise.all(jobs).then(()=>_reRenderAtual()).catch(e=>console.warn('rt flush', e));
 }
 
-function _rtMarcar(table){
-  _rtDirty.add(table);
+function _rtMarcar(table, mudanca){
+  if(table!=='lancamentos' || !_rtLinhaIxc(mudanca)) _rtDirty.add(table);
   clearTimeout(_rtTimer);
   _rtTimer = setTimeout(_rtFlush, 400);   // agrupa rajadas numa única recarga
 }
@@ -8254,7 +8305,7 @@ function iniciarRealtime(){
   const todas = [...new Set([...tabelasSync, ...tabelasCampo, ...tabelasExtra, ...tabelasCompras])];
   let ch = sbClient.channel('movione-rt');
   todas.forEach(t=>{
-    ch = ch.on('postgres_changes', { event:'*', schema:'public', table:t }, ()=>_rtMarcar(t));
+    ch = ch.on('postgres_changes', { event:'*', schema:'public', table:t }, p=>_rtMarcar(t, p));
   });
   ch.subscribe((status)=>{
     if(status==='SUBSCRIBED') console.log('🔄 Realtime ativo —', todas.length, 'tabelas');
@@ -8346,7 +8397,7 @@ const PAGE_META={
   diario:{title:'Livro Diário',sub:'Lançamentos de entradas e saídas'},
   fluxo:{title:'Fluxo de Caixa — DRE',sub:'Demonstrativo de Resultados do Exercício'},
   pagar:{title:'Contas a Pagar',sub:'Vencimentos, pagamentos e previsão do caixa'},
-  contas:{title:'Contas a Receber',sub:'Vencimentos e recebimentos'},
+  contas:{title:'Contas a Receber',sub:'O IXC manda, o MoviOne só recebe'},
   planejamento:{title:'Planejamento Financeiro',sub:'Metas previstas vs. realizadas'},
   tesouraria:{title:'Tesouraria',sub:'Saldo projetado, runway e aging da inadimplência'},
   caixa:{title:'Fechamento de caixa',sub:'Conferência diária da gaveta do caixa dinheiro'},
@@ -8466,7 +8517,7 @@ function navTo(page,btn){
   else if(page==='bancos') tr.innerHTML=btnTema+btnOcultar+'<button class="btn perm-edit" onclick="abrirModalTransferencia()">⇄ Transferir</button><button class="btn perm-edit" onclick="abrirModalAjusteBanco(null,\'entrada\')">+ Entrada</button><button class="btn perm-edit" style="color:var(--danger);border-color:var(--danger)" onclick="abrirModalAjusteBanco(null,\'saida\')">− Saída</button><button class="btn btn-primary" onclick="abrirModalBanco()">+ Nova Conta</button>';
   else tr.innerHTML=btnTema+btnOcultar;
   // Render da página
-  const renders={pagar:()=>window.ContasPagar?.abrir(),metricas:renderMetricas,intel:renderIntel,painel:renderPainel,diario:renderDiario,fluxo:renderFluxo,contas:renderContas,tesouraria:renderTesouraria,caixa:renderCaixa,governanca:renderGovernanca,simulador:renderSimulador,planejamento:renderPlan,analises:renderAnalises,cobranca:renderCobrancaModulo,clientes:()=>renderCadastro('clientes'),fornecedores:()=>renderCadastro('fornecedores'),plano:renderPlano,bancos:renderBancos,usuarios:renderUsuarios,acessos:()=>acsAbrir('movione'),'cp-acessos':()=>acsAbrir('movitec'),'cp-registros':renderRegistros,'cp-tecnicos':renderTecnicos,'cp-estoque':renderEstoque,'cp-estoque-bi':()=>estBiAbrir(false),'cp-movimentacoes':renderMovimentacoes,'cp-requisicoes':cmpAbrirReqEstoque,compras:cmpAbrir,'modelos-doc':asnRenderModelosPagina,roteadores:()=>rotRenderPagina(false),config:renderConfig};
+  const renders={pagar:()=>window.ContasPagar?.abrir(),metricas:renderMetricas,intel:renderIntel,painel:renderPainel,diario:renderDiario,fluxo:renderFluxo,contas:()=>window.ContasReceber?ContasReceber.abrir():renderContas(),tesouraria:renderTesouraria,caixa:renderCaixa,governanca:renderGovernanca,simulador:renderSimulador,planejamento:renderPlan,analises:renderAnalises,cobranca:renderCobrancaModulo,clientes:()=>renderCadastro('clientes'),fornecedores:()=>renderCadastro('fornecedores'),plano:renderPlano,bancos:renderBancos,usuarios:renderUsuarios,acessos:()=>acsAbrir('movione'),'cp-acessos':()=>acsAbrir('movitec'),'cp-registros':renderRegistros,'cp-tecnicos':renderTecnicos,'cp-estoque':renderEstoque,'cp-estoque-bi':()=>estBiAbrir(false),'cp-movimentacoes':renderMovimentacoes,'cp-requisicoes':cmpAbrirReqEstoque,compras:cmpAbrir,'modelos-doc':asnRenderModelosPagina,roteadores:()=>rotRenderPagina(false),config:renderConfig};
   if(page==='frota'){
     if(window.Frota) window.Frota.abrir();
     else document.getElementById('page-frota').textContent='Não foi possível abrir a frota. Recarregue a página para tentar novamente.';
@@ -8975,6 +9026,9 @@ function kpiMesIrHoje(){
   renderKpiDestaque();
 }
 
+// abre o Contas a Receber já no lugar certo (contas-receber.js)
+function irReceber(oque, mes){ window.ContasReceber ? ContasReceber.ver(oque, mes) : navTo('contas'); }
+
 // ============================================================
 // KPI MINI STRIPS — PAGAMENTOS E RECEBIMENTOS
 // ============================================================
@@ -9031,6 +9085,8 @@ function renderKpiMiniStrips(){
   const sumAreceberMes  = areceberMes.reduce((s,l)=>s+(l.aReceber||0),0);
   const sumAreceberHoje = areceberHoje.reduce((s,l)=>s+(l.aReceber||0),0);
   const sumAreceberSem  = areceberSem.reduce((s,l)=>s+(l.aReceber||0),0);
+  // a linha do IXC junta vários recebimentos ou títulos: conta os de dentro
+  const [nRecMes, nArMes, nArHoje, nArSem] = [recebidoMes, areceberMes, areceberHoje, areceberSem].map(a=>a.reduce((s,l)=>s+qtdLanc(l),0));
 
   const MESES_FULL = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
   const nomeMes = MESES_FULL[m];
@@ -9055,10 +9111,10 @@ function renderKpiMiniStrips(){
     kmCard('km-apagar-sem', '📅', 'A Pagar — Próx. Semana',    sumApagarSem,  'warn',  apagarSem.length ? `próximos 7 dias` : 'nenhuma nos próx. 7 dias',   apagarSem.length,  'warn', 0.18, `ContasPagar.ver('A vencer','${psIStr.slice(0,7)}')`);
 
   document.getElementById('kpi-recebimentos-strip').innerHTML =
-    kmCard('km-recebido',     '💰', `Recebido em ${nomeMes}`,       sumRecebidoMes,  'green', `${recebidoMes.length} lançamento${recebidoMes.length!==1?'s':''}`,        recebidoMes.length,  'green', 0,    "navTo('contas',null)") +
-    kmCard('km-areceber',     '📥', `A Receber em ${nomeMes}`,      sumAreceberMes,  'warn',  `${areceberMes.length} conta${areceberMes.length!==1?'s':''}`,             areceberMes.length,  'warn',  0.06, "navTo('contas',null)") +
-    kmCard('km-areceber-hoje','🔔', 'A Receber Hoje',                sumAreceberHoje, 'blue',  areceberHoje.length ? `vence hoje` : 'nenhum hoje',                        areceberHoje.length, 'blue',  0.12, "navTo('contas',null)") +
-    kmCard('km-areceber-sem', '📅', 'A Receber — Próx. Semana',     sumAreceberSem,  'green', areceberSem.length ? `próximos 7 dias` : 'nenhum nos próx. 7 dias',        areceberSem.length,  'green', 0.18, "navTo('contas',null)");
+    kmCard('km-recebido',     '💰', `Recebido em ${nomeMes}`,       sumRecebidoMes,  'green', `${nRecMes} recebimento${nRecMes!==1?'s':''}`,        nRecMes,  'green', 0,    `irReceber('Recebidos','${prefMes}')`) +
+    kmCard('km-areceber',     '📥', `A Receber em ${nomeMes}`,      sumAreceberMes,  'warn',  `${nArMes} conta${nArMes!==1?'s':''}`,             nArMes,  'warn',  0.06, `irReceber('Em aberto','${prefMes}')`) +
+    kmCard('km-areceber-hoje','🔔', 'A Receber Hoje',                sumAreceberHoje, 'blue',  areceberHoje.length ? `vence hoje` : 'nenhum hoje',                        nArHoje, 'blue',  0.12, "irReceber('Hoje')") +
+    kmCard('km-areceber-sem', '📅', 'A Receber — Próx. Semana',     sumAreceberSem,  'green', areceberSem.length ? `próximos 7 dias` : 'nenhum nos próx. 7 dias',        nArSem,  'green', 0.18, "irReceber('Semana')");
 
   // Ripple nos cards mini
   document.querySelectorAll('.km-card').forEach(c=>c.addEventListener('click',criarRipple));
@@ -9772,6 +9828,55 @@ async function cancelarTransferencia(pairId){
   showToast('Transferência cancelada — ambas as movimentações revertidas.');
 }
 
+/* Linha do IXC no Livro Diário: abre para mostrar os clientes, os títulos e os valores
+   (ixc_receber_detalhe). A da tarifa não abre: o IXC lança o total do dia. */
+const DX = { aberta:new Set(), det:new Map(), erro:new Map() };
+const DX_SETA = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
+const DX_CADEADO = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+// o detalhe guardado vale enquanto a linha não mudar
+const dxChave = l => [l.origemChave, l.recebido||l.aReceber||0, l.origemInfo&&l.origemInfo.qtd].join('|');
+async function dxAbrir(id){
+  const l=(_cache.sf_lancamentos||[]).find(x=>x.id===id); if(!l) return;
+  const k=dxChave(l), pinta=()=>{ if(!document.getElementById('page-diario')?.classList.contains('active')) return; renderDiario(); document.querySelector(`#d-tbody [data-dx="${id}"]`)?.focus({preventScroll:true}); };
+  if(DX.aberta.has(id) && !DX.erro.has(k)){ DX.aberta.delete(id); return pinta(); }
+  DX.aberta.add(id); DX.erro.delete(k); pinta();
+  if(DX.det.has(k)) return;
+  try{
+    const { data, error } = await sbClient.rpc('ixc_receber_detalhe',{ p_chave:l.origemChave });
+    if(error) throw error;
+    DX.det.set(k, data||[]);
+  }catch(e){ DX.erro.set(k, String(e.message||e).slice(0,120)); }
+  pinta();
+}
+function dxLinha(l){
+  const nada='<span class="td-muted">—</span>', tarifa=l.status==='Pago', ab=!tarifa && DX.aberta.has(l.id), n=(l.origemInfo&&l.origemInfo.clientes)||0, k=dxChave(l);
+  const linha=`<tr class="dx${tarifa?'':' dx-abre'}${ab?' ab':''}"${tarifa?'':` onclick="dxAbrir(${Number(l.id)})"`} title="Vem do IXC: só muda lá">
+      <td class="td-mono">${tarifa?'':`<button type="button" class="dx-s" data-dx="${Number(l.id)}" aria-expanded="${ab}" aria-label="${ab?'Fechar':'Ver'} os clientes">${DX_SETA}</button>`}</td>
+      <td><span class="status-badge s-recebido"><span class="status-dot dot-green"></span>${ctxEsc(l.status)}</span></td>
+      <td class="td-mono td-muted">—</td>
+      <td class="td-mono td-green">${fmtData(l.dataEfetivacao)}</td>
+      <td style="max-width:170px;font-size:11px">${ctxEsc(l.plano)}</td>
+      <td>${tarifa?nada:`<span class="dx-elo">${n} cliente${n===1?'':'s'}</span>`}</td>
+      <td>${nada}</td>
+      <td style="color:var(--text2);font-size:11px">${ctxEsc(String(l.historico||'').split(' · ')[0])}</td>
+      <td class="td-mono">${nada}</td>
+      <td class="td-mono ${l.recebido?'td-green':''}">${l.recebido?brl(l.recebido,true):nada}</td>
+      <td class="td-mono">${nada}</td>
+      <td class="td-mono ${l.pago?'td-red':''}">${l.pago?brl(l.pago,true):nada}</td>
+      <td class="td-muted">${ctxEsc(l.conta||'—')}</td>
+      <td><span class="dx-ixc">${DX_CADEADO}IXC</span></td>
+    </tr>`;
+  if(!ab) return linha;
+  const det=DX.det.get(k), aviso=t=>`<tr class="dx-d"><td></td><td colspan="13" class="td-muted">${t}</td></tr>`;
+  if(!det) return linha+aviso(DX.erro.has(k)?`Não deu para abrir: ${ctxEsc(DX.erro.get(k))}. Toque na linha para tentar de novo.`:'Abrindo…');
+  const nome=(window.ContasReceber&&ContasReceber.nomeBom)||(t=>t), que=d=>d.codigo==='3.1.2'?'Instalação ou mudança':d.codigo==='3.1.3'?'Venda':'Mensalidade '+String(d.venc||'').slice(5,7)+'/'+String(d.venc||'').slice(0,4);
+  return linha+(det.map(d=>`<tr class="dx-d"><td></td><td></td>
+      <td class="td-mono td-muted dx-venc">${fmtData(d.venc)}</td><td class="td-mono td-muted dx-pago">${fmtData(l.dataEfetivacao)}</td><td></td>
+      <td colspan="2" class="dx-nome">${ctxEsc(nome(d.cliente||'Cliente sem cadastro no MoviOne'))}</td>
+      <td colspan="2" class="dx-que">${que(d)} · nº&nbsp;${Number(d.titulo)}</td>
+      <td class="td-mono td-green dx-valor">${brl(Number(d.valor)||0,true)}</td><td colspan="4"></td></tr>`).join('')||aviso('O IXC mudou esta linha agora há pouco. Ela se acerta na próxima leitura.'));
+}
+
 function renderDiario(){
   popularFiltroContas();
   diarioAtualizarMesLabel();
@@ -9797,7 +9902,7 @@ function renderDiario(){
       <div class="dkpi-label">A Receber Hoje</div>
       <div class="dkpi-val">${brl(aRHoje,true)}</div>
       <div class="dkpi-divider"></div>
-      <div class="dkpi-sub"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>${lancHoje.filter(l=>l.aReceber).length} lançamento(s) hoje</div>
+      <div class="dkpi-sub"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>${lancHoje.filter(l=>l.aReceber).reduce((s,l)=>s+qtdLanc(l),0)} lançamento(s) hoje</div>
     </div>
     <div class="dkpi dkpi-recebido">
       <div class="dkpi-tag">Confirmado</div>
@@ -9805,7 +9910,7 @@ function renderDiario(){
       <div class="dkpi-label">Recebido Hoje</div>
       <div class="dkpi-val">${brl(recHoje,true)}</div>
       <div class="dkpi-divider"></div>
-      <div class="dkpi-sub"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>${lancEfetHoje.filter(l=>l.recebido).length} lançamento(s) confirmado(s)</div>
+      <div class="dkpi-sub"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>${lancEfetHoje.filter(l=>l.recebido).reduce((s,l)=>s+qtdLanc(l),0)} lançamento(s) confirmado(s)</div>
     </div>
     <div class="dkpi dkpi-apagar">
       <div class="dkpi-tag">Vence hoje</div>
@@ -9900,6 +10005,7 @@ function renderDiario(){
         </div></td>
       </tr>`;
     }
+    if(doIxc(l)) return dxLinha(l);
     const sb=l.status==='Recebido'||l.status==='Pago'?'s-recebido':'s-a-'+(l.status==='A Receber'?'receber':'pagar');
     const sdot=l.status==='Recebido'||l.status==='Pago'?'dot-green':l.status==='A Receber'?'dot-warn':'dot-red';
     return`<tr>
@@ -9950,6 +10056,7 @@ function refreshFinanceiro(){
 
 async function deletarLanc(idx, id=null){
   if(soVerBarra()) return;
+  if(travaIxc(_cache.sf_lancamentos[_resolverLancIdx(_cache.sf_lancamentos,idx,id)])) return;
   if(!confirm('Excluir lançamento?\n\nO registro é mantido no histórico (auditoria), apenas marcado como excluído.'))return;
   idx=_resolverLancIdx(_cache.sf_lancamentos,idx,id);
   if(idx<0){showToast('Este lançamento foi alterado por outro usuário. Atualize a tela.',true);refreshFinanceiro();return;}
@@ -10047,7 +10154,7 @@ function efetivarLancamento(idx, id=null){
   idx=_resolverLancIdx(lc,idx,id);
   if(idx<0){showToast('Este título foi alterado por outro usuário. Atualize a tela.',true);refreshFinanceiro();return;}
   const l=lc[idx];
-  if(!l)return;
+  if(!l || travaIxc(l)) return;
   if(l.status==='A Receber') abrirModalReceber(idx, l.id??null);
   else if(l.status==='A Pagar') abrirModalQuitar(idx, l.id??null);
 }
@@ -11245,6 +11352,41 @@ function cxaBloqueio(k, antes, depois){
   return null;
 }
 
+/* ── recebimento em dinheiro que o cliente pagou e foi baixado no IXC ──
+   Chega sozinho em até 15 minutos. Como o dia fechado trava, a tela lê o IXC ao abrir um
+   dia de 2027 em diante e de novo antes de fechar. */
+const _cxaIxc={ em:0, lendo:null, erro:'', tentou:0 };
+const cxaUsaIxc = dia => String(dia||'')>=IXC_RECEBE_DESDE;
+function cxaLerIxc(validadeMin){          // promessa: os números já têm o que está no IXC?
+  if(_cxaIxc.lendo) return _cxaIxc.lendo;
+  if(Date.now()-_cxaIxc.em < validadeMin*60e3) return Promise.resolve(true);
+  _cxaIxc.lendo=(async()=>{
+    try{
+      for(let i=0;;i++){
+        const r=await ixaAPI('receber.sincronizar',{},58e3);
+        if(r.ok===false) throw new Error(r.erro||'o IXC não respondeu');
+        if(!r.pulado) break;
+        if(!/andamento/.test(r.pulado)) throw new Error('a leitura do IXC está desligada');
+        if(i>=3) throw new Error('outra leitura do IXC ainda não terminou');
+        await new Promise(f=>setTimeout(f,6000));     // outra pessoa ou o relógio está lendo agora
+      }
+      _cxaIxc.em=Date.now(); _cxaIxc.erro='';
+    }catch(e){ _cxaIxc.erro=String(e.message||e).slice(0,140); }
+    _cxaIxc.lendo=null;
+    if(document.getElementById('page-caixa')?.classList.contains('active')) await cxaCarregar();
+    return !_cxaIxc.erro;
+  })();
+  cxaPintarIxc();
+  return _cxaIxc.lendo;
+}
+function cxaTextoIxc(){
+  if(_cxaIxc.lendo) return '<span class="cxa-spin"></span> Trazendo do IXC os recebimentos em dinheiro…';
+  if(_cxaIxc.erro) return `⚠ Não consegui ler o IXC agora: ${cxaH(_cxaIxc.erro)}. Pode faltar recebimento dos últimos minutos. <a href="#" onclick="cxaLerIxc(0);return false">Tentar de novo</a>`;
+  if(_cxaIxc.em) return `✅ Os recebimentos em dinheiro baixados no IXC já estão aqui (lido às ${cxaHora(_cxaIxc.em)}). <a href="#" onclick="cxaLerIxc(0);return false">Ler de novo</a>`;
+  return 'Os recebimentos em dinheiro vêm do IXC a cada 15 minutos.';
+}
+function cxaPintarIxc(){ const el=document.getElementById('cxa-ixc'); if(el) el.innerHTML=cxaTextoIxc(); }
+
 /* ── página ── */
 async function renderCaixa(){
   const el=document.getElementById('cxa-conteudo'); if(!el) return;
@@ -11272,6 +11414,8 @@ async function cxaCarregar(){
     CXA.dados=data;
     cxaPintar();
     cxaBadge((data.pendentes||[]).length);
+    // dia aberto de 2027 em diante: traz o que falta do IXC (sem repetir a cada mudança)
+    if(cxaUsaIxc(data.dia) && document.getElementById('cxa-ixc') && !_cxaIxc.lendo && Date.now()-Math.max(_cxaIxc.em,_cxaIxc.tentou)>5*60e3){ _cxaIxc.tentou=Date.now(); cxaLerIxc(5); }
   }catch(e){
     if(pedido!==CXA.pedido) return;
     CXA.dados=null;
@@ -11304,6 +11448,7 @@ function cxaPintar(){
   if(f && f.status==='recusado') aviso += `<div class="cxa-aviso cxa-aviso-rec">✖ ${cxaH(f.decidido_por_nome||'O administrador')} recusou o fechamento: “${cxaH(f.decisao_motivo||'')}”. Confira os lançamentos, conte a gaveta de novo e feche outra vez.</div>`;
   if(f && f.status==='reaberto') aviso += `<div class="cxa-aviso cxa-aviso-reab">↺ Reaberto por ${cxaH(f.reaberto_por_nome||'administrador')} em ${cxaQuando(f.reaberto_em)}: “${cxaH(f.reabertura_motivo||'')}”. Corrija o que for preciso e feche de novo.</div>`;
   if(coberto) aviso += `<div class="cxa-aviso cxa-aviso-reab">🔒 Este dia já está dentro de um fechamento (o caixa está fechado até ${cxaDia(trava)}). Para mexer nele, o administrador reabre a partir dele.</div>`;
+  if(!fechadoAqui && !coberto && cxaUsaIxc(d.dia)) aviso += `<div class="cxa-aviso cxa-aviso-info" id="cxa-ixc" role="status">${cxaTextoIxc()}</div>`;
   if(!fechadoAqui && !coberto && primeiro) aviso += `<div class="cxa-aviso cxa-aviso-info">👋 <b>Primeiro fechamento desta conta.</b> O valor “deveria ter” soma tudo o que já foi lançado nela até hoje. A diferença do que você contar acerta o saldo de uma vez (e vai para o administrador se passar de ${brl(cxaN(d.limite)||10,true)}).</div>`;
 
   const linhaItem = it => {
@@ -11440,6 +11585,16 @@ async function cxaFechar(){
   const just=String((document.getElementById('cxa-just')||{}).value||'').trim();
   cxaErro('');
   if(dif!==0 && just.length<5) return cxaErro('Explique a diferença antes de fechar (pelo menos 5 letras).');
+  // o dia fechado trava: confere antes se o IXC tem recebimento em dinheiro que ainda não chegou
+  if(cxaUsaIxc(d.dia)){
+    const b=document.getElementById('cxa-ok'), rotulo=b?b.innerHTML:'';
+    if(b){ b.disabled=true; b.innerHTML='<span class="cxa-spin"></span> Conferindo com o IXC…'; }
+    const leu=await cxaLerIxc(2);
+    if(b && b.isConnected){ b.disabled=false; b.innerHTML=rotulo; }
+    if(!CXA.dados || CXA.dados.dia!==d.dia) return;
+    if(CXA.dados.hash!==d.hash) return cxaErro('Chegou recebimento do IXC agora: o “deveria ter” mudou. Confira a diferença e feche de novo.');
+    if(!leu && !confirm(`Não consegui ler o IXC agora (${_cxaIxc.erro}).\n\nSe algum cliente pagou em dinheiro nos últimos minutos, o recebimento pode ficar de fora deste dia.\n\nFechar assim mesmo?`)) return;
+  }
   const vai = Math.abs(dif)>lim && d.perfil!=='admin';
   const msg = `Fechar o caixa de ${cxaDia(d.dia)}?\n\nDeveria ter: ${brlTxt(esperado)}\nContado: ${brlTxt(contado)}\n${dif===0?'Diferença: nenhuma':(dif<0?'Falta: ':'Sobra: ')+brlTxt(Math.abs(dif))}`
     + (vai?'\n\nA diferença passa de '+brlTxt(lim)+': vai para a aprovação do administrador.':'')
@@ -14117,7 +14272,8 @@ function ctxRenderGrade(lado, lista, pagAtual, porPag){
   return {tp, pagAtual};
 }
 function renderContas(){
-  const lc=gd('sf_lancamentos');
+  // o que vem do IXC tem tela própria (contas-receber.js); _idx é a posição na lista inteira
+  const lc=gd('sf_lancamentos').map((l,i)=>({...l,_idx:i})).filter(l=>!doIxc(l));
   ctxSomarPartes(lc);
   const h=hoje();
   // Garante que o select de status esteja populado conforme a aba ativa
@@ -14293,7 +14449,7 @@ function renderContas(){
   // Baixa parcial nunca entra na grade: é movimento de caixa do título-pai,
   // e o pai já mostra Valor / Baixado / Aberto, como no IXC.
   // Estornada, ela é cancelada e o valor volta ao pai — também não vira linha.
-  let pagar=lc.map((l,i)=>({...l,_idx:i})).filter(l=>(l.aPagar||l.pago||(l.cancelado&&ctxLado(l)==='pagar'))&&!_ctEhBaixaEfetivada(l)&&matchPeriodoTabela(l));
+  let pagar=lc.map(l=>({...l})).filter(l=>(l.aPagar||l.pago||(l.cancelado&&ctxLado(l)==='pagar'))&&!_ctEhBaixaEfetivada(l)&&matchPeriodoTabela(l));
   pagar=pagar.filter(l=>matchBusca(l,[l.fornecedor||'',l.historico||'',l.plano||'',String(l.id||'')])&&matchStatus(l)&&matchSituacao(l));
   pagar.sort((a,b)=>{
     const va=ctxChaveOrd(a,cpSort.col,'pagar'), vb=ctxChaveOrd(b,cpSort.col,'pagar');
@@ -14313,7 +14469,7 @@ function renderContas(){
   if(cpb){let b=`<button onclick="cpNavPag(${cpPag-1})" ${cpPag===1?'disabled':''}>‹</button>`;for(let i=1;i<=tpP;i++){if(i===1||i===tpP||Math.abs(i-cpPag)<=1)b+=`<button class="${i===cpPag?'active':''}" onclick="cpNavPag(${i})">${i}</button>`;else if(Math.abs(i-cpPag)===2)b+='<button disabled>…</button>';}b+=`<button onclick="cpNavPag(${cpPag+1})" ${cpPag===tpP?'disabled':''}>›</button>`;cpb.innerHTML=b;}
 
   // ----- CONTAS A RECEBER -----
-  let receber=lc.map((l,i)=>({...l,_idx:i})).filter(l=>(l.aReceber||l.recebido||(l.cancelado&&ctxLado(l)==='receber'))&&!_ctEhBaixaEfetivada(l)&&matchPeriodoTabela(l));
+  let receber=lc.map(l=>({...l})).filter(l=>(l.aReceber||l.recebido||(l.cancelado&&ctxLado(l)==='receber'))&&!_ctEhBaixaEfetivada(l)&&matchPeriodoTabela(l));
   receber=receber.filter(l=>matchBusca(l,[l.cliente||'',l.historico||'',l.plano||'',String(l.id||'')])&&matchStatus(l)&&matchSituacao(l));
   receber.sort((a,b)=>{
     const va=ctxChaveOrd(a,crSort.col,'receber'), vb=ctxChaveOrd(b,crSort.col,'receber');
@@ -14350,7 +14506,7 @@ function renderContas(){
 /* Exporta a aba ativa reusando o CSV já existente do módulo de lançamentos */
 function ctxExportarCSV(){
   const lado=_ctActiveTab;
-  const lc=gd('sf_lancamentos'), h=hoje();
+  const lc=gd('sf_lancamentos').filter(l=>!doIxc(l)), h=hoje();
   const itens = lado==='pagar'
     ? lc.filter(l=>l.aPagar||l.pago)
     : lc.filter(l=>l.aReceber||l.recebido);
@@ -14395,6 +14551,26 @@ function _resolverLancIdx(lc, idx, idEsperado){
   return (idx!=null && lc[idx])?idx:-1;
 }
 
+/* LINHAS QUE VÊM DO IXC (infra/ixc-receber.sql): de 01/01/2027 em diante chegam sozinhos
+   os recebimentos (uma linha por dia, banco e plano), a tarifa dos boletos e a previsão do
+   que vai vencer. Aqui só se consultam: quem muda um lançamento recusa com aviso, e o
+   banco também ignora a mudança. */
+const IXC_RECEBE_DESDE = '2027-01-01';
+const doIxc = l => !!l && l.origem==='ixc';
+function travaIxc(l){
+  if(!doIxc(l)) return false;
+  showToast('🔒 Esta linha vem do IXC. Corrija no IXC: aqui muda sozinha na próxima leitura.', true);
+  return true;
+}
+// quantos recebimentos (ou títulos em aberto) há dentro de uma linha
+const qtdLanc = l => (doIxc(l) && l.status!=='Pago' && l.origemInfo && l.origemInfo.qtd) || 1;
+// Digitar aqui o que o IXC já traz contaria duas vezes. Devolve true quando a pessoa desiste.
+function ixcJaTraz(plano, dia){
+  const p=String(plano||''), receb=/^3\.1\.[1-4](?!\d)/.test(p), tarifa=/^4\.1\.2(?!\d)/.test(p);
+  if((!receb && !tarifa) || String(dia||'')<IXC_RECEBE_DESDE) return false;
+  return !confirm(`A partir de ${fmtData(IXC_RECEBE_DESDE)}, ${receb?'os recebimentos dos clientes vêm':'a tarifa dos boletos vem'} do IXC sem ninguém digitar.\n\nSe este lançamento também está no IXC, ele vai contar duas vezes.\n\nGravar assim mesmo?`);
+}
+
 function fecharModalQuitar(){document.getElementById('modal-quitar').classList.remove('open');_quitarIdx=null;_quitarId=null;}
 
 // Preenche o seletor de conta bancária do modal de quitação (default: a conta já vinculada ao lançamento)
@@ -14415,10 +14591,10 @@ function abrirModalReceber(idx, id=null){
   const lc=gd('sf_lancamentos');
   idx=_resolverLancIdx(lc,idx,id);
   if(idx<0){showToast('Este título foi alterado por outro usuário. Atualize a tela.',true);refreshFinanceiro();return;}
+  const l=lc[idx];
+  if(!l || travaIxc(l)) return;
   _quitarIdx=idx;
   _quitarTipo='receber';
-  const l=lc[idx];
-  if(!l)return;
   _quitarId=l.id??null;
   document.getElementById('mq-title').textContent='Confirmar Recebimento';
   document.getElementById('mq-forma-g').style.display='none';
@@ -14445,10 +14621,10 @@ function abrirModalQuitar(idx, id=null){
   const lc=gd('sf_lancamentos');
   idx=_resolverLancIdx(lc,idx,id);
   if(idx<0){showToast('Este título foi alterado por outro usuário. Atualize a tela.',true);refreshFinanceiro();return;}
+  const l=lc[idx];
+  if(!l || travaIxc(l)) return;
   _quitarIdx=idx;
   _quitarTipo='pagar';
-  const l=lc[idx];
-  if(!l)return;
   _quitarId=l.id??null;
   document.getElementById('mq-title').textContent='Quitar Conta a Pagar';
   document.getElementById('mq-forma-g').style.display='';
@@ -14557,7 +14733,7 @@ function salvarQuitar(){
   _quitarIdx=_resolverLancIdx(lc,_quitarIdx,_quitarId);
   if(_quitarIdx<0){showToast('Este título foi alterado ou excluído por outro usuário. Atualize a tela.',true);fecharModalQuitar();refreshFinanceiro();return;}
   const l=lc[_quitarIdx];
-  if(!l)return;
+  if(!l || travaIxc(l)) return;
   // Bloqueia quitação dupla (ex.: dois usuários com o mesmo modal aberto)
   if(l.status==='Recebido'||l.status==='Pago'){showToast('Este título já foi quitado.',true);fecharModalQuitar();refreshFinanceiro();return;}
   if(l.cancelado||l.status==='Cancelado'){showToast('Este título foi cancelado e não pode ser quitado.',true);fecharModalQuitar();refreshFinanceiro();return;}
@@ -14569,6 +14745,7 @@ function salvarQuitar(){
   const forma=isRec?null:(document.getElementById('mq-forma').value||null);
   const aberto=isRec?(l.aReceber||0):(l.aPagar||0);
   if(valor > aberto + 0.001){ showToast('O valor não pode ser maior que o saldo em aberto ('+brlTxt(aberto)+').',true); return; }
+  if(ixcJaTraz(l.plano, dataEfet)) return;
   const parcial = valor < aberto - 0.001;
 
   if(parcial){
@@ -14639,7 +14816,7 @@ async function cancelarLancamento(idx, id=null){
   idx=_resolverLancIdx(lc,idx,id);
   if(idx<0){showToast('Este título foi alterado por outro usuário. Atualize a tela.',true);refreshFinanceiro();return;}
   const l=lc[idx];
-  if(!l)return;
+  if(!l || travaIxc(l)) return;
   if(l.status!=='A Receber' && l.status!=='A Pagar'){
     showToast('Só é possível cancelar títulos em aberto (A Receber / A Pagar). Para efetivados, use Estornar.',true); return;
   }
@@ -14669,7 +14846,7 @@ function estornarLancamento(idx, id=null){
   idx=_resolverLancIdx(lc,idx,id);
   if(idx<0){showToast('Este título foi alterado por outro usuário. Atualize a tela.',true);refreshFinanceiro();return;}
   const l=lc[idx];
-  if(!l)return;
+  if(!l || travaIxc(l)) return;
   if(l.status!=='Pago' && l.status!=='Recebido'){ showToast('Só é possível estornar lançamentos efetivados (Pago/Recebido).',true); return; }
   const isRec = l.status==='Recebido';
   const valor = isRec ? (l._valorOriginal||l.recebido||0) : (l._valorOriginal||l.pago||0);
@@ -16774,6 +16951,7 @@ function atualizarResumoLanc(){
 
 function abrirModalLancamento(tipo=null,idx=null){
   if(soVerBarra()) return;
+  if(idx!==null && travaIxc(_cache.sf_lancamentos[idx])) return;
   // Popular o select de plano de contas dinamicamente.
   // Limpa a busca antes: filtro remanescente da abertura anterior esconderia
   // o plano do lançamento em edição e a atribuição de .value falharia.
@@ -16865,9 +17043,13 @@ function salvarLancamento(){
     atualizarBadges();
     showToast('Lançamento atualizado!');
     const active=document.querySelector('.page.active')?.id?.replace('page-','');
-    if(active){const renders={pagar:()=>window.ContasPagar?.redesenhar(),intel:renderIntel,painel:renderPainel,diario:renderDiario,fluxo:renderFluxo,contas:renderContas,planejamento:renderPlan,clientes:()=>renderCadastro('clientes'),fornecedores:()=>renderCadastro('fornecedores')};renders[active]?.();}
+    if(active){const renders={pagar:()=>window.ContasPagar?.redesenhar(),intel:renderIntel,painel:renderPainel,diario:renderDiario,fluxo:renderFluxo,contas:()=>window.ContasReceber?ContasReceber.redesenhar():renderContas(),planejamento:renderPlan,clientes:()=>renderCadastro('clientes'),fornecedores:()=>renderCadastro('fornecedores')};renders[active]?.();}
     return;
   }
+
+  // a série pode começar em dezembro e entrar em 2027: vale a data da última
+  const vezes=repTipo==='parcelado'?+document.getElementById('parc-num').value||0:repTipo==='recorrente'?+document.getElementById('rec-meses').value||0:1;
+  if(ixcJaTraz(baseItem.plano, vezes>1?addMeses(data,vezes-1,document.getElementById(repTipo==='parcelado'?'parc-periodo':'rec-periodo').value):data)) return;
 
   // --- Parcelado ---
   if(repTipo==='parcelado'){
@@ -16903,7 +17085,7 @@ function salvarLancamento(){
     atualizarBadges();
     showToast(`${nParc} parcelas criadas!`);
     const active=document.querySelector('.page.active')?.id?.replace('page-','');
-    if(active){const renders={pagar:()=>window.ContasPagar?.redesenhar(),intel:renderIntel,painel:renderPainel,diario:renderDiario,fluxo:renderFluxo,contas:renderContas,planejamento:renderPlan,clientes:()=>renderCadastro('clientes'),fornecedores:()=>renderCadastro('fornecedores')};renders[active]?.();}
+    if(active){const renders={pagar:()=>window.ContasPagar?.redesenhar(),intel:renderIntel,painel:renderPainel,diario:renderDiario,fluxo:renderFluxo,contas:()=>window.ContasReceber?ContasReceber.redesenhar():renderContas(),planejamento:renderPlan,clientes:()=>renderCadastro('clientes'),fornecedores:()=>renderCadastro('fornecedores')};renders[active]?.();}
     return;
   }
 
@@ -16934,7 +17116,7 @@ function salvarLancamento(){
     atualizarBadges();
     showToast(`${nRec} lançamentos recorrentes criados!`);
     const active=document.querySelector('.page.active')?.id?.replace('page-','');
-    if(active){const renders={pagar:()=>window.ContasPagar?.redesenhar(),intel:renderIntel,painel:renderPainel,diario:renderDiario,fluxo:renderFluxo,contas:renderContas,planejamento:renderPlan,clientes:()=>renderCadastro('clientes'),fornecedores:()=>renderCadastro('fornecedores')};renders[active]?.();}
+    if(active){const renders={pagar:()=>window.ContasPagar?.redesenhar(),intel:renderIntel,painel:renderPainel,diario:renderDiario,fluxo:renderFluxo,contas:()=>window.ContasReceber?ContasReceber.redesenhar():renderContas(),planejamento:renderPlan,clientes:()=>renderCadastro('clientes'),fornecedores:()=>renderCadastro('fornecedores')};renders[active]?.();}
     return;
   }
 
@@ -16951,7 +17133,7 @@ function salvarLancamento(){
   atualizarBadges();
   showToast('Lançamento salvo!');
   const active=document.querySelector('.page.active')?.id?.replace('page-','');
-  if(active){const renders={pagar:()=>window.ContasPagar?.redesenhar(),intel:renderIntel,painel:renderPainel,diario:renderDiario,fluxo:renderFluxo,contas:renderContas,planejamento:renderPlan,clientes:()=>renderCadastro('clientes'),fornecedores:()=>renderCadastro('fornecedores')};renders[active]?.();}
+  if(active){const renders={pagar:()=>window.ContasPagar?.redesenhar(),intel:renderIntel,painel:renderPainel,diario:renderDiario,fluxo:renderFluxo,contas:()=>window.ContasReceber?ContasReceber.redesenhar():renderContas(),planejamento:renderPlan,clientes:()=>renderCadastro('clientes'),fornecedores:()=>renderCadastro('fornecedores')};renders[active]?.();}
 }
 
 // ============================================================
@@ -21514,7 +21696,7 @@ function redesenharTema(){
   setTimeout(()=>{
     const paginaAtiva = document.querySelector('.page.active')?.id?.replace('page-','');
     const comGrafico = {painel:renderPainel, fluxo:renderFluxo, analises:renderAnalises, planejamento:renderPlan,
-      tesouraria:renderTesouraria, simulador:renderSimulador, contas:renderContas, intel:renderIntel};
+      tesouraria:renderTesouraria, simulador:renderSimulador, contas:()=>window.ContasReceber?ContasReceber.redesenhar():renderContas(), intel:renderIntel};
     try{ comGrafico[paginaAtiva]?.(); }catch(e){ console.warn('[tema] redesenho:', e.message); }
   }, 50);
 }
@@ -34290,6 +34472,17 @@ function mtrLigarDicas(raiz){
   .page table.cel-cartoes>tbody>tr>td.cel-vazio{display:none}
   .page table.cel-cartoes>tbody>tr.ctx-marcado{background:var(--accent2)}
   .page table.cel-cartoes .ctx-chk{width:22px;height:22px}
+  /* Livro Diário, linha do IXC: a seta no canto do cartão e cada cliente em duas linhas curtas */
+  #d-tbody>tr.dx>td:first-child::before,#d-tbody>tr.dx-d>td::before{display:none}
+  #d-tbody>tr.dx-abre>td:first-child{position:absolute!important;top:8px;right:12px}
+  #d-tbody>tr.dx{box-shadow:inset 3px 0 0 #5056E0}
+  #d-tbody>tr.dx-d{grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:9px 14px 9px 24px;background:rgba(80,86,224,.045);box-shadow:inset 3px 0 0 rgba(80,86,224,.35)}
+  #d-tbody>tr.dx-d>td.dx-nome{grid-column:1;grid-row:1}
+  #d-tbody>tr.dx-d>td.dx-valor{grid-column:2;grid-row:1;text-align:right!important;font-size:13px}
+  #d-tbody>tr.dx-d>td.dx-que{grid-column:1;grid-row:2}
+  #d-tbody>tr.dx-d>td.dx-venc{grid-column:2;grid-row:2;text-align:right!important;font-size:11px}
+  #d-tbody>tr.dx-d>td.dx-venc::before{display:inline;content:'venc. ';margin:0;font:inherit;letter-spacing:0;text-transform:none;color:inherit}
+  #d-tbody>tr.dx-d>td.dx-pago{display:none}
 }
 </style>
 <script>
