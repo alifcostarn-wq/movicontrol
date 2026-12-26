@@ -743,7 +743,9 @@ async function bloquearContato(e, user, body) {
   if (body.conversa_id) {
     const r = await conversaDoUsuario(e, user, body.conversa_id, 'id,setor,contato_fone,contato_nome');
     if (r.erro) return r;
-    conversa = r.c; fone = normalizarFone(conversa.contato_fone);
+    conversa = r.c;
+    if (semTelefone(conversa.contato_fone)) return { erro: 400, msg: 'O WhatsApp ainda não informou o telefone deste contato. Bloqueie pelo celular da empresa.' };
+    fone = normalizarFone(conversa.contato_fone);
   } else {
     if (!user.admin) return { erro: 403, msg: 'Só administrador bloqueia um número digitado. Bloqueie pela conversa (menu ⋯).' };
     fone = normalizarFone(body.fone);
