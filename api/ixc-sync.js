@@ -457,6 +457,11 @@ async function rodarReceber(cfg, prazo, { manual = null, completa = false } = {}
   let r;
   try { r = await sincronizarReceber(io, { cfg, agora: new Date(agora), completa, ate: prazo }); }
   catch (err) { r = { ok: false, em: new Date(agora).toISOString(), erro: semDadosDoCliente(err.message || err) }; console.error('[ixc-sync] contas a receber:', r.erro); }
+  // modo ativo: refaz as linhas do Livro Diário (o banco só mexe no que mudou, e nunca antes de 2027)
+  if (r.ok && modo === 'ativo') {
+    try { r.diario = await io.sbRpc('ixc_receber_lancar', {}); if (r.diario && r.diario.confere === false) console.error('[ixc-sync] contas a receber: o Livro Diário não bate com o IXC'); }
+    catch (err) { r.diario = { erro: semDadosDoCliente(err.message || err) }; console.error('[ixc-sync] contas a receber no Livro Diário:', r.diario.erro); }
+  }
   const { marco, ...guardar } = r;
   Object.assign(guardar, { modo, origem: manual ? `manual por ${manual}` : 'automática' });
   await sb('ixc_sync_config?id=eq.1', { method: 'PATCH', prefer: 'return=minimal',

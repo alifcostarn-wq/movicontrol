@@ -223,7 +223,7 @@ language sql stable security definer set search_path = public as $$
     left join filhos fi on fi.pai = l.id
     cross join cfg
     where public.ixc_pagar_pode_ler()
-      and l.tipo = 'pagar' and l.parcial_de is null and l.data >= cfg.desde
+      and l.tipo = 'pagar' and l.origem is distinct from 'ixc' and l.parcial_de is null and l.data >= cfg.desde
       -- juros e multa que o MoviOne separa na hora de pagar: na baixa à mão iam junto do
       -- título no IXC; com a baixa mandada daqui, são lançados à parte (ver pagar_juros)
       and (coalesce(l.historico, '') !~* '^\s*(juros|multa)\s+ref' or l.created_at >= cfg.inicio)

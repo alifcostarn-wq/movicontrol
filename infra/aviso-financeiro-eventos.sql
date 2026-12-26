@@ -16,7 +16,7 @@ declare
   ant lancamentos%rowtype;
 begin
   -- só contas a pagar, e linha apagada não avisa nada
-  if new.tipo is distinct from 'pagar' then return null; end if;
+  if new.tipo is distinct from 'pagar' or new.origem = 'ixc' then return null; end if;
   if coalesce(new.deletado, false) then return null; end if;
   if tg_op = 'UPDATE' then ant := old; end if;
 

@@ -7,7 +7,9 @@
 //  * os recebimentos (fn_areceber_baixas) do mês passado e deste, inteiros a
 //    cada rodada: baixa corrigida ou desfeita no IXC se acerta sozinha aqui,
 //    sem depender de como o IXC marca o estorno;
-//  * a tarifa que o IXC lança sozinho na conta do gateway a cada boleto.
+//  * a tarifa que o IXC lança sozinho na conta do gateway a cada boleto;
+//  * nas cobranças avulsas, o item vendido (separa instalação e venda da
+//    mensalidade no plano de contas).
 // Tudo vai de uma vez para ixc_receber_gravar (infra/ixc-receber.sql), que
 // compara no próprio banco e só grava o que mudou.
 // Não vêm do IXC: nome, observação, histórico, linha digitável e PIX.
@@ -41,7 +43,7 @@ export function linhaTitulo(r) {
     valor: dinheiro(r.valor), aberto: dinheiro(r.valor_aberto), recebido: dinheiro(r.valor_recebido) || dinheiro(r.pagamento_valor), cancelado: dinheiro(r.valor_cancelado),
     pago_em: ixcData(r.pagamento_data), baixado_em: ixcData(r.baixa_data), creditado_em: ixcData(r.credito_data), cancelado_em: ixcData(r.data_cancelamento),
     banco: idNum(r.conta_recebimento), tipo: curto(r.tipo_recebimento, 30), forma: letra(r.forma_recebimento), parcela: curto(r.nparcela, 12),
-    proporcional: sim(r.parcela_proporcional), renegociado: sim(r.titulo_renegociado), estornado: sim(r.estornado), mudou: ixcHora(r.ultima_atualizacao),
+    proporcional: sim(r.parcela_proporcional), renegociado: sim(r.titulo_renegociado), estornado: sim(r.estornado), mudou: ixcHora(r.ultima_atualizacao), saida: idValido(r.id_saida),
   };
 }
 // a lista traz também a contrapartida de cada lançamento: recebimento é a linha com o título (id_receber)
@@ -97,6 +99,13 @@ const tituloPorId = io => async id => {
   return l && l.id === Number(id) ? l : null;
 };
 
+// o item da venda que gerou a cobrança; com mais de um, o de maior valor (0 = venda sem item)
+const itemDaVenda = io => async ({ id, saida }) => {
+  const v = await io.ixcListar('movimento_produtos', { qtype: 'movimento_produtos.id_saida', query: String(saida), oper: '=', sortname: 'movimento_produtos.id', sortorder: 'asc' }, { paginas: 1, rp: 20 });
+  const l = ((v && v.registros) || []).filter(r => idNum(r.id_produto)).sort((a, b) => numIxc(b.valor_total) - numIxc(a.valor_total));
+  return { id, item: l.length ? idNum(l[0].id_produto) : 0 };
+};
+
 /* Uma leitura. `io` = { ixcListar, sbRpc }. Volta só contagens. */
 export async function sincronizarReceber(io, { cfg = {}, agora = new Date(), completa = false, ate = Date.now() + 40e3 } = {}) {
   const ini = Date.now(), desde = String(cfg.receber_desde || '2026-01-01').slice(0, 10);
@@ -149,14 +158,21 @@ export async function sincronizarReceber(io, { cfg = {}, agora = new Date(), com
   somar(g, 'baixas'); somar(g, 'tarifas');
   res.baixas_desde = baixasDesde; res.baixas_inteiras = baixasInteiras;
 
-  // 4) o que faltou: título pago que não veio nas leituras (vencimento antigo) e nome de conta contábil
+  // 4) o que faltou: título pago que não veio nas leituras (vencimento antigo), item das avulsas e nome de conta contábil
+  let falta = g;
   const faltam = (g.faltam_titulos || []).slice(0, BUSCAR_POR_RODADA);
   if (faltam.length) {
-    const { achados, sem } = await umPorUm(faltam, ate - 8e3, tituloPorId(io));
-    if (achados.length || sem.length) { const r = avisos(await gravar({ titulos: achados, removidos: sem })); somar(r, 'titulos'); g.faltam_contas = r.faltam_contas; res.faltam_titulos = (r.faltam_titulos || []).length; }
-    else res.faltam_titulos = faltam.length;
+    const { achados, sem } = await umPorUm(faltam, ate - 10e3, tituloPorId(io));
+    if (achados.length || sem.length) { falta = avisos(await gravar({ titulos: achados, removidos: sem })); somar(falta, 'titulos'); }
+    res.faltam_titulos = (falta.faltam_titulos || []).length;
   }
-  const semNome = (g.faltam_contas || []).slice(0, 20);
+  const semItem = falta.faltam_itens || [];
+  if (semItem.length && Date.now() < ate - 9e3) {
+    const { achados } = await umPorUm(semItem, ate - 8e3, itemDaVenda(io));
+    if (achados.length) await gravar({ itens: achados });
+    res.itens = achados.length;
+  }
+  const semNome = (falta.faltam_contas || []).slice(0, 20);
   if (semNome.length && Date.now() < ate - 5e3) {
     const { achados } = await umPorUm(semNome, ate - 4e3, async id => {
       const v = await io.ixcListar('planejamento_analitico', { qtype: 'planejamento_analitico.id', query: String(id), oper: '=' }, { paginas: 1, rp: 1 });

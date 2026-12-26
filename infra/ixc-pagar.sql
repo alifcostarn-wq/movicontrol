@@ -190,7 +190,7 @@ language sql stable set search_path = public as $$
          coalesce(l.parcial, false) or fi.pai is not null
   from lancamentos l
   left join filhos fi on fi.pai = l.id
-  where l.tipo = 'pagar' and not l.deletado and l.parcial_de is null
+  where l.tipo = 'pagar' and l.origem is distinct from 'ixc' and not l.deletado and l.parcial_de is null
     and coalesce(l.status, '') <> 'Cancelado' and not coalesce(l.cancelado, false)
     and l.data >= p_desde
     -- juros e multa separados na hora de pagar: antes do envio automático iam dentro da baixa
