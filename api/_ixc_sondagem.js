@@ -316,6 +316,24 @@ export async function sondarPalavras(io, { palavras, tabela, textos, filtro, ord
   return out;
 }
 
+/* O que foi vendido em cada título avulso: o título aponta para a venda
+   (id_saida), e os itens dela estão em movimento_produtos. Sai só o código do
+   produto de cada título pedido. */
+export async function sondarItensDosTitulos(io, { itens_dos_titulos: pedidos } = {}) {
+  const ids = [...new Set((Array.isArray(pedidos) ? pedidos : []).map(x => String(x)).filter(temId))].slice(0, 60), out = { titulos: {}, colunas: [], erros: {} };
+  const um = async id => {
+    try {
+      const v = await io.ixcListar('fn_areceber', { qtype: 'fn_areceber.id', query: id, oper: '=' }, { paginas: 1, rp: 1 }), r = ((v && v.registros) || [])[0];
+      if (!r || !temId(r.id_saida)) { out.titulos[id] = null; return; }
+      const m = await io.ixcListar('movimento_produtos', { qtype: 'movimento_produtos.id_saida', query: String(r.id_saida), oper: '=', sortname: 'movimento_produtos.id', sortorder: 'asc' }, { paginas: 1, rp: 20 }), l = (m && m.registros) || [];
+      if (l[0] && !out.colunas.length) out.colunas = Object.keys(l[0]).sort();
+      out.titulos[id] = l.map(x => codigo(x.id_produto));
+    } catch (err) { const k = String((err && err.message) || err).replace(/\d{6,}/g, '(número)').slice(0, 120); out.erros[k] = (out.erros[k] || 0) + 1; }
+  };
+  for (let i = 0; i < ids.length; i += 4) await Promise.all(ids.slice(i, i + 4).map(um));
+  return out;
+}
+
 /* Pedido: [{ tabela, contar?: [campos], filtro?: { qtype, query, oper }, ordem? }]
    ou { contas_financeiro: true, dias? } para os caixas e contas do financeiro,
    { recebimentos_desde: 'aaaa-mm-dd' } para os recebimentos somados por dia e conta,
@@ -375,6 +393,11 @@ export async function sondarIxc(io, pedido, { agora = new Date() } = {}) {
     if (it && it.consumo === true) {
       try { tabelas.consumo = await sondarConsumo(io); }
       catch (err) { tabelas.consumo = { erro: String((err && err.message) || err).replace(/\d{6,}/g, '(número)').slice(0, 200) }; }
+      continue;
+    }
+    if (it && Array.isArray(it.itens_dos_titulos)) {
+      try { tabelas.itens_dos_titulos = await sondarItensDosTitulos(io, it); }
+      catch (err) { tabelas.itens_dos_titulos = { erro: String((err && err.message) || err).replace(/\d{6,}/g, '(número)').slice(0, 200) }; }
       continue;
     }
     if (it && Array.isArray(it.palavras)) {
