@@ -16872,10 +16872,12 @@ function setRepTipo(t){
 
 function addMeses(dateStr, n, periodo){
   const d=new Date(dateStr+'T00:00:00');
-  if(periodo==='mensal'){d.setMonth(d.getMonth()+n);}
+  // mês sem o dia 29, 30 ou 31: fica no último dia dele (30/01 → 28/02, e não 02/03)
+  const andarMeses=m=>{ const dia=d.getDate(); d.setDate(1); d.setMonth(d.getMonth()+m); d.setDate(Math.min(dia,new Date(d.getFullYear(),d.getMonth()+1,0).getDate())); };
+  if(periodo==='mensal'){andarMeses(n);}
   else if(periodo==='quinzenal'){d.setDate(d.getDate()+n*15);}
   else if(periodo==='semanal'){d.setDate(d.getDate()+n*7);}
-  else if(periodo==='anual'){d.setFullYear(d.getFullYear()+n);}
+  else if(periodo==='anual'){andarMeses(12*n);}
   return d.toISOString().split('T')[0];
 }
 

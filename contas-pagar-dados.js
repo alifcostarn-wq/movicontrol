@@ -68,6 +68,10 @@
   const pagou = l => l.status === 'Pago' && !cancelada(l);
   const ehPagar = l => (l.tipo === 'pagar' || l.tipo === 'receber' ? l.tipo === 'pagar' : !!(l.aPagar || l.pago || l.status === 'A Pagar' || l.status === 'Pago'));
 
+  // a conta que a equipe deixa por mês só para ter noção da tarifa da Lytex: a tarifa que vem do IXC
+  // vai abatendo dela (a mesma regra de ixc_receber_eh_projecao, em infra/ixc-receber.sql)
+  const ehProjecao = l => l.origem !== 'ixc' && l.parcialDe == null && codigoPlano(l.plano) === '4.1.2' && /lytex/i.test(l.conta || '') && String(l.data || '') >= '2027-01-01';
+
   function montar(lancamentos, hoje) {
     const linhas = [];
     (lancamentos || []).forEach((l, idx) => { if (l && !l.deletado && ehPagar(l)) linhas.push({ l, idx }); });
@@ -77,7 +81,7 @@
       const k = +x.l.parcialDe; if (!partes.has(k)) partes.set(k, []);
       partes.get(k).push(x);
     }
-    const pagamento = ({ l, idx }, ultimo) => ({ valor: cent(l.pago), data: String(l.dataEfetivacao || l.data || '').slice(0, 10), semData: !l.dataEfetivacao, conta: l.conta || 'Sem conta', forma: l.formaPagamento || '', id: l.id ?? null, idx, ultimo });
+    const pagamento = ({ l, idx }, ultimo) => ({ valor: cent(l.pago), data: String(l.dataEfetivacao || l.data || '').slice(0, 10), semData: !l.dataEfetivacao, conta: l.conta || 'Sem conta', forma: l.formaPagamento || '', id: l.id ?? null, idx, ultimo, ixc: l.origem === 'ixc' });
     const titulos = [];
     for (const x of linhas) {
       const { l, idx } = x, solta = l.parcialDe != null && !donos.has(+l.parcialDe);
@@ -88,10 +92,11 @@
       const pago = soma(pagamentos), aberto = !cancelada(l) && l.status === 'A Pagar' ? cent(l.aPagar) : 0;
       const era = /era R\$\s*([\d.]+,\d{2})/i.exec(String(l.historico || '').replace(/<[^>]*>/g, ''));
       const ixc = l.origem === 'ixc';                                       // a tarifa dos boletos vem do IXC, uma linha por dia: aqui só se consulta
+      const projecao = ehProjecao(l);
       const nome = nomeDaConta(l.historico), quem = ixc ? 'Tarifa dos boletos' : String(l.fornecedor || '').trim() || nome || nomePlano(l.plano);
       const serie = l.parcGroupId || l.parcTotal ? { tipo: 'parcela', n: l.parcNum, de: l.parcTotal, grupo: l.parcGroupId || '' } : l.recGroupId ? { tipo: 'recorrência', n: l.recNum, de: l.recTotal, grupo: l.recGroupId } : null;
       titulos.push({
-        id: l.id ?? null, idx, quem, chaveQuem: norm(quem), detalhe: (l.fornecedor || ixc) && nome ? nome : nomePlano(l.plano), nome, ixc,
+        id: l.id ?? null, idx, quem, chaveQuem: norm(quem), detalhe: (l.fornecedor || ixc) && nome ? nome : nomePlano(l.plano), nome, ixc, projecao,
         plano: String(l.plano || '').trim() || 'Sem plano de contas', codigo: codigoPlano(l.plano), cat: categoria(l.plano),
         conta: l.conta || 'Sem conta', forma: l.formaPagamento || '', doc: l.documento || '', venc: String(l.data || '').slice(0, 10), emissao: String(l.dataOriginal || l.data || '').slice(0, 10),
         agenda: aberto ? String(l.agendadoPara || '').slice(0, 10) : '', aprovada: l.aprovacao !== 'pendente', pagamentos, pago, aberto, valor: pago + aberto,

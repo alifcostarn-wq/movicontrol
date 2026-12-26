@@ -313,7 +313,7 @@ language sql stable security definer set search_path = public as $$
     select t.*, v.ixc_apagar_id, v.tipo as vinc_tipo, v.n_no_ixc,
            a.status as a_status, a.valor as a_valor, a.valor_aberto as a_aberto, a.valor_total_pago as a_pago,
            a.data_vencimento as a_venc, coalesce(a.removido_no_ixc, false) as a_removido,
-           coalesce(aj.ignorar, false) as ignorar, coalesce(aj.forcar, false) as forcar,
+           (coalesce(aj.ignorar, false) or (public.ixc_receber_eh_projecao(t.plano, t.conta_id, t.data) and not coalesce(aj.forcar, false))) as ignorar, coalesce(aj.forcar, false) as forcar,
            coalesce(aj.ixc_fornecedor_id, case when not coalesce(dp.varios_fornecedores, false) then dp.ixc_fornecedor_id end) as forn,
            coalesce(aj.ixc_conta_id, dp.ixc_conta_id) as conta,
            coalesce(aj.ixc_contas_id, dc.ixc_contas_id) as contas,
@@ -369,7 +369,7 @@ language sql stable security definer set search_path = public as $$
     cross join cfg
     join lancamentos f on f.parcial_de = b.id
     where b.ixc_apagar_id is not null and not b.apagado
-      and f.tipo = 'pagar' and not f.deletado and f.status = 'Pago' and not coalesce(f.cancelado, false)
+      and f.tipo = 'pagar' and f.origem is distinct from 'ixc' and not f.deletado and f.status = 'Pago' and not coalesce(f.cancelado, false)
       and f.data_efetivacao is not null and coalesce(f.pago, 0) > 0
     union all
     select b.id, b.id, b.pago, b.data_efetivacao, b.conta_id, b.historico, true,

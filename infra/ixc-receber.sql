@@ -441,7 +441,7 @@ create or replace function public.ixc_receber_lancar()
 returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   v_modo text; v_de date; r record; v_trava date;
-  v_novas int := 0; v_mudadas int := 0; v_sairam int := 0; v_pend jsonb := '[]'::jsonb; v_res jsonb;
+  v_novas int := 0; v_mudadas int := 0; v_sairam int := 0; v_pend jsonb := '[]'::jsonb; v_res jsonb; v_proj jsonb;
 begin
   if not public.ixc_receber_do_servidor() then raise exception 'Só o servidor lança os recebimentos do IXC' using errcode = '42501'; end if;
   select c.receber_modo, greatest(c.receber_diario_desde, date '2027-01-01') into v_modo, v_de from ixc_sync_config c where c.id = 1 for update;
@@ -509,19 +509,84 @@ begin
       v_pend := v_pend || jsonb_build_object('motivo', 'recusado', 'dia', coalesce(r.dia, r.t_dia, r.t_data), 'banco', coalesce(r.banco_id, r.t_conta), 'valor', r.valor, 'erro', left(sqlerrm, 160));
     end;
   end loop;
+  -- a tarifa que chegou abate a projeção do mês
+  begin v_proj := ixc_receber_projetar(); exception when others then v_proj := jsonb_build_object('erro', left(sqlerrm, 160)); end;
   -- prova dos nove: o que o IXC tem é o que ficou no Livro Diário, mais as pendências
   select jsonb_build_object('em', now(), 'desde', v_de, 'novas', v_novas, 'mudadas', v_mudadas, 'sairam', v_sairam, 'pendencias', jsonb_array_length(v_pend),
       'ixc', coalesce((select sum(b.valor) from ixc_areceber_baixas b where not b.removido and b.dia >= v_de), 0),
       'diario', coalesce((select sum(l.recebido) from lancamentos l where l.origem = 'ixc' and not l.deletado and l.status = 'Recebido'), 0),
       'faltando', coalesce((select sum((x->>'valor')::numeric - coalesce((x->>'lancado')::numeric, 0)) from jsonb_array_elements(v_pend) x where not coalesce((x->>'tarifa')::boolean, false)), 0))
     into v_res;
-  v_res := v_res || jsonb_build_object('confere', abs((v_res->>'ixc')::numeric - (v_res->>'diario')::numeric - (v_res->>'faltando')::numeric) < 0.005);
+  v_res := v_res || jsonb_build_object('projecao', v_proj, 'confere', abs((v_res->>'ixc')::numeric - (v_res->>'diario')::numeric - (v_res->>'faltando')::numeric) < 0.005);
   update ixc_sync_config set receber_lancado = v_res, receber_pendencias = nullif(v_pend, '[]'::jsonb) where id = 1;
   perform set_config('ixc.receber', '', true);
   return v_res;
 end $$;
 revoke all on function public.ixc_receber_lancar() from public, anon, authenticated;
 grant execute on function public.ixc_receber_lancar() to service_role;
+
+-- ---------- a projeção da tarifa ----------
+/* A equipe deixa no Contas a Pagar uma conta por mês só para ter noção do gasto com boleto
+   ("TARIFA BOLETO", R$ 130, na Lytex) e abatia dela, à mão, a tarifa de cada dia. A tarifa agora
+   vem do IXC, e é ela que abate: vira parte paga da conta do mês, que mostra só o que falta.
+   A projeção nunca vai ao IXC, porque lá a tarifa já sai sozinha (ver ixc_pagar_envio_itens).
+   A do ModoBank não entra nisso: é conta comum, lançada pela equipe. */
+alter table public.ixc_sync_config add column if not exists receber_projecao_encerra boolean not null default false;
+comment on column public.ixc_sync_config.receber_projecao_encerra is 'Passado o vencimento, o que sobrou da projeção da tarifa sai sozinho (cancelado por "IXC").';
+
+create or replace function public.ixc_receber_eh_projecao(p_plano text, p_banco bigint, p_vence date)
+returns boolean language plpgsql stable security definer set search_path = public as $$
+begin
+  if p_vence is null or p_vence < date '2027-01-01' or p_banco is null or split_part(coalesce(p_plano, ''), ' ', 1) <> '4.1.2' then return false; end if;
+  -- só nas contas em que o IXC lança a tarifa sozinho (hoje, a Lytex)
+  return exists (select 1 from ixc_areceber_tarifas x join ixc_receber_bancos k on k.ixc_contas_id = x.banco_ixc where k.banco_id = p_banco);
+end $$;
+revoke all on function public.ixc_receber_eh_projecao(text, bigint, date) from public, anon, authenticated;
+
+create or replace function public.ixc_receber_projetar(p_hoje date default null)        -- p_hoje: só para os testes
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  p record; v_hoje date := coalesce(p_hoje, (now() at time zone 'America/Fortaleza')::date); v_encerra boolean; v_ini date; v_fim date;
+  v_ja numeric; v_total numeric; v_resto numeric; v_fecha boolean; v_abatidas int := 0; v_encerradas int := 0;
+begin
+  if coalesce(current_setting('ixc.receber', true), '') <> 'on' then raise exception 'Só a leitura do IXC abate a projeção' using errcode = '42501'; end if;
+  select c.receber_projecao_encerra into v_encerra from ixc_sync_config c where c.id = 1;
+  for p in
+    -- uma por conta e mês; a encerrada por aqui volta se a tarifa for estornada no IXC
+    select distinct on (l.conta_id, date_trunc('month', l.data)) l.id, l.data, l.conta_id, l.a_pagar, l.ja_quitado, l.valor_total_titulo, coalesce(l.cancelado, false) as fechada, l.historico
+      from lancamentos l
+     where l.tipo = 'pagar' and l.origem is null and l.parcial_de is null and not l.deletado and l.data >= date '2027-01-01'
+       and (l.status = 'A Pagar' or (coalesce(l.cancelado, false) and l.cancelado_por = 'IXC'))
+       and ixc_receber_eh_projecao(l.plano, l.conta_id, l.data)
+     order by l.conta_id, date_trunc('month', l.data), (l.rec_group_id is null), l.data desc, l.id
+  loop
+    v_ini := date_trunc('month', p.data)::date; v_fim := (v_ini + interval '1 month')::date - 1;
+    update lancamentos f set parcial_de = p.id
+     where f.origem = 'ixc' and f.tipo = 'pagar' and not f.deletado and f.conta_id = p.conta_id
+       and f.data_efetivacao between v_ini and v_fim and f.parcial_de is distinct from p.id;
+    select coalesce(sum(f.pago), 0) into v_ja from lancamentos f
+     where f.parcial_de = p.id and f.tipo = 'pagar' and f.status = 'Pago' and not f.deletado and not coalesce(f.cancelado, false);
+    -- aberta, o total é o que falta mais o já abatido: se a equipe mudou o valor da projeção, vale o dela
+    v_total := case when p.fechada then coalesce(p.valor_total_titulo, 0) else coalesce(p.a_pagar, 0) + coalesce(p.ja_quitado, 0) end;
+    v_resto := greatest(v_total - v_ja, 0);
+    v_fecha := (v_resto = 0 and v_ja > 0) or (v_encerra and v_hoje > p.data and (p.data >= v_fim - 3 or v_hoje > v_fim));
+    if v_ja = coalesce(p.ja_quitado, 0) and v_fecha = p.fechada then continue; end if;        -- nada mudou: não regrava
+    update lancamentos l set parcial = v_ja > 0, ja_quitado = nullif(v_ja, 0), valor_total_titulo = v_total,
+           a_pagar = case when v_fecha then 0 else v_resto end, status = case when v_fecha then 'Cancelado' else 'A Pagar' end, cancelado = v_fecha,
+           cancelado_em = case when v_fecha then coalesce(l.cancelado_em, now()) end, cancelado_por = case when v_fecha then 'IXC' end,
+           historico = regexp_replace(coalesce(p.historico, ''), '\s*\[CANCELADO [^\]]*\]\s*$', '')
+             || case when v_fecha and v_resto > 0 then ' [CANCELADO ' || to_char(v_hoje, 'DD/MM/YYYY') || ' — era R$ ' || replace(to_char(v_resto, 'FM999999990.00'), '.', ',') || ']' else '' end
+     where l.id = p.id;
+    if v_fecha and not p.fechada then
+      v_encerradas := v_encerradas + 1;
+      insert into auditoria (usuario_nome, acao, modulo, registro_tabela, registro_id, detalhe)
+      values ('MoviOne', 'cancelamento', 'Contas a Pagar', 'lancamentos', p.id::text, 'Projeção do mês encerrada: a tarifa do IXC somou R$ ' || replace(to_char(v_ja, 'FM999999990.00'), '.', ',')
+              || case when v_resto > 0 then ' e sobraram R$ ' || replace(to_char(v_resto, 'FM999999990.00'), '.', ',') else ' e usou tudo' end);
+    else v_abatidas := v_abatidas + 1; end if;
+  end loop;
+  return jsonb_build_object('abatidas', v_abatidas, 'encerradas', v_encerradas);
+end $$;
+revoke all on function public.ixc_receber_projetar(date) from public, anon, authenticated;
 
 -- ---------- a linha do IXC só muda pela leitura ----------
 create or replace function public.ixc_receber_protege()
@@ -547,26 +612,36 @@ create or replace trigger a_ixc_receber_protege before insert or update or delet
 
 -- ---------- as outras peças que olham a tabela lancamentos ----------
 -- A tarifa entra como conta paga (4.1.2), mas nasceu no IXC: não avisa no WhatsApp e
--- NUNCA volta para o IXC pelo envio do contas a pagar. Cada função recebe só a condição
--- da origem, por cima da versão que estiver no banco (o texto completo delas está em
--- aviso-financeiro-eventos.sql, ixc-pagar.sql e ixc-pagar-envio.sql).
+-- NUNCA volta para o IXC pelo envio do contas a pagar. A projeção que ela abate também não.
+-- Cada função recebe só a condição, por cima da versão que estiver no banco (o texto completo
+-- delas está em aviso-financeiro-eventos.sql, ixc-pagar.sql e ixc-pagar-envio.sql).
 do $$
-declare x record; d text;
+declare x record; d text; a text;
 begin
   for x in select * from (values
-      ('atend_fin_evento', $a$  if new.tipo is distinct from 'pagar' then return null; end if;$a$,
-        $b$  if new.tipo is distinct from 'pagar' or new.origem = 'ixc' then return null; end if;$b$),
-      ('ixc_pagar_titulos_movione', $a$where l.tipo = 'pagar' and not l.deletado and l.parcial_de is null$a$,
+      ('atend_fin_evento', array[$a$  if new.tipo is distinct from 'pagar' then return null; end if;$a$,
+          $a$  if new.tipo is distinct from 'pagar' or new.origem = 'ixc' then return null; end if;$a$],
+        -- "ixc.receber": a leitura mexendo na projeção não é pagamento nem cancelamento da equipe
+        $b$  if new.tipo is distinct from 'pagar' or new.origem = 'ixc' or coalesce(current_setting('ixc.receber', true), '') = 'on' then return null; end if;$b$),
+      ('ixc_pagar_titulos_movione', array[$a$where l.tipo = 'pagar' and not l.deletado and l.parcial_de is null$a$],
         $b$where l.tipo = 'pagar' and l.origem is distinct from 'ixc' and not l.deletado and l.parcial_de is null$b$),
-      ('ixc_pagar_envio_itens', $a$and l.tipo = 'pagar' and l.parcial_de is null and l.data >= cfg.desde$a$,
-        $b$and l.tipo = 'pagar' and l.origem is distinct from 'ixc' and l.parcial_de is null and l.data >= cfg.desde$b$)
+      ('ixc_pagar_envio_itens', array[$a$and l.tipo = 'pagar' and l.parcial_de is null and l.data >= cfg.desde$a$],
+        $b$and l.tipo = 'pagar' and l.origem is distinct from 'ixc' and l.parcial_de is null and l.data >= cfg.desde$b$),
+      -- a projeção da tarifa fica só no MoviOne (a não ser que alguém mande de propósito)
+      ('ixc_pagar_envio_itens', array[$a$coalesce(aj.ignorar, false) as ignorar, coalesce(aj.forcar, false) as forcar,$a$],
+        $b$(coalesce(aj.ignorar, false) or (public.ixc_receber_eh_projecao(t.plano, t.conta_id, t.data) and not coalesce(aj.forcar, false))) as ignorar, coalesce(aj.forcar, false) as forcar,$b$),
+      ('ixc_pagar_envio_itens', array[$a$      and f.tipo = 'pagar' and not f.deletado and f.status = 'Pago' and not coalesce(f.cancelado, false)
+      and f.data_efetivacao is not null$a$],
+        $b$      and f.tipo = 'pagar' and f.origem is distinct from 'ixc' and not f.deletado and f.status = 'Pago' and not coalesce(f.cancelado, false)
+      and f.data_efetivacao is not null$b$)
     ) v (funcao, antes, depois)
   loop
     select pg_get_functiondef(p.oid) into d from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = x.funcao;
     if d is null then raise notice '% não existe neste banco', x.funcao; continue; end if;
     if position(x.depois in d) > 0 then continue; end if;
-    if (length(d) - length(replace(d, x.antes, ''))) / length(x.antes) <> 1 then raise exception 'não achei onde pôr a origem em %', x.funcao; end if;
-    execute replace(d, x.antes, x.depois);
+    select z into a from unnest(x.antes) z where (length(d) - length(replace(d, z, ''))) / length(z) = 1 limit 1;
+    if a is null then raise exception 'não achei onde pôr a condição em %', x.funcao; end if;
+    execute replace(d, a, x.depois);
   end loop;
 end $$;
 
