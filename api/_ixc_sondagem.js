@@ -293,6 +293,29 @@ export async function sondarConsumo(io, { espera = 20e3, agora = () => Date.now(
   return r;
 }
 
+/* Que tipo de cobrança é? Conta, num campo de texto, em quantos registros cada
+   palavra PEDIDA aparece, e diz por número de registro quais dessas palavras ele
+   tem. Do texto não sai nada: só as palavras da lista de quem pede. */
+const semAcento = v => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+export async function sondarPalavras(io, { palavras, tabela, textos, filtro, ordem } = {}) {
+  const lista = [...new Set((Array.isArray(palavras) ? palavras : []).map(semAcento).filter(p => /^[a-z ]{3,16}$/.test(p)))].slice(0, 40);
+  const campos = (Array.isArray(textos) ? textos : []).filter(c => /^[a-z0-9_]{2,40}$/.test(String(c)) && !CAMPO_SENSIVEL.test(c)).slice(0, 6);
+  if (!TABELA.test(String(tabela || '')) || !lista.length || !campos.length) return { erro: 'pedido inválido' };
+  const f = filtro && /^[a-z0-9_.]{3,80}$/.test(String(filtro.qtype || '')) ? { qtype: filtro.qtype, query: String(filtro.query ?? '').slice(0, 40), oper: ['=', '>', '>=', '<', '<='].includes(filtro.oper) ? filtro.oper : '=' } : { qtype: `${tabela}.id`, query: '0', oper: '>' };
+  const v = await io.ixcListar(tabela, { ...f, sortname: /^[a-z0-9_.]{3,80}$/.test(String(ordem || '')) ? ordem : `${tabela}.id`, sortorder: 'desc' }, { paginas: 1, rp: 300 });
+  const regs = (v && v.registros) || [], out = { total: v ? v.total : 0, lidos: regs.length, colunas: regs[0] ? Object.keys(regs[0]).sort() : [], campos: {}, por_registro: {} };
+  for (const c of campos) {
+    const n = Object.fromEntries(lista.map(p => [p, 0])); let cheios = 0, nenhuma = 0;
+    for (const r of regs) {
+      const x = semAcento(r[c]); if (!x.trim()) continue; cheios++;
+      const tem = lista.filter(p => x.includes(p)); for (const p of tem) n[p]++; if (!tem.length) nenhuma++;
+      if (tem.length && temId(r.id)) out.por_registro[r.id] = [...new Set([...(out.por_registro[r.id] || []), ...tem])];
+    }
+    out.campos[c] = { preenchidos: cheios, sem_nenhuma: nenhuma, palavras: Object.fromEntries(Object.entries(n).filter(([, q]) => q)) };
+  }
+  return out;
+}
+
 /* Pedido: [{ tabela, contar?: [campos], filtro?: { qtype, query, oper }, ordem? }]
    ou { contas_financeiro: true, dias? } para os caixas e contas do financeiro,
    { recebimentos_desde: 'aaaa-mm-dd' } para os recebimentos somados por dia e conta,
@@ -352,6 +375,12 @@ export async function sondarIxc(io, pedido, { agora = new Date() } = {}) {
     if (it && it.consumo === true) {
       try { tabelas.consumo = await sondarConsumo(io); }
       catch (err) { tabelas.consumo = { erro: String((err && err.message) || err).replace(/\d{6,}/g, '(número)').slice(0, 200) }; }
+      continue;
+    }
+    if (it && Array.isArray(it.palavras)) {
+      const k = `palavras_${String(it.tabela || '').slice(0, 40)}`;
+      try { tabelas[k] = await sondarPalavras(io, it); }
+      catch (err) { tabelas[k] = { erro: String((err && err.message) || err).replace(/\d{6,}/g, '(número)').slice(0, 200) }; }
       continue;
     }
     if (it && it.localizacao_cliente != null) {
