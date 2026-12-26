@@ -31,6 +31,7 @@ import { sondarIxc } from './_ixc_sondagem.js';
 import { lerFaturasAbertas } from './_ixc_faturas.js';
 import { sincronizarPagar } from './_ixc_pagar.js';
 import { enviarUm, rodarEnvioPagar, diaFortaleza, OPERACOES_SOZINHAS } from './_ixc_pagar_envio.js';
+import { sincronizarReceber } from './_ixc_receber.js';
 import { copiarRedeFibra } from './_ixc_fibra.js';
 import { copiarEstoqueDoIxc, resolverComodatosIxc } from './_ixc_estoque.js';
 import { reconciliarFibra, processarVinculosFibra } from './_ixc_fibra_sinc.js';
@@ -439,6 +440,32 @@ async function rodarPagar(cfg, prazo, { manual = null } = {}) {
   if (!guardar.ok) console.error('[ixc-sync] contas a pagar:', guardar.erro);
   return guardar;
 }
+/* Contas a receber (IXC → MoviOne): o IXC manda e aqui só se lê. Tem agendador
+   e trava próprios (a leitura não disputa tempo com as OS nem com o pagar) e o
+   botão Atualizar da tela. O banco compara e grava só o que mudou. */
+const RECEBER_TRAVA_MS = 2 * 60e3;
+async function rodarReceber(cfg, prazo, { manual = null, completa = false } = {}) {
+  const modo = cfg.receber_modo || 'desligado';
+  if (modo === 'desligado') return { ok: true, modo, pulado: 'desligado' };
+  if (!process.env.IXC_USER || !process.env.IXC_TOKEN) return { ok: false, modo, erro: 'IXC não configurado no servidor' };
+  const agora = Date.now();
+  const pego = await sb(`ixc_sync_config?id=eq.1&or=(receber_rodando_desde.is.null,receber_rodando_desde.lt.${new Date(agora - RECEBER_TRAVA_MS).toISOString()})`, {
+    method: 'PATCH', prefer: 'return=representation', body: { receber_rodando_desde: new Date(agora).toISOString() },
+  });
+  if (!Array.isArray(pego) || !pego.length) return { ok: true, modo, pulado: 'outra leitura do contas a receber em andamento' };
+  const io = { ixcListar: (t, f, o = {}) => ixcListar(t, f, { ...o, prazo }), sbRpc: (nome, corpo) => sb(`rpc/${nome}`, { method: 'POST', body: corpo }) };
+  let r;
+  try { r = await sincronizarReceber(io, { cfg, agora: new Date(agora), completa, ate: prazo }); }
+  catch (err) { r = { ok: false, em: new Date(agora).toISOString(), erro: semDadosDoCliente(err.message || err) }; console.error('[ixc-sync] contas a receber:', r.erro); }
+  const { marco, ...guardar } = r;
+  Object.assign(guardar, { modo, origem: manual ? `manual por ${manual}` : 'automática' });
+  await sb('ixc_sync_config?id=eq.1', { method: 'PATCH', prefer: 'return=minimal',
+    body: { receber_resultado: guardar, receber_rodando_desde: null, ...(r.ok ? { receber_em: r.em } : {}), ...(r.ok && marco ? { receber_marco: marco } : {}),
+      // a leitura inteira só vale como feita se veio inteira mesmo
+      ...(r.ok && r.inteira && r.titulos_inteiros && r.baixas_inteiras ? { receber_completo_em: r.em } : {}) },
+  }).catch(err => console.error('[ixc-sync] gravar contas a receber:', err.message));
+  return guardar;
+}
 /* Só a sondagem pedida (leitura do IXC, sem dado de cliente), sem o resto da
    rodada: a leitura longa não atrasa as OS nem faz o contas a pagar tentar de novo. */
 async function rodarSondagem(cfg, prazo) {
@@ -777,6 +804,9 @@ async function quemChama(req) {
 // Usuários › Módulos: esta tela é "só ver" para quem chama? (a mesma regra de soVerBarra(dono) no MoviOne)
 export const soVe = (quem, tela) => !!quem && quem.perfil !== 'admin'
   && Array.isArray(quem.modulos) && Array.isArray(quem.modulos_ver) && quem.modulos_ver.includes(tela);
+// ler o receber do IXC não muda nada lá nem aqui: basta ter uma das telas que usam
+export const veReceber = quem => !!quem && (quem.perfil === 'admin' || (quem.perfil === 'operador'
+  && (!Array.isArray(quem.modulos) || ['contas', 'caixa', 'diario'].some(t => quem.modulos.includes(t)))));
 // pode alterar o Contas a Pagar (a mesma regra da tela: Usuários › Módulos, sem "só ver")
 export const podeContas = quem => !!quem && (quem.perfil === 'admin' || (quem.perfil === 'operador'
   && (!Array.isArray(quem.modulos) || quem.modulos.includes('pagar')) && !soVe(quem, 'pagar')));
@@ -841,12 +871,13 @@ async function handler(req, res) {
   const acao = String(b.acao || '');
   try {
     // ---- o agendador do banco: sem pessoa, com o token da tabela ----
-    if (acao === 'rodar' || acao === 'os' || acao === 'sondar') {
+    if (acao === 'rodar' || acao === 'os' || acao === 'sondar' || acao === 'receber') {
       let cfg = null;
       try { cfg = await lerConfig(); } catch { cfg = null; }
       if (!cfg || !tokenConfere(req.headers['x-sync-token'], cfg.token)) return res.status(401).json({ erro: 'token do agendador inválido' });
       if (acao === 'os') return res.status(200).json(await rodarOs(cfg, Date.now() + 50e3));
       if (acao === 'sondar') return res.status(200).json(await rodarSondagem(cfg, Date.now() + 50e3));
+      if (acao === 'receber') return res.status(200).json(await rodarReceber(cfg, Date.now() + 50e3, { completa: b.completa === true }));
       return res.status(200).json(await rodar(cfg));
     }
 
@@ -934,6 +965,11 @@ async function handler(req, res) {
       if (!podeContas(quem)) return res.status(403).json({ erro: 'Seu usuário só pode ver o Contas a Pagar, sem alterar.' });
       if (!PAGAR_MODOS_LEITURA.includes(cfg.pagar_modo)) return res.status(400).json({ erro: 'A leitura do contas a pagar do IXC está desligada.' });
       return res.status(200).json(await rodarPagar(cfg, Date.now() + 45e3, { manual: quem.nome }));
+    }
+    // ---- Contas a Receber e Fechamento de Caixa: ler os recebimentos do IXC agora (só leitura no IXC) ----
+    if (acao === 'receber.sincronizar') {
+      if (!veReceber(quem)) return res.status(403).json({ erro: 'Seu usuário não tem o Contas a Receber.' });
+      return res.status(200).json(await rodarReceber(cfg, Date.now() + 45e3, { manual: quem.nome }));
     }
     if (quem.perfil !== 'admin') return res.status(403).json({ erro: 'só o administrador muda a sincronização automática' });
     // contas a pagar: manda ao IXC um item da fila, recalculado na hora (modo teste ou ativo)
