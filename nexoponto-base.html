@@ -1516,6 +1516,9 @@ tr:nth-child(3n) .avatar {
 .reviewNote {
   margin-bottom: 16px;
 }
+.note + .mb {
+  margin-top: 12px;
+}
 .reviewNote .note {
   flex: 1;
 }
@@ -1811,7 +1814,7 @@ dialog .search {
   color: var(--muted);
 }
 
-.consulta :is([data-do^="edit:"],[data-do^="delete:"],[data-do="addMark"],[data-do="saveConfig"],[data-do="applyImport"],[data-do="acceptClock"],[data-do^="undoClock:"],[data-do="mtcImportar"],[data-do="mtcVincular"],[data-do="batch"],[data-do="closeMonth"],[data-do="reopen"],[data-do="move"],label:has(#restore),[data-do="importMarks"],[data-do="importPeople"],[data-do="go:import"]){display:none!important}
+.consulta :is([data-do^="edit:"],[data-do^="delete:"],[data-do="addMark"],[data-do="saveConfig"],[data-do="applyImport"],[data-do="acceptClock"],[data-do^="undoClock:"],[data-do="mtcTrazer"],[data-do="mtcVincular"],[data-do="batch"],[data-do="closeMonth"],[data-do="reopen"],[data-do="move"],label:has(#restore),[data-do="importMarks"],[data-do="importPeople"],[data-do="go:import"]){display:none!important}
 .consulta #settings :is(input,select,textarea){pointer-events:none;opacity:.75}
 
 .mobile-nav { display:none }
@@ -1986,6 +1989,7 @@ dialog .search {
 .mtcVazio{aspect-ratio:3/4;border-radius:9px;background:#eef2f8;display:grid;place-items:center;color:var(--muted);text-align:center;padding:6px}
 .mtcMini figcaption{display:flex;flex-direction:column;gap:1px}
 .mtcMini figcaption small{color:var(--muted)}
+.semNet{display:block;color:#aa5717;font-size:10.5px;line-height:1.2;white-space:nowrap}
 .mtcMini figcaption button{justify-content:flex-start;padding:0;min-height:0}
 @media (max-width:640px){.mtcVerGrid{grid-template-columns:1fr}.mtcFoto{max-width:260px;margin:0 auto;width:100%}}
 /* ---- Integração com o MoviOne: histórico, equipe, Ponto × OS, avisos, valores e custo ---- */
@@ -2235,7 +2239,8 @@ const {
   sum,
   weekday,
   textoDescanso,
-  SEM_VINCULO,
+  FORA,
+  textoBatidas,
   textoPontoOS,
 } = PontoNucleo;
 
@@ -2370,6 +2375,8 @@ const espera = (ms) => new Promise((ok) => setTimeout(ok, ms)),
     );
 // Resposta de ponto_abrir: as empresas que o usuário alcança e as partes que mudaram desde a versão conhecida.
 function receber(dados) {
+  atrasada = false;
+  mudouEm = Date.now();
   podeCriar = !!dados.pode_criar;
   veValores = !!dados.ve_valores;
   removidas = dados.removidas || {};
@@ -2413,6 +2420,7 @@ async function iniciar(d) {
   try {
     admin = !!d.admin;
     servidor = receber(d.dados);
+    mudouEm = 0;
     if (servidor.size) montarDb(d.ultima);
     else {
       ensure(
@@ -2538,6 +2546,7 @@ async function gravar(textos, origem) {
         if (agora.has(id))
           servidor.set(id, { versao, nivel: servidor.get(id)?.nivel || "editar", partes: agora.get(id) });
         else servidor.delete(id);
+      mudouEm = Date.now();
       if (mudancas.some((x) => x.partes.cadastro)) tecCarregar();
       return { junto };
     }
@@ -2616,6 +2625,8 @@ async function juntar(origem) {
   const dados = await enviar({ tipo: "abrir", conhecidas: conhecidas() }),
     novo = receber(dados),
     nomes = new Set(),
+    batidas = new Set(), // as que entraram sozinhas: a tela junta sem avisar
+    quem = () => [...nomes, ...batidas].join(" e ") || "Outra aba sua",
     juntas = [];
   let motivo = "";
   for (const x of db.companies) {
@@ -2635,14 +2646,14 @@ async function juntar(origem) {
       juntas.push(x);
       continue;
     }
-    for (const v of dados.empresas.find((e) => e.id === x.id).novas || []) if (!v.eu) nomes.add(v.nome);
+    for (const v of dados.empresas.find((e) => e.id === x.id).novas || []) if (!v.eu) (batidaSozinha(v) ? batidas : nomes).add(v.nome);
     if (origem === "backup") {
       juntas.push(x);
       continue;
     }
     const { empresa, choques } = mesclarEmpresa(daBase(antes), x, daBase(depois));
     if (choques.length)
-      motivo ||= ([...nomes].join(" e ") || "Outra aba sua") + " alterou antes " + textoChoque(x, choques[0]) + ".";
+      motivo ||= quem() + " alterou antes " + textoChoque(x, choques[0]) + ".";
     juntas.push(empresa);
   }
   for (const id of novo.keys())
@@ -2654,7 +2665,7 @@ async function juntar(origem) {
     try {
       validateBackup(db);
     } catch {
-      motivo = ([...nomes].join(" e ") || "Outra aba sua") + " mudou cadastros que a sua alteração usa.";
+      motivo = quem() + " mudou cadastros que a sua alteração usa.";
     }
   }
   ensure(!motivo, motivo + " A tela já mostra a versão mais recente: confira e refaça a sua alteração.");
@@ -2663,15 +2674,27 @@ async function juntar(origem) {
   if (owner?.id === c.id) owner = c;
   return [...nomes].join(" e ");
 }
-// Alguém salvou em outro computador: atualiza sozinho quando não há nada aberto nem digitado aqui.
-let sujo = false;
+// Alguém salvou em outro computador, ou um técnico bateu o ponto: a tela se atualiza sozinha, menos enquanto a
+// pessoa digita, tem uma janela aberta, marca registros para tratar em lote ou lê o histórico antigo.
+let sujo = false,
+  mudouEm = 0, // quando a base desta tela mudou pela última vez
+  atrasada = false; // o banco já tem algo que esta tela ainda não mostra
 const ocupado = () =>
-  modal.open || sujo || queue.length > 0 || !!document.activeElement?.closest?.("main input,main textarea,main select");
+  modal.open ||
+  sujo ||
+  queue.length > 0 ||
+  (page === "review" && picked.size > 0) ||
+  (page === "config" && conf === "log" && hist.linhas.length > 60) ||
+  !!document.activeElement?.closest?.("main input,main textarea,main select:not(#mtcFiltro,#mtcTec)");
 async function conferirVersoes(versoes) {
-  if (locked || !db || ocupado()) return;
+  if (locked || !db) return;
   const ids = new Set([...Object.keys(versoes), ...servidor.keys()]);
-  if ([...ids].every((id) => versoes[id]?.versao === servidor.get(id)?.versao && versoes[id]?.nivel === servidor.get(id)?.nivel)) return;
+  atrasada = ![...ids].every((id) => versoes[id]?.versao === servidor.get(id)?.versao && versoes[id]?.nivel === servidor.get(id)?.nivel);
+  if (!atrasada || ocupado()) return;
   await recarregar();
+  // A batida que acabou de entrar aparece também na lista do moviTec.
+  if (page === "import" && importType === "movitec") mtcCarregar(true);
+  else mtc.em = 0;
 }
 async function recarregar(aviso) {
   const r = await pedir({ tipo: "abrir", conhecidas: conhecidas() }, 60000);
@@ -2690,8 +2713,10 @@ async function recarregar(aviso) {
   render();
   tecCarregar();
   const v = outros.at(-1);
-  toast(aviso || (v ? v.nome + ": " + (v.textos[0] || "alteração salva") : "Base atualizada."));
+  toast(aviso || (v ? (batidaSozinha(v) ? "" : v.nome + ": ") + (v.textos[0] || "alteração salva") : "Base atualizada."));
 }
+// Alteração feita só de batidas do moviTec (os textos são os de textoBatidas).
+const batidaSozinha = (v) => /^(Batida|\d+ batidas) do moviTec/.test(v.textos[0] || "");
 
 function dialog(title, html, fn, label = "Salvar", extra = "") {
   submitFn = fn;
@@ -2741,7 +2766,7 @@ function render() {
 function menuNumero(k) {
   const [n, titulo] = {
     review: () => [stats.open.length, ""],
-    import: () => [mtcNovas(), "Batidas novas do moviTec"],
+    import: () => [mtcParaConferir(), "Batidas do moviTec fora do ponto"],
     people: () => [somenteLeitura ? 0 : tecAcertos().length, "Cadastros para acertar"],
   }[k]?.() || [0];
   return n ? `<span class="navnum" title="${titulo}">${n}</span>` : "";
@@ -2791,7 +2816,8 @@ function sheet() {
   const rs = rows(c, p, m),
     issues = rs.filter(issue),
     shown = filter === "all" ? rs : issues;
-  const cols = Math.max(4, ...rs.map((r) => Math.ceil(r.ts.length / 2) * 2));
+  const cols = Math.max(4, ...rs.map((r) => Math.ceil(r.ts.length / 2) * 2)),
+    semInternet = new Set(c.original.filter((a) => a.offline && a.person === p.id).map((a) => a.d + a.t));
   const heads = [
     "Data",
     ...Array.from(
@@ -2828,10 +2854,11 @@ function sheet() {
                       ...Array.from(
                         { length: cols },
                         (_, i) =>
-                          r.ts[i] ||
-                          (r.ts.length % 2 === 1 && i === r.ts.length
-                            ? '<span class="neg">--:--</span>'
-                            : '<span class="ghost">—</span>'),
+                          r.ts[i]
+                            ? r.ts[i] + (semInternet.has(r.d + r.ts[i]) ? '<small class="semNet">sem internet</small>' : "")
+                            : r.ts.length % 2 === 1 && i === r.ts.length
+                              ? '<span class="neg">--:--</span>'
+                              : '<span class="ghost">—</span>',
                       ),
                       r.pending || r.future || (!r.planned && !r.worked)
                         ? "—"
@@ -2843,7 +2870,7 @@ function sheet() {
                         reviewed(r) ? "Conferido" : r.status,
                         reviewed(r)
                           ? "green"
-                          : r.entry.minuteReview
+                          : r.entry.minuteReview || r.entry.newMarks
                             ? "orange"
                             : "",
                       ),
@@ -2914,14 +2941,14 @@ function companies() {
 function help() {
   dialog(
     "Central de ajuda",
-    `<h3>Como começar</h3><p>1. Quem é cadastrado em Técnicos, no MoviOne, já aparece em Funcionários, ligado ao moviTec: falta escolher a escala. Para o restante da equipe, use Trazer da equipe. Confira jornadas e feriados.</p><p>2. Quem é técnico bate o ponto no moviTec, com selfie e localização. As batidas chegam aqui e entram com um clique. Quem usa relógio: abra Importações e escolha o arquivo do pendrive.</p><p>3. Na planilha, selecione um dia para ajustar e registre a justificativa. Em Pendências aparecem dias incompletos, atrasos e faltas. Ponto × OS compara o horário batido com o das ordens de serviço.</p><p>4. Resolva as pendências e encerre o mês em Fechamento. O técnico recebe o espelho no moviTec e responde se confere.</p><h3>Técnicos do moviTec</h3><p>O telefone é um só: mudar no NexoPonto ou em Técnicos muda nos dois. Um dia depois da rescisão, o acesso ao moviTec é bloqueado. Em Funcionários, o quadro Para acertar mostra o que ficou diferente entre os dois cadastros.</p><h3>Segurança</h3><p>Cada alteração fica em Configurações › Histórico, com quem fez e quando. O administrador pode voltar a base para qualquer versão. Duas pessoas podem trabalhar ao mesmo tempo: as alterações são juntadas, e o NexoPonto avisa se as duas mexerem no mesmo registro.</p>${note("Uso gerencial, para controle interno. Não substitui o REP, o programa fiscal homologado nem a conferência da folha. Não emite AEJ, AFDT ou ACJEF.", true)}${btn("newCompany", "Nova empresa", "building-2")}`,
+    `<h3>Como começar</h3><p>1. Quem é cadastrado em Técnicos, no MoviOne, já aparece em Funcionários, ligado ao moviTec: falta escolher a escala. Para o restante da equipe, use Trazer da equipe. Confira jornadas e feriados.</p><p>2. Quem é técnico bate o ponto no moviTec, com selfie e localização. A batida entra aqui sozinha, na mesma hora. Quem usa relógio: abra Importações e escolha o arquivo do pendrive.</p><p>3. Na planilha, selecione um dia para ajustar e registre a justificativa. Em Pendências aparecem dias incompletos, atrasos e faltas. Ponto × OS compara o horário batido com o das ordens de serviço.</p><p>4. Resolva as pendências e encerre o mês em Fechamento. O técnico recebe o espelho no moviTec e responde se confere.</p><h3>Técnicos do moviTec</h3><p>O telefone é um só: mudar no NexoPonto ou em Técnicos muda nos dois. Um dia depois da rescisão, o acesso ao moviTec é bloqueado. Em Funcionários, o quadro Para acertar mostra o que ficou diferente entre os dois cadastros.</p><h3>Segurança</h3><p>Cada alteração fica em Configurações › Histórico, com quem fez e quando. O administrador pode voltar a base para qualquer versão. Duas pessoas podem trabalhar ao mesmo tempo: as alterações são juntadas, e o NexoPonto avisa se as duas mexerem no mesmo registro.</p>${note("Uso gerencial, para controle interno. Não substitui o REP, o programa fiscal homologado nem a conferência da folha. Não emite AEJ, AFDT ou ACJEF.", true)}${btn("newCompany", "Nova empresa", "building-2")}`,
   );
 }
 document.addEventListener("click", async (e) => {
   const el = e.target.closest("[data-do]");
   if (!el || locked) return;
   const [a, b, k] = el.dataset.do.split(":");
-  if (somenteLeitura && ["edit","delete","day","addMark","restoreDay","move","saveConfig","applyImport","acceptClock","undoClock","resolve","batch","closeMonth","reopen","aglDay","mtcVincular","mtcImportar","tecNovo","tecVincular","tecAcesso","equipe","nacionais","nacionalDia","backup","custoLancar"].includes(a))
+  if (somenteLeitura && ["edit","delete","day","addMark","restoreDay","move","saveConfig","applyImport","acceptClock","undoClock","resolve","batch","closeMonth","reopen","aglDay","mtcVincular","mtcTrazer","tecNovo","tecVincular","tecAcesso","equipe","nacionais","nacionalDia","backup","custoLancar"].includes(a))
     return toast("Seu acesso é de consulta.");
   if (a === "newCompany" && !podeCriar) return toast("Seu acesso não permite criar empresas.");
   try {
@@ -3136,10 +3163,12 @@ function dayEditor(d) {
   assertOpen(c, d);
   const r = calculate(c, p, d),
     x = r.entry,
-    orig = c.original
-      .filter((a) => a.person === p.id && a.d === d)
-      .map((a) => fullTime(a))
-      .sort();
+    marcas = c.original.filter((a) => a.person === p.id && a.d === d),
+    orig = marcas
+      .map((a) => fullTime(a) + (a.offline ? " (sem internet)" : ""))
+      .sort(),
+    // batidas que chegaram e não couberam no que o escritório já tinha ajustado
+    soltas = x.newMarks ? marcas.filter((a) => a.mt && !r.ts.includes(a.t)).map((a) => a.t).sort() : [];
   const shifts = [
     { id: "auto", name: "Usar escala" },
     { id: "", name: "Folga" },
@@ -3154,7 +3183,8 @@ function dayEditor(d) {
   dialog(
     `Tratar ponto · ${fmt(d)}`,
     `<p><b>${esc(p.name)}</b> · ${esc(r.leave?.name || r.holiday?.name || r.shift?.name || "Folga")} · Previsto ${hm(r.planned)}</p>
- ${note("Originais · " + (orig.join(" · ") || "Sem marcações importadas"))}
+ ${note("Originais · " + (orig.join(" · ") || "Nenhuma marcação"))}
+ ${x.newMarks ? note(soltas.length ? `${soltas.length === 1 ? "A batida das " + soltas[0] + " chegou do moviTec e não está" : "As batidas das " + soltas.join(", ") + " chegaram do moviTec e não estão"} na grade abaixo, porque não cabe${soltas.length === 1 ? "" : "m"} na sequência ou o dia já estava ajustado. Se vale${soltas.length === 1 ? "" : "m"}, inclua o horário no lugar certo. Ao salvar, o dia sai de Pendências.` : "Chegou batida do moviTec neste dia. Confira a grade abaixo e salve.", true) : ""}
  ${x.minuteReview ? note("Há horários no mesmo minuto. Confira os segundos acima. A grade mostra cada minuto uma vez. Ao salvar, os horários da grade serão usados no cálculo e os originais continuarão disponíveis.", true) + check("Conferi os registros com segundos diferentes.", "minuteConfirmed", false) : ""}
  ${r.entry.review ? note("Revisão anterior · " + esc(r.entry.review.reason)) : ""}
  ${timesFields(r.ts, 8)}
@@ -3226,7 +3256,7 @@ function dayEditor(d) {
       ? btn("restoreDay:" + d, "Repor originais", "undo-2", "link")
       : "",
   );
-  mtcDia(d);
+  mtcSelfies(d);
   if (r.pending) modal.querySelector('[name="t' + r.ts.length + '"]')?.focus();
 }
 const catalogs = {
@@ -3910,12 +3940,14 @@ function dataReport(kind, people) {
         out(
           fmt(a.civil || a.d),
           a.t + (a.sec ? ":" + a.sec : ""),
-          a.source,
+          a.source + (a.offline ? " (sem internet)" : ""),
           c.entries[key(x, a.d)]?.minuteReview
             ? "Em revisão"
             : c.entries[key(x, a.d)]?.times.includes(a.t)
               ? "Mantida"
-              : "Descartada",
+              : c.entries[key(x, a.d)]?.newMarks
+                ? "Em revisão"
+                : "Descartada",
           a.nsr,
           a.file,
           a.line,
@@ -4626,15 +4658,17 @@ function resetReview() {
 const occurrence = (r) =>
   r.entry.minuteReview
     ? "Mesmo minuto"
-    : r.pending
-      ? "Ponto incompleto"
-      : r.absent
-        ? "Falta"
-        : r.late
-          ? "Atraso"
-          : r.early
-            ? "Saída antecipada"
-            : "Débito";
+    : r.entry.newMarks
+      ? "Conferir batidas"
+      : r.pending
+        ? "Ponto incompleto"
+        : r.absent
+          ? "Falta"
+          : r.late
+            ? "Atraso"
+            : r.early
+              ? "Saída antecipada"
+              : "Débito";
 const face = (x) =>
   `<div class="flex staff">${avatar(x.name)}<div><b>${esc(x.name)}</b><small>${esc(x.code)} · ${nameOf(c.departments, x.dept)}</small></div></div>`;
 function workChart() {
@@ -4691,7 +4725,7 @@ function overview() {
   const title = toolbar(
     "Visão geral",
     "Acompanhe a jornada da equipe e confira o ponto.",
-    period() + btn("importMarks", "Importar marcações", "upload", "primary"),
+    period() + btn("importMarks", "Importar do relógio", "upload", "primary"),
   );
   if (!p)
     return (
@@ -4708,12 +4742,9 @@ function overview() {
         ),
       )
     );
-  const novas = mtcNovas();
   return (
     title +
-    (novas && !somenteLeitura
-      ? `<div class="reviewNote">${note(novas === 1 ? "1 batida nova do moviTec esperando entrar no ponto." : novas + " batidas novas do moviTec esperando entrar no ponto.")}${btn("mtcImportar", "Importar agora", "check", "primary")}</div>`
-      : "") +
+    mtcAtraso() +
     aCompletar() +
     `<div class="metrics dash">${metric("Funcionários", stats.people.length, "users")}${metric("Horas trabalhadas", hm(sum(stats.all, "worked")), "clock-3", "green")}${metric("Horas extras", hm(sum(stats.all, "extra")), "clock-arrow-up", "purple")}${metric("Pendências", stats.open.length, "clock-alert", "orange")}</div>` +
     `<div class="visual">${workChart()}${ring()}</div>` +
@@ -4872,7 +4903,7 @@ function closing() {
         monthName(m),
         badge(rec ? "Fechado" : "Aberto", rec ? "green" : "blue"),
       ) +
-        `<div class="pad">${rec ? note("Encerrado em " + esc(new Date(rec.at).toLocaleString("pt-BR")) + " · " + esc(rec.note)) : note(ready ? "Todos os registros foram conferidos. Confira o resumo antes de encerrar." : (stats.people.some((x) => x.provisional) ? "Complete os cadastros provisórios do relógio. " : "") + (!stats.people.length ? "Sem funcionários no período. " : "") + (stats.open.length ? `Resolva ${stats.incomplete} marcações incompletas e confira ${stats.debits.length} débitos. ` : "") + (m >= today().slice(0, 7) ? "O encerramento fica disponível após o último dia do mês." : ""), !ready)}<div class="actions mt">${stats.open.length ? btn("go:review", "Revisar pendências", "list-checks", "primary") : ""}${rec ? btn("reopen", "Reabrir mês", "lock-open") : ready ? btn("closeMonth", "Fechar mês", "lock", "primary") : ""}${btn("closingCsv:summary", "Resumo CSV", "download")}${btn("closingCsv:mirror", "Espelhos CSV", "download")}${btn("closingCsv:pay", "Folha CSV", "download")}</div>${descansoNota()}</div>`,
+        `<div class="pad">${rec ? note("Encerrado em " + esc(new Date(rec.at).toLocaleString("pt-BR")) + " · " + esc(rec.note)) + mtcParadas((it) => it.motivo === "fechado" && it.b.data.startsWith(m)) : note(ready ? "Todos os registros foram conferidos. Confira o resumo antes de encerrar." : (stats.people.some((x) => x.provisional) ? "Complete os cadastros provisórios do relógio. " : "") + (!stats.people.length ? "Sem funcionários no período. " : "") + (stats.open.length ? `Resolva ${stats.incomplete} marcações incompletas e confira ${stats.debits.length} débitos. ` : "") + (m >= today().slice(0, 7) ? "O encerramento fica disponível após o último dia do mês." : ""), !ready)}<div class="actions mt">${stats.open.length ? btn("go:review", "Revisar pendências", "list-checks", "primary") : ""}${rec ? btn("reopen", "Reabrir mês", "lock-open") : ready ? btn("closeMonth", "Fechar mês", "lock", "primary") : ""}${btn("closingCsv:summary", "Resumo CSV", "download")}${btn("closingCsv:mirror", "Espelhos CSV", "download")}${btn("closingCsv:pay", "Folha CSV", "download")}</div>${descansoNota()}</div>`,
     ) +
     card(
       strip("Conferência por funcionário") +
@@ -6050,12 +6081,20 @@ function historico() {
       ? note(esc(hist.erro), true) + `<div class="actions">${btn("histMais", "Tentar de novo", "refresh-cw")}</div>`
       : empty(hist.carregando ? "Buscando o histórico…" : "Sem alterações registradas");
   const origem = { automatica: "Automático", backup: "Backup", restauracao: "Restauração" };
-  const linhas = hist.linhas.map((v) => {
-    const [primeira, ...resto] = v.textos;
+  // As batidas que entraram sozinhas, uma atrás da outra, ficam numa linha só para não esconder o resto.
+  const grupos = [],
+    sozinha = (v) => v.origem === "automatica" && batidaSozinha(v);
+  for (const v of hist.linhas)
+    if (grupos.length && sozinha(v) && sozinha(grupos.at(-1)[0])) grupos.at(-1).push(v);
+    else grupos.push([v]);
+  const linhas = grupos.map((g) => {
+    const v = g[0],
+      batidas = g.flatMap((x) => (x.textos.length > 1 ? x.textos.slice(1) : x.textos)),
+      [primeira, ...resto] = g.length > 1 ? [batidas.length + " batidas do moviTec", ...batidas] : v.textos;
     return tr([
       esc(quando(v.em)),
       esc(v.nome) + (origem[v.origem] ? " " + badge(origem[v.origem], "purple") : ""),
-      `<div class="mudou">${esc(primeira || "Alteração")}${resto.length ? `<details><summary>e mais ${resto.length}</summary>${resto.map((t) => `<p>${esc(t)}</p>`).join("")}</details>` : ""}</div>`,
+      `<div class="mudou">${esc(primeira || "Alteração")}${resto.length ? `<details><summary>${/^\d+ batidas/.test(primeira) ? "ver uma por uma" : "e mais " + resto.length}</summary>${resto.map((t) => `<p>${esc(t)}</p>`).join("")}</details>` : ""}</div>`,
       ...(admin ? [v.versao < versao ? btn("voltarPara:" + v.versao, "Voltar para cá", "undo-2", "small") : badge("Atual", "green")] : []),
     ]);
   });
@@ -6140,7 +6179,7 @@ function restaurarArquivo(data) {
 function avisosTela() {
   const x = consulta("config", { tipo: "config" }, 60000);
   if (!x.dados) return x.erro ? erroConsulta("config", x.erro) : empty("Buscando a configuração…");
-  const { resumo: r = {}, lembrete: l = {}, importar } = x.dados.dados,
+  const { resumo: r = {}, lembrete: l = {} } = x.dados.dados,
     dias = r.dias || [1, 2, 3, 4, 5, 6];
   const nomes = { resumo: "Resumo do dia", entrada: "Lembrete de entrada", saida: "Lembrete de saída" },
     situacao = { enviado: ["Enviado", "green"], erro: ["Não enviado", "red"], enviando: ["Enviando", "orange"] };
@@ -6158,9 +6197,6 @@ function avisosTela() {
     check("Lembrar quem esqueceu de bater", "lembrete", l.ativo) +
     grid(field("Minutos depois do horário", "minutos", l.minutos || 30, "number", true, 'min="10" max="180"')) +
     check("Usar o WhatsApp quando o celular não recebe as notificações do moviTec", "whatsapp", l.whatsapp) +
-    `<h3>Batidas do moviTec</h3>` +
-    note("Ficam para você conferir em Importações › moviTec: as batidas feitas sem internet, as de técnico sem vínculo e as de dia que você já ajustou.") +
-    check("Importar sozinho, de madrugada, as batidas dos dias anteriores", "importar", importar) +
     `<div class="actions">${btn("saveConfig", "Salvar avisos", "save", "primary")}${btn("avisoTeste", "Enviar um teste agora", "message-square-text")}</div>` +
     (x.dados.avisos.length
       ? "<h3>Últimos avisos</h3>" +
@@ -6196,7 +6232,6 @@ async function salvarAvisos() {
     dados: {
       resumo: { ativo: v("resumo").checked, hora: v("hora").value, dias, destinos: [...new Set(destinos)] },
       lembrete: { ativo: v("lembrete").checked, minutos: Number(v("minutos").value), whatsapp: v("whatsapp").checked },
-      importar: v("importar").checked,
     },
   });
   sujo = false;
@@ -6701,11 +6736,11 @@ function integraAction(a, b, k) {
 }
 
 // moviTec: batidas com selfie e localização feitas pelos técnicos de campo.
-// As batidas ficam no MoviOne (ponto_batidas, imutável). Aqui o escritório vincula
-// cada técnico a um funcionário (c.movitecLinks["movitec:<id do técnico>"]), confere
-// e importa as batidas como originais (c.original[].mt = id da batida) e vê a selfie
-// e o local de cada uma. Esta área não acessa a internet: pede tudo ao MoviOne pelo
-// canal, com um rid por pedido.
+// As batidas ficam no MoviOne (ponto_batidas, imutável) e entram no ponto sozinhas, na hora em que o
+// técnico bate (api/_ponto.js), como originais (c.original[].mt = id da batida). Aqui o escritório vincula
+// cada técnico a um funcionário (c.movitecLinks["movitec:<id do técnico>"]), acompanha o que entrou e vê a
+// selfie e o local de cada uma. Esta área não acessa a internet: pede tudo ao MoviOne pelo canal, com um
+// rid por pedido.
 Object.assign(icons, {
   "map-pin":
     '<path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0" />\n  <circle cx="12" cy="10" r="3" />',
@@ -6758,7 +6793,7 @@ const mtc = {
   tec: "",
   offset: 0,
   fotos: new Map(),
-  contagem: { chave: "", novas: 0 },
+  lidas: { chave: "", a: null },
 };
 function mtcPeriodoPadrao() {
   const hoje = today();
@@ -6811,34 +6846,59 @@ async function mtcCarregar(silencioso) {
   }
   mtcPintar();
 }
-// Redesenha a aba aberta; nas outras telas só atualiza o número no menu.
+// Redesenha quem mostra as batidas (a aba e os avisos da visão geral e do fechamento). Nas outras telas só
+// atualiza o número no menu.
 function mtcPintar() {
   if (!db) return;
-  if (page === "import" && importType === "movitec") render();
+  const avisa = ["overview", "closing"].includes(page) && !locked && !ocupado();
+  if (avisa || (page === "import" && importType === "movitec")) render();
   else menuAtualizar("import");
 }
+// O que aconteceu com cada batida do período (lerMovitec). null: a lista ainda não chegou.
 function mtcAnalise() {
-  const d = mtc.dados;
-  if (!d || !c) return null;
-  return lerMovitec(c, d.batidas);
-}
-function mtcNovas() {
-  if (!mtc.dados || !c) return 0;
+  if (!mtc.dados || !c) return null;
   const chave = [c.id, servidor.get(c.id)?.versao, c.original.length, mtc.versao].join("|");
-  if (mtc.contagem.chave !== chave) {
-    let n = 0;
-    try {
-      n = mtcAnalise().r.added.length;
-    } catch {}
-    mtc.contagem = { chave, novas: n };
-  }
-  return mtc.contagem.novas;
+  if (mtc.lidas.chave !== chave) mtc.lidas = { chave, a: lerMovitec(c, mtc.dados.batidas) };
+  return mtc.lidas.a;
+}
+const mtcItens = (f) => [...(mtcAnalise()?.itens.values() || [])].filter(f);
+// Já deviam ter entrado sozinhas: chegaram ao servidor há mais de 3 minutos. Depois de uma alteração que pode
+// destravar batida antiga (vínculo, mês reaberto), espera um minuto antes de reclamar.
+function mtcPresas() {
+  if (atrasada || Date.now() - mudouEm < 60000) return [];
+  const limite = Date.parse(mtc.dados?.agora) - 180000;
+  return mtcItens((it) => it.estado === "entra" && Date.parse(it.b.recebido_em) < limite);
+}
+const mtcParaConferir = () => mtcPresas().length + mtcItens((it) => it.parada).length;
+function mtcAtraso() {
+  const n = mtcPresas().length;
+  if (!n) return "";
+  return `<div class="reviewNote">${note((n === 1 ? "1 batida do moviTec ainda não entrou" : n + " batidas do moviTec ainda não entraram") + " no ponto. O MoviOne continua tentando.", true)}${somenteLeitura ? "" : btn("mtcTrazer", "Trazer agora", "check", "primary")}</div>`;
+}
+// Ficam de fora até alguém reabrir o mês ou acertar a rescisão.
+function mtcParadas(f) {
+  const itens = mtcItens((it) => it.parada && f(it)),
+    fechado = itens.filter((it) => it.motivo === "fechado").length,
+    depois = itens.length - fechado,
+    textos = [];
+  if (fechado)
+    textos.push(
+      fechado === 1
+        ? "1 batida do moviTec chegou depois do fechamento do mês. Para ela entrar no ponto, reabra o mês."
+        : fechado + " batidas do moviTec chegaram depois do fechamento do mês. Para elas entrarem no ponto, reabra o mês.",
+    );
+  if (depois)
+    textos.push(
+      (depois === 1 ? "1 batida é de depois da rescisão." : depois + " batidas são de depois da rescisão.") +
+        " Se a data estiver errada, corrija no cadastro do funcionário.",
+    );
+  return textos.length ? `<div class="mb">${note(textos.join(" "), true)}</div>` : "";
 }
 const mtcTabs = () =>
   tabs(
     {
       marks: "AFD e TXT",
-      movitec: "moviTec" + (mtcNovas() ? " (" + mtcNovas() + ")" : ""),
+      movitec: "moviTec" + (mtcParaConferir() ? " (" + mtcParaConferir() + ")" : ""),
       people: "Funcionários",
       history: "Histórico de importações",
     },
@@ -6848,14 +6908,12 @@ const mtcTabs = () =>
 function mtcTela() {
   if (!mtc.de) Object.assign(mtc, mtcPeriodoPadrao());
   if (!mtc.carregando && (!mtc.dados || Date.now() - mtc.em > 120000) && !mtc.erro) setTimeout(() => mtcCarregar(true), 0);
-  const d = mtc.dados,
-    a = d ? mtcAnalise() : null,
-    novas = a ? a.r.added.length : 0;
+  const d = mtc.dados;
   const top =
     toolbar(
-      "Importar marcações",
-      "Batidas do moviTec: selfie e localização obrigatórias, com a hora do servidor.",
-      (d ? btn("mtcCsv", "Exportar", "download", "desktop") : "") +
+      "Batidas do moviTec",
+      "Entram no ponto sozinhas, na hora em que o técnico bate, com selfie e localização.",
+      (d ? btn("mtcCsv", "Baixar planilha", "download", "desktop") : "") +
         (d && !somenteLeitura ? btn("mtcVincular", "Vincular técnicos", "link-2") : "") +
         btn("mtcAtualizar", mtc.carregando ? "Atualizando…" : "Atualizar", "refresh-cw"),
     ) + mtcTabs();
@@ -6867,21 +6925,24 @@ function mtcTela() {
       card(empty("Não foi possível consultar o moviTec", esc(mtc.erro), btn("mtcAtualizar", "Tentar de novo", "refresh-cw", "primary")))
     );
   if (!d) return top + periodo + card(empty("Carregando as batidas do moviTec…", "Selfies e localizações ficam no MoviOne e só abrem quando você pede."));
-  const r = a.r,
-    semTec = new Set(a.semVinculo.map((it) => it.mt?.tecnico_id)),
-    offline = r.original.filter((x) => get(d.batidas, x.mt)?.offline).length;
+  const conta = (k) => mtcItens(mtcFiltros[k][1]).length,
+    semVinculo = mtcItens((it) => it.motivo === "vinculo" && !mtcOutra(it.b.tecnico_id)),
+    semTec = new Set(semVinculo.map((it) => it.b.tecnico_id)),
+    offline = conta("offline");
   const tecs = d.tecnicos.filter(
     (t) => t.ativo || mtcLinks()["movitec:" + t.id] || d.batidas.some((b) => b.tecnico_id === t.id),
   );
   return (
     top +
     periodo +
-    `<div class="metrics">${metric("Novas", novas, "clock-plus", "green")}${metric("Já importadas", a.importadas.length, "circle-check")}${metric("Repetidas", r.skipped, "files", "purple")}${metric("Com erro", a.erros.length, "circle-alert", "orange")}</div>` +
+    `<div class="metrics">${metric("No ponto", conta("dentro"), "circle-check", "green")}${metric("Entrando", conta("entra"), "clock-plus")}${metric("Para conferir", conta("conferir"), "circle-alert", "orange")}${metric("Sem internet", offline, "smartphone", "purple")}</div>` +
+    mtcAtraso() +
     (semTec.size
-      ? `<div class="reviewNote">${note(`${semTec.size === 1 ? "1 técnico está" : `${semTec.size} técnicos estão`} sem funcionário vinculado nesta empresa. ${a.semVinculo.length === 1 ? "1 batida fica" : `${a.semVinculo.length} batidas ficam`} de fora até o vínculo.`, true)}${somenteLeitura ? "" : c.people.length ? btn("mtcVincular", "Vincular técnicos", "link-2") : btn("go:people", "Cadastrar funcionários", "users")}</div>`
+      ? `<div class="reviewNote">${note(`${semTec.size === 1 ? "1 técnico está" : `${semTec.size} técnicos estão`} sem funcionário vinculado. ${semVinculo.length === 1 ? "1 batida fica" : `${semVinculo.length} batidas ficam`} de fora até o vínculo.`, true)}${somenteLeitura ? "" : c.people.length ? btn("mtcVincular", "Vincular técnicos", "link-2") : btn("go:people", "Cadastrar funcionários", "users")}</div>`
       : "") +
+    mtcParadas(() => true) +
     (offline
-      ? `<div class="mb">${note(`${offline === 1 ? "1 batida nova foi feita" : `${offline} batidas novas foram feitas`} sem internet: a hora é a do celular, corrigida pela diferença do relógio quando a batida chegou ao servidor. ${offline === 1 ? "Ela aparece" : "Elas aparecem"} com a marca "Sem internet".`)}</div>`
+      ? `<div class="mb">${note(`${offline === 1 ? "1 batida foi feita" : `${offline} batidas foram feitas`} sem internet: vale a hora do celular, corrigida pelo servidor quando a batida chegou.`)}</div>`
       : "") +
     card(
       strip(
@@ -6890,18 +6951,18 @@ function mtcTela() {
       ) +
         (tecs.length
           ? table(
-              ["Técnico", "Funcionário no NexoPonto", "Batidas no período", "Novas", "Situação"],
+              ["Técnico", "Funcionário no NexoPonto", "Batidas no período", "No ponto", "Situação"],
               tecs
                 .map((t) => {
                   const pessoa = mtcPessoa(t.id),
-                    total = d.batidas.filter((b) => b.tecnico_id === t.id).length,
-                    nv = r.original.filter((x) => get(d.batidas, x.mt)?.tecnico_id === t.id).length;
+                    outra = mtcOutra(t.id),
+                    dele = mtcItens((it) => it.b.tecnico_id === t.id);
                   return tr([
                     esc(t.nome) + (t.ativo ? "" : " <small>(inativo)</small>"),
-                    pessoa ? esc(pessoa.code + " · " + pessoa.name) : '<span class="ghost">Sem vínculo</span>',
-                    total,
-                    nv,
-                    pessoa ? badge("Vinculado", "green") : badge("Sem vínculo", "orange"),
+                    pessoa ? esc(pessoa.code + " · " + pessoa.name) : `<span class="ghost">${outra ? "Em outra empresa" : "Sem vínculo"}</span>`,
+                    dele.length,
+                    dele.filter((it) => it.estado === "dentro").length,
+                    pessoa ? badge("Vinculado", "green") : outra ? badge(outra.name) : badge("Sem vínculo", "orange"),
                   ]);
                 })
                 .join(""),
@@ -6912,52 +6973,53 @@ function mtcTela() {
       strip(
         "Batidas do período",
         `<select id="mtcFiltro" aria-label="Filtrar batidas">${opts(
-          [
-            { id: "", name: "Todas as batidas" },
-            { id: "new", name: "Novas" },
-            { id: "done", name: "Já importadas" },
-            { id: "duplicate", name: "Repetidas" },
-            { id: "error", name: "Com erro" },
-            { id: "link", name: "Sem vínculo" },
-          ],
+          [{ id: "", name: "Todas as batidas" }, ...Object.entries(mtcFiltros).map(([k, [nome]]) => ({ id: k, name: nome }))],
           mtc.filtro,
         )}</select><select id="mtcTec" aria-label="Técnico">${opts(
           [{ id: "", name: "Todos os técnicos" }, ...tecs.map((t) => ({ id: String(t.id), name: t.nome }))],
           mtc.tec,
-        )}</select>` + (novas && !somenteLeitura ? btn("mtcImportar", "Importar " + novas + (novas === 1 ? " nova" : " novas"), "check", "primary") : ""),
-      ) + `<div id="mtcTabela">${mtcTabela(a)}</div>`,
+        )}</select>`,
+      ) + `<div id="mtcTabela">${mtcTabela()}</div>`,
     )}</div>` +
-    '<p class="mt">A batida do moviTec não muda: ajustes, abonos e banco de horas são feitos na planilha, como nas outras marcações. Ao importar, cada batida vira uma marcação original com o número dela, e a selfie e o local aparecem em Tratar ponto.</p>'
+    '<p class="mt">A batida do moviTec não muda: ajustes, abonos e banco de horas são feitos na planilha. Num dia que o escritório já ajustou, só entra o horário que vem depois dos outros. O que não couber deixa o dia em Pendências para alguém conferir. A selfie e o local aparecem também em Tratar ponto.</p>'
   );
 }
-function mtcSituacao(a, b) {
-  if (a.importadas.includes(b)) return { id: "done", html: badge("Importada", "blue") };
-  const it = a.porId.get(b.id);
-  if (!it) return { id: "error", html: badge("Não lida", "red") };
-  if (it.state === "new") return { id: "new", html: it.conflictMinute ? badge("Conferir dia", "orange") : badge("Nova", "green") };
-  if (it.state === "duplicate") return { id: "duplicate", html: badge("Repetida") };
-  if (it.msg === SEM_VINCULO) return { id: "link", html: badge("Sem vínculo", "orange") };
-  return { id: "error", html: badge(it.msg || "Erro", "red") };
+// Técnico que é funcionário de outra empresa do ponto: as batidas dele entram lá.
+const mtcOutra = (tecId) => db.companies.find((x) => x !== c && x.movitecLinks?.["movitec:" + tecId]),
+  mtcDia = ({ row }) => c.entries[row.person + "_" + row.d],
+  mtcConferir = (it) => it.parada || (it.estado === "dentro" && !!mtcDia(it)?.newMarks && !mtcDia(it).times.includes(it.row.t)),
+  mtcFiltros = {
+    dentro: ["No ponto", (it) => it.estado === "dentro"],
+    entra: ["Entrando", (it) => it.estado === "entra"],
+    conferir: ["Para conferir", mtcConferir],
+    fora: ["Fora do ponto", (it) => it.estado === "fora"],
+    offline: ["Sem internet", (it) => it.b.offline],
+  };
+// [texto, cor] de cada batida.
+function mtcSituacao(it) {
+  if (it.estado === "entra") return ["Entrando", "blue"];
+  if (it.estado === "fora") {
+    const outra = it.motivo === "vinculo" && mtcOutra(it.b.tecnico_id);
+    return outra ? [outra.name] : [FORA[it.motivo], it.motivo === "antes" ? "" : "orange"];
+  }
+  if (mtcConferir(it)) return ["Conferir o dia", "orange"];
+  return mtcDia(it)?.times.includes(it.row.t) ? ["No ponto", "green"] : ["Tirada no ajuste"];
 }
-function mtcLista(a) {
-  const tecs = new Map(mtc.dados.tecnicos.map((t) => [t.id, t]));
-  return mtc.dados.batidas
-    .filter((b) => !mtc.tec || String(b.tecnico_id) === mtc.tec)
-    .map((b) => ({ b, t: tecs.get(b.tecnico_id), s: mtcSituacao(a, b) }))
-    .filter((x) => !mtc.filtro || x.s.id === mtc.filtro)
-    .sort((x, y) => (y.b.data + y.b.hora).localeCompare(x.b.data + x.b.hora));
-}
-function mtcTabela(a) {
-  const lista = mtcLista(a);
+function mtcTabela() {
+  const tecs = new Map(mtc.dados.tecnicos.map((t) => [t.id, t])),
+    quer = mtcFiltros[mtc.filtro]?.[1] || (() => true),
+    lista = mtcItens((it) => (!mtc.tec || String(it.b.tecnico_id) === mtc.tec) && quer(it)).reverse();
   if (!lista.length) return empty("Sem batidas neste filtro", "Escolha outro filtro ou outro período.");
   if (mtc.offset >= lista.length) mtc.offset = 0;
   return (
     table(
-      ["Técnico", "Data", "Horário", "Local", "Selfie", "Hora de", "Resultado"],
+      ["Técnico", "Data", "Horário", "Local", "Selfie", "Hora de", "Situação"],
       lista
         .slice(mtc.offset, mtc.offset + 40)
-        .map(({ b, t, s }) => {
-          const pessoa = mtcPessoa(b.tecnico_id);
+        .map((it) => {
+          const { b, row } = it,
+            pessoa = mtcPessoa(b.tecnico_id),
+            t = tecs.get(b.tecnico_id);
           return tr([
             esc(t?.nome || "Técnico " + b.tecnico_id) + (pessoa ? `<br><small>${esc(pessoa.code + " · " + pessoa.name)}</small>` : ""),
             fmt(b.data),
@@ -6965,7 +7027,8 @@ function mtcTabela(a) {
             esc(mtcMetros(b.precisao)) + " " + btn("mtcMapa:" + b.id, "Mapa", "map-pin", "link small"),
             btn("mtcVer:" + b.id, "Ver", "camera", "link small"),
             b.hora_origem === "servidor" ? "Servidor" : badge("Sem internet", "orange"),
-            s.html,
+            badge(...mtcSituacao(it)) +
+              (!it.parada && mtcConferir(it) && !somenteLeitura ? " " + btn("resolve:" + row.person + ":" + row.d, "Abrir", "", "link small") : ""),
           ]);
         })
         .join(""),
@@ -7015,7 +7078,7 @@ async function mtcVer(id) {
   if (box && modal.open) box.innerHTML = mtcVerCorpo(id);
 }
 // Tratar ponto: as selfies das batidas do moviTec daquele dia, ao lado dos originais.
-function mtcDia(d) {
+function mtcSelfies(d) {
   const ids = c.original.filter((a) => a.person === p.id && a.d === d && a.mt).map((a) => a.mt);
   const corpo = $("#modal .body");
   if (!ids.length || !corpo) return;
@@ -7074,7 +7137,7 @@ function mtcVincular() {
     note(
       "Escolha o funcionário do NexoPonto de cada técnico. O vínculo fica gravado em " +
         esc(c.name) +
-        " e vale para as próximas importações. Sugestões pelo nome vêm marcadas; confira antes de salvar.",
+        ", e as batidas que esperavam por ele entram sozinhas em seguida. Sugestões pelo nome vêm marcadas; confira antes de salvar.",
     ) +
       tecs
         .map((t, i) => {
@@ -7114,79 +7177,45 @@ function mtcVincular() {
     "Salvar vínculos",
   );
 }
-async function mtcGravar(r) {
-  const batch = commitClock(c, r, ["moviTec"], "moviTec · selfie e localização");
-  m = r.to.slice(0, 7);
-  p = get(c.people, r.original.find((x) => x.d === r.to)?.person) || p;
-  mtc.filtro = "";
-  mtc.offset = 0;
-  await save(`Lote importado · ${batch.count} batida(s) do moviTec`);
-}
-// Tudo certo: importa num clique. Com batida errada, sem vínculo ou feita sem internet, mostra antes de gravar.
-function mtcImportar() {
+// Reserva para quando a entrada automática falha: a linha é a mesma que o servidor faria, então não há
+// problema se ele também tentar.
+async function mtcTrazer() {
   const a = mtcAnalise();
-  ensure(a && a.r.added.length, "Não há batidas novas para importar.");
-  const r = a.r,
-    offline = r.original.filter((x) => get(mtc.dados.batidas, x.mt)?.offline).length;
-  if (!a.erros.length && !a.semVinculo.length && !offline && !c.demo) return mtcGravar(r);
-  return dialog(
-    "Importar batidas do moviTec",
-    `<h3>${esc(c.name)} · ${r.employees} funcionário(s)</h3><p>${fmt(r.from)} a ${fmt(r.to)} · moviTec (selfie e localização)</p>` +
-      note(
-        `${r.added.length} batida(s) entram como marcações originais. Ficam de fora: ${r.skipped} repetida(s), ${a.erros.length} com erro e ${a.semVinculo.length} sem funcionário vinculado.`,
-      ) +
-      (offline ? note(`${offline} batida(s) foram feitas sem internet e usam a hora do celular corrigida pelo servidor.`, true) : "") +
-      (a.erros.length ? check("Revisei as batidas com erro e quero importar só as válidas.", "partial", false) : "") +
-      (c.demo ? note("Você está na empresa de demonstração. Use somente dados fictícios.", true) : ""),
-    async (f) => {
-      ensure(!a.erros.length || f.partial, "Confirme que revisou as batidas com erro.");
-      const atual = mtcAnalise();
-      ensure(
-        atual &&
-          atual.r.added.length === r.added.length &&
-          atual.r.added.every((x, i) => x.mt === r.added[i].mt),
-        "As batidas mudaram enquanto a janela estava aberta. Confira de novo.",
-      );
-      await mtcGravar(atual.r);
-    },
-    "Importar batidas",
-  );
+  ensure(a?.original.length, "Nenhuma batida esperando.");
+  Object.assign(c.entries, a.changes);
+  c.original = c.original.concat(a.original);
+  await save(textoBatidas(a));
 }
 function mtcCsv() {
-  const a = mtcAnalise();
-  ensure(a, "Aguarde as batidas do moviTec carregarem.");
+  ensure(mtc.dados, "Aguarde as batidas do moviTec carregarem.");
   const tecs = new Map(mtc.dados.tecnicos.map((t) => [t.id, t]));
-  const nomes = { new: "Nova", done: "Importada", duplicate: "Repetida", link: "Sem vínculo" };
   return csv("moviTec-" + mtc.de + "-a-" + mtc.ate, [
     ["Técnico", "Matrícula", "Funcionário", "Data", "Hora", "Latitude", "Longitude", "Precisão (m)", "Hora de", "Diferença do relógio do celular (s)", "Situação", "Batida"],
-    ...[...mtc.dados.batidas]
-      .sort((x, y) => (x.data + x.hora).localeCompare(y.data + y.hora))
-      .map((b) => {
-        const pessoa = mtcPessoa(b.tecnico_id),
-          s = mtcSituacao(a, b),
-          it = a.porId.get(b.id);
-        return [
-          tecs.get(b.tecnico_id)?.nome || b.tecnico_id,
-          pessoa?.code,
-          pessoa?.name,
-          fmt(b.data),
-          b.hora,
-          b.lat,
-          b.lng,
-          b.precisao,
-          b.hora_origem === "servidor" ? "Servidor" : "Celular (sem internet)",
-          b.hora_origem === "servidor" ? "" : b.relogio_dif_s,
-          nomes[s.id] || it?.msg || "Erro",
-          b.id,
-        ];
-      }),
+    ...mtcItens(() => true).map((it) => {
+      const { b } = it,
+        pessoa = mtcPessoa(b.tecnico_id);
+      return [
+        tecs.get(b.tecnico_id)?.nome || b.tecnico_id,
+        pessoa?.code,
+        pessoa?.name,
+        fmt(b.data),
+        b.hora,
+        b.lat,
+        b.lng,
+        b.precisao,
+        b.hora_origem === "servidor" ? "Servidor" : "Celular (sem internet)",
+        b.hora_origem === "servidor" ? "" : b.relogio_dif_s,
+        mtcSituacao(it)[0],
+        b.id,
+      ];
+    }),
   ]);
 }
 async function mtcAction(a, b, k) {
   switch (a) {
     case "mtcAtualizar":
       mtc.erro = "";
-      return mtcCarregar();
+      return Promise.all([mtcCarregar(), recarregar()]);
     case "mtcPeriodo":
       return dialog(
         "Período das batidas do moviTec",
@@ -7209,13 +7238,13 @@ async function mtcAction(a, b, k) {
       return mtcCarregar();
     case "mtcVincular":
       return mtcVincular();
-    case "mtcImportar":
-      return mtcImportar();
+    case "mtcTrazer":
+      return mtcTrazer();
     case "mtcCsv":
       return mtcCsv();
     case "mtcPagina":
       mtc.offset = Math.max(0, mtc.offset + Number(b));
-      $("#mtcTabela").innerHTML = mtcTabela(mtcAnalise());
+      $("#mtcTabela").innerHTML = mtcTabela();
       $("#mtcTabela").scrollIntoView();
       return;
     case "mtcVer":
@@ -7239,9 +7268,9 @@ document.addEventListener("change", (e) => {
   mtc.filtro = $("#mtcFiltro").value;
   mtc.tec = $("#mtcTec").value;
   mtc.offset = 0;
-  $("#mtcTabela").innerHTML = mtcTabela(mtcAnalise());
+  $("#mtcTabela").innerHTML = mtcTabela();
 });
-// Ao abrir: conta as batidas novas e os cadastros para acertar; depois confere de 10 em 10 minutos.
+// Ao abrir: vê se alguma batida ficou de fora e os cadastros para acertar; depois confere de 10 em 10 minutos.
 function mtcIniciar() {
   mtcCarregar(true);
   tecCarregar();
@@ -7253,7 +7282,7 @@ function mtcIniciar() {
 }
 
 // ---- Funcionário × técnico: um cadastro só para o ponto, o contato e o acesso ao moviTec ----
-// Telefone, login e acesso são os de Técnicos, no MoviOne. O vínculo é o mesmo da importação das batidas.
+// Telefone, login e acesso são os de Técnicos, no MoviOne. O vínculo é o mesmo que leva as batidas ao ponto.
 // Técnico novo já chega aqui cadastrado pelo banco (infra/ponto-cadastro.sql), que também leva o telefone
 // de um lado para o outro e bloqueia o moviTec depois da rescisão.
 const tec = { dados: null, em: 0, pedido: 0 };

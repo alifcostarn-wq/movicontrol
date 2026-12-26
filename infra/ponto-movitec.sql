@@ -239,7 +239,7 @@ grant execute on function public.ponto_bater(uuid, double precision, double prec
 -- Consultas do ponto do moviTec.
 -- ponto_minhas_batidas: o técnico vê as próprias batidas (até 62 dias).
 -- ponto_movitec_batidas: o NexoPonto busca as batidas de um período (até 124 dias)
---   e a lista de técnicos, para conferir e importar.
+--   e a lista de técnicos. As batidas entram no ponto sozinhas (ponto-integracao.sql [8]).
 -- ponto_movitec_detalhes: selfie e local de até 60 batidas, para quem vê o ponto.
 create or replace function public.ponto_minhas_batidas(p_dias integer default 7)
 returns table (id uuid, em timestamptz, data text, hora text, offline boolean, hora_origem text,

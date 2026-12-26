@@ -1,7 +1,8 @@
 -- NexoPonto ligado ao resto do MoviOne: técnicos, OS, moviTec ("Meu ponto"), avisos e financeiro.
 -- Depende de ponto.sql, do ponto por selfie (ponto_batidas, ponto_permitido, ponto_tecnico_id) e de
 -- ponto-partes.sql. Mesma regra de lá: tabelas fechadas, tudo passa pelas funções.
--- Aplicado em produção como movione_ponto_integracao_1 a _7 (cada bloco "-- [n]" é uma migração).
+-- Aplicado em produção como movione_ponto_integracao_1 a _7 (cada bloco "-- [n]" é uma migração). O bloco [8],
+-- com o que ele mudou nos outros, entrou depois, como movione_ponto_direto_1 a _4.
 
 -- [1] vínculo funcionário × técnico -------------------------------------------------------------
 -- O vínculo mora no cadastro da empresa: movitecLinks["movitec:<id do técnico>"] = { id: <funcionário>, label }.
@@ -84,17 +85,11 @@ begin
       from public.ponto_empresas e
       where e.removida_em is null and (v_servico or public.ponto_nivel(e.id) is not null)), '[]'::json),
     'batidas', coalesce((
-      with marcadas as (
-        select o ->> 'mt' as mt
-        from public.ponto_partes p, json_array_elements(case when json_typeof(p.dados) = 'array' then p.dados end) o
-        where p.chave like 'orig:%' and substr(p.chave, 6) >= to_char(p_de - 1, 'YYYY-MM-DD') and o ->> 'mt' is not null)
       select json_agg(json_build_object('id', b.id, 'tecnico_id', b.tecnico_id,
         'data', to_char(b.em at time zone 'America/Fortaleza', 'YYYY-MM-DD'),
-        'hora', to_char(b.em at time zone 'America/Fortaleza', 'HH24:MI:SS')) order by b.em)
-      from public.ponto_batidas b
-      where b.em >= p_de::timestamp at time zone 'America/Fortaleza'
-        and not exists (select 1 from marcadas m where m.mt = b.id::text)
-        and (v_servico or b.tecnico_id in (select t.id from public.campo_tecnicos t where public.ponto_ve_tecnico(t.id)))), '[]'::json));
+        'hora', to_char(b.em at time zone 'America/Fortaleza', 'HH24:MI:SS'), 'offline', b.offline) order by b.em)
+      from public.ponto_batidas_fora(p_de) b
+      where v_servico or b.tecnico_id in (select t.id from public.campo_tecnicos t where public.ponto_ve_tecnico(t.id))), '[]'::json));
 end;
 $$;
 
@@ -171,6 +166,11 @@ begin
       'movements', coalesce((select jsonb_agg(x) from jsonb_array_elements(c.d -> 'movements') x where x ->> 'person' = v.pessoa), '[]'::jsonb),
       'entries', coalesce((select json_object_agg(v.pessoa || '_' || substr(p.chave, 5), p.dados -> v.pessoa) from public.ponto_partes p
         where p.empresa = v.empresa and p.chave like 'dia:%' and p.dados -> v.pessoa is not null), '{}'::json),
+      -- batidas que já estão no ponto, dos dias que o moviTec mostra: as outras ainda estão a caminho
+      'mt', coalesce((select json_agg(o ->> 'mt')
+        from public.ponto_partes p, json_array_elements(case when json_typeof(p.dados) = 'array' then p.dados end) o
+        where p.empresa = v.empresa and p.chave like 'orig:%' and substr(p.chave, 6) >= to_char(current_date - 65, 'YYYY-MM-DD')
+          and o ->> 'person' = v.pessoa and o ->> 'mt' is not null), '[]'::json),
       'closed', coalesce((select json_object_agg(substr(p.chave, 9), json_build_object('at', p.dados ->> 'at', 'settings', p.dados -> 'settings',
           'nacionais', p.dados -> 'nacionais', 'shifts', p.dados -> 'shifts', 'scales', p.dados -> 'scales',
           'people', coalesce((select json_agg(x) from json_array_elements(p.dados -> 'people') x where x ->> 'id' = v.pessoa), '[]'::json)))
@@ -304,8 +304,7 @@ begin
     'resumo', jsonb_build_object('ativo', coalesce((r ->> 'ativo')::boolean, false), 'hora', coalesce(r ->> 'hora', '08:00'),
       'dias', case when jsonb_typeof(r -> 'dias') = 'array' then r -> 'dias' else '[1,2,3,4,5,6]'::jsonb end, 'destinos', coalesce(r -> 'destinos', '[]'::jsonb)),
     'lembrete', jsonb_build_object('ativo', coalesce((l ->> 'ativo')::boolean, false), 'minutos', least(greatest(coalesce((l ->> 'minutos')::integer, 30), 10), 180),
-      'whatsapp', coalesce((l ->> 'whatsapp')::boolean, false)),
-    'importar', coalesce((p_dados ->> 'importar')::boolean, false))
+      'whatsapp', coalesce((l ->> 'whatsapp')::boolean, false)))
   where g.id = 1;
 end;
 $$;
@@ -426,7 +425,7 @@ begin
         'data', to_char(b.em at time zone 'America/Fortaleza', 'YYYY-MM-DD'),
         'hora', to_char(b.em at time zone 'America/Fortaleza', 'HH24:MI:SS'),
         'em', b.em, 'lat', b.lat, 'lng', b.lng, 'precisao', b.precisao,
-        'offline', b.offline, 'hora_origem', b.hora_origem, 'relogio_dif_s', b.relogio_dif_s
+        'offline', b.offline, 'hora_origem', b.hora_origem, 'relogio_dif_s', b.relogio_dif_s, 'recebido_em', b.recebido_em
       ) order by b.em)
       from public.ponto_batidas b
       where b.em >= (p_de::timestamp at time zone 'America/Fortaleza')
@@ -477,12 +476,12 @@ alter policy ponto_selfie_ver on storage.objects using (
 
 -- [7] quando avisar -------------------------------------------------------------------------------
 -- O pulso (pg_cron, de 5 em 5 minutos) decide aqui, no banco, se há algo para fazer agora. Só então chama
--- a API, que monta o texto e envia. Com tudo desligado, nenhuma chamada sai daqui.
+-- a API, que monta o texto e envia. Com tudo desligado e nenhuma batida por entrar, nenhuma chamada sai daqui.
 alter table public.ponto_config add column if not exists resumo_dia date;
-alter table public.ponto_config add column if not exists importado_dia date;
 alter table public.ponto_config add column if not exists chamado_em timestamptz;
+alter table public.ponto_config add column if not exists entrada_em timestamptz;
 comment on column public.ponto_config.resumo_dia is 'Último dia em que a API terminou o resumo (ou viu que não havia o que mandar).';
-comment on column public.ponto_config.importado_dia is 'Último dia em que a API terminou a importação automática das batidas.';
+comment on column public.ponto_config.entrada_em is 'Até quando a API já olhou as batidas do moviTec que faltavam entrar no ponto ([8]).';
 
 create or replace function public.ponto_pulso_tarefas(p_agora timestamp default (now() at time zone 'America/Fortaleza'))
 returns text[] language plpgsql stable security definer set search_path = '' as $$
@@ -497,9 +496,12 @@ begin
   select * into g from public.ponto_config where id = 1;
   if not found then return v_tarefas; end if;
 
-  -- importação automática: uma vez por dia, de madrugada
-  if (g.dados ->> 'importar')::boolean is true and g.importado_dia is distinct from v_dia and v_minuto between 180 and 420 then
-    v_tarefas := v_tarefas || 'importar'::text;
+  -- batida que ainda não entrou no ponto: a chamada da hora falhou, ou algo mudou e agora ela pode caber.
+  -- A que ficou de fora por mês fechado ou falta de vínculo não é tentada de novo enquanto nada mudar.
+  if exists (select 1 from public.ponto_batidas_fora(v_dia - 93) f
+    where g.entrada_em is null or f.recebido_em > g.entrada_em - interval '2 minutes'
+      or exists (select 1 from public.ponto_empresas e where e.alterado_em > g.entrada_em)) then
+    v_tarefas := v_tarefas || 'batidas'::text;
   end if;
 
   -- resumo: uma vez por dia, da hora marcada até 4 horas depois
@@ -534,22 +536,113 @@ create or replace function public.ponto_pulso()
 returns void language plpgsql volatile security definer set search_path = '' as $$
 declare
   v_tarefas text[] := public.ponto_pulso_tarefas();
-  v_token text;
 begin
   if cardinality(v_tarefas) = 0 then return; end if;
-  -- mesmo token do pulso das campanhas do MoviTalk
-  select m.token into v_token from public.atend_whatsapp_monitor m where m.id = 1;
-  if v_token is null or length(v_token) < 32 then return; end if;
-  update public.ponto_config set chamado_em = now() where id = 1;
-  perform net.http_post(
-    url := 'https://movicontrol.vercel.app/api/atendimento',
-    body := jsonb_build_object('acao', 'ponto.rodar', 'tarefas', to_jsonb(v_tarefas)),
-    headers := jsonb_build_object('Content-Type', 'application/json', 'x-monitor-token', v_token),
-    timeout_milliseconds := 55000
-  );
+  if public.ponto_chamar(v_tarefas) then
+    update public.ponto_config set chamado_em = now() where id = 1;
+  end if;
 end;
 $$;
 revoke execute on function public.ponto_pulso_tarefas(timestamp), public.ponto_pulso() from public, anon, authenticated;
 grant execute on function public.ponto_pulso_tarefas(timestamp), public.ponto_pulso() to service_role;
 
 select cron.schedule('ponto-avisos', '*/5 * * * *', 'select public.ponto_pulso();');
+
+-- [8] a batida do moviTec vai direto para o ponto ---------------------------------------------------
+-- O técnico bate, o gatilho chama a API e ela põe a batida no dia dele (tarefa "batidas" de api/_ponto.js), em
+-- segundos e sem ninguém clicar. A regra do que entra é a mesma da tela (ponto-nucleo.js), por isso não fica
+-- aqui. Se a chamada falhar, o pulso de [7] tenta de novo em até 5 minutos.
+
+-- As batidas que ainda não estão no ponto de nenhuma empresa. Sem security definer de propósito: só funciona
+-- dentro das funções do ponto, porque direto pela API ninguém lê as tabelas.
+create or replace function public.ponto_batidas_fora(p_de date)
+returns setof public.ponto_batidas language sql stable set search_path = '' as $$
+  with dentro as (
+    select o ->> 'mt' as mt
+    from public.ponto_partes p
+    join public.ponto_empresas e on e.id = p.empresa and e.removida_em is null
+    cross join lateral json_array_elements(case when json_typeof(p.dados) = 'array' then p.dados end) o
+    where p.chave like 'orig:%' and substr(p.chave, 6) >= to_char(p_de - 1, 'YYYY-MM-DD') and o ->> 'mt' is not null)
+  select b.* from public.ponto_batidas b
+  where b.em >= p_de::timestamp at time zone 'America/Fortaleza'
+    and not exists (select 1 from dentro d where d.mt = b.id::text);
+$$;
+
+-- O que a API lê para pôr as batidas no ponto: as que faltam, dos últimos 3 meses, e de cada empresa só o
+-- cadastro e os dias em volta delas (a saída de madrugada é do dia anterior).
+create or replace function public.ponto_entrada()
+returns json language plpgsql stable security definer set search_path = '' as $$
+begin
+  if coalesce((select auth.role()), '') <> 'service_role' then
+    raise exception 'Só o MoviOne usa esta função.' using errcode = '42501';
+  end if;
+  return (
+    with fora as materialized (
+      select b.*, b.em at time zone 'America/Fortaleza' as aqui
+      from public.ponto_batidas_fora((now() at time zone 'America/Fortaleza')::date - 93) b),
+    dias as (select distinct to_char(f.aqui - make_interval(days => n), 'YYYY-MM-DD') as d from fora f, generate_series(0, 1) n),
+    chaves as (
+      select 'dia:' || d as chave from dias union select 'orig:' || d from dias
+      union select 'fechado:' || left(d, 7) from dias union select 'cadastro' from dias)
+    select json_build_object('agora', now(),
+      'batidas', coalesce((
+        select json_agg(json_build_object('id', f.id, 'tecnico_id', f.tecnico_id, 'data', to_char(f.aqui, 'YYYY-MM-DD'),
+          'hora', to_char(f.aqui, 'HH24:MI:SS'), 'offline', f.offline) order by f.em) from fora f), '[]'::json),
+      'empresas', coalesce((
+        select json_agg(json_build_object('id', e.id, 'nome', e.nome, 'versao', e.versao, 'partes', x.partes) order by e.criada_em, e.id)
+        from public.ponto_empresas e
+        join lateral (select json_object_agg(p.chave, p.dados) as partes from public.ponto_partes p
+          where p.empresa = e.id and p.dados is not null and p.chave in (select k.chave from chaves k)) x on x.partes is not null
+        where e.removida_em is null), '[]'::json)));
+end;
+$$;
+
+-- Chama a API do ponto. O pedido só sai quando a gravação termina. Sem security definer, pelo mesmo motivo.
+create or replace function public.ponto_chamar(p_tarefas text[])
+returns boolean language plpgsql volatile set search_path = '' as $$
+declare
+  v_token text;
+begin
+  -- mesmo token do pulso das campanhas do MoviTalk
+  select m.token into v_token from public.atend_whatsapp_monitor m where m.id = 1;
+  if v_token is null or length(v_token) < 32 then return false; end if;
+  perform net.http_post(
+    url := 'https://movicontrol.vercel.app/api/atendimento',
+    body := jsonb_build_object('acao', 'ponto.rodar', 'tarefas', to_jsonb(p_tarefas)),
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-monitor-token', v_token),
+    timeout_milliseconds := 55000
+  );
+  return true;
+end;
+$$;
+
+-- Dois momentos: a batida chegou, ou o escritório salvou algo que pode destravar uma batida parada (vínculo,
+-- início da contagem, mês reaberto, volta a uma versão antiga). Uma falha aqui nunca impede a batida nem a gravação.
+create or replace function public.ponto_batidas_entrar() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if tg_table_name = 'ponto_batidas'
+     or exists (select 1 from public.ponto_batidas_fora((now() at time zone 'America/Fortaleza')::date - 93)) then
+    perform public.ponto_chamar(array['batidas']);
+  end if;
+  return null;
+exception when others then
+  raise warning 'NexoPonto: a batida está guardada e entra no próximo pulso: %', sqlerrm;
+  return null;
+end;
+$$;
+create or replace trigger ponto_batida_entrar after insert on public.ponto_batidas
+  for each row execute function public.ponto_batidas_entrar();
+do $$
+begin
+  -- adiado para o fim da gravação, quando as partes da empresa já mudaram. Quem grava sem login é a própria API.
+  if not exists (select 1 from pg_trigger t where t.tgname = 'ponto_empresa_destravar' and t.tgrelid = 'public.ponto_empresas'::regclass) then
+    create constraint trigger ponto_empresa_destravar after insert or update of versao on public.ponto_empresas
+      deferrable initially deferred for each row when (new.alterado_por is not null)
+      execute function public.ponto_batidas_entrar();
+  end if;
+end;
+$$;
+revoke execute on function public.ponto_batidas_fora(date), public.ponto_entrada(), public.ponto_chamar(text[]), public.ponto_batidas_entrar()
+from public, anon, authenticated;
+grant execute on function public.ponto_batidas_fora(date), public.ponto_entrada(), public.ponto_chamar(text[]) to service_role;

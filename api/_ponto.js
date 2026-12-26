@@ -1,10 +1,13 @@
 // ============================================================================
-// NEXOPONTO NO SERVIDOR — resumo do dia, lembretes e importação automática
+// NEXOPONTO NO SERVIDOR — batidas do moviTec, resumo do dia e lembretes
 // ----------------------------------------------------------------------------
-// Quem chama é o agendador do banco (ponto_pulso, em infra/ponto-integracao.sql
-// [7]), pela rota ponto.rodar de api/atendimento.js. A conta da hora certa fica
-// no SQL: sem nada para fazer, nem chama, para não gastar CPU da Vercel.
-// Tudo nasce desligado e é ligado em NexoPonto › Configurações › Avisos.
+// Quem chama é o banco, pela rota ponto.rodar de api/atendimento.js:
+//   batidas            na hora em que o técnico bate (infra/ponto-integracao.sql [8]).
+//                      Sempre ligada: a batida vai direto para o ponto.
+//   resumo e lembrete  pelo pulso de 5 em 5 minutos (ponto_pulso, em [7]). Nascem
+//                      desligados e são ligados em NexoPonto › Configurações › Avisos.
+// A conta da hora certa fica no SQL: sem nada para fazer, nem chama, para não
+// gastar CPU da Vercel.
 //
 // O cálculo é o mesmo da tela (/ponto-nucleo.js) e o envio é o do MoviTalk:
 // `a` traz as funções de atendimento.js (sb, waEnviar…).
@@ -14,7 +17,7 @@ import N from '../ponto-nucleo.js';
 import wp from './_webpush.js';
 
 const FUSO = 'America/Fortaleza';
-const DIAS_IMPORTAR = 35;            // alcança a batida que subiu atrasada (o moviTec aceita até 7 dias)
+const TENTATIVAS = 6;                // batidas: quantas vezes refaz quando alguém grava no meio
 const REPETIR_MS = 30 * 60e3;        // aviso que falhou: nova tentativa de meia em meia hora
 const PRAZO_ENVIO_MS = 30e3;         // WhatsApp travado não pode segurar a função até ela ser cortada
 const ehRepetido = err => /\b409\b|23505|duplicate key/i.test(String((err && err.message) || ''));
@@ -30,7 +33,7 @@ function acertarRelogio({ partesNoFuso }) {
   return N.today();
 }
 const lerConfig = async ({ e, sbUm }) => {
-  const g = (await sbUm(e, 'ponto_config?id=eq.1&select=dados,resumo_dia,importado_dia')) || {};
+  const g = (await sbUm(e, 'ponto_config?id=eq.1&select=dados,resumo_dia')) || {};
   return { ...g, resumo: {}, lembrete: {}, ...(g.dados || {}) };
 };
 const marcarConfig = ({ e, sb }, campos) =>
@@ -69,35 +72,34 @@ async function porWhatsApp(a, id, fone, texto) {
   } finally { clearTimeout(relogio); }
 }
 
-// ---- importação automática -------------------------------------------------
-// Entram as batidas dos dias anteriores com a hora do servidor. Ficam para uma pessoa conferir na tela:
-// a feita sem internet, a de técnico sem vínculo e a que o cálculo recusa (dia ajustado, mês fechado…).
-async function importar(a, cfg, hoje) {
+// ---- batidas do moviTec direto no ponto -------------------------------------
+// ponto_entrada traz as batidas que ainda não estão no ponto e só os dias em volta delas. O que entra e como
+// entra é regra do cálculo (lerMovitec). Uma gravação só, tudo ou nada: se alguém salvou no meio (o escritório
+// ou a batida de outro técnico), lê de novo e refaz. entrada_em diz ao pulso até onde já se olhou: a batida que
+// ficou de fora (mês fechado, técnico sem vínculo…) só volta a ser tentada quando algo muda no ponto.
+async function batidas(a, cfg, hoje, ate) {
   const { e, sb } = a;
-  if (!cfg.importar) return { desligado: true };
-  if (cfg.importado_dia === hoje) return { ja_feito: true };
-  const de = N.plus(hoje, -DIAS_IMPORTAR), recente = await lerRecente(a, de);
-  const semInternet = new Set(((await sb(e, `ponto_batidas?offline=is.true&em=gte.${de}&select=id`)) || []).map(b => b.id));
-  const batidas = recente.batidas.filter(b => b.data < hoje && !semInternet.has(b.id));
-  let importadas = 0, conflitos = 0;
-  for (const x of batidas.length ? recente.empresas : []) {
-    const so = N.lerMovitec(N.juntarEmpresa(x.partes), batidas).r.added;
-    if (!so.length) continue;
-    // as marcações originais desses dias: sem elas não dá para saber se o horário já entrou por outro arquivo
-    const dias = [...new Set(batidas.flatMap(b => [b.data, N.plus(b.data, -1)]))].map(d => `"orig:${d}"`).join(',');
-    const orig = (await sb(e, `ponto_partes?empresa=eq.${encodeURIComponent(x.id)}&chave=in.(${encodeURIComponent(dias)})&dados=not.is.null&select=chave,dados`)) || [];
-    const c = N.juntarEmpresa({ ...x.partes, ...Object.fromEntries(orig.map(p => [p.chave, p.dados])) });
-    const antes = N.partirEmpresa(c), { r } = N.lerMovitec(c, batidas);
-    if (!r.added.length) continue;
-    const lote = N.commitClock(c, r, ['moviTec'], 'moviTec · importação automática');
-    const g = await sb(e, 'rpc/ponto_gravar', { method: 'POST', body: { p_origem: 'automatica', p_mudancas: [{
-      empresa: x.id, versao: x.versao, nome: x.nome, partes: N.partesMudadas(antes, N.partirEmpresa(c)),
-      textos: [`Importação automática · ${lote.count === 1 ? '1 batida' : lote.count + ' batidas'} do moviTec`],
-    }] } });
-    if (g && g.ok) importadas += lote.count; else conflitos++;          // alguém gravou no meio: a próxima rodada refaz
+  for (let vez = 1; vez <= TENTATIVAS && Date.now() < ate; vez++) {
+    if (vez > 1) await new Promise(ok => setTimeout(ok, vez * 100 + Math.random() * 400));
+    const r = await sb(e, 'rpc/ponto_entrada', { method: 'POST', body: {} }), mudancas = [];
+    let entraram = 0;
+    for (const x of r.empresas || []) {
+      const c = N.juntarEmpresa(x.partes);
+      if (c.demo) continue;
+      const lidas = N.lerMovitec(c, r.batidas);
+      if (!lidas.original.length) continue;
+      entraram += lidas.original.length;
+      mudancas.push({ empresa: x.id, versao: x.versao, nome: x.nome, textos: N.textoBatidas(lidas),
+        partes: N.partesMudadas(N.partirEmpresa(c), N.partirEmpresa(N.comBatidas(c, r.batidas))) });
+    }
+    if (mudancas.length) {
+      const g = await sb(e, 'rpc/ponto_gravar', { method: 'POST', body: { p_origem: 'automatica', p_mudancas: mudancas } });
+      if (!g || !g.ok) continue;
+    }
+    await marcarConfig(a, { entrada_em: r.agora });
+    return { entraram };
   }
-  if (!conflitos) await marcarConfig(a, { importado_dia: hoje });
-  return { importadas, conflitos };
+  return { entraram: 0, continua: true };                               // o pulso tenta de novo em 5 minutos
 }
 
 // ---- resumo do dia para o escritório ----------------------------------------
@@ -175,10 +177,10 @@ async function lembrar(a, cfg, hoje, ate) {
   return { enviados, falhas };
 }
 
-/* `tarefas` vem do banco: importar, resumo e lembrete. Uma que falha não impede as outras. */
+/* `tarefas` vem do banco: batidas, resumo e lembrete. Uma que falha não impede as outras. */
 export async function rodarPonto(a, tarefas, ate) {
   const hoje = acertarRelogio(a), cfg = await lerConfig(a), feito = {};
-  for (const [nome, fn] of [['importar', importar], ['resumo', resumo], ['lembrete', lembrar]]) {
+  for (const [nome, fn] of [['batidas', batidas], ['resumo', resumo], ['lembrete', lembrar]]) {
     if (!Array.isArray(tarefas) || !tarefas.includes(nome)) continue;
     try { feito[nome] = await fn(a, cfg, hoje, ate); }
     catch (err) {

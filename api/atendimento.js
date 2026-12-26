@@ -10052,9 +10052,9 @@ async function handler(req, res) {
       }
     }
 
-    /* Ponto (NexoPonto): resumo do dia, lembretes e importação das batidas do
-       moviTec. O banco chama só quando há o que fazer (ponto_pulso), e o código
-       do ponto só é carregado nessa hora. */
+    /* Ponto (NexoPonto): a batida do moviTec que entra no ponto, o resumo do dia e
+       os lembretes. O banco chama a cada batida e, para os avisos, só quando há o
+       que mandar (ponto_pulso). O código do ponto só é carregado nessa hora. */
     if (acao === 'ponto.rodar') {
       if (!(await tokenDoMonitorConfere(e, req))) return res.status(401).json({ ok: false });
       const { rodarPonto } = await import('./_ponto.js');

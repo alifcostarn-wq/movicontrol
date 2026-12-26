@@ -653,7 +653,8 @@
           if (ativo===ctx) {ctx.semRede=true; situacao('Confira a conexão',true);}
         } finally { ctx.conferindo=false; }
       }
-      ctx.check = setInterval(conferir,60000);
+      // Rápido para a batida do técnico aparecer logo; com a aba escondida não consulta nada.
+      ctx.check = setInterval(()=>{if (!document.hidden) conferir();},20000);
       document.addEventListener('visibilitychange',()=>{if (!document.hidden) conferir();});
       window.addEventListener('pageshow',e=>{if(e.persisted) location.reload();});
       window.addEventListener('beforeunload',e=>{if(ativo===ctx && (ctx.gravando || ctx.pendente)) {e.preventDefault(); e.returnValue='';}});

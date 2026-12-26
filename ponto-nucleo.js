@@ -5,7 +5,7 @@
 //   nexoponto-base.html  o aplicativo (o ponto.js coloca este arquivo dentro do quadro isolado)
 //   index.html           o selo de pendências no menu do MoviOne
 //   campo.html           "Meu ponto" do técnico
-//   api/_ponto.js        avisos no WhatsApp e importação automática (Node)
+//   api/_ponto.js        a batida do moviTec que entra sozinha e os avisos no WhatsApp (Node)
 // Nada aqui conhece tela, sessão ou banco: recebe os dados da empresa e devolve o resultado.
 // ============================================================================
 (function (raiz) {
@@ -177,9 +177,9 @@
       cfg = source.settings,
       ns = timeline(ts),
       worked = duration(ns),
-      curso =
-        !entry.minuteReview && emCurso(d, ts, h.shift, worked < h.expected),
-      pending = (!!(ts.length % 2) && !curso) || !!entry.minuteReview,
+      conferir = !!(entry.minuteReview || entry.newMarks),
+      curso = !conferir && emCurso(d, ts, h.shift, worked < h.expected),
+      pending = (!!(ts.length % 2) && !curso) || conferir,
       future = d >= today() && !ts.length,
       off = !historical || !active(historical, d);
     const planned = h.shift ? timeline(h.shift.times) : [],
@@ -241,7 +241,7 @@
                           : "Regular";
     if (p.provisional && !pending)
       status = ts.length ? "Sem escala" : "Sem registro";
-    if (entry.minuteReview) status = "Conferir batidas";
+    if (conferir) status = "Conferir batidas";
     const rate = h.holiday
       ? cfg.holiday
       : week(d) === 0
@@ -658,7 +658,8 @@
       excluded = 0;
     for (const a of c.original) {
       const sig = [a.person, a.civil || a.d, a.t].join("|");
-      known.set(sig, a);
+      // No mesmo minuto pode haver uma batida do moviTec: quem se compara com o arquivo é a do relógio.
+      if (!a.mt || !known.has(sig)) known.set(sig, a);
       if (a.agl) exact.add(sig + "|" + a.sec + "|" + a.agl.ref);
     }
     for (let index = 0; index < files.length; index++) {
@@ -1341,6 +1342,19 @@
       }
       return r;
     };
+    // O técnico bateu o ponto do dia que esta tela estava ajustando: o ajuste fica e a batida entra nele.
+    const tinhaMt = new Set((base.original || []).map((a) => a.mt)),
+      batidasDeles = (deles.original || []).filter(
+        (a) => a.mt && !tinhaMt.has(a.mt),
+      );
+    const dia = (b, m, d, tipo, k) => {
+      if (!igual(m, b) && !igual(d, b)) {
+        const novas = batidasDeles.filter((a) => a.person + "_" + a.d === k),
+          comElas = (x) => novas.reduce((v, a) => porBatida(v, a), x);
+        if (novas.length && igual(comElas(b), d)) return comElas(m);
+      }
+      return escolher(b, m, d, tipo, k);
+    };
     const r = {};
     for (const k of new Set([
       ...Object.keys(deles),
@@ -1350,7 +1364,8 @@
       const [b, m, d] = [base[k], meu[k], deles[k]];
       if (k === "audit") r[k] = m;
       else if (k === "original") r[k] = linhas(b || [], m || [], d || []);
-      else if (k === "entries" || k === "closed" || k.endsWith("Links"))
+      else if (k === "entries") r[k] = porChave(b, m, d, k, dia);
+      else if (k === "closed" || k.endsWith("Links"))
         r[k] = porChave(b, m, d, k);
       else if (k === "settings") r[k] = porChave(b, m, d, k);
       else if (k === "valores")
@@ -1363,7 +1378,8 @@
       else r[k] = escolher(b, m, d, "dados", k);
       if (r[k] === undefined) delete r[k];
     }
-    // Fechar e reabrir dependem de tudo o que está no mês: aí não se junta, refaz.
+    // Fechar e reabrir dependem de tudo o que está no mês: aí não se junta, refaz. Os dias dos outros meses
+    // não contam: a equipe continua batendo o ponto enquanto alguém fecha o mês passado.
     const meses = (x) => Object.keys(x.closed || {}).sort();
     const trocou = (a, b) => {
       const [x, y] = [meses(a), meses(b)];
@@ -1373,19 +1389,21 @@
       ];
     };
     const deuFechado = trocou(base, deles),
-      meuFechado = trocou(base, meu);
+      meuFechado = trocou(base, meu),
+      partesBase =
+        (meuFechado.length || deuFechado.length) && partirEmpresa(base),
+      mudou = (x) => Object.keys(partesMudadas(partesBase, partirEmpresa(x))),
+      ehDia = (k) => /^(dia|orig):/.test(k),
+      mesDe = (k) => k.slice(k.indexOf(":") + 1).slice(0, 7);
     if (
       meuFechado.length &&
-      !igual({ ...base, audit: 0 }, { ...deles, audit: 0 })
+      mudou(deles).some((k) => !ehDia(k) || meuFechado.includes(mesDe(k)))
     )
       choques.push({ tipo: "closed", chave: meuFechado[0] });
     if (deuFechado.length) {
-      const [pb, pm] = [partirEmpresa(base), partirEmpresa(meu)];
-      const mexi = Object.keys(partesMudadas(pb, pm));
-      const atinge = mexi.some(
+      const atinge = mudou(meu).some(
         (k) =>
-          (/^(dia|orig):/.test(k) &&
-            deuFechado.includes(k.slice(k.indexOf(":") + 1).slice(0, 7))) ||
+          (ehDia(k) && deuFechado.includes(mesDe(k))) ||
           (k === "cadastro" &&
             ["people", "leaves", "holidays", "movements", "nacionais"].some(
               (z) => !igual(base[z], meu[z]),
@@ -1424,60 +1442,126 @@
 
   // ---- Batidas do moviTec ----
   // Vínculo: c.movitecLinks["movitec:<id do técnico>"] = { id: <funcionário>, label }.
-  // Cada batida importada vira uma marcação original com o número dela (c.original[].mt).
-  const SEM_VINCULO = "Funcionário não vinculado";
-  function lerMovitec(c, batidas) {
-    const ja = new Set(c.original.filter((a) => a.mt).map((a) => a.mt)),
-      novas = [],
-      importadas = [];
-    for (const b of batidas) (ja.has(b.id) ? importadas : novas).push(b);
-    const links = new Map(
-      Object.entries(c.movitecLinks || {}).map(([ref, l]) => [ref, l.id]),
-    );
-    // Cada linha do texto é uma batida: o número da linha liga o registro e o original à batida.
-    const texto = novas
-      .map((b) => "MT" + b.tecnico_id + ";" + b.data + ";" + b.hora)
-      .join("\n");
-    const r = parseClock(
-      c,
-      texto ? [{ name: "moviTec", text: texto }] : [],
-      links,
-      "movitec",
-      {},
-    );
-    for (const it of r.records) {
-      const b = novas[it.line - 1];
-      if (b) {
-        it.mt = b;
-        it.format = "moviTec";
-      }
+  // Elas entram sozinhas, na hora em que o técnico bate (api/_ponto.js). Toda batida de técnico vinculado vira
+  // uma marcação original, com o número dela em c.original[].mt, e o horário entra no dia. Só ficam de fora:
+  const FORA = {
+    vinculo: "Sem vínculo",
+    antes: "Antes do início",
+    depois: "Depois da rescisão",
+    fechado: "Mês fechado",
+  };
+  // Destas alguém precisa cuidar: acertar a rescisão ou reabrir o mês. A do técnico sem vínculo fica à parte
+  // (o cadastro dele é que falta) e a de antes do início da contagem não entra mesmo.
+  const PARADAS = ["depois", "fechado"];
+  // O dia com mais uma batida (o mesmo objeto, se o horário já estava nele). O que o escritório ajustou não
+  // muda: num dia ajustado só entra o horário que vem depois de todos os outros. O que não couber fica nos
+  // originais e o dia vai para Pendências (newMarks), onde uma pessoa decide.
+  function porBatida(x = {}, { d, civil, t }, conferir) {
+    const ts = x.times || [];
+    if (ts.includes(t)) return x;
+    const ns = timeline(ts),
+      n = mins(t) + days(d, civil) * 1440,
+      i = ns.filter((v) => v < n).length,
+      com = (xs, v) => [...xs.slice(0, i), v, ...xs.slice(i)],
+      times = com(ts, t);
+    let cabe = !conferir && ts.length < 8 && (!x.edited || i === ts.length);
+    try {
+      // A saída da madrugada sem a entrada da véspera seria lida como o começo do dia.
+      cabe &&= String(timeline(times)) === String(com(ns, n));
+    } catch {
+      cabe = false;
     }
-    for (const row of r.original) {
-      const b = novas[row.line - 1];
-      if (b) Object.assign(row, { mt: b.id, source: "moviTec", zone: "-0300" });
-    }
-    r.formats = r.records.length ? ["moviTec"] : [];
-    const erros = r.records.filter((it) => it.state === "error");
-    return {
-      r,
-      novas,
-      importadas,
-      semVinculo: erros.filter((it) => it.msg === SEM_VINCULO),
-      erros: erros.filter((it) => it.msg !== SEM_VINCULO),
-      porId: new Map(
-        r.records.filter((it) => it.mt).map((it) => [it.mt.id, it]),
-      ),
-    };
+    return cabe ? { ...x, times } : { ...x, times: ts, newMarks: true };
   }
-  // A empresa como ficaria com as batidas que ainda não foram importadas. Não grava nada.
+  // itens: o que acontece com cada batida, pelo número dela e em ordem de horário. estado = "dentro" (já está
+  // no ponto), "entra" (changes e original trazem o que muda) ou "fora" (motivo = uma das chaves de FORA).
+  function lerMovitec(c, batidas) {
+    const dentro = new Map(
+        c.original.filter((a) => a.mt).map((a) => [a.mt, a]),
+      ),
+      ordem = (b) => b.data + b.hora,
+      itens = new Map(),
+      changes = {},
+      original = [];
+    for (const b of [...batidas].sort((x, y) =>
+      ordem(x).localeCompare(ordem(y)),
+    )) {
+      const it = { b, estado: "dentro", row: dentro.get(b.id) };
+      itens.set(b.id, it);
+      if (it.row) continue;
+      it.estado = "fora";
+      const p = get(
+          c.people,
+          c.movitecLinks?.["movitec:" + b.tecnico_id]?.id,
+        ),
+        t = b.hora.slice(0, 5);
+      if (!p) {
+        it.motivo = "vinculo";
+        continue;
+      }
+      let d = b.data,
+        conferir = false;
+      try {
+        d = assignShift(c, p, b.data, t);
+      } catch {
+        conferir = true; // virada de dia ambígua
+      }
+      if (!active(p, d)) it.motivo = d < p.start ? "antes" : "depois";
+      else if (c.closed?.[d.slice(0, 7)]) it.motivo = "fechado";
+      if (it.motivo) {
+        it.parada = PARADAS.includes(it.motivo);
+        continue;
+      }
+      const row = {
+          person: p.id,
+          d,
+          civil: b.data,
+          t,
+          sec: b.hora.slice(6),
+          zone: "-0300",
+          source: "moviTec",
+          mt: b.id,
+          ...(b.offline ? { offline: true } : {}),
+        },
+        k = key(p, d),
+        antes = changes[k] || c.entries[k],
+        depois = porBatida(antes, row, conferir);
+      original.push(row);
+      if (depois !== antes) changes[k] = depois;
+      Object.assign(it, {
+        estado: "entra",
+        row,
+        p,
+        conferir: !depois.times.includes(t),
+      });
+    }
+    return { itens, changes, original };
+  }
+  // A empresa com as batidas que ainda não entraram. Não grava nada.
   function comBatidas(c, batidas) {
-    const { r } = lerMovitec(c, batidas);
-    if (!r.added.length) return c;
+    const { changes, original } = lerMovitec(c, batidas);
+    if (!original.length) return c;
     return {
       ...c,
-      entries: { ...c.entries, ...r.changes },
-      original: c.original.concat(r.original),
+      entries: { ...c.entries, ...changes },
+      original: c.original.concat(original),
     };
+  }
+  const batidasParadas = (c, batidas) =>
+    [...lerMovitec(c, batidas).itens.values()].filter((it) => it.parada);
+  // O que vai para o histórico: uma linha por batida e, se entrarem várias juntas, o total na frente.
+  function textoBatidas({ itens }) {
+    const linhas = [...itens.values()]
+      .filter((it) => it.estado === "entra")
+      .map(
+        ({ b, p, conferir }) =>
+          `Batida do moviTec · ${p.name} · ${fmt(b.data)} às ${b.hora.slice(0, 5)}` +
+          (b.offline ? " · sem internet" : "") +
+          (conferir ? " · conferir o dia" : ""),
+      );
+    return linhas.length > 1
+      ? [linhas.length + " batidas do moviTec", ...linhas]
+      : linhas;
   }
 
   // ---- Pendências e avisos ----
@@ -1492,6 +1576,7 @@
   }
   function ocorrencia(r) {
     if (r.entry.minuteReview) return "batidas no mesmo minuto";
+    if (r.entry.newMarks) return "batidas do moviTec para conferir";
     if (r.pending) return "ponto incompleto (" + r.ts.join(", ") + ")";
     if (r.adjust) return "débito de " + hm(r.debit);
     if (r.absent) return "falta";
@@ -1527,9 +1612,8 @@
           ].join("\n")
         : "";
     for (const empresa of empresas) {
-      // as de hoje completam a jornada que passou da meia-noite, mas ainda não estão atrasadas para importar
-      const novas = lerMovitec(empresa, batidas).r.added.filter(
-          (a) => a.d <= ate,
+      const paradas = batidasParadas(empresa, batidas).filter(
+          (it) => it.b.data <= ate,
         ).length,
         c = comBatidas(empresa, batidas),
         quem = (p, d) => p.name + (varios ? ` (${diaCurto(d)})` : ""),
@@ -1563,10 +1647,10 @@
               ? "Mais 1 pendência de dias anteriores neste mês."
               : `Mais ${noMes} pendências de dias anteriores neste mês.`
             : "",
-          novas
-            ? novas === 1
-              ? "1 batida nova do moviTec para importar."
-              : `${novas} batidas novas do moviTec para importar.`
+          paradas
+            ? paradas === 1
+              ? "1 batida do moviTec ficou de fora: veja em Importações."
+              : `${paradas} batidas do moviTec ficaram de fora: veja em Importações.`
             : "",
         ]
           .filter(Boolean)
@@ -1597,7 +1681,8 @@
       for (const d of [plus(hoje, -1), hoje]) {
         if (c.closed?.[d.slice(0, 7)]) continue;
         const r = calculate(c, p, d);
-        if (r.off || !r.shift || !r.planned || r.entry.minuteReview) continue;
+        if (r.off || !r.shift || !r.planned) continue;
+        if (r.entry.minuteReview || r.entry.newMarks) continue;
         const t = minutos + (d === hoje ? 0 : 1440),
           horas = timeline(r.shift.times),
           passou = (n, limite) => t >= n + espera && t < n + espera + limite;
@@ -1620,23 +1705,21 @@
     return lista;
   }
   // Selo do NexoPonto no menu do MoviOne. recente = resposta de ponto_recente(1º dia do mês passado).
-  // novas = batidas do moviTec dos dias anteriores que ninguém importou ainda.
+  // paradas = batidas do moviTec que ficaram de fora e só entram se alguém resolver.
   function situacaoDoPonto(recente) {
     const mes = today().slice(0, 7);
     let pendentes = 0,
-      novas = 0,
+      paradas = 0,
       pessoas = 0;
     for (const e of recente.empresas) {
       const antes = juntarEmpresa(e.partes),
         c = comBatidas(antes, recente.batidas);
-      novas += lerMovitec(antes, recente.batidas).r.added.filter(
-        (a) => a.d < today(),
-      ).length;
+      paradas += batidasParadas(antes, recente.batidas).length;
       pessoas += c.people.length;
       const de = c.closed?.[monthAdd(mes, -1)] ? mes : monthAdd(mes, -1);
       pendentes += pendencias(c, de + "-01", today()).length;
     }
-    return { pendentes, novas, pessoas, empresas: recente.empresas.length };
+    return { pendentes, paradas, pessoas, empresas: recente.empresas.length };
   }
 
   // ---- Ponto × OS ----
@@ -1792,6 +1875,7 @@
     mesclarEmpresa,
     lerMovitec,
     comBatidas,
+    textoBatidas,
     pendencias,
     ocorrencia,
     periodoResumo,
@@ -1823,7 +1907,7 @@
     weekday,
     aglHeader,
     textoDescanso,
-    SEM_VINCULO,
+    FORA,
     textoPontoOS,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

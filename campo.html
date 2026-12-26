@@ -7813,11 +7813,10 @@ async function confirmarFin(){
    - Sem internet: a batida fica guardada no aparelho (banco próprio
      "movitec-ponto", que não é apagado junto com as OS) com a hora do
      celular e sobe sozinha quando o sinal voltar. O servidor corrige pela
-     diferença do relógio do celular e marca "sem internet" para o
-     escritório conferir.
-   O escritório confere e importa as batidas no NexoPonto (Importações ›
-   moviTec), onde vê a selfie e o local de cada uma. A batida gravada não
-   muda: ajuste, abono e banco de horas são feitos no NexoPonto.
+     diferença do relógio do celular e marca "sem internet".
+   A batida gravada entra sozinha no NexoPonto, onde o escritório vê a
+   selfie e o local de cada uma (Importações › moviTec). Ela não muda:
+   ajuste, abono e banco de horas são feitos no NexoPonto.
    ============================================================ */
 const PT_TZ = 'America/Fortaleza';
 const PT_BUCKET = 'ponto-selfies';
@@ -8092,6 +8091,7 @@ async function pontoConfirmar(){
     toast(`✓ ${st.tipo} registrada às ${String(d.hora || _ptHora(agora)).slice(0, 5)}`, 3500);
     if(d.id && !PT.lista.some(b => b.id === d.id))
       PT.lista.unshift({ id: d.id, data: d.data, hora: d.hora, offline: !!d.offline, hora_origem: d.hora_origem, precisao: item.precisao });
+    if(d.id && !PE.batidas.some(b => b.id === d.id)) PE.batidas.push({ id: d.id, data: d.data, hora: d.hora });   // já aparece no espelho
     pontoPintar(); pontoCarregar(true);
     return;
   }
@@ -8175,7 +8175,7 @@ async function pontoDescartar(id){
 /* ---- espelho do mês: o cartão de ponto do NexoPonto, só do próprio técnico ----
    O escritório liga o técnico a um funcionário do NexoPonto, e a função ponto_meu_ponto devolve só
    os dados dele. A conta é a mesma do escritório (/ponto-nucleo.js), então os números batem.
-   Batida que o escritório ainda não importou entra na conta e aparece marcada no dia.
+   Batida que ainda está a caminho do NexoPonto entra na conta e aparece marcada no dia.
    Mês fechado: o técnico responde "está certo" (com assinatura) ou "não confere" (com o motivo), e a
    resposta aparece no Fechamento do NexoPonto. */
 const PE_DIAS = 62;                         // batidas que o servidor devolve de uma vez
@@ -8243,7 +8243,8 @@ async function espelhoCarregar(forcar){
 /* a conta do mês: os dias, os totais e as batidas do técnico que ficaram fora do espelho */
 function _peCalcular(N, v, mes){
   const base = { id: v.empresa, name: v.nome, people: [v.pessoa], shifts: v.shifts, scales: v.scales, settings: v.settings, holidays: v.holidays || [], nacionais: v.nacionais,
-    leaves: v.leaves, movements: v.movements, entries: v.entries, closed: v.closed, original: [], imports: [], costs: [], departments: [],
+    leaves: v.leaves, movements: v.movements, entries: v.entries, closed: v.closed, imports: [], costs: [], departments: [],
+    original: (v.mt || PE.batidas.map(b => b.id)).map(mt => ({ mt })),      // as que já estão no ponto: só faltam as outras
     movitecLinks: { ['movitec:' + _tec.id]: { id: v.pessoa.id } } };
   const c = N.comBatidas(base, PE.batidas.map(b => ({ ...b, tecnico_id: _tec.id })));
   const hoje = _ptDia(), fim = [N.monthDays(mes).at(-1), hoje].sort()[0];
@@ -8317,11 +8318,12 @@ function _peLinha(N, r, { fora, esperando }){
   let texto = r.status;
   if(r.future) texto = 'Nenhuma batida ainda';                              // só o dia de hoje chega aqui
   else if(r.entry.minuteReview) texto = 'Duas batidas no mesmo minuto';
+  else if(r.entry.newMarks) texto = 'O escritório vai conferir as batidas deste dia';
   else if(r.pending) texto = 'Falta uma batida';
   else if(r.debit){ const o = N.ocorrencia(r); texto = o[0].toUpperCase() + o.slice(1); }
   else if(motivo && (r.leave || r.holiday || r.adjust)) texto += ': ' + motivo;
   const notas = [];
-  if(esperando.has(r.d)) notas.push('⏳ O escritório ainda não importou');
+  if(esperando.has(r.d)) notas.push('⏳ Entrando no NexoPonto');
   if(r.entry.edited) notas.push('Ajustado pelo escritório' + (motivo && !texto.includes(motivo) ? ': ' + motivo : ''));
   if(fora.has(r.d)){ const h = fora.get(r.d); notas.push(h.length === 1 ? `Sua batida das ${h[0]} não está no espelho` : `Suas batidas das ${h.join(', ')} não estão no espelho`); }
   const valor = r.pending ? '—' : N.hm(r.worked);
