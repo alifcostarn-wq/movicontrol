@@ -14565,10 +14565,11 @@ function travaIxc(l){
 // quantos recebimentos (ou títulos em aberto) há dentro de uma linha
 const qtdLanc = l => (doIxc(l) && l.status!=='Pago' && l.origemInfo && l.origemInfo.qtd) || 1;
 // Digitar aqui o que o IXC já traz contaria duas vezes. Devolve true quando a pessoa desiste.
-function ixcJaTraz(plano, dia){
-  const p=String(plano||''), receb=/^3\.1\.[1-4](?!\d)/.test(p), tarifa=/^4\.1\.2(?!\d)/.test(p);
+// Da tarifa, o IXC traz só a da Lytex: a do ModoBank continua sendo lançada pela equipe.
+function ixcJaTraz(plano, dia, conta){
+  const p=String(plano||''), receb=/^3\.1\.[1-4](?!\d)/.test(p), tarifa=/^4\.1\.2(?!\d)/.test(p) && /lytex/i.test(conta||'');
   if((!receb && !tarifa) || String(dia||'')<IXC_RECEBE_DESDE) return false;
-  return !confirm(`A partir de ${fmtData(IXC_RECEBE_DESDE)}, ${receb?'os recebimentos dos clientes vêm':'a tarifa dos boletos vem'} do IXC sem ninguém digitar.\n\nSe este lançamento também está no IXC, ele vai contar duas vezes.\n\nGravar assim mesmo?`);
+  return !confirm(`A partir de ${fmtData(IXC_RECEBE_DESDE)}, ${receb?'os recebimentos dos clientes vêm':'a tarifa dos boletos da Lytex vem'} do IXC sem ninguém digitar.\n\nSe este lançamento também está no IXC, ele vai contar duas vezes.\n\nGravar assim mesmo?`);
 }
 
 function fecharModalQuitar(){document.getElementById('modal-quitar').classList.remove('open');_quitarIdx=null;_quitarId=null;}
@@ -14745,7 +14746,7 @@ function salvarQuitar(){
   const forma=isRec?null:(document.getElementById('mq-forma').value||null);
   const aberto=isRec?(l.aReceber||0):(l.aPagar||0);
   if(valor > aberto + 0.001){ showToast('O valor não pode ser maior que o saldo em aberto ('+brlTxt(aberto)+').',true); return; }
-  if(ixcJaTraz(l.plano, dataEfet)) return;
+  if(ixcJaTraz(l.plano, dataEfet, contaNome)) return;
   const parcial = valor < aberto - 0.001;
 
   if(parcial){
@@ -17049,7 +17050,7 @@ function salvarLancamento(){
 
   // a série pode começar em dezembro e entrar em 2027: vale a data da última
   const vezes=repTipo==='parcelado'?+document.getElementById('parc-num').value||0:repTipo==='recorrente'?+document.getElementById('rec-meses').value||0:1;
-  if(ixcJaTraz(baseItem.plano, vezes>1?addMeses(data,vezes-1,document.getElementById(repTipo==='parcelado'?'parc-periodo':'rec-periodo').value):data)) return;
+  if(ixcJaTraz(baseItem.plano, vezes>1?addMeses(data,vezes-1,document.getElementById(repTipo==='parcelado'?'parc-periodo':'rec-periodo').value):data, baseItem.conta)) return;
 
   // --- Parcelado ---
   if(repTipo==='parcelado'){
