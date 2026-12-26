@@ -11414,8 +11414,8 @@ async function cxaCarregar(){
     CXA.dados=data;
     cxaPintar();
     cxaBadge((data.pendentes||[]).length);
-    // dia aberto de 2027 em diante: traz o que falta do IXC (sem repetir a cada mudança)
-    if(cxaUsaIxc(data.dia) && document.getElementById('cxa-ixc') && !_cxaIxc.lendo && Date.now()-Math.max(_cxaIxc.em,_cxaIxc.tentou)>5*60e3){ _cxaIxc.tentou=Date.now(); cxaLerIxc(5); }
+    // dia aberto de 2027 em diante: quem fecha o caixa já traz o que falta do IXC (sem repetir a cada mudança)
+    if(cxaUsaIxc(data.dia) && ['admin','operador'].includes(data.perfil) && podeEditarTela('caixa') && document.getElementById('cxa-ixc') && !_cxaIxc.lendo && Date.now()-Math.max(_cxaIxc.em,_cxaIxc.tentou)>5*60e3){ _cxaIxc.tentou=Date.now(); cxaLerIxc(5); }
   }catch(e){
     if(pedido!==CXA.pedido) return;
     CXA.dados=null;
