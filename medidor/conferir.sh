@@ -43,8 +43,7 @@ principal() {
   # o IXC mora aqui? (nesse caso não se instala nada nesta máquina). Procura a pasta, o programa e a página
   v="$(ls -d /var/www/*[Ii][Xx][Cc]* /var/www/html/*[Ii][Xx][Cc]* /opt/*[Ii][Xx][Cc]* /etc/*[Ii][Xx][Cc]* /usr/local/*[Ii][Xx][Cc]* /home/*[Ii][Xx][Cc]* 2>/dev/null | head -n 1)"
   [ -z "$v" ] && tem ps && v="$(ps -eo comm= 2>/dev/null | grep -i 'ixc' | head -n 1)"
-  # -k só aqui: é este servidor falando com ele mesmo, e o certificado não é do endereço 127.0.0.1
-  [ -z "$v" ] && curl -skL -m 5 http://127.0.0.1/ 2>/dev/null | head -c 200000 | grep -qi 'ixc' && v="página na porta 80"
+  [ -z "$v" ] && curl -s -i -m 5 http://127.0.0.1/ 2>/dev/null | head -c 200000 | grep -qi 'ixc' && v="página na porta 80"
   [ -n "$v" ] && v="SIM ($v)" || v="não"
   diz "IXC nesta máquina" "$v"
 
@@ -65,7 +64,7 @@ principal() {
   diz "Endereço" "$lista"
   if [ -n "$v" ]; then
     lista=""
-    for p in 8291 8728 8729; do responde "$v" "$p" && lista="$lista $p"; done
+    for p in 8291 8729; do responde "$v" "$p" && lista="$lista $p"; done   # Winbox e api-ssl
     diz "Saída da rede" "$v$([ -n "$lista" ] && echo " (é um MikroTik, responde em$lista)" || echo " (não respondeu como MikroTik)")"
   fi
   diz "Alcança o MoviOne" "$(chega https://movicontrol.vercel.app/versao.js), o banco: $(chega https://mgtetsmcswdtvsgewcen.supabase.co/auth/v1/health)"
