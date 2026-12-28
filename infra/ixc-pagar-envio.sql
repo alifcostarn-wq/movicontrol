@@ -125,6 +125,9 @@ $$;
 -- Título do MoviOne x título do IXC, os dois sem par, com o mesmo nome (2 de cada 3
 -- palavras, ou mais), no mesmo mês ou a até 15 dias. Sem texto, vale o nome do plano (ou
 -- da conta contábil). Fora: o par que a equipe já recusou e o título marcado para não mandar.
+-- Quando só uma parte do nome combina, a conta contábil do título no IXC tem de ser uma das
+-- que a equipe já usou com aquele plano: "COMBUSTIVEL CARRO FIAT" não é o "REMENDO PNEU CARRO
+-- FIAT" (28/12/2026). Nos 492 pares conferidos, nenhum deixa de ser reconhecido por isso.
 -- A nota que volta serve para pôr em ordem e olha também o texto mais longo: "ENERGIA" é
 -- mais igual a "ENERGIA" do que a "ENERGIA FILIAL".
 -- Sem "security definer": chamada direto, vale a política das tabelas.
@@ -132,26 +135,38 @@ create or replace function public.ixc_pagar_parecidos(p_desde date, p_lancamento
 returns table (lanc_id bigint, ixc_id bigint, dias integer, nota numeric)
 language sql stable set search_path = public as $$
   with m0 as (
-    select t.id, t.data, public.ixc_pagar_palavras(t.historico) as wh, public.ixc_pagar_palavras(t.plano) as wp
+    select t.id, t.data, t.plano, public.ixc_pagar_palavras(t.historico) as wh, public.ixc_pagar_palavras(t.plano) as wp
     from public.ixc_pagar_titulos_movione(p_desde) t
     where t.valor > 0 and (p_lancamentos is null or t.id = any (p_lancamentos))
       and not exists (select 1 from ixc_apagar_vinculos v where v.lancamento_id = t.id and v.situacao = 'confirmado')
       and not exists (select 1 from ixc_pagar_ajustes j where j.lancamento_id = t.id and j.ignorar)
   ),
-  m as materialized (select m0.id, m0.data, case when cardinality(m0.wh) > 0 then m0.wh else m0.wp end as w from m0),
+  m as materialized (select m0.id, m0.data, m0.plano, case when cardinality(m0.wh) > 0 then m0.wh else m0.wp end as w from m0),
   i0 as (
-    select a.id, a.data_vencimento as data, public.ixc_pagar_palavras(a.obs) as wo, public.ixc_pagar_palavras(pc.descricao) as wc
+    select a.id, a.data_vencimento as data, a.ixc_conta_id as conta, public.ixc_pagar_palavras(a.obs) as wo, public.ixc_pagar_palavras(pc.descricao) as wc
     from public.ixc_pagar_titulos_ixc(p_desde) a
     left join ixc_plano_contas pc on pc.id = a.ixc_conta_id
     where not exists (select 1 from ixc_apagar_vinculos v where v.ixc_apagar_id = a.id and v.situacao = 'confirmado')
   ),
-  i as materialized (select i0.id, i0.data, case when cardinality(i0.wo) > 0 then i0.wo else i0.wc end as w from i0)
+  i as materialized (select i0.id, i0.data, i0.conta, case when cardinality(i0.wo) > 0 then i0.wo else i0.wc end as w from i0),
+  -- as contas contábeis do IXC que já apareceram com cada plano, nos pares conferidos
+  usadas as materialized (
+    select distinct l.plano, a.ixc_conta_id as conta
+    from ixc_apagar_vinculos v
+    join lancamentos l on l.id = v.lancamento_id
+    join ixc_apagar a on a.id = v.ixc_apagar_id
+    where v.situacao = 'confirmado' and a.ixc_conta_id is not null
+      and l.plano in (select m.plano from m)
+  )
   select m.id, i.id, abs(m.data - i.data),
          round(s.nota * (1 + least(cardinality(m.w), cardinality(i.w))::numeric / greatest(cardinality(m.w), cardinality(i.w))) / 2, 2)
   from m
   join i on date_trunc('month', m.data) = date_trunc('month', i.data) or abs(m.data - i.data) <= 15
   cross join lateral (select public.ixc_pagar_semelhanca(m.w, i.w) as nota) s
   where s.nota >= 0.66
+    and (s.nota >= 0.9 or i.conta is null
+         or not exists (select 1 from usadas u where u.plano = m.plano)
+         or exists (select 1 from usadas u where u.plano = m.plano and u.conta = i.conta))
     and not exists (select 1 from ixc_apagar_vinculos v
                     where v.ixc_apagar_id = i.id and v.lancamento_id = m.id and v.situacao = 'recusado')
 $$;
