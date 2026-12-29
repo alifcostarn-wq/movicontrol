@@ -55,6 +55,7 @@ import { linhaClienteDoIxc, linhaContratoDoIxc, idValido, ehHoraIxc, linhaClient
   gravarClientesAlterados, ALTERADOS_RP } from './_ixc_espelho.js';
 import { desbloquearEmConfianca, pedirPelaCentral } from './_ixc_confianca.js';
 import { corpoAbrirOs, osDoClienteNoPainel, textoIxc } from './_ixc_os.js';
+import { abrirMensagem, ehAvisoTecnico, textoDoCliente, tipoDaMensagem, descreverMensagem, nomeDoTipo } from './_wa_conteudo.js';
 
 export const config = { api: { bodyParser: { sizeLimit: '4mb' } }, maxDuration: 60 };
 
@@ -522,9 +523,74 @@ async function recuperarMensagens(e, { desde, ate, importar = false, prazoAte = 
   return { ...resumo, importadas, puladas, erros, conversas_importadas: porConversa.size };
 }
 
+// no card cabe uma linha: sem quebra e sem os asteriscos do negrito
+const resumoDoCard = t => String(t || '').replace(/\*/g, '').replace(/\s+/g, ' ').trim().slice(0, 200);
+
+/* BALÕES EM BRANCO
+   O que chegou antes de o MoviTalk conhecer contato, enquete, mensagem com
+   botões etc. ficou gravado sem texto. A Evolution guarda a mensagem inteira:
+   aqui cada balão vazio é procurado lá pelo id e ganha o texto que teria hoje.
+   Só mexe em balão que continua vazio, não abre conversa, não muda horário e não
+   fala com ninguém. Sem aplicar, só conta — e a conta leva o NOME dos tipos,
+   nunca o conteúdo. */
+async function mensagemNaEvolution(e, waId) {
+  const r = await fetchComPrazo(`${e.EVO_URL}/chat/findMessages/${e.EVO_INST}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', apikey: e.EVO_KEY },
+    body: JSON.stringify({ where: { key: { id: waId } }, page: 1, offset: 5 }),
+  }, 15000);
+  if (!r.ok) throw new Error(`Evolution ${r.status}`);
+  const j = await r.json().catch(() => null);
+  const lista = Array.isArray(j?.messages?.records) ? j.messages.records : (Array.isArray(j) ? j : []);
+  return lista.find(x => x && x.key && String(x.key.id) === String(waId)) || null;
+}
+const EM_BRANCO = 'direcao=eq.in&tipo=eq.texto&midia_url=is.null&excluido_em=is.null&or=(conteudo.is.null,conteudo.eq.)';
+async function traduzirEmBranco(e, { aplicar = false, prazoAte = Date.now() + 45000 } = {}) {
+  if (!e.EVO_URL || !e.EVO_KEY || !e.EVO_INST) throw new Error('Evolution não configurada.');
+  const fila = await sb(e, `atend_mensagens?${EM_BRANCO}&wa_id=not.is.null&select=id,conversa_id,wa_id&order=id.desc&limit=300`) || [];
+  const r = { em_branco: fila.length, nao_achadas: 0, tipos: {}, viram: {}, arrumadas: 0, erros: 0 };
+  const somar = (o, k) => { o[k] = (o[k] || 0) + 1; };
+  const doCard = new Map();     // a mais nova de cada conversa: só ela pode estar no card
+  for (const l of fila) if (!doCard.has(l.conversa_id)) doCard.set(l.conversa_id, l.id);
+  const uma = async l => {
+    const x = await mensagemNaEvolution(e, l.wa_id);
+    if (!x) { r.nao_achadas++; return; }
+    somar(r.tipos, nomeDoTipo(x.message));
+    const { msg, umaVez } = abrirMensagem(x.message);
+    const tipo = tipoDaMensagem(msg), texto = textoDoCliente(msg);
+    const outro = tipo === 'texto' && !texto ? descreverMensagem(msg, umaVez) : null;
+    somar(r.viram, ehAvisoTecnico(msg) ? 'aviso interno' : outro ? outro.tipo : tipo);
+    if (!aplicar) return;
+    const corpo = { conteudo: texto || (outro ? outro.texto : tipo === 'localizacao' ? rotuloLocalizacao(localizacaoDaMensagem(msg)) : '') };
+    if (ehAvisoTecnico(msg)) corpo.conteudo = '⚙️ Aviso interno do WhatsApp, sem mensagem.';
+    else if (tipo === 'localizacao') { corpo.tipo = tipo; corpo.localizacao = localizacaoDaMensagem(msg); }
+    else if (tipo !== 'texto') {
+      corpo.tipo = tipo;
+      corpo.conteudo = corpo.conteudo || ROTULO_MIDIA[tipo] || '';
+      corpo.midia_url = await guardarMidia(e, l.conversa_id, l.wa_id, await baixarMidia(e, l.wa_id));
+    }
+    const feito = await sb(e, `atend_mensagens?id=eq.${l.id}&${EM_BRANCO}`, { method: 'PATCH', prefer: 'return=representation', body: corpo });
+    if (!Array.isArray(feito) || !feito.length) return;
+    r.arrumadas++;
+    if (doCard.get(l.conversa_id) === l.id) {
+      await sb(e, `atend_conversas?id=eq.${l.conversa_id}&or=(ultima_msg.is.null,ultima_msg.eq.)`, {
+        method: 'PATCH', prefer: 'return=minimal', body: { ultima_msg: resumoDoCard(corpo.conteudo) },
+      });
+    }
+  };
+  const resto = [...fila];
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    while (resto.length && Date.now() < prazoAte) {
+      const l = resto.shift();
+      try { await uma(l); } catch (err) { r.erros++; console.error('[em branco]', l.id, String(err.message).slice(0, 120)); }
+    }
+  }));
+  if (resto.length) r.faltou = resto.length;
+  return r;
+}
+
 /* O texto de uma mensagem do WhatsApp, onde quer que ele venha. */
 function textoDaMensagem(msg) {
-  msg = msg || {};
+  msg = abrirMensagem(msg).msg;
   return String(msg.conversation || msg.extendedTextMessage?.text || msg.imageMessage?.caption
     || msg.videoMessage?.caption || msg.documentMessage?.caption || '').trim();
 }
@@ -5319,6 +5385,8 @@ function localizacaoDaMensagem(msg) {
   };
 }
 
+const ROTULO_MIDIA = { imagem: '📷 Imagem', audio: '🎤 Áudio', video: '🎬 Vídeo', documento: '📎 Documento' };
+
 function rotuloLocalizacao(loc) {
   const base = loc && loc.ao_vivo ? '📍 Localização em tempo real' : '📍 Localização';
   const qual = loc && (loc.nome || loc.endereco);
@@ -5720,11 +5788,15 @@ async function tratarWebhookInterno(e, body) {
   // mensagem nem é guardada, só conta a tentativa para a lista de bloqueados.
   const bloqueio = await contatoBloqueado(e, fone);
   if (bloqueio) {
-    await registrarTentativaBloqueada(e, bloqueio, d.message || {});
+    await registrarTentativaBloqueada(e, bloqueio, abrirMensagem(d.message).msg);
     return { ok: true, ignorado: 'contato bloqueado' };
   }
 
-  const msg = d.message || {};
+  // sem o envelope (mensagem temporária, visualização única…): ver _wa_conteudo.js
+  const { msg, umaVez } = abrirMensagem(d.message);
+  // aviso interno do WhatsApp (fixou uma mensagem, trocou a chave da conversa):
+  // não é mensagem de ninguém. Antes reabria a conversa com um balão em branco
+  if (ehAvisoTecnico(msg)) return { ok: true, ignorado: 'aviso interno do WhatsApp' };
 
   // ---- reação com emoji ------------------------------------------------
   // Chega como messages.upsert normal, mas com reactionMessage no lugar do
@@ -5739,25 +5811,13 @@ async function tratarWebhookInterno(e, body) {
     });
   }
 
-  let texto = (
-    msg.conversation ||
-    msg.extendedTextMessage?.text ||
-    msg.imageMessage?.caption ||
-    msg.videoMessage?.caption ||
-    msg.buttonsResponseMessage?.selectedDisplayText ||
-    msg.listResponseMessage?.title ||
-    d.text || ''
-  ).trim();
-
-  let tipo = 'texto';
-  if (msg.stickerMessage) tipo = 'figurinha';
-  else if (msg.imageMessage) tipo = 'imagem';
-  else if (msg.audioMessage) tipo = 'audio';
-  // o WhatsApp manda GIF como vídeo com gifPlayback: sem isso vira vídeo comum
-  else if (msg.videoMessage) tipo = msg.videoMessage.gifPlayback ? 'gif' : 'video';
-  else if (msg.documentMessage) tipo = 'documento';
+  let texto = textoDoCliente(msg) || String(d.text || '').trim();
+  const tipo = tipoDaMensagem(msg);
   const local = localizacaoDaMensagem(msg);
-  if (msg.locationMessage || msg.liveLocationMessage) tipo = 'localizacao';
+  // contato, enquete, mensagem com botões, visualização única…: vai escrito no
+  // balão o que chegou. É só para quem atende — o robô não responde a isso
+  const outro = tipo === 'texto' && !texto ? descreverMensagem(msg, umaVez) : null;
+  if (outro && outro.tipo === 'desconhecida') await marcarEvento(e, `mensagem sem tradução: ${outro.nome}`);
 
   // dedupe por wa_id
   const waId = key.id || null;
@@ -5887,8 +5947,7 @@ async function tratarWebhookInterno(e, body) {
   }
 
   // grava a mensagem recebida
-  const rotulo = tipo === 'localizacao' ? rotuloLocalizacao(local)
-    : { imagem: '📷 Imagem', audio: '🎤 Áudio', video: '🎬 Vídeo', documento: '📎 Documento' }[tipo] || '';
+  const rotulo = outro ? outro.texto : tipo === 'localizacao' ? rotuloLocalizacao(local) : ROTULO_MIDIA[tipo] || '';
   // guarda o instante em que ela ENTROU (relógio do banco, o mesmo que carimba
   // as respostas): é o corte que separa a rajada do que veio depois do menu
   const linhaMsg = {
@@ -5914,7 +5973,7 @@ async function tratarWebhookInterno(e, body) {
     method: 'PATCH', prefer: 'return=minimal',
     body: {
       // com a transcrição, o card mostra o que o cliente disse, não só "Áudio"
-      ...(passaAFrente ? { ultima_msg: (texto || (transcricao ? '🎤 ' + transcricao : rotulo)).slice(0, 200), ultima_msg_em: ultimaEm } : {}),
+      ...(passaAFrente ? { ultima_msg: (texto || (transcricao ? '🎤 ' + transcricao : outro ? resumoDoCard(rotulo) : rotulo)).slice(0, 200), ultima_msg_em: ultimaEm } : {}),
       nao_lidas: (conversa.nao_lidas || 0) + 1,
     },
   });
@@ -10047,6 +10106,17 @@ async function handler(req, res) {
         // conversas que nasceram com o identificador no lugar do telefone
         if (body.sem_telefone) r.sem_telefone = await consertarSemTelefone(e, body.sem_telefone === 'consertar');
         return res.status(200).json({ ok: true, ...r });
+      } catch (err) {
+        return res.status(200).json({ ok: false, error: String(err.message).slice(0, 200) });
+      }
+    }
+
+    /* Balões em branco (ver traduzirEmBranco). Chamada pelo banco com o token do
+       monitor. Sem aplicar: true, só conta (nada muda). */
+    if (acao === 'mensagens.brancas') {
+      if (!(await tokenDoMonitorConfere(e, req))) return res.status(401).json({ ok: false });
+      try {
+        return res.status(200).json({ ok: true, ...(await traduzirEmBranco(e, { aplicar: body.aplicar === true, prazoAte: inicioReq + 45000 })) });
       } catch (err) {
         return res.status(200).json({ ok: false, error: String(err.message).slice(0, 200) });
       }
