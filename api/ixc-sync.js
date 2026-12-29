@@ -33,6 +33,7 @@ import { sincronizarPagar } from './_ixc_pagar.js';
 import { enviarUm, rodarEnvioPagar, diaFortaleza, OPERACOES_SOZINHAS } from './_ixc_pagar_envio.js';
 import { sincronizarReceber } from './_ixc_receber.js';
 import { sincronizarTransferencias } from './_ixc_transferencias.js';
+import { rodarTransf, ROTAS as ROTAS_TRANSF } from './_ixc_transf_corrigir.js';   // temporário: a transferência de 24/12 (12/2026)
 import { copiarRedeFibra } from './_ixc_fibra.js';
 import { copiarEstoqueDoIxc, resolverComodatosIxc } from './_ixc_estoque.js';
 import { reconciliarFibra, processarVinculosFibra } from './_ixc_fibra_sinc.js';
@@ -350,7 +351,8 @@ async function ixcEditar(tabela, id, corpo, prazo) {
 export function rotaPagarPermitida(metodo, caminho) {
   const c = String(caminho || '');
   if (metodo === 'POST') return c === 'fn_apagar' || c === 'botao_pagar_26409';
-  if (metodo === 'PUT') return /^fn_apagar\/[1-9]\d{0,9}$/.test(c);
+  if (metodo === 'PUT') return /^fn_apagar\/[1-9]\d{0,9}$/.test(c)
+    || Object.entries(ROTAS_TRANSF).some(([id, rotas]) => rotas.some(r => c === `${r}/${id}`));   // temporário: só as duas linhas da transferência de 24/12
   if (metodo === 'DELETE') return /^(fn_apagar|fn_apagar_baixas)\/[1-9]\d{0,9}$/.test(c);
   return false;
 }
@@ -879,13 +881,19 @@ async function handler(req, res) {
   const acao = String(b.acao || '');
   try {
     // ---- o agendador do banco: sem pessoa, com o token da tabela ----
-    if (acao === 'rodar' || acao === 'os' || acao === 'sondar' || acao === 'receber') {
+    if (acao === 'rodar' || acao === 'os' || acao === 'sondar' || acao === 'receber' || acao === 'transf.corrigir') {
       let cfg = null;
       try { cfg = await lerConfig(); } catch { cfg = null; }
       if (!cfg || !tokenConfere(req.headers['x-sync-token'], cfg.token)) return res.status(401).json({ erro: 'token do agendador inválido' });
       if (acao === 'os') return res.status(200).json(await rodarOs(cfg, Date.now() + 50e3));
       if (acao === 'sondar') return res.status(200).json(await rodarSondagem(cfg, Date.now() + 50e3));
       if (acao === 'receber') return res.status(200).json(await rodarReceber(cfg, Date.now() + 50e3, { completa: b.completa === true }));
+      // temporário (29/12/2026): a transferência 2734 no IXC, de R$ 87,57 para R$ 86,22
+      if (acao === 'transf.corrigir') {
+        const prazo = Date.now() + 50e3;
+        return res.status(200).json(await rodarTransf({ passo: String(b.passo || ''), io: ioPagar(prazo), prazo, pegarTrava: () => pegarTravaPagar(Date.now()),
+          soltarTrava: () => sb('ixc_sync_config?id=eq.1', { method: 'PATCH', prefer: 'return=minimal', body: { pagar_rodando_desde: null } }) }));
+      }
       return res.status(200).json(await rodar(cfg));
     }
 
