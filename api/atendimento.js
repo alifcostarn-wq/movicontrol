@@ -7398,6 +7398,41 @@ async function avisarMovimentosContas(e) {
   return { movimentos: enviados ? 'ok' : 'falhou', eventos: reservados.length, enviados, falhas };
 }
 
+/* LEMBRETE × WHATSAPP FORA DO AR
+   Cada lembrete sai uma vez por dia e por número (a linha do dia é a trava).
+   Em 25 e 26/12/2026 o WhatsApp estava desconectado às 8h: a tentativa falhou,
+   a linha ficou como "erro" e segurou o resto do dia — em 26/12 ele voltou às
+   8h47 e o lembrete não saiu mais. Agora:
+     • com o WhatsApp fora do ar, nem tenta: espera voltar (nada é gravado);
+     • se falhar mesmo assim, por causa dele, a MESMA linha é retomada;
+     • passou das 21h, fica para o dia seguinte: lembrete não acorda ninguém. */
+const AVISO_ATE = 21 * 60;
+const passouDaHora = (minutos, alvo) => minutos > Math.max(AVISO_ATE, alvo + 60);
+
+/* Quem sabe é o monitor (uma linha no banco), não custa uma ida à Evolution.
+   Se ele não olhou há pouco, não vale como resposta: segue e tenta. */
+async function whatsappForaDoAr(e) {
+  const m = await sbUm(e, 'atend_whatsapp_monitor?id=eq.1&select=estado,checado_em').catch(() => null);
+  return !!m && !!m.estado && m.estado !== 'open' && Date.now() - Date.parse(m.checado_em || 0) < 15 * 60000;
+}
+
+/* Falhou por causa da conexão (e não do número, nem por demora — aí pode ter
+   chegado): vale tentar de novo. */
+const falhaDaConexao = erro => /DESCONECTADO|instância do WhatsApp não existe|servidor do WhatsApp|está conectado, mas o envio falhou|^fetch failed|^Evolution 5\d\d/i.test(String(erro || ''));
+function faltaAvisar(linhasDoDia, destino) {
+  const dele = (linhasDoDia || []).filter(x => String(x.destino) === destino);
+  return !dele.length || (dele.every(x => x.status === 'erro') && dele.some(x => falhaDaConexao(x.erro)));
+}
+/* Pega a linha que falhou. `status=eq.erro` é a trava: duas rodadas ao mesmo
+   tempo, e só uma leva. */
+async function retomarAviso(e, tabela, linha, filtro = '') {
+  const { dia, destino, ...resto } = linha;
+  const r = await sb(e, `${tabela}?dia=eq.${dia}&destino=eq.${encodeURIComponent(destino)}&status=eq.erro${filtro}`, {
+    method: 'PATCH', prefer: 'return=representation', body: { ...resto, erro: null, wa_id: null, criado_em: new Date().toISOString() },
+  }).catch(err => { console.error('[lembrete] retomar:', err.message); return null; });
+  return Array.isArray(r) && r.length ? r[0] : null;
+}
+
 /* A rotina diária. Chamada pelo cron; também pelo botão "Enviar agora" da
    tela, aí com `forcar` — o operador que aperta o botão quer a mensagem agora,
    mesmo que a do dia já tenha saído. */
@@ -7411,6 +7446,7 @@ async function avisarContasAPagar(e, { forcar = false } = {}) {
   if (!destinos.length) return { contas: 'sem destinatário' };
 
   const agora = partesNoFuso(new Date(), cfg.fuso);
+  let jaHoje = null;
 
   if (!forcar) {
     const diasOk = Array.isArray(cfg.dias_semana) && cfg.dias_semana.length
@@ -7421,12 +7457,14 @@ async function avisarContasAPagar(e, { forcar = false } = {}) {
     const [hc, mc] = String(cfg.hora || '08:00').split(':').map(Number);
     const alvo = (Number.isFinite(hc) ? hc : 8) * 60 + (Number.isFinite(mc) ? mc : 0);
     if (agora.minutos < alvo) return { contas: 'antes da hora', hora: cfg.hora || '08:00' };
+    if (passouDaHora(agora.minutos, alvo)) return { contas: 'passou da hora: fica para amanhã' };
 
     // o resumo do dia já saiu para todos: não relê os lançamentos (eram até
     // 1.000 linhas a cada 2 minutos, o dia todo, só para levar o 409 da trava
     // de dia + destino)
-    const jaHoje = await sb(e, `atend_financeiro_envios?dia=eq.${agora.iso}&select=destino`).catch(() => null);
-    if (Array.isArray(jaHoje) && destinos.every(d => jaHoje.some(x => String(x.destino) === d))) return { contas: 'já enviado hoje' };
+    jaHoje = await sb(e, `atend_financeiro_envios?dia=eq.${agora.iso}&select=destino,status,erro`).catch(() => null);
+    if (Array.isArray(jaHoje) && !destinos.some(d => faltaAvisar(jaHoje, d))) return { contas: 'já enviado hoje' };
+    if (await whatsappForaDoAr(e)) return { contas: 'WhatsApp fora do ar: sai quando ele voltar' };
     // dia sem nada a avisar: olha de novo a cada 15 min (todas as instâncias)
     if (!(await pegarTrava(e, 'contas_a_pagar', 900))) return { contas: 'aguardando a próxima rodada' };
   }
@@ -7444,22 +7482,24 @@ async function avisarContasAPagar(e, { forcar = false } = {}) {
 
   let enviados = 0, falhas = 0, jaEnviados = 0;
   for (const fone of destinos) {
+    if (Array.isArray(jaHoje) && !faltaAvisar(jaHoje, fone)) { jaEnviados++; continue; }
     // REIVINDICA ANTES DE ENVIAR: unique(dia, destino) é o mutex
+    const linha = {
+      dia: agora.iso, destino: fone, status: 'enviando', manual: !!forcar,
+      vencidas: dados.vencidas.length, vencidas_valor: dados.total.vencidas,
+      vence_hoje: dados.hoje.length, hoje_valor: dados.total.hoje,
+      proximas: dados.proximas.length, proximas_valor: dados.total.proximas,
+    };
     let claim = null;
     try {
-      claim = await sbUm(e, 'atend_financeiro_envios', {
-        method: 'POST', prefer: 'return=representation',
-        body: {
-          dia: agora.iso, destino: fone, status: 'enviando', manual: !!forcar,
-          vencidas: dados.vencidas.length, vencidas_valor: dados.total.vencidas,
-          vence_hoje: dados.hoje.length, hoje_valor: dados.total.hoje,
-          proximas: dados.proximas.length, proximas_valor: dados.total.proximas,
-        },
-      });
+      claim = await sbUm(e, 'atend_financeiro_envios', { method: 'POST', prefer: 'return=representation', body: linha });
     } catch (err) {
-      if (/\b409\b|23505|duplicate key/i.test(err.message || '')) { jaEnviados++; continue; }
-      console.error('[contas a pagar] claim:', err.message);
-      falhas++; continue;
+      if (!/\b409\b|23505|duplicate key/i.test(err.message || '')) {
+        console.error('[contas a pagar] claim:', err.message);
+        falhas++; continue;
+      }
+      claim = await retomarAviso(e, 'atend_financeiro_envios', linha, '&manual=is.false');
+      if (!claim) { jaEnviados++; continue; }
     }
     if (!claim) { falhas++; continue; }
 
@@ -7551,14 +7591,18 @@ async function avisarFrota(e, { forcar = false } = {}) {
   if (!destinos.length) return { frota: 'sem destinatário' };
 
   const agora = partesNoFuso(new Date(), cfg.fuso);
+  let jaHoje = null;
   if (!forcar) {
     const diasOk = Array.isArray(cfg.dias_semana) && cfg.dias_semana.length ? cfg.dias_semana : [0, 1, 2, 3, 4, 5, 6];
     if (!diasOk.includes(agora.semana)) return { frota: 'hoje não é dia de enviar' };
     const [hc, mc] = String(cfg.hora || '08:00').split(':').map(Number);
     const alvo = (Number.isFinite(hc) ? hc : 8) * 60 + (Number.isFinite(mc) ? mc : 0);
     if (agora.minutos < alvo) return { frota: 'antes da hora' };
-    const jaHoje = await sb(e, `frota_avisos_envios?dia=eq.${agora.iso}&select=destino`).catch(() => null);
-    if (Array.isArray(jaHoje) && destinos.every(d => jaHoje.some(x => String(x.destino) === d))) return { frota: 'já enviado hoje' };
+    if (passouDaHora(agora.minutos, alvo)) return { frota: 'passou da hora: fica para amanhã' };
+    jaHoje = await sb(e, `frota_avisos_envios?dia=eq.${agora.iso}&select=destino,status,erro`).catch(() => null);
+    if (Array.isArray(jaHoje) && !destinos.some(d => faltaAvisar(jaHoje, d))) return { frota: 'já enviado hoje' };
+    // WhatsApp fora do ar: espera voltar (ver o lembrete de contas a pagar)
+    if (await whatsappForaDoAr(e)) return { frota: 'WhatsApp fora do ar: sai quando ele voltar' };
     if (!(await pegarTrava(e, 'frota_aviso', 900))) return { frota: 'aguardando a próxima rodada' };
   }
 
@@ -7575,17 +7619,19 @@ async function avisarFrota(e, { forcar = false } = {}) {
 
   let enviados = 0, falhas = 0, jaEnviados = 0;
   for (const fone of destinos) {
+    if (Array.isArray(jaHoje) && !faltaAvisar(jaHoje, fone)) { jaEnviados++; continue; }
     // unique(dia, destino) é a trava: duas passadas do cron não mandam duas vezes
+    const linha = { dia: agora.iso, destino: fone, status: 'enviando', manual: !!forcar, vencidos, proximos: linhas.length - vencidos };
     let claim = null;
     try {
-      claim = await sbUm(e, 'frota_avisos_envios', {
-        method: 'POST', prefer: 'return=representation',
-        body: { dia: agora.iso, destino: fone, status: 'enviando', manual: !!forcar, vencidos, proximos: linhas.length - vencidos },
-      });
+      claim = await sbUm(e, 'frota_avisos_envios', { method: 'POST', prefer: 'return=representation', body: linha });
     } catch (err) {
-      if (/\b409\b|23505|duplicate key/i.test(err.message || '')) { jaEnviados++; continue; }
-      console.error('[frota] claim:', err.message);
-      falhas++; continue;
+      if (!/\b409\b|23505|duplicate key/i.test(err.message || '')) {
+        console.error('[frota] claim:', err.message);
+        falhas++; continue;
+      }
+      claim = await retomarAviso(e, 'frota_avisos_envios', linha);
+      if (!claim) { jaEnviados++; continue; }
     }
     if (!claim) { falhas++; continue; }
     try {
