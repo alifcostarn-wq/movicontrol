@@ -16,6 +16,8 @@
 
    Funções puras: não falam com o banco nem com a Evolution. */
 
+import crypto from 'crypto';
+
 const FUSO = 'America/Fortaleza';
 
 // a mensagem de verdade vem dentro de { <envelope>: { message: {...} } }
@@ -212,7 +214,8 @@ const COMO_MOSTRAR = {
   callLogMesssage: m => `📞 Ligação de ${m.isVideo ? 'vídeo' : 'voz'}`,
   callLogMessage: m => `📞 Ligação de ${m.isVideo ? 'vídeo' : 'voz'}`,
   stickerPackMessage: m => `🎨 *Pacote de figurinhas:* ${txt(m.name, 120) || 'sem nome'}`,
-  secretEncryptedMessage: () => '✏️ Mudou uma mensagem que já tinha mandado. Veja no celular da empresa.',
+  secretEncryptedMessage: () => '✏️ Corrigiu uma mensagem que já tinha mandado. Veja no celular da empresa.',
+  reactionMessage: m => (txt(m.text, 20) ? `Reagiu com ${txt(m.text, 20)}` : 'Tirou a reação.'),
   placeholderMessage: () => '🔒 Mensagem que só abre no celular da empresa.',
 };
 const DESCONHECIDA = '⚠️ Mensagem de um tipo que o MoviTalk ainda não mostra. Veja no celular da empresa.';
@@ -231,6 +234,93 @@ export function descreverMensagem(msg, umaVez = null) {
   // apagou ou mandou só espaço: existe a mensagem, não existe o que ler
   if (!conteudos(m).length || ('conversation' in m) || m.extendedTextMessage) return { tipo: 'vazia', texto: '(mensagem sem texto)' };
   return { tipo: 'desconhecida', nome: conteudos(m)[0].slice(0, 60), texto: DESCONHECIDA };
+}
+
+/* A CORREÇÃO DO CLIENTE CHEGA TRANCADA
+   Quando alguém corrige uma mensagem, o WhatsApp novo não manda mais o texto
+   aberto: manda um `secretEncryptedMessage` com o id da mensagem corrigida e a
+   correção cifrada. Era o balão em branco mais comum (28 dos 94). A chave sai do
+   segredo que veio DENTRO da mensagem original (messageContextInfo.messageSecret),
+   que a Evolution guarda, junto com quem escreveu:
+     HKDF-SHA256(segredo, id + quem escreveu + quem corrigiu + "Message Edit")
+   e a correção é AES-256-GCM, que só abre com a chave certa — não há como abrir
+   errado. Quem escreveu pode ser o telefone ou o identificador (@lid): testa os
+   dois. (Forma conferida no whatsmeow, que é a referência aberta do protocolo.) */
+export function bytesDe(v) {
+  if (!v) return null;
+  let b = null;
+  if (typeof v === 'string') b = Buffer.from(v, 'base64');
+  else if (v instanceof Uint8Array || Array.isArray(v)) b = Buffer.from(v);
+  else if (v.type === 'Buffer' && Array.isArray(v.data)) b = Buffer.from(v.data);
+  // a Evolution devolve os bytes como { "0": 12, "1": 200, … }
+  else if (typeof v === 'object') {
+    const ks = Object.keys(v);
+    if (ks.length && ks.every(k => /^\d+$/.test(k))) b = Buffer.from(ks.map(Number).sort((x, y) => x - y).map(k => Number(v[k])));
+  }
+  return b && b.length ? b : null;
+}
+const semAparelho = jid => String(jid || '').replace(/:\d+(?=@)/, '');
+
+export function edicaoTrancada(msg) {
+  const x = objeto(msg)?.secretEncryptedMessage;
+  if (!objeto(x)) return null;
+  const t = String(x.secretEncType ?? '');
+  const alvo = String(x.targetMessageKey?.id || x.targetMessageKey?.ID || '');
+  return (t === 'MESSAGE_EDIT' || t === '2') && alvo ? { alvo, carga: x } : null;
+}
+
+export function abrirEdicao({ alvo, carga }, segredo, jids) {
+  const iv = bytesDe(carga.encIv || carga.encIV), dados = bytesDe(carga.encPayload);
+  let chave = bytesDe(segredo);
+  // às vezes o segredo vem com o base64 guardado como texto
+  if (chave && chave.length === 44) chave = Buffer.from(chave.toString('latin1'), 'base64');
+  if (!iv || !dados || dados.length <= 16 || !chave || chave.length !== 32) return null;
+  const quem = [...new Set((jids || []).filter(Boolean).map(semAparelho))];
+  for (const a of quem) for (const b of quem) {
+    try {
+      const k = Buffer.from(crypto.hkdfSync('sha256', chave, Buffer.alloc(0), Buffer.from(`${alvo}${a}${b}Message Edit`), 32));
+      const d = crypto.createDecipheriv('aes-256-gcm', k, iv);
+      d.setAuthTag(dados.subarray(-16));
+      return textoDoProto(Buffer.concat([d.update(dados.subarray(0, -16)), d.final()])) || null;
+    } catch { /* não era esse par: tenta o próximo */ }
+  }
+  return null;
+}
+
+/* O texto de dentro do formato binário do WhatsApp (protobuf). Só os campos que
+   interessam: 12.14 e 58.1 levam à mensagem corrigida; 1 e 6.1 são texto; 3.3,
+   9.7 e 7.20 são a legenda de foto, vídeo e arquivo. */
+function camposDoProto(buf) {
+  const out = new Map(); let i = 0;
+  const varint = () => {
+    let r = 0n, s = 0n;
+    for (;;) {
+      if (i >= buf.length || s > 63n) throw new Error('formato');
+      const b = buf[i++]; r |= BigInt(b & 127) << s;
+      if (!(b & 128)) return r;
+      s += 7n;
+    }
+  };
+  while (i < buf.length) {
+    const t = Number(varint()), n = Math.floor(t / 8), w = t % 8;
+    let v = null;
+    if (w === 0) v = varint();
+    else {
+      const l = w === 2 ? Number(varint()) : w === 1 ? 8 : w === 5 ? 4 : -1;
+      if (l < 0 || i + l > buf.length) throw new Error('formato');
+      v = buf.subarray(i, i + l); i += l;
+    }
+    out.set(n, v);
+  }
+  return out;
+}
+function textoDoProto(buf, prof = 0) {
+  if (prof > 6) return '';
+  const m = camposDoProto(buf);
+  const dentro = (pai, n) => { const b = m.get(pai); return b instanceof Uint8Array ? camposDoProto(b).get(n) : null; };
+  for (const [pai, n] of [[12, 14], [58, 1]]) { const x = dentro(pai, n); if (x instanceof Uint8Array) return textoDoProto(x, prof + 1); }
+  const t = m.get(1) || dentro(6, 1) || dentro(3, 3) || dentro(9, 7) || dentro(7, 20);
+  return t instanceof Uint8Array ? t.toString('utf8').trim() : '';
 }
 
 /* O nome do tipo, sem conteúdo: para as contagens. */

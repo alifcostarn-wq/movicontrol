@@ -55,7 +55,7 @@ import { linhaClienteDoIxc, linhaContratoDoIxc, idValido, ehHoraIxc, linhaClient
   gravarClientesAlterados, ALTERADOS_RP } from './_ixc_espelho.js';
 import { desbloquearEmConfianca, pedirPelaCentral } from './_ixc_confianca.js';
 import { corpoAbrirOs, osDoClienteNoPainel, textoIxc } from './_ixc_os.js';
-import { abrirMensagem, ehAvisoTecnico, textoDoCliente, tipoDaMensagem, descreverMensagem, nomeDoTipo } from './_wa_conteudo.js';
+import { abrirMensagem, ehAvisoTecnico, textoDoCliente, tipoDaMensagem, descreverMensagem, nomeDoTipo, edicaoTrancada, abrirEdicao } from './_wa_conteudo.js';
 
 export const config = { api: { bodyParser: { sizeLimit: '4mb' } }, maxDuration: 60 };
 
@@ -543,8 +543,29 @@ async function mensagemNaEvolution(e, waId) {
   const lista = Array.isArray(j?.messages?.records) ? j.messages.records : (Array.isArray(j) ? j : []);
   return lista.find(x => x && x.key && String(x.key.id) === String(waId)) || null;
 }
+/* Correção que chega trancada (ver _wa_conteudo.js): busca a mensagem original na
+   Evolution, tira dela a chave e abre. { alvo, texto }, ou null se não der. */
+async function abrirCorrecao(e, d, trancada, outrosJids = []) {
+  try {
+    const original = await mensagemNaEvolution(e, trancada.alvo);
+    const segredo = original?.message?.messageContextInfo?.messageSecret;
+    if (!segredo) return null;
+    const de = k => [k?.remoteJid, k?.remoteJidAlt, k?.senderPn, k?.senderLid, k?.participant, k?.participantAlt];
+    const texto = abrirEdicao(trancada, segredo, [...de(d?.key), ...de(original.key), d?.senderPn, ...outrosJids]);
+    return texto ? { alvo: trancada.alvo, texto } : null;
+  } catch (err) { console.error('[correção]', String(err.message).slice(0, 120)); return null; }
+}
 const EM_BRANCO = 'direcao=eq.in&tipo=eq.texto&midia_url=is.null&excluido_em=is.null&or=(conteudo.is.null,conteudo.eq.)';
-async function traduzirEmBranco(e, { aplicar = false, prazoAte = Date.now() + 45000 } = {}) {
+// TEMPORÁRIO: só nomes de campos, para decidir o que fazer com foto em alta e vazias
+function detalheDoTipo(x, msg) {
+  const topo = x.message || {}, ctx = topo.messageContextInfo || msg.messageContextInfo || {};
+  const as = ctx.messageAssociation || msg.messageContextInfo?.messageAssociation;
+  const se = msg.secretEncryptedMessage;
+  return [Object.keys(topo).filter(k => k !== 'messageContextInfo').join('+') || 'nada', x.messageType, as && `assoc ${as.associationType}`,
+    se && `trancada ${se.secretEncType} fromMe=${!!se.targetMessageKey?.fromMe}`,
+    !Object.keys(topo).some(k => k !== 'messageContextInfo') && `ctx{${Object.keys(ctx).join(',')}}`].filter(Boolean).join(' · ').slice(0, 200);
+}
+async function traduzirEmBranco(e, { aplicar = false, detalhar = false, prazoAte = Date.now() + 45000 } = {}) {
   if (!e.EVO_URL || !e.EVO_KEY || !e.EVO_INST) throw new Error('Evolution não configurada.');
   const fila = await sb(e, `atend_mensagens?${EM_BRANCO}&wa_id=not.is.null&select=id,conversa_id,wa_id&order=id.desc&limit=300`) || [];
   const r = { em_branco: fila.length, nao_achadas: 0, tipos: {}, viram: {}, arrumadas: 0, erros: 0 };
@@ -558,7 +579,12 @@ async function traduzirEmBranco(e, { aplicar = false, prazoAte = Date.now() + 45
     const { msg, umaVez } = abrirMensagem(x.message);
     const tipo = tipoDaMensagem(msg), texto = textoDoCliente(msg);
     const outro = tipo === 'texto' && !texto ? descreverMensagem(msg, umaVez) : null;
+    // a correção antiga fica no próprio balão: mostra para o que ele mudou, sem
+    // mexer agora numa mensagem de semanas atrás
+    const trancada = edicaoTrancada(msg), correcao = trancada && await abrirCorrecao(e, x, trancada);
+    if (correcao) { outro.tipo = 'correção aberta'; outro.texto = `✏️ *Corrigiu a mensagem para:* ${correcao.texto}`; }
     somar(r.viram, ehAvisoTecnico(msg) ? 'aviso interno' : outro ? outro.tipo : tipo);
+    if (detalhar) somar(r.detalhe ||= {}, detalheDoTipo(x, msg));
     if (!aplicar) return;
     const corpo = { conteudo: texto || (outro ? outro.texto : tipo === 'localizacao' ? rotuloLocalizacao(localizacaoDaMensagem(msg)) : '') };
     if (ehAvisoTecnico(msg)) corpo.conteudo = '⚙️ Aviso interno do WhatsApp, sem mensagem.';
@@ -5797,6 +5823,11 @@ async function tratarWebhookInterno(e, body) {
   // aviso interno do WhatsApp (fixou uma mensagem, trocou a chave da conversa):
   // não é mensagem de ninguém. Antes reabria a conversa com um balão em branco
   if (ehAvisoTecnico(msg)) return { ok: true, ignorado: 'aviso interno do WhatsApp' };
+  // o cliente corrigiu uma mensagem: vale como a edição de sempre (muda o balão
+  // dela). Se não abrir, segue adiante e entra um balão dizendo que ele corrigiu
+  const trancada = edicaoTrancada(msg);
+  const correcao = trancada && await abrirCorrecao(e, d, trancada);
+  if (correcao) return await tratarEdicaoRecebida(e, correcao);
 
   // ---- reação com emoji ------------------------------------------------
   // Chega como messages.upsert normal, mas com reactionMessage no lugar do
@@ -10162,7 +10193,7 @@ async function handler(req, res) {
     if (acao === 'mensagens.brancas') {
       if (!(await tokenDoMonitorConfere(e, req))) return res.status(401).json({ ok: false });
       try {
-        return res.status(200).json({ ok: true, ...(await traduzirEmBranco(e, { aplicar: body.aplicar === true, prazoAte: inicioReq + 45000 })) });
+        return res.status(200).json({ ok: true, ...(await traduzirEmBranco(e, { aplicar: body.aplicar === true, detalhar: body.detalhar === true, prazoAte: inicioReq + 45000 })) });
       } catch (err) {
         return res.status(200).json({ ok: false, error: String(err.message).slice(0, 200) });
       }
