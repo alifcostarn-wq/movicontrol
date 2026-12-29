@@ -2031,6 +2031,8 @@ body.dark-mode .dx-s,body.dark-mode .dx-elo,body.dark-mode .dx-ixc{color:#aaa4ff
 .ja-acoes .btn-primary{color:#fff;background:var(--accent-fill)}
 .ja-acoes .btn small{display:block;font-size:11px;font-weight:400;margin-top:2px}
 #modal-ja-aberta .modal-footer{flex-wrap:wrap}
+.mq-fecha{align-items:flex-start;gap:9px;margin-top:9px;padding:10px 12px;border:1px solid var(--border);border-radius:9px;background:var(--surface2);font-size:12.5px;font-weight:600;line-height:1.35;cursor:pointer}
+.mq-fecha input{width:18px;height:18px;margin:0;flex-shrink:0;accent-color:var(--accent-fill)}
 #modal-ja-aberta .modal-footer .btn{min-height:40px}
 
 /* ======== LIVRO DIÁRIO — KPI DO DIA + SELETOR DE MÊS ======== */
@@ -5985,6 +5987,7 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
               <label class="form-label" id="mq-valor-label">Valor Pago (R$)<span style="color:var(--danger)">*</span></label>
               <input type="number" id="mq-valor" step="0.01" min="0" placeholder="0,00" style="width:100%" oninput="atualizarTotalQuitar()">
               <div id="mq-dica" style="font-size:11px;color:var(--text3);margin-top:4px">💡 Valor menor que o total em aberto = baixa parcial (o restante continua em aberto).</div>
+              <label class="mq-fecha" id="mq-fecha-g" style="display:none"><input type="checkbox" id="mq-fecha" onchange="quitarDica()"><span>A conta é deste valor: fechar sem deixar resto</span></label>
             </div>
             <div class="form-group">
               <label class="form-label">Multa (R$)</label>
@@ -7669,6 +7672,7 @@ const _SYNC_MAP = {
       parcial: l.parcial || false,
       valor_total_titulo: l.valorTotalTitulo ?? null,
       ja_quitado: l.jaQuitado ?? null,
+      valor_previsto: l.valorPrevisto ?? null,
       cancelado: l.cancelado || false,
       cancelado_em: l.canceladoEm || null,
       cancelado_por: l.canceladoPor || null,
@@ -7715,6 +7719,7 @@ const _SYNC_MAP = {
       parcial: r.parcial || false,
       valorTotalTitulo: r.valor_total_titulo,
       jaQuitado: r.ja_quitado,
+      valorPrevisto: r.valor_previsto,
       cancelado: r.cancelado || false,
       canceladoEm: r.cancelado_em,
       canceladoPor: r.cancelado_por,
@@ -14600,8 +14605,10 @@ function ixcJaTraz(plano, dia, conta){
 /* ---- Conta a pagar que já está em aberto ----
    Desde 29/12/2026 as contas fixas nascem em aberto para o ano todo, aqui e no IXC. A equipe
    tinha o costume de digitar só na hora de pagar, com o nome de que lembrava ("ROSTE GATE"), e
-   a repetida entraria nos dois sistemas. Antes de gravar uma conta nova, o MoviOne procura em
-   aberto a que parece a mesma e pergunta: dar baixa nela ou gravar outra. */
+   a repetida entraria nos dois sistemas. Lançar é livre: pode haver outras contas do mesmo tipo
+   em aberto. O MoviOne só pergunta quando é quase certo que é a mesma (nome parecido, valor quase
+   igual e vencimento no mesmo mês), e o botão principal é gravar. No primeiro dia ele oferecia
+   também a do mês seguinte e a de valor bem diferente, e um pagamento foi parar em janeiro. */
 const JA_LIGA = new Set(['DE','DA','DO','DAS','DOS','EM','NO','NA','UM','UMA','AO','OS','AS','OU','POR','PARA','COM']);
 const jaCodigo = plano => String(plano||'').trim().split(/\s+/)[0];
 // o nome, sem o recado do pagamento (depois do travessão), a repetição e o código do plano
@@ -14643,29 +14650,28 @@ function jaNome(a, b){
   const p=x.join(''), q=y.join(''), m=Math.max(p.length,q.length), lim=Math.floor(m/3);
   return m>=8 && jaDist(p,q,lim)<=lim ? 1 : 0;                       // HOSTE GATE e HOSTGATOR
 }
-/* nova: {nome, fornecedor, plano, valor, data, pago}. Já paga: vale a que venceu e a que vence em
-   até 31 dias. A pagar: só a do mesmo vencimento, com 15 dias de folga (a do mês que vem é outra). */
-function contasJaEmAberto(nova, lista, max=3){
-  const dia=s=>Math.round(Date.parse(s+'T12:00:00Z')/864e5), D=dia(nova.data);
+/* nova: {nome, fornecedor, plano, valor, data, pago}. Vale a conta em aberto que vence no mês da data
+   digitada ou, na já paga, a que venceu há até 45 dias. A de um mês depois nunca. */
+function contasJaEmAberto(nova, lista, max=2){
+  const dia=s=>Math.round(Date.parse(s+'T12:00:00Z')/864e5), D=dia(nova.data), mes=String(nova.data).slice(0,7);
   const nomesDe=(...t)=>{ const n=t.filter(x=>jaPalavras(x).length); return n.length?n:null; };
   const nomes=nomesDe(nova.nome,nova.fornecedor)||[nova.plano], cod=jaCodigo(nova.plano), parc=jaParcela(nova.nome), achadas=[];
+  if(!(nova.valor>0)) return [];
   for(const l of lista){
     if(l.tipo!=='pagar'||l.status!=='A Pagar'||l.cancelado||!(l.aPagar>0)||!l.data) continue;
-    const falta=dia(l.data)-D;
-    if(nova.pago ? falta>31 : Math.abs(falta)>15) continue;
+    const falta=dia(l.data)-D, doMes=l.data.slice(0,7)===mes;
+    if(nova.pago ? !(doMes || (falta<0&&falta>=-45)) : !(doMes && Math.abs(falta)<=15)) continue;
+    const perto=folga=>Math.abs(l.aPagar-nova.valor)<=Math.max(0.05,l.aPagar*folga);
+    if(!perto(0.15) || (l.parcial && nova.valor>l.aPagar+0.001)) continue;
     const p=jaParcela(l.historico); if(p&&parc&&p!==parc) continue;
     const delas=nomesDe(l.historico,l.fornecedor)||[l.plano], nome=Math.max(...nomes.flatMap(a=>delas.map(b=>jaNome(a,b))));
     const planoIgual=jaCodigo(l.plano)===cod, planoParecido=planoIgual||jaNome(nova.plano,l.plano)===1;
-    const perto=folga=>nova.valor>0 && [l.aPagar,l.valorTotalTitulo].some(v=>v>0 && Math.abs(v-nova.valor)<=Math.max(0.05,v*folga));
-    // sem nada do nome em comum: mesmo plano e o mesmo valor, ou a conta mensal daquele dia com valor perto (ROSTE GATE em dólar)
-    if((nome===1 && (planoParecido||perto(0.01))) || (nome===0 && planoIgual && (perto(0.01) || (l.recTotal>1 && Math.abs(falta)<=5 && perto(0.15))))) achadas.push({l, falta, nome});
+    // sem nada do nome em comum: mesmo plano e o mesmo valor, ou a conta mensal daquele dia (ROSTE GATE em dólar)
+    if((nome===1 && (planoParecido||perto(0.01))) || (nome===0 && planoIgual && (perto(0.01) || (l.recTotal>1 && Math.abs(falta)<=5)))) achadas.push({l, falta, nome});
   }
   // com uma do mesmo nome, a que só tem o mesmo valor não interessa (dois salários iguais)
-  const porNome=achadas.filter(a=>a.nome===1), mesma=(a,b)=>(a.recGroupId&&a.recGroupId===b.recGroupId)||jaTitulo(a).toUpperCase()===jaTitulo(b).toUpperCase();
-  return (porNome.length?porNome:achadas).sort((a,b)=>Math.abs(a.falta)-Math.abs(b.falta)||a.falta-b.falta)
-    // a do mês que vem só entra se não houver a deste mês bem mais perto; a atrasada entra sempre
-    .filter((a,i,t)=>!(a.falta>0 && t.slice(0,i).some(b=>mesma(a.l,b.l) && a.falta-Math.abs(b.falta)>10)))
-    .slice(0,max).map(a=>a.l);
+  const porNome=achadas.filter(a=>a.nome===1);
+  return (porNome.length?porNome:achadas).sort((a,b)=>Math.abs(a.falta)-Math.abs(b.falta)||a.falta-b.falta).slice(0,max).map(a=>a.l);
 }
 
 let _ja=null;   // o aviso aberto: {nova, contas, gravar}
@@ -14675,41 +14681,35 @@ function jaQuando(l){
   const f=hbDiasEntre(hoje(), l.data);
   return f<0 ? `venceu em ${fmtData(l.data)}` : f===0 ? 'vence hoje' : `vence em ${fmtData(l.data)}`;
 }
-// os botões de cada conta: o que muda é o valor digitado perto do que está em aberto
-function jaBotoes(l, i, n){
-  const b=(modo, txt, nota, forte)=>`<button type="button" class="btn${forte&&i===0?' btn-primary':''}" onclick="jaEsta(${i},'${modo}')">${txt}${nota?`<small>${nota}</small>`:''}</button>`;
-  if(!n.pago) return b('ver', n.serie?'É esta: sair sem gravar':'É esta conta', '', true);
-  const dif=n.valor>0 ? +(n.valor-l.aPagar).toFixed(2) : 0;
-  if(!dif) return b('toda', 'É esta: dar baixa', '', true);
-  const quase=Math.abs(dif)<=l.aPagar*0.3;
-  // com parte já paga, o valor da conta não muda mais (nem no IXC): só o que falta
-  const fecha=l.parcial ? '' : b('final', `É esta: a conta é de ${brl(n.valor,true)}`, 'dá baixa com esse valor, sem deixar resto', dif>0||quase);
-  if(dif>0) return fecha || `<div class="ja-nota">Já tem parte paga, e só faltam ${brl(l.aPagar,true)}.</div>`;
-  const parte=b('parte', 'É esta, e foi só uma parte', `ficam ${brl(-dif,true)} em aberto`, !fecha||!quase);
-  return quase ? fecha+parte : parte+fecha;
+// o botão de cada conta. O valor digitado já é quase o dela: se difere, a conta fecha com ele
+function jaBotao(l, i, n){
+  const b=(txt, nota)=>`<button type="button" class="btn" onclick="jaEsta(${i})">${txt}${nota?`<small>${nota}</small>`:''}</button>`;
+  if(!n.pago) return b(n.serie?'É a mesma: não gravar':'É a mesma: abrir a que já existe');
+  const dif=+(n.valor-l.aPagar).toFixed(2);
+  return b('É a mesma: dar baixa nela', !dif?'':l.parcial?`ficam ${brl(-dif,true)} em aberto`:`ela fecha com ${brl(n.valor,true)}`);
 }
 function jaAvisar(nova, gravar){
   const contas=contasJaEmAberto(nova, _cache.sf_lancamentos||[]);
   if(!contas.length) return false;
   jaFechar(); _ja={nova, contas, gravar};
-  const uma=contas.length===1, ov=document.createElement('div');
+  const ov=document.createElement('div');
   ov.id='modal-ja-aberta'; ov.className='modal-overlay open'; ov.tabIndex=-1;
   ov.innerHTML=`<div class="modal" role="dialog" aria-modal="true" aria-labelledby="ja-tit">
-    <div class="modal-header"><span class="modal-title" id="ja-tit" style="font-weight:700">Esta conta já existe?</span><button type="button" class="modal-close" aria-label="Voltar" onclick="jaFechar()">✕</button></div>
-    <div class="modal-body"><div style="font-size:13px;line-height:1.5">${uma?'Já está em aberto uma conta parecida':'Já estão em aberto contas parecidas'}. Se for a mesma, ${nova.pago?'dê baixa nela':'use a que já existe'}: gravar outra deixa a conta em dobro, aqui e no IXC.</div>
+    <div class="modal-header"><span class="modal-title" id="ja-tit" style="font-weight:700">Já tem uma conta parecida em aberto</span><button type="button" class="modal-close" aria-label="Voltar" onclick="jaFechar()">✕</button></div>
+    <div class="modal-body"><div style="font-size:13px;line-height:1.5">Se for outra conta, é só gravar. Se for a mesma, ${nova.pago?'dê baixa nela':'use a que já existe'}, para não ficar em dobro aqui e no IXC.</div>
     ${contas.map((l,i)=>`<div class="ja-conta"><div class="ja-topo"><span class="ja-nome">${ctxEsc(jaTitulo(l))}</span><span class="ja-valor">${brl(l.aPagar,true)}</span></div>
       <div class="ja-info">${jaQuando(l)}${l.recTotal?` · ${+l.recNum} de ${+l.recTotal}`:''}${l.parcial?' · falta pagar':''}${l.conta?' · '+ctxEsc(l.conta):''}</div>
-      <div class="ja-acoes">${jaBotoes(l,i,nova)}</div></div>`).join('')}</div>
-    <div class="modal-footer"><button type="button" class="btn" onclick="jaFechar()">Voltar</button><button type="button" class="btn" onclick="jaOutra()">Não é ${uma?'esta':'nenhuma destas'}: gravar outra</button></div></div>`;
+      <div class="ja-acoes">${jaBotao(l,i,nova)}</div></div>`).join('')}</div>
+    <div class="modal-footer"><button type="button" class="btn" onclick="jaFechar()">Voltar</button><button type="button" class="btn btn-primary" id="ja-gravar" onclick="jaOutra()">Gravar o que digitei</button></div></div>`;
   ov.onclick=ev=>{ if(ev.target===ov) jaFechar(); };
   ov.onkeydown=ev=>{ if(ev.key==='Escape'){ ev.stopPropagation(); jaFechar(); } };
-  document.body.appendChild(ov); ov.focus();
+  document.body.appendChild(ov); document.getElementById('ja-gravar').focus();
   return true;
 }
-/* A pessoa reconheceu a conta. Já paga: abre a baixa dela com o que foi digitado (modo 'final' = o
-   valor digitado é o da conta; 'parte' = o resto segue em aberto). A pagar: abre a que já existe
-   com o valor e o vencimento digitados. Nada é gravado aqui: quem confirma é a janela de sempre. */
-function jaEsta(i, modo){
+/* A pessoa reconheceu a conta. Já paga: abre a baixa dela com o que foi digitado (com valor diferente,
+   já marcado para fechar com ele). A pagar: abre a que já existe com o valor e o vencimento digitados.
+   Nada é gravado aqui: quem confirma é a janela de sempre. */
+function jaEsta(i){
   const a=_ja, era=a&&a.contas[i]; if(!era) return;
   const n=a.nova, lc=_cache.sf_lancamentos||[], idx=era.id!=null ? lc.findIndex(x=>x.id===era.id) : lc.indexOf(era), l=lc[idx], $=id=>document.getElementById(id);
   jaFechar();
@@ -14737,18 +14737,27 @@ function jaEsta(i, modo){
   if(outroValor) $('mq-valor').value=n.valor.toFixed(2);
   if(n.forma) $('mq-forma').value=n.forma;
   if(n.conta && !$('mq-conta').disabled) preencherContasQuitar(n.conta, n.contaId);
-  const nome=String(n.nome||'').trim(), recado=modo==='parte' && nome && nome.toUpperCase()!==jaTitulo(l).toUpperCase() ? nome : '';
-  $('mq-obs').value=[recado, n.doc?`doc. ${n.doc}`:''].filter(Boolean).join(' · ');
-  if(modo==='final') quitarComoFinal(l);
+  $('mq-obs').value=n.doc?`doc. ${n.doc}`:'';
+  if(outroValor && !l.parcial) $('mq-fecha').checked=true;
   atualizarTotalQuitar();
 }
-// baixa que veio do aviso com o valor certo da conta: fecha com ele, para mais ou para menos
+/* ---- fim: conta já em aberto ---- */
+/* Baixa com valor diferente do que está em aberto. O padrão segue sendo a baixa em parte; marcando "A
+   conta é deste valor", ela fecha com o que foi pago, para mais ou para menos, sem deixar resto (conta em
+   dólar, energia…). Com parte já paga o valor não muda mais: o IXC também não deixa. */
 const QUITAR_DICA='💡 Valor menor que o total em aberto = baixa parcial (o restante continua em aberto).';
-let _quitarFinal=false;
-function quitarComoFinal(l){
-  _quitarFinal=!!l;
-  const d=document.getElementById('mq-dica');
-  if(d) d.innerHTML=l ? `A conta estava com ${brl(l.aPagar,true)}. Ela fecha com o valor que você confirmar aqui, sem deixar resto.` : QUITAR_DICA;
+const quitarFecha=()=>{ const g=document.getElementById('mq-fecha-g'); return !!g && g.style.display!=='none' && document.getElementById('mq-fecha').checked; };
+function quitarDica(){
+  const d=document.getElementById('mq-dica'), g=document.getElementById('mq-fecha-g'); if(!d||!g) return;
+  const l=_quitarIdx!=null ? (_cache.sf_lancamentos||[])[_quitarIdx] : null, aberto=l&&l.aPagar||0, v=parseFloat(document.getElementById('mq-valor').value)||0;
+  const difere=_quitarTipo==='pagar' && l && v>0 && Math.abs(v-aberto)>0.001, pode=difere && !l.parcial;
+  g.style.display=pode?'flex':'none';
+  if(!pode) document.getElementById('mq-fecha').checked=false;
+  d.innerHTML=!difere ? QUITAR_DICA
+    : quitarFecha() ? `A conta estava com ${brl(aberto,true)} e fecha com ${brl(v,true)}.`
+    : v<aberto ? `Baixa em parte: ficam ${brl(aberto-v,true)} em aberto.`
+    : l.parcial ? `Só faltam ${brl(aberto,true)} nesta conta. Lance a diferença como outra conta.`
+    : `Maior que o valor da conta (${brl(aberto,true)}). Se ela veio com esse valor, marque abaixo.`;
 }
 /* ---- fim: conta já em aberto ---- */
 
@@ -14775,7 +14784,7 @@ function abrirModalReceber(idx, id=null){
   _quitarIdx=idx;
   _quitarTipo='receber';
   _quitarId=l.id??null;
-  quitarComoFinal(null);
+  document.getElementById('mq-fecha').checked=false;
   document.getElementById('mq-title').textContent='Confirmar Recebimento';
   document.getElementById('mq-forma-g').style.display='none';
   document.getElementById('mq-desc').className='mq-desc mq-rec';
@@ -14806,7 +14815,7 @@ function abrirModalQuitar(idx, id=null){
   _quitarIdx=idx;
   _quitarTipo='pagar';
   _quitarId=l.id??null;
-  quitarComoFinal(null);
+  document.getElementById('mq-fecha').checked=false;
   document.getElementById('mq-title').textContent='Quitar Conta a Pagar';
   document.getElementById('mq-forma-g').style.display='';
   document.getElementById('mq-forma').value=l.formaPagamento||'';
@@ -14829,10 +14838,11 @@ function abrirModalQuitar(idx, id=null){
   document.getElementById('modal-quitar').classList.add('open');
 }
 
-function fecharModalQuitar(){document.getElementById('modal-quitar').classList.remove('open');_quitarIdx=null;_quitarId=null;quitarComoFinal(null);}
+function fecharModalQuitar(){document.getElementById('modal-quitar').classList.remove('open');_quitarIdx=null;_quitarId=null;}
 
 // Atualiza o resumo de total (valor + multa + juros) ao vivo no modal de quitação
 function atualizarTotalQuitar(){
+  quitarDica();
   const isRec=_quitarTipo==='receber';
   const valor=parseFloat(document.getElementById('mq-valor').value)||0;
   const multa=parseFloat(document.getElementById('mq-multa').value)||0;
@@ -14925,9 +14935,9 @@ function salvarQuitar(){
   const isRec=_quitarTipo==='receber';
   const forma=isRec?null:(document.getElementById('mq-forma').value||null);
   const aberto=isRec?(l.aReceber||0):(l.aPagar||0);
-  // veio do aviso de conta já em aberto: o valor pago é o da conta. Com parte já paga, não muda mais
-  const final=_quitarFinal && !isRec && !l.parcial, eraOutro=final && Math.abs(valor-aberto)>0.001;
-  if(valor > aberto + 0.001 && !final){ showToast('O valor não pode ser maior que o saldo em aberto ('+brlTxt(aberto)+').',true); return; }
+  // "A conta é deste valor": fecha com o que foi pago. Com parte já paga, o valor da conta não muda mais
+  const final=!isRec && !l.parcial && quitarFecha(), eraOutro=final && Math.abs(valor-aberto)>0.001;
+  if(valor > aberto + 0.001 && !final){ showToast(isRec||l.parcial ? 'O valor não pode ser maior que o saldo em aberto ('+brlTxt(aberto)+').' : 'O valor é maior que o da conta ('+brlTxt(aberto)+'). Se ela veio com esse valor, marque "A conta é deste valor".',true); return; }
   if(ixcJaTraz(l.plano, dataEfet, contaNome)) return;
   const parcial = valor < aberto - 0.001 && !final;
 
@@ -14982,7 +14992,7 @@ function salvarQuitar(){
     refreshFinanceiro();
     showToast('✓ Recebimento confirmado: '+brlTxt(valor+mj)+(mj>0?` (inclui ${brlTxt(mj)} de multa/juros)`:''));
   } else {
-    lc[_quitarIdx]={...l,status:'Pago',pago:valor,aPagar:0,_valorOriginal:valor,valorLiquido:-valor,dataEfetivacao:dataEfet,conta:contaNome,contaId:contaId,formaPagamento:forma,parcial:false,valorTotalTitulo:totalOrig,jaQuitado:null};
+    lc[_quitarIdx]={...l,status:'Pago',pago:valor,aPagar:0,_valorOriginal:valor,valorLiquido:-valor,dataEfetivacao:dataEfet,conta:contaNome,contaId:contaId,formaPagamento:forma,parcial:false,valorTotalTitulo:totalOrig,jaQuitado:null,valorPrevisto:eraOutro?aberto:null};
     if(obs)lc[_quitarIdx].historico=(l.historico?l.historico+' — ':'')+obs;
     _pushMultaJuros(lc, false, multa, juros, contaNome, contaId, dataEfet, l);
     sd('sf_lancamentos',lc);
@@ -15126,7 +15136,7 @@ function estornarLancamento(idx, id=null){
     agendadoPara: null,
   };
   if(isRec){ novo.status='A Receber'; novo.aReceber=valor; novo.recebido=0; }
-  else      { novo.status='A Pagar';  novo.aPagar=valor;  novo.pago=0; }
+  else      { novo.status='A Pagar';  novo.aPagar=l.valorPrevisto>0?l.valorPrevisto:valor;  novo.pago=0; novo.valorPrevisto=null; }
   // mantém conta/contaId (conta original) para o novo recebimento ser obrigatoriamente nela
   novo.historico = (l.historico||'') + ` [ESTORNADO ${fmtData(hoje())}]`;
   delete novo._valorOriginal;

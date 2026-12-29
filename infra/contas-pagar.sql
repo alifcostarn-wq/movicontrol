@@ -4,6 +4,9 @@ alter table public.lancamentos
   add column if not exists forma_pagamento text,
   add column if not exists documento text,
   add column if not exists aprovacao text;
+-- conta fechada com valor diferente do que estava em aberto ("A conta é deste valor", 29/12/2026):
+-- guarda quanto ela era, e o estorno devolve este valor à conta
+alter table public.lancamentos add column if not exists valor_previsto numeric;
 comment on column public.lancamentos.agendado_para is 'Dia marcado para pagar (Contas a Pagar › Agendamentos). Só marca o dia: não manda nada ao banco.';
 comment on column public.lancamentos.forma_pagamento is 'Pix, Boleto, Transferência, Débito automático, Cartão ou Dinheiro. Vazio = não informada.';
 comment on column public.lancamentos.documento is 'Número do boleto ou da nota da conta a pagar.';
