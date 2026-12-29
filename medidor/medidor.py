@@ -4,13 +4,16 @@
 
 Roda num servidor da empresa com endereço fixo e mostra, na tela do MoviOne, do
 MoviTalk e do moviTec, quanto um cliente está usando agora, por até 5 minutos.
+Também conta ao MoviOne como o MikroTik está (nome, versão, carga, clientes
+ligados) e, quando a tela pede, a lista dos clientes ligados naquele momento.
 
   - Só faz conexões de SAÍDA: não abre porta nenhuma neste servidor.
   - Só LÊ o MikroTik: o usuário criado lá tem as permissões "read" e "api" e só
     entra a partir do endereço deste servidor. A conversa é cifrada (api-ssl).
   - Na primeira conexão guarda a identidade (o certificado) do MikroTik. Se ela
     mudar, para e avisa, antes de mandar a senha.
-  - Do cliente recebe só o login, e não escreve esse login em lugar nenhum.
+  - Do cliente recebe só o login, e não escreve esse login em lugar nenhum. A
+    lista dos clientes ligados vai direto para a tela que pediu e não é guardada.
 
 Usa só o que já vem com o Python 3.6 ou mais novo.
 
@@ -37,7 +40,7 @@ import sys
 import time
 import urllib.parse
 
-VERSAO = '1'
+VERSAO = '2'
 # o endereço e a chave pública do banco, os mesmos que as páginas do MoviOne já usam
 API = 'https://mgtetsmcswdtvsgewcen.supabase.co'
 CHAVE = 'sb_publishable_sJbQFk74Yhxw9Mnt6r3Piw_ahaydtFQ'
@@ -47,6 +50,9 @@ NOME = 'mv-medidor'            # usuário, grupo, certificado e regra criados no
 DURA = 300                     # segundos de cada leitura
 AO_MESMO_TEMPO = 4
 SEM_NINGUEM = 25               # sem nenhuma tela olhando por este tempo, para
+OLHADA = 300                   # a cada 5 minutos, uma olhada rápida em como o MikroTik está
+LISTA_DURA = 40                # a lista dos clientes ligados espera a tela por até este tempo
+LISTA_PEDACO = 400             # clientes por mensagem (cada mensagem fica bem abaixo do limite do canal)
 
 FALHAS = {
     'porta_fechada': 'O MikroTik não respondeu na porta segura (%s).',
@@ -56,6 +62,7 @@ FALHAS = {
     'sem_permissao': 'O usuário do MikroTik entrou, mas não tem permissão para ler.',
     'sem_pppoe': 'Entrei no MikroTik, mas ele não tem nenhum cliente PPPoE ligado.',
     'conexao_caiu': 'A conexão com o MikroTik caiu no meio da leitura.',
+    'comando_recusado': 'O MikroTik recusou um comando (%s).',
 }
 
 
@@ -102,6 +109,26 @@ def caminho_pino():
 
 
 # ---------------------------------------------------------------- MikroTik
+def segundos(texto):
+    """O tempo do RouterOS em segundos: '2w3d04:05:06' (versão 6) ou '2w3d4h5m6s' (versão 7)."""
+    texto, total = str(texto or '').strip(), 0
+    if not texto:
+        return None
+    for n, u in re.findall(r'(\d+)([wdhms])(?!s)', texto):
+        total += int(n) * {'w': 604800, 'd': 86400, 'h': 3600, 'm': 60, 's': 1}[u]
+    hora = re.search(r'(\d+):(\d{2}):(\d{2})', texto)
+    if hora:
+        total += int(hora.group(1)) * 3600 + int(hora.group(2)) * 60 + int(hora.group(3))
+    return total
+
+
+def numero(texto):
+    try:
+        return int(str(texto).strip())
+    except (TypeError, ValueError):
+        return None
+
+
 def tamanho(n):
     """O tamanho de cada palavra na API do RouterOS, em 1 a 5 bytes."""
     if n < 0x80:
@@ -233,6 +260,55 @@ class MikroTik:
                     raise Falha('sem_permissao' if 'permission' in erro or 'policy' in erro else 'comando_recusado', erro)
                 return linhas, campos
 
+    async def primeiro(self, *palavras):
+        """A primeira (e quase sempre única) linha de um print."""
+        return ((await self.conversa(*palavras))[0] or [{}])[0]
+
+    async def contar(self, comando):
+        """Quantas linhas um print teria, sem trazer as linhas (pesa nada com milhares de clientes)."""
+        try:
+            n = (await self.conversa(comando, '=count-only='))[1].get('ret')
+            if n is not None and str(n).isdigit():
+                return int(n)
+        except Falha as e:
+            if e.situacao != 'comando_recusado':
+                raise
+        return len((await self.conversa(comando, '=.proplist=.id'))[0])
+
+    async def saude(self):
+        """Como o MikroTik está agora: quem é, versão, carga, memória e clientes ligados."""
+        nome = (await self.primeiro('/system/identity/print')).get('name', '')
+        r = await self.primeiro('/system/resource/print', '=.proplist=version,board-name,architecture-name,uptime,'
+                                'cpu-load,cpu-count,free-memory,total-memory')
+        info = {'nome': nome[:60], 'versao': r.get('version', '')[:40], 'placa': r.get('board-name', '')[:40],
+                'arquitetura': r.get('architecture-name', '')[:20], 'ligado_seg': segundos(r.get('uptime')),
+                'cpu': numero(r.get('cpu-load')), 'nucleos': numero(r.get('cpu-count')),
+                'memoria_livre': numero(r.get('free-memory')), 'memoria_total': numero(r.get('total-memory'))}
+        info['clientes'] = await self.contar('/ppp/active/print')
+        info['servidores_pppoe'] = await self.contar('/interface/pppoe-server/server/print')
+        try:                       # temperatura e tensão: as placas têm, a máquina virtual de teste não
+            linhas = (await self.conversa('/system/health/print'))[0]
+            valores = {x['name']: x.get('value') for x in linhas if 'name' in x}       # versão 7: uma linha por sensor
+            if not valores and linhas:
+                valores = linhas[0]                                                    # versão 6: tudo numa linha só
+            graus = [float(v) for k, v in valores.items() if 'temperature' in k and re.match(r'^-?\d+(\.\d+)?$', str(v))]
+            volts = [float(v) for k, v in valores.items() if k == 'voltage' and re.match(r'^\d+(\.\d+)?$', str(v))]
+            if graus:
+                info['temperatura'] = max(graus)
+            if volts:
+                info['tensao'] = volts[0]
+        except Falha as e:
+            if e.situacao == 'conexao_caiu':
+                raise
+        return info
+
+    async def clientes(self):
+        """Os clientes PPPoE ligados agora: login, endereço, MAC, há quanto tempo e se veio do RADIUS."""
+        linhas = (await self.conversa('/ppp/active/print', '=.proplist=name,service,caller-id,address,uptime,radius'))[0]
+        return [{'u': x.get('name', '')[:64], 'ip': x.get('address', '')[:45], 'mac': x.get('caller-id', '')[:40],
+                 't': segundos(x.get('uptime')), 's': x.get('service', '')[:12], 'r': x.get('radius') == 'true'}
+                for x in linhas if x.get('name')]
+
     async def interfaces(self, login):
         """As conexões PPPoE ligadas agora com este login (quase sempre uma só)."""
         campos = '=.proplist=name,user,running'
@@ -288,28 +364,36 @@ class MikroTik:
             self.w = None
 
 
-async def testar(mk):
-    """Entra, vê quem é, conta os clientes ligados e faz uma leitura curta."""
+async def testar(mk, ler=True):
+    """Entra, vê quem é e como está, conta os clientes ligados e, se tem algum, faz
+    uma leitura curta de velocidade (confere que o usuário pode ler o tráfego).
+    Um MikroTik sem nenhum cliente também passa: a conversa com ele funciona."""
     c = MikroTik(mk)
     try:
         await c.abrir()
-        nome = ((await c.conversa('/system/identity/print'))[0] or [{}])[0].get('name', '')
-        versao = ((await c.conversa('/system/resource/print', '=.proplist=version'))[0] or [{}])[0].get('version', '')
-        ligados = [x for x in (await c.conversa('/interface/pppoe-server/print', '=.proplist=name,user,running'))[0] if x.get('running', 'true') == 'true']
-        if not ligados:
-            raise Falha('sem_pppoe')
-        leituras = c.velocidades([ligados[0]['name']])
-        try:
-            for _ in range(2):
-                await asyncio.wait_for(leituras.__anext__(), 12)
-        except asyncio.TimeoutError:
-            raise Falha('conexao_caiu', 'a leitura de teste não chegou')
-        except Falha as e:
-            if e.situacao != 'cliente_desligado':          # ele pode ter desligado justo agora
-                raise
-        finally:
-            await leituras.aclose()
-        return {'situacao': 'ok', 'nome': nome, 'versao': versao, 'detalhe': '%d clientes ligados' % len(ligados)}
+        info = await c.saude()
+        if ler and info['clientes']:
+            ligados = [x for x in (await c.conversa('/interface/pppoe-server/print', '=.proplist=name,running'))[0]
+                       if x.get('name') and x.get('running', 'true') == 'true']
+            if ligados:
+                leituras = c.velocidades([ligados[0]['name']])
+                try:
+                    for _ in range(2):
+                        await asyncio.wait_for(leituras.__anext__(), 12)
+                except asyncio.TimeoutError:
+                    raise Falha('conexao_caiu', 'a leitura de teste não chegou')
+                except Falha as e:
+                    if e.situacao != 'cliente_desligado':          # ele pode ter desligado justo agora
+                        raise
+                finally:
+                    await leituras.aclose()
+        if info['clientes']:
+            detalhe = '%d clientes ligados' % info['clientes'] if info['clientes'] > 1 else '1 cliente ligado'
+        elif info['servidores_pppoe']:
+            detalhe = 'nenhum cliente ligado agora'
+        else:
+            detalhe = 'nenhum cliente ligado (este MikroTik não tem servidor PPPoE)'
+        return {'situacao': 'ok', 'nome': info['nome'], 'versao': info['versao'], 'detalhe': detalhe, 'info': info}
     except Falha as e:
         return {'situacao': e.situacao, 'detalhe': e.detalhe, '_texto': e.texto()}
     finally:
@@ -536,7 +620,7 @@ class Servico:
                 if len(self.lendo) >= AO_MESMO_TEMPO or p['id'] in self.lendo:
                     self.terminou(p['id'], 'ocupado', 0, True)
                     continue
-                self.lendo[p['id']] = asyncio.ensure_future(self.leitura(p))
+                self.lendo[p['id']] = asyncio.ensure_future(self.lista(p) if p.get('tipo') == 'clientes' else self.leitura(p))
             if r.get('testar'):
                 asyncio.ensure_future(self.conferir_mk())
 
@@ -544,19 +628,27 @@ class Servico:
         self.fins.append({'id': quem, 'motivo': motivo, 'segundos': segundos, 'erro': erro})
         self.acordar.set()
 
-    async def conferir_mk(self):
-        r = await testar(self.cfg['mk'])
-        log('MikroTik: ' + (r['detalhe'] if r['situacao'] == 'ok' else r['_texto']))
+    async def conferir_mk(self, ler=True):
+        r = dict(await testar(self.cfg['mk'], ler), host=str(self.cfg['mk']['host'])[:80])
+        if ler or r['situacao'] != 'ok' or not self.mk_ok:
+            log('MikroTik: ' + (r['detalhe'] if r['situacao'] == 'ok' else r['_texto']))
         self.estado_mk, self.mk_ok = r, r['situacao'] == 'ok'
         self.acordar.set()
         return self.mk_ok
 
     async def vigia(self):
-        """Testa o MikroTik ao ligar e insiste até dar certo (depois, só quando usar)."""
+        """Testa o MikroTik ao ligar e insiste até dar certo. Depois, a cada 5 minutos,
+        dá uma olhada rápida (sem ler tráfego) para o MoviOne saber como ele está."""
         tentativas = 0
         while not await self.conferir_mk():
             tentativas += 1
             await asyncio.sleep(60 if tentativas < 60 else 600)
+        while True:
+            await asyncio.sleep(OLHADA)
+            try:
+                await self.conferir_mk(ler=False)
+            except Exception as e:                      # nada aqui pode derrubar o programa
+                log('olhada: ' + type(e).__name__)
 
     # --- uma leitura: do MikroTik para a tela
     async def leitura(self, p):
@@ -586,8 +678,10 @@ class Servico:
         try:
             if self.rt:
                 self.rt.entrar(canal, da_tela)
+            if not str(p.get('login') or '').strip():
+                raise Falha('cliente_desligado')
             await mk.abrir()
-            nomes = await mk.interfaces(p['login'])
+            nomes = await mk.interfaces(str(p['login']))
             if not nomes:
                 raise Falha('cliente_desligado')
             leituras, lote = mk.velocidades(nomes), 0
@@ -627,30 +721,111 @@ class Servico:
         if self.rt:
             self.rt.sair(canal)
 
+    # --- a lista dos clientes ligados agora: do MikroTik direto para a tela que pediu
+    async def lista(self, p):
+        quem, canal = p['id'], p['canal']
+        itens, servidas, vendo, inicio = None, set(), {}, time.monotonic()
+        acabou = asyncio.Event()
+
+        def mandar(para):
+            """A lista em pedaços (cada mensagem do canal tem limite de tamanho)."""
+            if not self.rt or itens is None:
+                return
+            partes = max(1, -(-len(itens) // LISTA_PEDACO))
+            for i in range(partes):
+                self.rt.avisar(canal, 'lista', {'para': para, 'parte': i, 'partes': partes, 'total': len(itens),
+                                                'itens': itens[i * LISTA_PEDACO:(i + 1) * LISTA_PEDACO]})
+            servidas.add(para)
+
+        def da_tela(evento, dados):
+            tela = str(dados.get('tela') or '')[:40]
+            if evento == 'vendo':
+                vendo[tela] = time.monotonic()
+                if itens is not None and (tela not in servidas or dados.get('falta')):
+                    mandar(tela)
+            elif evento == 'parar':
+                vendo.pop(tela, None)
+                servidas.add(tela)
+                if not vendo:
+                    acabou.set()
+
+        motivo, erro, mk = 'ok', False, MikroTik(self.cfg['mk'])
+        try:
+            if self.rt:
+                self.rt.entrar(canal, da_tela)
+            await mk.abrir()
+            itens = await mk.clientes()
+            for tela in list(vendo):                   # quem já estava esperando recebe agora
+                mandar(tela)
+            # espera a tela pegar a lista (ela avisa "parar" quando recebeu tudo)
+            while not acabou.is_set() and time.monotonic() - inicio < LISTA_DURA:
+                try:
+                    await asyncio.wait_for(acabou.wait(), 1)
+                except asyncio.TimeoutError:
+                    pass
+                if servidas and time.monotonic() - max(vendo.values(), default=inicio) > 12:
+                    break                              # já mandou, e ninguém mais está pedindo
+            if not servidas:
+                motivo, erro = 'sem_ninguem', True
+        except Falha as e:
+            motivo, erro = e.situacao, True
+            if e.situacao not in ('conexao_caiu',):
+                self.estado_mk, self.mk_ok = {'situacao': e.situacao, 'detalhe': e.detalhe}, False
+        except Exception as e:                          # nada aqui pode derrubar o programa
+            motivo, erro = 'falha', True
+            log('lista: ' + type(e).__name__)
+        finally:
+            mk.fechar()
+        if self.rt:
+            self.rt.avisar(canal, 'fim', {'motivo': motivo, 'total': len(itens) if itens is not None else None, 'erro': erro})
+        log('lista dos clientes: %s, %s clientes' % (motivo, len(itens) if itens is not None else '-'))
+        self.terminou(quem, motivo, len(itens) if itens is not None else 0, erro)
+        self.lendo.pop(quem, None)
+        await asyncio.sleep(1)
+        if self.rt:
+            self.rt.sair(canal)
+
 
 # ---------------------------------------------------------------- instalação
+def enderecos(cfg):
+    """Os endereços deste servidor liberados no MikroTik (um, ou dois quando a saída é interna)."""
+    return [x for x in str(cfg.get('ip') or '').split(',') if IPV4.match(x)]
+
+
+def barras(cfg):
+    return ','.join(x + '/32' for x in enderecos(cfg))
+
+
 def passos(cfg):
     """Os comandos do MikroTik. Uma linha curta por comando; servem na versão 6 e na 7."""
-    ip, mk = cfg['ip'], cfg['mk']
+    mk = cfg['mk']
     return [
         ['/user group add name=%s policy=read,api' % NOME,
          '/user add name=%s group=%s password=%s' % (NOME, NOME, mk['senha']),
-         '/user set %s address=%s/32' % (NOME, ip),
+         '/user set %s address=%s' % (NOME, barras(cfg)),
          '/certificate add name=mv-modelo common-name=%s days-valid=3650' % NOME,
          '/certificate sign mv-modelo name=%s' % NOME],
         [':global mvc [/ip service get api-ssl certificate]',
          ':global mvl (($mvc="none") || ([:len $mvc]=0) || ($mvc="%s"))' % NOME,
          ':if ($mvl) do={/ip service set api-ssl certificate=%s}' % NOME,
-         ':if ($mvl) do={/ip service set api-ssl address=%s/32}' % ip,
+         ':if ($mvl) do={/ip service set api-ssl address=%s}' % barras(cfg),
          ':if ($mvl) do={/ip service set api-ssl disabled=no}',
          ':if (!$mvl) do={:put "PARE: a porta api-ssl ja tem outro uso"}'],
         # a regra já nasce completa: se alguma linha se perder na colagem, ela não libera nada a mais
-        ['/ip firewall address-list add list=%s address=%s' % (NOME, ip),
-         '/ip firewall filter',
+        ['/ip firewall address-list add list=%s address=%s' % (NOME, x) for x in enderecos(cfg)] +
+        ['/ip firewall filter',
          'add chain=input src-address-list=%s protocol=tcp dst-port=%s' % (NOME, mk['porta']),
          'move [find src-address-list=%s] [:pick [find dynamic=no] 0]' % NOME,
          '/'],
     ]
+
+
+def libera(cfg, novo):
+    """Libera mais um endereço deste servidor no MikroTik (o usuário, a porta e o firewall)."""
+    return ['/user set %s address=%s' % (NOME, barras(cfg)),
+            ':global mvc [/ip service get api-ssl certificate]',
+            ':if ($mvc="%s") do={/ip service set api-ssl address=%s}' % (NOME, barras(cfg)),
+            '/ip firewall address-list add list=%s address=%s' % (NOME, novo)]
 
 
 def desfazer():
@@ -693,17 +868,20 @@ def interno(ip):
 
 
 def meu_endereco(host, visto):
-    """O endereço com que este servidor chega ao MikroTik: o da própria saída, quando
-    ele é público ou o MikroTik está na rede interna; senão, o que o banco enxergou."""
+    """Os endereços com que este servidor chega ao MikroTik: o da própria saída, quando
+    ele é público ou o MikroTik está na rede interna. Com a saída interna e o MikroTik
+    público, vão os dois: o interno (quando a rota até ele não passa por NAT, como num
+    MikroTik de teste na mesma máquina) e o que o banco enxergou (quando passa)."""
+    visto = visto if IPV4.match(visto or '') else ''
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
             s.connect((host, 8729))                    # só escolhe a rota: nada é enviado
             daqui, la = s.getsockname()[0], s.getpeername()[0]
-        if not interno(daqui) or interno(la):
+        if not interno(daqui) or interno(la) or not visto or visto == daqui:
             return daqui
+        return daqui + ',' + visto
     except OSError:
-        pass
-    return visto
+        return visto
 
 
 def qual_mikrotik(sugerido):
@@ -726,22 +904,22 @@ def parear(codigo):
             return 0
         print('\nO código não valeu: ele já foi usado, venceu ou foi digitado errado.\nPeça um código novo no chat.')
         return 1
-    host, ip = str(r.get('mk_host') or ''), str(r.get('ip') or '')
+    host, visto = str(r.get('mk_host') or ''), str(r.get('ip') or '')
     try:
         host = qual_mikrotik(host)
-        ip = meu_endereco(host, ip)
-        while not IPV4.match(ip):
+        ip = meu_endereco(host, visto)
+        while not enderecos({'ip': ip}):
             ip = perguntar('Qual é o endereço IP fixo deste servidor? ')
     except EOFError:
-        ip = meu_endereco(host, ip) if host else ip
-        if not host or not IPV4.match(ip):
+        ip = meu_endereco(host, visto) if host else visto
+        if not host or not enderecos({'ip': ip}):
             print('Não consegui perguntar o endereço do MikroTik neste terminal.')
             return 1
     letras = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'
     senha = str((velho.get('mk') or {}).get('senha') or '')                             # instalando de novo: a mesma
     while not (len(senha) == 20 and re.search('[A-Z]', senha) and re.search('[a-z]', senha) and re.search('[0-9]', senha)):
         senha = ''.join(secrets.choice(letras) for _ in range(20))                      # só letras e números
-    gravar_json(CONFIG, {'token': token, 'topico': r['topico'], 'ip': ip,
+    gravar_json(CONFIG, {'token': token, 'topico': r['topico'], 'ip': ip, 'visto': visto,
                          'mk': {'host': host, 'porta': int(r.get('mk_porta') or 8729), 'usuario': NOME, 'senha': senha}})
     print('Servidor ligado ao MoviOne.')
     return 0
@@ -767,7 +945,8 @@ def assistente(cfg):
             print('Testando a ligação com o MikroTik...')
             r = rodar(testar(cfg['mk']))
             if r['situacao'] == 'ok':
-                print('\n' + '=' * 64 + '\n PRONTO! O MikroTik respondeu: %s.\n Pode fechar esta janela e avisar no chat.\n' % r['detalhe'] + '=' * 64)
+                print('\n' + '=' * 64 + '\n PRONTO! O MikroTik %s (RouterOS %s) respondeu: %s.\n Pode fechar esta janela e avisar no chat.\n'
+                      % (r.get('nome') or '', r.get('versao') or '?', r['detalhe']) + '=' * 64)
                 return 0
             print('\nAinda não: ' + r['_texto'] + '  [%s]' % r['situacao'])
             calado = r['situacao'] == 'porta_fechada' and 'recusou' not in r['detalhe']
@@ -777,19 +956,32 @@ def assistente(cfg):
             elif r['situacao'] in ('porta_fechada', 'porta_incompleta'):       # respondeu, mas o serviço não está pronto
                 bloco('Cole de novo o PASSO 2 no MikroTik', dois, 'Aperte ENTER no WinBox. Se aparecer "PARE", não continue e avise no chat.')
             elif r['situacao'] == 'senha_recusada':
-                bloco('Cole estas linhas no MikroTik', ['/user set %s password=%s' % (NOME, cfg['mk']['senha']), '/user set %s address=%s/32' % (NOME, cfg['ip'])], 'Aperte ENTER no WinBox. Elas acertam a senha e o endereço do usuário de leitura.')
+                bloco('Cole estas linhas no MikroTik', ['/user set %s password=%s' % (NOME, cfg['mk']['senha']), '/user set %s address=%s' % (NOME, barras(cfg))], 'Aperte ENTER no WinBox. Elas acertam a senha e o endereço do usuário de leitura.')
             else:
                 print('Avise no chat o código entre colchetes: [%s]' % r['situacao'])
-            print('MikroTik: %s. Endereço deste servidor, liberado nele: %s.' % (cfg['mk']['host'], cfg['ip']))
-            fala = perguntar('ENTER testa de novo. E muda o endereço do MikroTik. S sai: ').lower()
+            print('MikroTik: %s. Endereço deste servidor, liberado nele: %s.' % (cfg['mk']['host'], ', '.join(enderecos(cfg))))
+            print('Se o MikroTik enxerga este servidor por outro endereço (veja no WinBox em IP > Firewall > Connections,\n'
+                  'nas conexões para a porta %s), digite I para liberar esse endereço também.' % cfg['mk']['porta'])
+            fala = perguntar('ENTER testa de novo. E muda o endereço do MikroTik. I libera outro endereço deste servidor. S sai: ').lower()
             if fala.startswith('s'):
                 break
             if fala.startswith('e'):
+                visto = cfg.get('visto') or next((x for x in enderecos(cfg) if not interno(x)), '')
                 cfg['mk']['host'] = qual_mikrotik(cfg['mk']['host'])
-                cfg['ip'] = meu_endereco(cfg['mk']['host'], cfg['ip'])
+                cfg['ip'] = meu_endereco(cfg['mk']['host'], visto)
                 gravar_json(CONFIG, cfg)
                 um, dois, tres = passos(cfg)
                 subprocess.call(['systemctl', 'restart', 'movione-medidor.service'])
+            elif fala.startswith('i'):
+                novo = perguntar('Endereço deste servidor que o MikroTik enxerga (por exemplo 10.0.0.5): ')
+                if not IPV4.match(novo):
+                    print('Não entendi esse endereço.')
+                elif novo not in enderecos(cfg):
+                    cfg['ip'] = ','.join(enderecos(cfg) + [novo])
+                    gravar_json(CONFIG, cfg)
+                    um, dois, tres = passos(cfg)
+                    bloco('Cole estas linhas no MikroTik', libera(cfg, novo), 'Aperte ENTER no WinBox. Elas liberam também o endereço %s, só para o medidor.' % novo)
+                    subprocess.call(['systemctl', 'restart', 'movione-medidor.service'])
     except EOFError:
         print('\nEste terminal não aceita perguntas. Rode depois: sudo python3 /opt/movione-medidor/medidor.py --assistente')
     print('O programa continua tentando sozinho a cada minuto.')
