@@ -574,6 +574,17 @@ body.dark-mode .tema-item .ico-lua{fill:currentColor;transform:rotate(360deg);}
   border:1px solid var(--orange);background:var(--orange-soft);color:var(--amber-txt);cursor:pointer;
 }
 .sem-setor:hover{background:var(--orange-fill);color:#fff;}
+.sem-setor .ss-curto{display:none;}
+/* quando não cabe ao lado de "Bot", o aviso desce inteiro para a linha dele, em
+   vez de sair cortado (acontecia no celular e no computador com o cadastro aberto) */
+.m-hsub.falta-setor{display:flex;flex-wrap:wrap;align-items:center;gap:4px 0;}
+.m-hsub.falta-setor .m-hfone{flex:1 1 0;min-width:0;max-width:max-content;overflow:hidden;text-overflow:ellipsis;margin-right:6px;}
+.m-hsub.falta-setor .sem-setor{order:2;flex:none;max-width:100%;}
+@media (max-width:860px){
+  .m-hsub.falta-setor .sem-setor{padding:3px 7px;white-space:normal;text-align:left;line-height:1.25;}
+  .sem-setor .ss-longo{display:none;}
+  .sem-setor .ss-curto{display:inline;}
+}
 .m-close{
   width:32px;height:32px;border-radius:9px;border:1px solid var(--line);background:var(--card);
   display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:15px;color:var(--text-mid);
@@ -12896,7 +12907,7 @@ function openModal(id){
       ${avatarHTML(c)}
       <div class="m-hinfo">
         <div class="m-hname">${esc(c.nome)}<span class="rename-ico" id="mRename" title="Renomear contato">✎</span></div>
-        <div class="m-hsub">
+        <div class="m-hsub${c.setor?'':' falta-setor'}">
           <!-- o estado do bot vive nesta linha, junto do setor e do número:
                é tudo "situação desta conversa". Em cima ele disputava lugar
                com o nome, e o nome saía truncado -->
@@ -12904,8 +12915,8 @@ function openModal(id){
             <span class="me-dot"></span>${c.botAtivo===false ? 'Você' : 'Bot'}
           </span>${c.setor
           ? `<span class="sec-badge" style="--sc:${corSetor(c.setor)};background:${corSetor(c.setor)}22"><span class="sec-dot" style="background:${corSetor(c.setor)}"></span>${esc(c.setor)}</span>`
-          : `<button class="sem-setor" id="mSemSetor" title="Definir o setor agora">⚠ Sem setor — definir</button>`
-        } · ${esc(c.fone)}${cl.lead?' · lead':''}</div>
+          : `<button class="sem-setor" id="mSemSetor" title="Definir o setor agora">⚠ <span class="ss-longo">Sem setor — definir</span><span class="ss-curto">Definir setor</span></button>`
+        }<span class="m-hfone"> · ${esc(c.fone)}${cl.lead?' · lead':''}</span></div>
       </div>
       ${seloAssinatura(c,'grande')}
       <!-- A faixa que existia aqui embaixo custava 69px de altura fixa — 18%
