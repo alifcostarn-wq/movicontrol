@@ -69,8 +69,8 @@
   const ehPagar = l => (l.tipo === 'pagar' || l.tipo === 'receber' ? l.tipo === 'pagar' : !!(l.aPagar || l.pago || l.status === 'A Pagar' || l.status === 'Pago'));
 
   // a conta que a equipe deixa por mês só para ter noção da tarifa da Lytex: a tarifa que vem do IXC
-  // vai abatendo dela (a mesma regra de ixc_receber_eh_projecao, em infra/ixc-receber.sql)
-  const ehProjecao = l => l.origem !== 'ixc' && l.parcialDe == null && codigoPlano(l.plano) === '4.1.2' && /lytex/i.test(l.conta || '') && String(l.data || '') >= '2027-01-01';
+  // vai abatendo dela, do mês da virada em diante (a mesma regra de ixc_receber_eh_projecao, em infra/ixc-receber.sql)
+  const ehProjecao = l => l.origem !== 'ixc' && l.parcialDe == null && codigoPlano(l.plano) === '4.1.2' && /lytex/i.test(l.conta || '') && String(l.data || '') >= '2026-12-01';
 
   function montar(lancamentos, hoje) {
     const linhas = [];

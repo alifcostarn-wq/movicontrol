@@ -47,6 +47,7 @@
   // cada banco com o nome curto, como o dinheiro chega por ele e a cor; banco novo cai no último
   const BANCOS = [[/modo/i, 'modo', 'ModoBank', 'Pix', 'QrCode', 'roxo'], [/lytex/i, 'lytex', 'Lytex', 'Boleto', 'Barcode', 'verde'], [/ita[uú]/i, 'itau', 'Itaú', 'Pix ou transferência', 'Landmark', 'azul'],
     [/caixa di|dinheiro/i, 'caixa', 'Dinheiro', 'Caixa da loja', 'Banknote', 'lar'], [/./, 'outro', '', 'Outra conta', 'Landmark', 'cinza']];
+  const VIRADA = '2026-12-29';                                              // o dia em que o IXC passou a mandar (vale o do banco, em F.diario_desde)
   const LER_CADA_MS = 5 * 60e3;                                             // com a tela aberta, confere se o IXC trouxe algo
 
   let F = null, jan = null, HOJE = '', falha = '', pedindo = null;
@@ -152,8 +153,8 @@
   const centra = el => { const at = el.querySelector('.cpg-abas .on'); if (at) at.parentElement.scrollLeft = at.offsetLeft - 24; };
   // a tela antiga continua inteira, para o que é lançado à mão
   function manual() {
-    const antes = hoje() < (F ? F.diario_desde : '2027-01-01'), dia = br(F ? F.diario_desde : '2027-01-01'), vespera = br(diaMais(F ? F.diario_desde : '2027-01-01', -1));
-    return `<div class="cpg-aviso">${ic('Info', 20)}<span>${antes ? `<b>Até ${vespera}, continue lançando aqui, como hoje.</b> A partir de ${dia}, os recebimentos dos clientes vêm do IXC sozinhos.` : '<b>Use só para o que não passa pelo IXC.</b> Os recebimentos dos clientes já entram sozinhos: lançar aqui contaria duas vezes.'}</span></div>`;
+    const desde = F ? F.diario_desde : VIRADA, antes = hoje() < desde, dia = br(desde), vespera = br(diaMais(desde, -1));
+    return `<div class="cpg-aviso">${ic('Info', 20)}<span>${antes ? `<b>Até ${vespera}, continue lançando aqui, como hoje.</b> A partir de ${dia}, os recebimentos dos clientes vêm do IXC sozinhos.` : `<b>Use só para o que não passa pelo IXC.</b> Desde ${dia}, os recebimentos dos clientes entram sozinhos: lançar aqui contaria duas vezes.`}</span></div>`;
   }
   function ir(aba, muda = {}) { Object.assign(E, { aba, busca: '', sit: 'Todas', banco: '', venc: ['', ''], pago: ['', ''], linhas: 40, tudo: false, faixa: -1, buscaA: '' }, muda); fechar(); if (aba === MANUAL && typeof renderContas === 'function') try { renderContas(); } catch (e) { console.warn('contas', e); } desenhar(); window.scrollTo(0, 0); }
 
@@ -256,7 +257,7 @@
   function recado() {
     const antes = HOJE < F.diario_desde;
     return `<div class="cpg-aviso ${antes ? '' : 'cr-ok'}">${ic(antes ? 'Info' : 'CircleCheck', 20)}<span>${antes ? `<b>A partir de ${br(F.diario_desde)}, a equipe deixa de digitar os recebimentos.</b> Eles vão sozinhos daqui para o Livro Diário, o Fluxo de Caixa e o saldo dos bancos. Até ${br(diaMais(F.diario_desde, -1))}, continue digitando como hoje.`
-      : '<b>A equipe não digita mais os recebimentos.</b> Eles vêm do IXC e já estão no Livro Diário, no Fluxo de Caixa e no saldo dos bancos.'}</span></div>`;
+      : `<b>Desde ${br(F.diario_desde)}, a equipe não digita mais os recebimentos.</b> Eles vêm do IXC e já estão no Livro Diário, no Fluxo de Caixa e no saldo dos bancos.`}</span></div>`;
   }
 
   // ---------- em atraso: por cliente ----------

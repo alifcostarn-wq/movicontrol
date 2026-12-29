@@ -328,8 +328,8 @@ grant execute on function public.ixc_receber_do_servidor() to service_role;
 -- tabela lancamentos: Livro Diário, Fluxo de Caixa, saldo dos bancos, Tesouraria
 -- e Fechamento de Caixa leem de lá e não mudam. Junto vão a tarifa do dia e o
 -- que está em aberto, uma linha por vencimento (a previsão).
---  * Só a partir de receber_diario_desde (nunca antes de 01/01/2027): o que a
---    equipe digitou até dezembro fica como está;
+--  * Só a partir de receber_diario_desde (nunca antes de 29/12/2026, o dia da virada):
+--    o que a equipe digitou até 28/12 fica como está;
 --  * só no modo 'ativo'; cada rodada refaz a conta inteira desde o início e
 --    grava só a linha que mudou: baixa corrigida ou estornada no IXC se acerta;
 --  * dia com o caixa fechado não muda: fica em receber_pendencias, à vista, e
@@ -345,9 +345,20 @@ alter table public.lancamentos
 create unique index if not exists lancamentos_origem_uq on public.lancamentos (origem_chave) where origem = 'ixc' and not deletado;
 
 alter table public.ixc_sync_config
-  add column if not exists receber_diario_desde date not null default date '2027-01-01',
+  add column if not exists receber_diario_desde date not null default date '2026-12-29',
   add column if not exists receber_lancado jsonb,          -- última consolidação
   add column if not exists receber_pendencias jsonb;       -- o que não entrou no Livro Diário, e por quê
+
+alter table public.ixc_sync_config alter column receber_diario_desde set default date '2026-12-29';
+
+/* Desde quando o IXC manda nos recebimentos: virou em 29/12/2026 (antes seria em 01/01/2027).
+   O piso fica no código, e não só na configuração: até 28/12 a equipe digitou os recebimentos,
+   e uma data anterior contaria os mesmos dias duas vezes. */
+create or replace function public.ixc_receber_inicio()
+returns date language sql stable security definer set search_path = public as $$
+  select greatest(date '2026-12-29', (select c.receber_diario_desde from ixc_sync_config c where c.id = 1))
+$$;
+revoke all on function public.ixc_receber_inicio() from public, anon, authenticated;
 
 create table if not exists public.ixc_receber_itens (
   ixc_produto_id bigint primary key,                       -- ixc_produtos.id
@@ -444,7 +455,7 @@ declare
   v_novas int := 0; v_mudadas int := 0; v_sairam int := 0; v_pend jsonb := '[]'::jsonb; v_res jsonb; v_proj jsonb;
 begin
   if not public.ixc_receber_do_servidor() then raise exception 'Só o servidor lança os recebimentos do IXC' using errcode = '42501'; end if;
-  select c.receber_modo, greatest(c.receber_diario_desde, date '2027-01-01') into v_modo, v_de from ixc_sync_config c where c.id = 1 for update;
+  select c.receber_modo, ixc_receber_inicio() into v_modo, v_de from ixc_sync_config c where c.id = 1 for update;
   if v_modo is distinct from 'ativo' then return jsonb_build_object('pulado', coalesce(v_modo, 'sem configuração')); end if;
   perform set_config('ixc.receber', 'on', true);
   for r in
@@ -537,7 +548,8 @@ comment on column public.ixc_sync_config.receber_projecao_encerra is 'Passado o 
 create or replace function public.ixc_receber_eh_projecao(p_plano text, p_banco bigint, p_vence date)
 returns boolean language plpgsql stable security definer set search_path = public as $$
 begin
-  if p_vence is null or p_vence < date '2027-01-01' or p_banco is null or split_part(coalesce(p_plano, ''), ' ', 1) <> '4.1.2' then return false; end if;
+  if p_vence is null or p_banco is null or split_part(coalesce(p_plano, ''), ' ', 1) <> '4.1.2' then return false; end if;
+  if p_vence < date_trunc('month', ixc_receber_inicio()) then return false; end if;      -- do mês da virada em diante
   -- só nas contas em que o IXC lança a tarifa sozinho (hoje, a Lytex)
   return exists (select 1 from ixc_areceber_tarifas x join ixc_receber_bancos k on k.ixc_contas_id = x.banco_ixc where k.banco_id = p_banco);
 end $$;
@@ -547,6 +559,7 @@ create or replace function public.ixc_receber_projetar(p_hoje date default null)
 returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   p record; v_hoje date := coalesce(p_hoje, (now() at time zone 'America/Fortaleza')::date); v_encerra boolean; v_ini date; v_fim date;
+  v_desde date := date_trunc('month', ixc_receber_inicio())::date;      -- no mês da virada, a tarifa que a equipe já abateu à mão também conta
   v_ja numeric; v_total numeric; v_resto numeric; v_fecha boolean; v_abatidas int := 0; v_encerradas int := 0;
 begin
   if coalesce(current_setting('ixc.receber', true), '') <> 'on' then raise exception 'Só a leitura do IXC abate a projeção' using errcode = '42501'; end if;
@@ -555,7 +568,7 @@ begin
     -- uma por conta e mês; a encerrada por aqui volta se a tarifa for estornada no IXC
     select distinct on (l.conta_id, date_trunc('month', l.data)) l.id, l.data, l.conta_id, l.a_pagar, l.ja_quitado, l.valor_total_titulo, coalesce(l.cancelado, false) as fechada, l.historico
       from lancamentos l
-     where l.tipo = 'pagar' and l.origem is null and l.parcial_de is null and not l.deletado and l.data >= date '2027-01-01'
+     where l.tipo = 'pagar' and l.origem is null and l.parcial_de is null and not l.deletado and l.data >= v_desde
        and (l.status = 'A Pagar' or (coalesce(l.cancelado, false) and l.cancelado_por = 'IXC'))
        and ixc_receber_eh_projecao(l.plano, l.conta_id, l.data)
      order by l.conta_id, date_trunc('month', l.data), (l.rec_group_id is null), l.data desc, l.id
@@ -666,7 +679,7 @@ begin
       'lendo', coalesce(c.receber_rodando_desde > now() - interval '2 minutes', false),
       'erro', case when coalesce((c.receber_resultado->>'ok')::boolean, true) then null else c.receber_resultado->>'erro' end,
       'suspeita', c.receber_resultado->>'suspeita', 'tentou_em', c.receber_resultado->>'em', 'erro_diario', c.receber_resultado->'diario'->>'erro',
-      'diario_desde', greatest(c.receber_diario_desde, date '2027-01-01'), 'lancado', c.receber_lancado,
+      'diario_desde', ixc_receber_inicio(), 'lancado', c.receber_lancado,
       'pendencias', coalesce((select jsonb_agg(x || jsonb_build_object('conta', coalesce(b.nome, cb.descricao, 'Conta ' || (x->>'conta_ixc') || ' do IXC')))
                                 from jsonb_array_elements(coalesce(c.receber_pendencias, '[]'::jsonb)) x
                                 left join bancos b on b.id = (x->>'banco')::bigint left join ixc_contas_bancarias cb on cb.id = (x->>'conta_ixc')::bigint), '[]'::jsonb))

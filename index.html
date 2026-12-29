@@ -11354,7 +11354,7 @@ function cxaBloqueio(k, antes, depois){
 
 /* ── recebimento em dinheiro que o cliente pagou e foi baixado no IXC ──
    Chega sozinho em até 15 minutos. Como o dia fechado trava, a tela lê o IXC ao abrir um
-   dia de 2027 em diante e de novo antes de fechar. */
+   dia da virada em diante (IXC_RECEBE_DESDE) e de novo antes de fechar. */
 const _cxaIxc={ em:0, lendo:null, erro:'', tentou:0 };
 const cxaUsaIxc = dia => String(dia||'')>=IXC_RECEBE_DESDE;
 function cxaLerIxc(validadeMin){          // promessa: os números já têm o que está no IXC?
@@ -11414,7 +11414,7 @@ async function cxaCarregar(){
     CXA.dados=data;
     cxaPintar();
     cxaBadge((data.pendentes||[]).length);
-    // dia aberto de 2027 em diante: quem fecha o caixa já traz o que falta do IXC (sem repetir a cada mudança)
+    // dia aberto da virada em diante: quem fecha o caixa já traz o que falta do IXC (sem repetir a cada mudança)
     if(cxaUsaIxc(data.dia) && ['admin','operador'].includes(data.perfil) && podeEditarTela('caixa') && document.getElementById('cxa-ixc') && !_cxaIxc.lendo && Date.now()-Math.max(_cxaIxc.em,_cxaIxc.tentou)>5*60e3){ _cxaIxc.tentou=Date.now(); cxaLerIxc(5); }
   }catch(e){
     if(pedido!==CXA.pedido) return;
@@ -14551,11 +14551,11 @@ function _resolverLancIdx(lc, idx, idEsperado){
   return (idx!=null && lc[idx])?idx:-1;
 }
 
-/* LINHAS QUE VÊM DO IXC (infra/ixc-receber.sql): de 01/01/2027 em diante chegam sozinhos
+/* LINHAS QUE VÊM DO IXC (infra/ixc-receber.sql): de 29/12/2026 em diante chegam sozinhos
    os recebimentos (uma linha por dia, banco e plano), a tarifa dos boletos e a previsão do
    que vai vencer. Aqui só se consultam: quem muda um lançamento recusa com aviso, e o
    banco também ignora a mudança. */
-const IXC_RECEBE_DESDE = '2027-01-01';
+const IXC_RECEBE_DESDE = '2026-12-29';          // o dia da virada: o mesmo piso de ixc_receber_inicio, no banco
 const doIxc = l => !!l && l.origem==='ixc';
 function travaIxc(l){
   if(!doIxc(l)) return false;
@@ -14569,7 +14569,7 @@ const qtdLanc = l => (doIxc(l) && l.status!=='Pago' && l.origemInfo && l.origemI
 function ixcJaTraz(plano, dia, conta){
   const p=String(plano||''), receb=/^3\.1\.[1-4](?!\d)/.test(p), tarifa=/^4\.1\.2(?!\d)/.test(p) && /lytex/i.test(conta||'');
   if((!receb && !tarifa) || String(dia||'')<IXC_RECEBE_DESDE) return false;
-  return !confirm(`A partir de ${fmtData(IXC_RECEBE_DESDE)}, ${receb?'os recebimentos dos clientes vêm':'a tarifa dos boletos da Lytex vem'} do IXC sem ninguém digitar.\n\nSe este lançamento também está no IXC, ele vai contar duas vezes.\n\nGravar assim mesmo?`);
+  return !confirm(`Desde ${fmtData(IXC_RECEBE_DESDE)}, ${receb?'os recebimentos dos clientes vêm':'a tarifa dos boletos da Lytex vem'} do IXC sem ninguém digitar.\n\nSe este lançamento também está no IXC, ele vai contar duas vezes.\n\nGravar assim mesmo?`);
 }
 
 function fecharModalQuitar(){document.getElementById('modal-quitar').classList.remove('open');_quitarIdx=null;_quitarId=null;}
@@ -17034,7 +17034,9 @@ function salvarLancamento(){
   // Edição simples ---
   if(lancEditIdx!==null){
     const st=baseItem.status;
-    const liquido = st==='Recebido' ? +(rec||0) : st==='Pago' ? -(pg||0) : 0;
+    const liquido = st==='Recebido' ? +(rec||0) : st==='Pago' ? -(pg||0) : 0, era = lc[lancEditIdx]||{};
+    // dar como recebido (ou pago) pela edição também conta duas vezes; corrigir o que já estava efetivado, não
+    if((st==='Recebido'||st==='Pago') && era.status!==st && ixcJaTraz(baseItem.plano, era.dataEfetivacao||data, baseItem.conta)) return;
     lc[lancEditIdx]={...lc[lancEditIdx],...baseItem,data,valorLiquido:liquido};
     // Status virou efetivado sem data de efetivação → assume a data informada
     if((st==='Recebido'||st==='Pago') && !lc[lancEditIdx].dataEfetivacao) lc[lancEditIdx].dataEfetivacao=data;
@@ -17050,7 +17052,7 @@ function salvarLancamento(){
     return;
   }
 
-  // a série pode começar em dezembro e entrar em 2027: vale a data da última
+  // a série pode começar antes da virada e passar dela: vale a data da última
   const vezes=repTipo==='parcelado'?+document.getElementById('parc-num').value||0:repTipo==='recorrente'?+document.getElementById('rec-meses').value||0:1;
   if(ixcJaTraz(baseItem.plano, vezes>1?addMeses(data,vezes-1,document.getElementById(repTipo==='parcelado'?'parc-periodo':'rec-periodo').value):data, baseItem.conta)) return;
 
