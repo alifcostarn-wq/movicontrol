@@ -7591,8 +7591,27 @@ function blocoConexao(c){
         <div style="font-family:'JetBrains Mono',monospace;font-size:10px;margin-top:5px;line-height:1.6;">${esc(l.acct_diag.campos.join(', '))}</div>
       </div>`:''}
       ${l.acct_registros===0&&!l.accounting_erro?`<div class="ms-load" style="font-size:10.5px;padding:4px 0;">Sem histórico de sessões no IXC para este cliente.</div>`:''}
+      <div class="con-vel" data-ixc="${esc(String(l.id||''))}" data-login="${esc(l.login)}" data-on="${l.online?1:0}"></div>
     </div>`;
   }).join('');
+}
+
+/* Velocidade ao vivo (velocidade-ao-vivo.js, o mesmo arquivo do MoviOne e do moviTec): um quadro por login da
+   aba Conexão. O arquivo só é baixado quando a aba aparece. A ficha é remontada a cada mensagem que chega, e o
+   quadro volta na hora para a vaga nova, sem parar a medição. Sem o medidor instalado, nada aparece. */
+let _velArquivo=null;
+function velocidadeArquivo(){
+  return _velArquivo || (_velArquivo=new Promise((ok,nao)=>{
+    const s=document.createElement('script'); s.src='/velocidade-ao-vivo.js';
+    s.onload=ok; s.onerror=()=>{ s.remove(); _velArquivo=null; nao(new Error('arquivo')); };
+    document.head.append(s);
+  }));
+}
+function velocidadeNaFicha(){
+  const vagas=[...document.querySelectorAll('#modal .con-vel')];
+  if(!vagas.length || (!window.VelocidadeAoVivo && abaFicha!=='conexao' && !fichaCheia)) return;
+  const por=()=>vagas.forEach(v=>VelocidadeAoVivo.encaixar(v, { sb:_sb(), ixcId:v.dataset.ixc, login:v.dataset.login, online:v.dataset.on==='1' }));
+  if(window.VelocidadeAoVivo) por(); else velocidadeArquivo().then(por).catch(()=>{});
 }
 
 // As OS do cliente no IXC (abertas aqui, pelo robô ou direto lá), em aberto primeiro.
@@ -14110,6 +14129,7 @@ function fichaTelaCheia(v){
   // as duas camadas que rolam (o painel inteiro na tela cheia, só o conteúdo
   // da aba no normal) voltam ao topo na troca de modo
   ['#modal .m-side','#modal .fc-corpo'].forEach(s=>{ const r=$(s); if(r) r.scrollTop=0; });
+  velocidadeNaFicha();
   // o foco vai para onde a pessoa vai querer clicar em seguida
   const alvo=$(fichaCheia ? '#fichaSairCheia' : '#fichaExpandir');
   if(alvo) try{ alvo.focus({ preventScroll:true }); }catch{}
@@ -14273,6 +14293,7 @@ function aplicarAbaFicha(){
   const casa = semTopo ? m.querySelector('#msBotoesCad') : m.querySelector('.ms-topo');
   if(casa) [m.querySelector('#fichaExpandir'), m.querySelector('#fichaRecolher')]
     .forEach(b=>{ if(b && b.parentElement!==casa) casa.appendChild(b); });
+  velocidadeNaFicha();
 }
 function trocarAbaFicha(id){
   if(!_abasFichaAtual.some(a=>a.id===id)) return;

@@ -5718,6 +5718,21 @@ async function ixcCall(endpoint, params={}, method='GET'){
   } finally { clearTimeout(t); }
 }
 
+/* Velocidade ao vivo (velocidade-ao-vivo.js, o mesmo arquivo do MoviTalk e do MoviOne): quanto o cliente está
+   usando agora, lido no MikroTik. Precisa de sinal; sem o medidor instalado, nada aparece. */
+let _velArquivo=null;
+function velocidadeArquivo(){
+  return _velArquivo || (_velArquivo=new Promise((ok,nao)=>{
+    const s=document.createElement('script'); s.src='/velocidade-ao-vivo.js';
+    s.onload=ok; s.onerror=()=>{ s.remove(); _velArquivo=null; nao(new Error('arquivo')); };
+    document.head.append(s);
+  }));
+}
+function dgVelocidade(ixcId, login, online){
+  const vaga=$('dg-velocidade'); if(!vaga) return;
+  velocidadeArquivo().then(()=>{ if(vaga.isConnected) VelocidadeAoVivo.encaixar(vaga, { sb, ixcId, login:login||'', online }); }).catch(()=>{});
+}
+
 let _diagReg = null;
 async function carregarDiag(){
   if(!_aberta?.login_cliente) return;
@@ -5794,8 +5809,10 @@ async function carregarDiag(){
         <button type="button" class="dg-btn amb" onclick="limparMac(${loginIxcId})"><svg class="ic"><use href="#i-recarregar"/></svg>Limpar MAC</button>
         <button type="button" class="dg-btn lg" onclick="abrirDiagAvancado()"><svg class="ic"><use href="#i-play"/></svg>Diagnóstico avançado</button>
       </div>
+      <div id="dg-velocidade"></div>
       <div id="ping-out"></div>
       <div id="diag-avancado" style="display:none"></div>`;
+    dgVelocidade(loginIxcId, r.login, on);
 
   } catch(e){
     const det = e.detalhe ? `<pre style="margin-top:8px;padding:8px;background:var(--bg2,#f3f3f3);border-radius:6px;font-size:10px;white-space:pre-wrap;overflow-x:auto;max-height:180px;overflow-y:auto">${e.detalhe}</pre>` : '';

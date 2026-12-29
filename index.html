@@ -27580,6 +27580,9 @@ async function autoSyncIXC(){
     .diag-actions-bar button{font-size:12px;padding:5px 12px;border-radius:7px;border:1px solid var(--border);background:var(--bg2);color:var(--text);cursor:pointer;display:flex;align-items:center;gap:5px;font-weight:500}
     .diag-actions-bar button:hover{background:var(--bg3,rgba(0,0,0,0.04))}
     .diag-actions-bar button:disabled{opacity:.4;cursor:not-allowed}
+    #diag-velocidade:empty{display:none}
+    #diag-velocidade .vav{margin-top:0}
+    body.dark-mode #diag-velocidade .vav{--vav-sup:var(--bg2);--vav-linha:var(--border);--vav-trilho:rgba(255,255,255,.1)}
     .diag-causa-txt{font-weight:500}
     .diag-causa-desc{font-size:10.5px;color:var(--text3);margin-top:1px}
   `;
@@ -27623,6 +27626,26 @@ function initDiagnostico(){
   _diagLoginId = loginAtivo.ixcId;
   renderDiagLayout(loginAtivo, logins);
   carregarDiagnostico();
+  diagVelocidade();
+}
+
+/* Velocidade ao vivo (velocidade-ao-vivo.js, o mesmo arquivo do MoviTalk e do moviTec): quanto o cliente está
+   usando agora, lido no MikroTik. Sem o medidor instalado, nada aparece. */
+let _velArquivo=null;
+function velocidadeArquivo(){
+  return _velArquivo || (_velArquivo=new Promise((ok,nao)=>{
+    const s=document.createElement('script'); s.src='/velocidade-ao-vivo.js';
+    s.onload=ok; s.onerror=()=>{ s.remove(); _velArquivo=null; nao(new Error('arquivo')); };
+    document.head.append(s);
+  }));
+}
+function diagVelocidade(){
+  const vaga=document.getElementById('diag-velocidade'), id=_diagLoginId; if(!vaga || !id) return;
+  vaga.replaceChildren();
+  velocidadeArquivo().then(()=>{ if(id!==_diagLoginId || !vaga.isConnected) return;
+    const l=gd('sf_clientes_logins').find(x=>String(x.ixcId)===String(id));
+    VelocidadeAoVivo.encaixar(vaga, { sb:sbClient, ixcId:id, login:l?l.login:'' });
+  }).catch(()=>{});
 }
 
 function renderDiagLayout(loginAtivo, todosLogins){
@@ -27660,6 +27683,7 @@ function renderDiagLayout(loginAtivo, todosLogins){
         <div class="diag-stat-sub" id="diag-media-sub">—</div>
       </div>
     </div>
+    <div id="diag-velocidade"></div>
 
     <!-- Sessão + histórico -->
     <div class="diag-row">
@@ -27966,7 +27990,7 @@ function stopDiagPoll(){
   if(btn){ btn.style.background=''; btn.style.color=''; btn.style.borderColor=''; btn.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg> Auto (30s)'; }
 }
 
-function mudaLoginDiag(id){ _diagLoginId=id; carregarDiagnostico(); }
+function mudaLoginDiag(id){ _diagLoginId=id; carregarDiagnostico(); diagVelocidade(); }
 
 const _origFecharModal=fecharModal;
 window.fecharModal=function(id){ if(id==='modal-cli') stopDiagPoll(); _origFecharModal(id); };
