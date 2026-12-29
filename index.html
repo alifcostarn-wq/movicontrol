@@ -29928,6 +29928,8 @@ function ixpItemEnvio(i, e, envia){
     if(i.contas == null) b.push(`<button class="btn ixp-btn-p" onclick="ixpAba('contas')">Abrir Contas bancárias</button>`);
     if(/parecido|dúvida/i.test(i.motivo || '')) b.push(`<button class="btn ixp-btn-p" onclick="ixpAba('titulos')">Ver as dúvidas</button>`);
   }
+  // a conta tinha par no IXC e alguém apagou o título lá: só volta a ir se a equipe disser
+  if(pode && op === 'criar' && g === 'pendente' && i.ixc) b.push(`<button class="btn btn-primary ixp-btn-p" onclick="ixpMandarDeNovo(${lanc},${Number(i.ixc)})">Mandar de novo</button>`);
   if(pode && g === 'antigo') b.push(`<button class="btn ixp-btn-p" onclick="ixpAjustar(${lanc},{forcar:true},'mandar mesmo sendo de antes do início')">Mandar mesmo assim</button>`);
   if(pode && op === 'criar' && g === 'manual') b.push(`<button class="btn ixp-btn-p" onclick="ixpAjustar(${lanc},{ignorar:true},'já lançado no IXC à mão')">Já lancei no IXC</button>`);
   if(pode && op === 'criar' && ['pronto', 'pendente', 'antigo', 'falhou'].includes(g)) b.push(`<button class="btn ixp-btn-p" onclick="ixpAjustar(${lanc},{ignorar:true},'não mandar ao IXC')">Não mandar</button>`);
@@ -29987,6 +29989,23 @@ async function ixpAjustar(lanc, campos, msg, op){
     registrarAuditoria('alteracao', 'Contas a Pagar', 'ixc_pagar_ajustes', String(lanc), `Envio ao IXC do título #${lanc}: ${msg}`);
     showToast('Anotado ✓');
     _ixp.envEdit = null;
+  }catch(e){ showToast(e.message, true); }
+  finally{ _ixp.ocupado = false; }
+  await ixpCarregarEnvio();
+}
+
+// apagada no IXC: solta o vínculo com o título que não existe mais, e a conta volta a ir como nova
+async function ixpMandarDeNovo(lanc, ixcId){
+  if(soVerBarra() || _ixp.ocupado) return;
+  const it = ((_ixp.env && _ixp.env.itens) || []).find(x => Number(x.lanc) === Number(lanc) && x.op === 'criar' && Number(x.ixc) === Number(ixcId));
+  if(!it) return;
+  if(!confirm(`Mandar de novo ao IXC a conta #${lanc}?\n\n${it.hist || it.plano || ''} · ${brlTxt(ixpValor(it))}\n\nO título #${ixcId} foi apagado lá. O MoviOne cria outro no lugar${it.status === 'Pago' ? ', já com o pagamento' : ''}.`)) return;
+  _ixp.ocupado = true;
+  try{
+    const { error } = await sbClient.rpc('ixc_pagar_decidir', { p_ixc_apagar_id: Number(ixcId), p_lancamentos: [Number(lanc)], p_decisao: 'desfazer' });
+    if(error) throw new Error(ixpErro(error));
+    registrarAuditoria('alteracao', 'Contas a Pagar', 'ixc_apagar_vinculos', String(lanc), `Título #${lanc} do MoviOne: mandar de novo ao IXC (o #${ixcId} foi apagado lá)`);
+    showToast('Anotado: a conta volta a ir ao IXC.');
   }catch(e){ showToast(e.message, true); }
   finally{ _ixp.ocupado = false; }
   await ixpCarregarEnvio();

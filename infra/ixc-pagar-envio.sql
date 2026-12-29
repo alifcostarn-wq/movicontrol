@@ -338,6 +338,8 @@ language sql stable security definer set search_path = public as $$
            nullif(aj.tipo_pagamento, '') as tipo_escolhido,
            case when cb.tipo_conta = 'C' then 'Dinheiro' else coalesce(case when t.mensal then st.mensal else st.avulsa end, 'Transferencia') end as tipo_pag,
            env.ixc_criado, env.baixou_em, env.estornou_em, ub.baixa_ixc,
+           -- o título que o MoviOne criou lá já não existe: dá para criar outro
+           coalesce((select x.removido_no_ixc from ixc_apagar x where x.id = env.ixc_criado), false) as criado_saiu,
            -- a baixa do MoviOne segue valendo no IXC (nenhum estorno nosso depois dela)
            (env.baixou_em is not null and (env.estornou_em is null or env.estornou_em < env.baixou_em)) as baixa_viva,
            coalesce(env.estorno_falhou_em > env.baixou_em, false) as estorno_falhou,
@@ -514,7 +516,7 @@ language sql stable security definer set search_path = public as $$
     -- criar: sem par no IXC
     select b.*, 'criar'::text as op,
       case when b.ignorar then 'ignorado'
-           when b.ixc_criado is not null then 'manual'
+           when b.ixc_criado is not null and not b.criado_saiu then 'manual'
            when b.acrescimo and not cfg.juros then 'manual'
            when b.em_duvida then 'pendente'
            when not b.novo and not b.forcar then 'antigo'
@@ -523,7 +525,7 @@ language sql stable security definer set search_path = public as $$
            when b.plano is null or b.conta is null or b.forn is null or b.contas is null then 'pendente'
            else 'pronto' end as grp,
       case when b.ignorar then 'marcado para não mandar ao IXC'
-           when b.ixc_criado is not null then 'já criado no IXC pelo MoviOne, mas sem vínculo: confira'
+           when b.ixc_criado is not null and not b.criado_saiu then 'já criado no IXC pelo MoviOne, mas sem vínculo: confira'
            when b.acrescimo and not cfg.juros then 'juros ou multa do pagamento: ainda não vai sozinho. Lance no IXC e marque “Já lancei no IXC”'
            when b.em_duvida then 'há um título parecido no IXC: resolva a dúvida na aba Títulos do mês'
            when not b.novo and not b.forcar then 'lançado antes do início do envio'
@@ -542,6 +544,18 @@ language sql stable security definer set search_path = public as $$
     left join parece on parece.lanc_id = b.id
     left join ixc_apagar pa on pa.id = parece.ixc_id
     where b.ixc_apagar_id is null and not b.fora and b.valor > 0 and (b.no_prazo or b.forcar)
+    union all
+    -- apagada lá: a conta tinha par no IXC, e alguém apagou o título dela. O MoviOne não cria de
+    -- novo sozinho (pode ter sido de propósito), mas avisa: sem par, o pagamento daqui nunca iria.
+    -- "Mandar de novo" desfaz o vínculo com o que não existe mais, e a conta volta a ser nova
+    select b.*, 'criar', case when b.ignorar then 'ignorado' else 'pendente' end,
+      case when b.ignorar then 'marcado para não mandar ao IXC'
+           when b.status = 'Pago' then 'a conta foi apagada no IXC (era a #' || b.ixc_apagar_id || '), e o pagamento daqui não chegou lá: mande de novo'
+           else 'a conta foi apagada no IXC (era a #' || b.ixc_apagar_id || '): se ainda vale, mande de novo; se não vale mais, cancele aqui' end,
+      false
+    from b
+    where b.ixc_apagar_id is not null and b.a_removido and not b.fora and b.valor > 0
+      and (b.status = 'A Pagar' or b.pago_depois) and (b.no_prazo or b.forcar)
     union all
     -- baixar: pago no MoviOne (tudo ou uma parte) e ainda não no IXC. O título que o próprio
     -- MoviOne criou nunca é "antigo": quem lançou já pago hoje com pagamento de ontem tem a baixa.
