@@ -5837,20 +5837,24 @@ function toggleDetalhesConexao(){
     return n+' B';
   };
   const linha = (lab,val)=> val && val!=='—' && val!=='' && val!=='0'
-    ? `<div style="display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid var(--bd)"><span style="color:var(--tx3);font-size:11.5px">${lab}</span><span style="font-size:12px;font-weight:500;text-align:right;word-break:break-all">${val}</span></div>`
+    ? `<div style="display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid var(--bd)"><span style="color:var(--tx3);font-size:11.5px">${lab}</span><span style="font-size:12px;font-weight:500;text-align:right;word-break:break-all">${_escR(val)}</span></div>`
+    : '';
+  // a senha não vai para a página antes do toque: o botão leva só o NOME do campo
+  const linhaSenha = (lab, campo) => r[campo] && r[campo] !== '0'
+    ? `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:5px 0;border-bottom:1px solid var(--bd)"><span style="color:var(--tx3);font-size:11.5px">${lab}</span><span style="font-size:12px;font-weight:500;text-align:right;word-break:break-all"><span class="mn">••••••</span><button type="button" class="dt-mostrar" aria-label="Mostrar ${lab}" onclick="_diagMostrarSenha(this,'${campo}')">Mostrar</button></span></div>`
     : '';
 
   const itens = [
     linha('Login PPPoE', r.login),
-    linha('Senha PPPoE', r.senha),
+    linhaSenha('Senha PPPoE', 'senha'),
     linha('Conexão / VLAN', r.conexao),
     linha('Transmissor (OLT)', r.id_transmissor),
     linha('Caixa FTTH', r.id_caixa_ftth),
     linha('Wi-Fi 2.4G', r.ssid_router_wifi),
     linha('Wi-Fi 5G', r.ssid_router_wifi_5ghz),
-    linha('Senha Wi-Fi', r.senha_rede_sem_fio),
+    linhaSenha('Senha Wi-Fi', 'senha_rede_sem_fio'),
     linha('Usuário roteador', r.usuario_router1),
-    linha('Senha roteador', r.senha_router1),
+    linhaSenha('Senha roteador', 'senha_router1'),
     linha('Última conexão', fmtData(r.ultima_conexao_inicial)),
     linha('Última atualização', fmtData(r.ultima_atualizacao)),
     linha('Download total', fmtBytes(r.download_atual)),
@@ -5859,6 +5863,15 @@ function toggleDetalhesConexao(){
 
   out.innerHTML = `<div style="background:var(--sf2);border:1px solid var(--bd);border-radius:10px;padding:10px 12px;margin-top:8px">${itens||'<span style="color:var(--tx3);font-size:12px">Sem detalhes adicionais.</span>'}</div>`;
   out.dataset.aberto='1';
+}
+
+// lê da memória só quando o técnico toca; "Esconder" tira da página de novo
+function _diagMostrarSenha(bt, campo){
+  const el = bt.previousElementSibling;
+  if(!el || !['senha','senha_rede_sem_fio','senha_router1'].includes(campo)) return;
+  const aberta = bt.textContent === 'Esconder';
+  el.textContent = aberta ? '••••••' : String((_diagReg && _diagReg[campo]) || '—');
+  bt.textContent = aberta ? 'Mostrar' : 'Esconder';
 }
 
 /* ================================================================
