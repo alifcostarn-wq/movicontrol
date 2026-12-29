@@ -3,10 +3,16 @@
 """A ligação do MoviOne com o MikroTik (o "medidor").
 
 Roda num servidor da empresa com endereço fixo e é a base do monitoramento do
-MikroTik pelo MoviOne. Hoje: conta ao MoviOne como o MikroTik está (nome,
-versão, carga, memória, clientes ligados e um ping feito por ele) a cada 5
-minutos; mostra na tela quanto um cliente está usando agora, por até 5 minutos;
-e, quando a tela pede, a lista dos clientes ligados naquele momento.
+MikroTik pelo MoviOne:
+  - a cada minuto olha o MikroTik (numa conexão só): clientes ligados, links,
+    ping e há quanto tempo está ligado; avisa na hora as quedas (link caiu ou
+    oscilou, muitos clientes caindo de uma vez, MikroTik ou internet sem
+    resposta, MikroTik reiniciado) e a volta;
+  - a cada 5 minutos guarda uma amostra (clientes, CPU, memória, temperatura,
+    ping e o tráfego de cada link) e conta ao MoviOne como o MikroTik está;
+  - quando a tela pede: ping e traceroute feitos pelo MikroTik (até o IP de um
+    cliente pelo login), quanto um cliente está usando agora (até 5 minutos) e a
+    lista dos clientes ligados naquele momento.
 
   - Só faz conexões de SAÍDA: não abre porta nenhuma neste servidor.
   - Não MUDA nada no MikroTik: o usuário criado lá tem as permissões "read"
@@ -43,7 +49,7 @@ import sys
 import time
 import urllib.parse
 
-VERSAO = '3'
+VERSAO = '4'
 # o endereço e a chave pública do banco, os mesmos que as páginas do MoviOne já usam
 API = 'https://mgtetsmcswdtvsgewcen.supabase.co'
 CHAVE = 'sb_publishable_sJbQFk74Yhxw9Mnt6r3Piw_ahaydtFQ'
@@ -53,13 +59,20 @@ NOME = 'mv-medidor'            # usuário, grupo, certificado e regra criados no
 DURA = 300                     # segundos de cada leitura
 AO_MESMO_TEMPO = 4
 SEM_NINGUEM = 25               # sem nenhuma tela olhando por este tempo, para
-OLHADA = 300                   # a cada 5 minutos, uma olhada rápida em como o MikroTik está
 LISTA_DURA = 40                # a lista dos clientes ligados espera a tela por até este tempo
 LISTA_PEDACO = 400             # clientes por mensagem (cada mensagem fica bem abaixo do limite do canal)
 ALVO_PING = '1.1.1.1'          # o ping de prova sai do MikroTik para a internet
 # o que o usuário do MoviOne pode fazer no MikroTik: ler (menos senhas), entrar pela
 # API e rodar testes (ping, traceroute). Existem com o mesmo nome no RouterOS 6 e 7.
 PERMISSOES = 'read,api,test'
+RODADA = 60                    # o vigia olha o MikroTik a cada minuto
+AMOSTRA_A_CADA = 5             # e guarda uma amostra a cada 5 rodadas
+QUEDA_MIN = 10                 # queda geral: caem de uma vez pelo menos 10 clientes
+QUEDA_PARTE = 0.2              # e pelo menos 20% dos que estavam ligados
+LINKS_MAX = 64                 # links por amostra (os de mais tráfego)
+FILA_MAX = 300                 # avisos e amostras guardados enquanto o banco não responde
+TESTE_PINGS = 10               # pings de um teste pedido pela tela
+ALVO_OK = re.compile(r'^[A-Za-z0-9][A-Za-z0-9.:-]{0,79}$')
 
 FALHAS = {
     'porta_fechada': 'O MikroTik não respondeu na porta segura (%s).',
@@ -143,6 +156,10 @@ def milis(texto):
         total += float(n) * {'us': .001, 'ms': 1, 's': 1000, 'm': 60000, 'h': 3600000}[u]
         achou = True
     return round(total, 1) if achou else None
+
+
+def agora_iso():
+    return time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
 
 
 def duracao(seg):
@@ -264,14 +281,16 @@ class MikroTik:
         except (asyncio.IncompleteReadError, ConnectionError, ssl.SSLError, OSError):
             raise Falha('conexao_caiu')
 
-    async def conversa(self, *palavras):
-        """Manda um comando e junta as respostas até o fim dele."""
+    async def conversa(self, *palavras, cada=None, espera=12):
+        """Manda um comando e junta as respostas até o fim dele (cada: chamado a cada linha)."""
         self.mandar(*palavras)
         linhas, erro = [], None
         while True:
-            tipo, campos = await self.frase()
+            tipo, campos = await self.frase(espera)
             if tipo == '!re':
                 linhas.append(campos)
+                if cada:
+                    cada(campos)
             elif tipo == '!trap':
                 erro = campos.get('message', 'recusado')
             elif tipo == '!fatal':
@@ -330,10 +349,10 @@ class MikroTik:
                  't': segundos(x.get('uptime')), 's': x.get('service', '')[:12], 'r': x.get('radius') == 'true'}
                 for x in linhas if x.get('name')]
 
-    async def pingar(self, alvo, vezes=3):
+    async def pingar(self, alvo, vezes=3, cada=None):
         """Ping feito pelo próprio MikroTik (precisa da permissão test). Cada resposta
         traz a conta até ali; a última tem o resumo."""
-        linhas = (await self.conversa('/ping', '=address=' + alvo, '=count=%d' % vezes))[0]
+        linhas = (await self.conversa('/ping', '=address=' + alvo, '=count=%d' % vezes, cada=cada))[0]
         fim = linhas[-1] if linhas else {}
         recebidos = numero(fim.get('received'))
         if recebidos is None:
@@ -344,6 +363,41 @@ class MikroTik:
             media = round(sum(tempos) / len(tempos), 1)
         return {'alvo': alvo, 'enviados': numero(fim.get('sent')) or len(linhas), 'recebidos': recebidos,
                 'ms': media if recebidos else None}
+
+    async def endereco_do(self, login):
+        """O IP que um cliente tem agora (o da sessão PPPoE ligada), ou '' se não está ligado."""
+        x = await self.primeiro('/ppp/active/print', '=.proplist=name,address', '?name=' + login)
+        if not x.get('address'):            # o login pode estar com maiúscula de um lado e minúscula do outro
+            todas = (await self.conversa('/ppp/active/print', '=.proplist=name,address'))[0]
+            x = next((y for y in todas if y.get('name', '').strip().lower() == login.strip().lower()), {})
+        return x.get('address', '')
+
+    async def rota(self, alvo, voltas=3, cada=None):
+        """Traceroute feito pelo MikroTik (permissão test). Cada volta vem numa seção
+        (.section); o resultado é a última volta, com a média das anteriores."""
+        secoes, atual = {}, [None]
+
+        def guarda(c):
+            s = c.get('.section', '0')
+            if atual[0] is not None and s != atual[0] and cada:
+                cada(saltos(secoes[atual[0]]))
+            atual[0] = s
+            secoes.setdefault(s, []).append(c)
+        await self.conversa('/tool/traceroute', '=address=' + alvo, '=count=%d' % voltas, cada=guarda, espera=40)
+        return {'alvo': alvo, 'saltos': saltos(secoes[atual[0]]) if atual[0] is not None else []}
+
+    async def links(self):
+        """As interfaces de verdade (não as dos clientes), ligadas ou não, menos as desativadas."""
+        campos = '=.proplist=name,type,running,disabled,rx-byte,tx-byte,link-downs,dynamic'
+        try:
+            linhas = (await self.conversa('/interface/print', campos, '?dynamic=false'))[0]
+        except Falha as e:
+            if e.situacao != 'comando_recusado':
+                raise
+            linhas = []
+        if not linhas:                      # a consulta não valeu nesta versão: traz todas e filtra aqui
+            linhas = (await self.conversa('/interface/print', campos))[0]
+        return [x for x in linhas if x.get('name') and x.get('dynamic') != 'true' and x.get('disabled') != 'true']
 
     async def interfaces(self, login):
         """As conexões PPPoE ligadas agora com este login (quase sempre uma só)."""
@@ -441,6 +495,20 @@ async def testar(mk, ler=True):
         return {'situacao': e.situacao, 'detalhe': e.detalhe, '_texto': e.texto()}
     finally:
         c.fechar()
+
+
+def saltos(linhas):
+    """Os saltos de uma volta do traceroute, na ordem."""
+    return [{'n': i + 1, 'ip': str(x.get('address') or '')[:45],
+             'perda': numero(str(x.get('loss') or '').rstrip('%')),
+             'ms': milis(x.get('avg')) if milis(x.get('avg')) is not None else milis(x.get('last')),
+             'status': str(x.get('status') or '')[:40]} for i, x in enumerate(linhas[:40])]
+
+
+def resposta(c):
+    """Uma resposta do ping, para a tela."""
+    return {'n': numero(c.get('seq')), 'ms': milis(c.get('time')), 'ttl': numero(c.get('ttl')),
+            'status': str(c.get('status') or '')[:40]}
 
 
 def texto_ping(p):
@@ -616,6 +684,8 @@ class Servico:
         self.cfg, self.rt = cfg, None
         self.fins, self.estado_mk, self.lendo = [], None, {}
         self.acordar, self.mk_ok = None, None
+        self.eventos, self.amostras, self.vig = [], [], {}       # o vigia: avisos, amostras e o que ele lembra
+        self.conexao, self.ultima_info = None, None
 
     async def rodar(self):
         self.acordar = asyncio.Event()
@@ -669,15 +739,24 @@ class Servico:
                 pass
             self.acordar.clear()
             fins, mk = self.fins, self.estado_mk
-            self.fins, self.estado_mk = [], None
+            eventos, amostras = self.eventos, self.amostras[:50]
+            self.fins, self.estado_mk, self.eventos, self.amostras = [], None, [], self.amostras[50:]
             corpo = {'versao': VERSAO, 'fins': fins}
             if mk:
                 corpo['mk'] = {k: v for k, v in mk.items() if not k.startswith('_')}
+            if eventos:
+                corpo['eventos'] = eventos
+            if amostras:
+                corpo['amostras'] = amostras
+            if self.amostras:                          # sobrou: manda o resto logo em seguida
+                self.acordar.set()
             try:
                 r = await asyncio.get_event_loop().run_in_executor(None, chamar, 'medidor_ciclo', {'p_token': self.cfg['token'], 'p': corpo})
             except (OSError, ValueError, http.client.HTTPException) as e:
                 log('banco: ' + str(e)[:80])
                 self.fins, self.estado_mk = fins + self.fins, self.estado_mk or mk
+                self.eventos = (eventos + self.eventos)[-FILA_MAX:]
+                self.amostras = (amostras + self.amostras)[-FILA_MAX:]
                 await asyncio.sleep(5)
                 self.acordar.set()
                 continue
@@ -689,12 +768,17 @@ class Servico:
                 if len(self.lendo) >= AO_MESMO_TEMPO or p['id'] in self.lendo:
                     self.terminou(p['id'], 'ocupado', 0, True)
                     continue
-                self.lendo[p['id']] = asyncio.ensure_future(self.lista(p) if p.get('tipo') == 'clientes' else self.leitura(p))
+                tipo = p.get('tipo')
+                self.lendo[p['id']] = asyncio.ensure_future(
+                    self.lista(p) if tipo == 'clientes' else self.teste_rede(p) if tipo in ('ping', 'traceroute') else self.leitura(p))
             if r.get('testar'):
                 asyncio.ensure_future(self.conferir_mk())
 
-    def terminou(self, quem, motivo, segundos, erro):
-        self.fins.append({'id': quem, 'motivo': motivo, 'segundos': segundos, 'erro': erro})
+    def terminou(self, quem, motivo, segundos, erro, resultado=None):
+        fim = {'id': quem, 'motivo': motivo, 'segundos': segundos, 'erro': erro}
+        if resultado is not None:
+            fim['resultado'] = resultado
+        self.fins.append(fim)
         self.acordar.set()
 
     async def conferir_mk(self, ler=True):
@@ -702,22 +786,161 @@ class Servico:
         if ler or r['situacao'] != 'ok' or not self.mk_ok:
             log('MikroTik: ' + ('; '.join([r['detalhe']] + resumo(r['info'])) if r['situacao'] == 'ok' else r['_texto']))
         self.estado_mk, self.mk_ok = r, r['situacao'] == 'ok'
+        if self.mk_ok:
+            self.ultima_info = r['info']
         self.acordar.set()
         return self.mk_ok
 
     async def vigia(self):
-        """Testa o MikroTik ao ligar e insiste até dar certo. Depois, a cada 5 minutos,
-        dá uma olhada rápida (sem ler tráfego) para o MoviOne saber como ele está."""
+        """Testa o MikroTik ao ligar e insiste até dar certo. Depois olha a cada minuto
+        (quedas) e, a cada 5, conta ao MoviOne como ele está e guarda uma amostra."""
         tentativas = 0
         while not await self.conferir_mk():
             tentativas += 1
             await asyncio.sleep(60 if tentativas < 60 else 600)
+        try:
+            await self.sentinela(False)                # a primeira olhada: o ponto de partida
+        except Exception as e:                          # nada aqui pode derrubar o programa
+            log('vigia: ' + type(e).__name__)
+        rodada = 0
         while True:
-            await asyncio.sleep(OLHADA)
+            await asyncio.sleep(RODADA)
+            rodada += 1
+            guardar = rodada % AMOSTRA_A_CADA == 0
             try:
-                await self.conferir_mk(ler=False)
+                if guardar:
+                    await self.conferir_mk(ler=False)
+                await self.sentinela(guardar)
             except Exception as e:                      # nada aqui pode derrubar o programa
-                log('olhada: ' + type(e).__name__)
+                log('vigia: ' + type(e).__name__)
+
+    def evento(self, tipo, alvo='', **detalhe):
+        """Uma mudança que importa (uma queda, a volta): vai ao MoviOne na hora."""
+        self.eventos.append({'tipo': tipo, 'alvo': str(alvo or '')[:80], 'detalhe': detalhe, 'em': agora_iso()})
+        del self.eventos[:-FILA_MAX]
+        log('aviso: %s%s' % (tipo, ' ' + str(alvo) if alvo else ''))
+        if self.acordar:
+            self.acordar.set()
+
+    async def talvez(self, conta, nome):
+        """Uma parte da olhada que este MikroTik recusa (versão, permissão) fica de fora,
+        sem parecer queda: avisa no registro uma vez só."""
+        try:
+            return await conta
+        except Falha as e:
+            if e.situacao not in ('comando_recusado', 'sem_permissao'):
+                raise
+            if nome not in self.vig.setdefault('recusas', set()):
+                self.vig['recusas'].add(nome)
+                log('vigia: o MikroTik recusou ler %s (%s)' % (nome, str(e.detalhe or e.situacao)[:60]))
+            return None
+
+    async def sentinela(self, guardar):
+        """Uma olhada do vigia, sempre na mesma conexão (assim o registro do MikroTik não
+        enche de entradas): há quanto tempo está ligado, clientes, links e ping."""
+        v = self.vig
+        try:
+            if self.conexao is None:
+                self.conexao = await MikroTik(self.cfg['mk']).abrir()
+            c = self.conexao
+            ligado = segundos((await c.primeiro('/system/resource/print', '=.proplist=uptime')).get('uptime'))
+            clientes = await self.talvez(c.contar('/ppp/active/print'), 'clientes')
+            links = await self.talvez(c.links(), 'links') or []
+            try:
+                ping = await c.pingar(ALVO_PING)
+            except Falha as e:
+                if e.situacao == 'conexao_caiu':
+                    raise
+                ping = {'alvo': ALVO_PING, 'erro': e.situacao}
+        except Falha as e:
+            if self.conexao:
+                self.conexao.fechar()
+                self.conexao = None
+            v['sem_resposta'] = v.get('sem_resposta', 0) + 1
+            if v['sem_resposta'] == 2:                 # duas olhadas seguidas: não é um soluço
+                self.evento('mikrotik_sem_resposta', situacao=e.situacao)
+            return False
+        if v.get('sem_resposta', 0) >= 2:
+            self.evento('mikrotik_voltou', minutos=v['sem_resposta'])
+        v['sem_resposta'] = 0
+
+        if ligado is not None and v.get('ligado') is not None and ligado < v['ligado']:
+            self.evento('mikrotik_reiniciou', ligado_seg=ligado)
+        if ligado is not None:
+            v['ligado'] = ligado
+
+        # links: caiu, voltou, ou caiu e voltou entre uma olhada e outra (oscilou)
+        antes, agora = v.get('links'), {}
+        for x in links:
+            nome, on, quedas = x['name'], x.get('running') == 'true', numero(x.get('link-downs'))
+            agora[nome] = (on, quedas)
+            if antes is None or nome not in antes:
+                continue
+            era, quedas_antes = antes[nome]
+            if era and not on:
+                self.evento('link_caiu', nome)
+            elif on and not era:
+                self.evento('link_voltou', nome)
+            elif on and quedas is not None and quedas_antes is not None and quedas > quedas_antes:
+                self.evento('link_oscilou', nome, vezes=quedas - quedas_antes)
+        v['links'] = agora
+
+        # queda geral: muitos clientes caindo de uma vez; e a volta deles
+        antes_cli = v.get('clientes')
+        if v.get('queda') and time.monotonic() - v['queda'][1] > 7200:
+            v['queda'] = None                          # 2 horas depois: esse passa a ser o normal
+        if antes_cli is not None and clientes is not None:
+            if not v.get('queda') and antes_cli >= QUEDA_MIN and antes_cli - clientes >= max(QUEDA_MIN, antes_cli * QUEDA_PARTE):
+                v['queda'] = (antes_cli, time.monotonic())
+                self.evento('clientes_cairam', antes=antes_cli, agora=clientes)
+            elif v.get('queda') and clientes >= v['queda'][0] * 0.9:
+                self.evento('clientes_voltaram', antes=v['queda'][0], agora=clientes)
+                v['queda'] = None
+        v['clientes'] = clientes
+
+        # internet: o ping pelo MikroTik sem resposta duas vezes seguidas
+        if not ping.get('erro'):
+            if not ping.get('recebidos'):
+                v['sem_internet'] = v.get('sem_internet', 0) + 1
+                if v['sem_internet'] == 2:
+                    self.evento('internet_sem_resposta', ALVO_PING)
+            else:
+                if v.get('sem_internet', 0) >= 2:
+                    self.evento('internet_voltou', ALVO_PING, minutos=v['sem_internet'])
+                v['sem_internet'] = 0
+        v.setdefault('pings', []).append(ping)
+        if guardar or v.get('amostra_em') is None:     # a primeira olhada só marca os contadores
+            self.amostra(clientes, links, guardar)
+        return True
+
+    def amostra(self, clientes, links, guardar=True):
+        """A amostra de 5 minutos: o tráfego médio de cada link desde a anterior."""
+        v, agora = self.vig, time.monotonic()
+        passou, antes, taxas, contadores = agora - v['amostra_em'] if v.get('amostra_em') else None, v.get('contadores') or {}, [], {}
+        for x in links:
+            rx, tx = numero(x.get('rx-byte')), numero(x.get('tx-byte'))
+            if rx is None or tx is None:
+                continue
+            contadores[x['name']] = (rx, tx)
+            a = antes.get(x['name'])
+            if passou and a and rx >= a[0] and tx >= a[1]:     # contador zerado (reiniciou): fica para a próxima
+                taxas.append((x['name'], round((rx - a[0]) * 8 / passou), round((tx - a[1]) * 8 / passou), int(x.get('running') == 'true')))
+        v['contadores'], v['amostra_em'] = contadores, agora
+        if not guardar:
+            v['pings'] = []
+            return
+        taxas.sort(key=lambda t: -(t[1] + t[2]))
+        pings = [q for q in v.get('pings', []) if not q.get('erro')]
+        enviados, recebidos = sum(q.get('enviados') or 0 for q in pings), sum(q.get('recebidos') or 0 for q in pings)
+        tempos = [q['ms'] for q in pings if q.get('ms') is not None]
+        info = self.ultima_info or {}
+        self.amostras.append({'em': agora_iso(), 'clientes': clientes, 'cpu': info.get('cpu'), 'memoria_livre': info.get('memoria_livre'),
+                              'temperatura': info.get('temperatura'),
+                              'ping_ms': round(sum(tempos) / len(tempos), 1) if tempos else None,
+                              'ping_perda': round(100 * (enviados - recebidos) / enviados) if enviados else None,
+                              'links': {t[0]: list(t[1:]) for t in taxas[:LINKS_MAX]}})
+        del self.amostras[:-FILA_MAX]
+        v['pings'] = []
 
     # --- uma leitura: do MikroTik para a tela
     async def leitura(self, p):
@@ -785,6 +1008,54 @@ class Servico:
         tela('fim', {'motivo': motivo, 'segundos': len(d), 'erro': erro})
         log('leitura terminou: %s, %d s' % (motivo, len(d)))
         self.terminou(quem, motivo, len(d), erro)
+        self.lendo.pop(quem, None)
+        await asyncio.sleep(1)
+        if self.rt:
+            self.rt.sair(canal)
+
+    # --- ping ou traceroute pedido pela tela: feito pelo MikroTik, ao vivo
+    async def teste_rede(self, p):
+        """O que sai vai direto para a tela (se tiver uma olhando) e o resumo fica
+        guardado no MoviOne. Pelo login, o alvo é o IP que o cliente tem agora."""
+        quem, canal, tipo = p['id'], p['canal'], p.get('tipo')
+        alvo, login = str(p.get('alvo') or '').strip(), str(p.get('login') or '').strip()
+
+        def tela(evento, dados):
+            if self.rt:
+                if 'realtime:' + canal not in self.rt.canais:
+                    self.rt.entrar(canal, lambda *_: None)
+                self.rt.avisar(canal, evento, dados)
+
+        motivo, erro, resultado, mk = 'ok', False, None, MikroTik(self.cfg['mk'])
+        try:
+            if self.rt:
+                self.rt.entrar(canal, lambda *_: None)
+            await mk.abrir()
+            if login:
+                alvo = await mk.endereco_do(login)
+                if not alvo:
+                    raise Falha('cliente_desligado')
+            if not ALVO_OK.match(alvo):
+                raise Falha('alvo')
+            if tipo == 'ping':
+                resultado = await asyncio.wait_for(mk.pingar(alvo, TESTE_PINGS, cada=lambda c: tela('p', resposta(c))), TESTE_PINGS * 3 + 20)
+            else:
+                resultado = await asyncio.wait_for(mk.rota(alvo, cada=lambda s: tela('h', {'saltos': s})), 120)
+            if login:
+                resultado['login'] = login[:64]
+        except asyncio.TimeoutError:
+            motivo, erro = 'demorou', True
+        except Falha as e:
+            motivo, erro = e.situacao, True
+        except Exception as e:                          # nada aqui pode derrubar o programa
+            motivo, erro = 'falha', True
+            log('teste de rede: ' + type(e).__name__)
+        finally:
+            mk.fechar()
+        tela('fim', {'motivo': motivo, 'erro': erro, 'resultado': resultado})
+        log('%s terminou: %s' % (tipo, motivo))
+        n = (resultado or {}).get('recebidos') if tipo == 'ping' else len((resultado or {}).get('saltos') or [])
+        self.terminou(quem, motivo, n or 0, erro, resultado)
         self.lendo.pop(quem, None)
         await asyncio.sleep(1)
         if self.rt:

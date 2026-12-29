@@ -16,7 +16,7 @@ set -euo pipefail
 
 principal() {
   local base="${MEDIDOR_BASE:-https://movicontrol.vercel.app/medidor}"
-  local resumo="75a8b16103d5dbb8eb7365e686004a5280cf6221176832246571c46dabeadf62"                       # sha256 do medidor.py desta versão
+  local resumo="730daf31e5d607925c7971196c5a1ed718e53e7e377f6f72d0d482506e58c457"                       # sha256 do medidor.py desta versão
   local pasta=/opt/movione-medidor config=/etc/movione-medidor.json estado=/var/lib/movione-medidor
   local conta=movione-medidor unidade=/etc/systemd/system/movione-medidor.service py baixado
   parar() { printf '\n%s\n' "$1" >&2; exit 1; }
