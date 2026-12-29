@@ -181,6 +181,22 @@ async function reenviarPerdidas(inst, janela, agora) {
   return r;
 }
 
+/* VOLTOU SOZINHA OU LERAM O QR CODE?
+   Quando o "conectando" vira "conectado", o que conta é onde a conexão estava
+   antes: vinha de "conectado", foi a própria Evolution que religou (e é aí que a
+   sessão pode voltar travada); vinha de "desconectado", a sessão é nova — alguém
+   leu o QR Code (14/12 às 3h21 e 26/12 às 8h47) e reiniciar logo em seguida só
+   atrapalha. A hora da última queda não serve: em 26/12 ela tinha sido um dia e
+   meio antes. `historico`: as mudanças de estado, da mais nova para a mais velha. */
+export function voltouSozinha(historico) {
+  for (const h of (historico || [])) {
+    if (h.anterior === 'open') return true;
+    if (h.anterior === 'close') return false;
+    // "conectando" ou "servidor sem resposta" no meio do caminho: olha antes
+  }
+  return true;
+}
+
 export async function verificar({ agora = new Date() } = {}) {
   const linha = ((await sb('atend_whatsapp_monitor?id=eq.1&select=estado,desde,reconexao_em,diagnostico,diagnostico_em,latencias,reinicio_em,reinicios,travada,reenviar')) || [])[0] || {};
   const inst = encodeURIComponent(evoInst());
@@ -285,9 +301,13 @@ export async function verificar({ agora = new Date() } = {}) {
   const recente = (v, ms) => !!v && agora - Date.parse(v) < ms;
   if (mudou && estado === 'open' && linha.estado === 'connecting' && !acoes.some(a => a.acao === 'reinicio')
       && !recente(linha.reinicio_em, REINICIAR_CADA_MS) && !recente(linha.reconexao_em, REINICIAR_CADA_MS) && !recente(diag && diag.queda_em, REINICIAR_CADA_MS)) {
-    const resultado = await reiniciarInstancia(inst);
-    upd.reinicio_em = agora.toISOString();
-    acoes.push({ em: agora.toISOString(), estado, anterior: estado, acao: 'reinicio', ms, motivo: `a Evolution reconectou sozinha: reinício preventivo da sessão ${resultado}` });
+    // sem conseguir ler o histórico, faz como sempre fez
+    const historico = await sb('atend_whatsapp_conexao?acao=is.null&select=estado,anterior&order=em.desc&limit=12').catch(() => null);
+    if (voltouSozinha(historico)) {
+      const resultado = await reiniciarInstancia(inst);
+      upd.reinicio_em = agora.toISOString();
+      acoes.push({ em: agora.toISOString(), estado, anterior: estado, acao: 'reinicio', ms, motivo: `a Evolution reconectou sozinha: reinício preventivo da sessão ${resultado}` });
+    }
   }
 
   // alerta na tela: fora do ar há mais de 5 minutos, ou travada sem o reinício resolver
