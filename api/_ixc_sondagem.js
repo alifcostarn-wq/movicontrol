@@ -224,18 +224,23 @@ export async function sondarRecebimentos(io, { desde } = {}) {
 }
 /* O movimento de uma conta do razão do IXC (a do banco): entradas e saídas por
    tipo de lançamento, mês a mês e, desde a data pedida, dia a dia; e o saldo.
-   Só somas. */
-export async function sondarMovimentoDaConta(io, { razao, desde } = {}) {
+   Só somas. Com `linhas`, também cada lançamento desde a data pedida, para achar
+   qual falta ou sobra ao comparar com o MoviOne: número, dia, tipo, valores e os
+   números do título e da transferência. O histórico (que tem nome) não sai. */
+const MAX_LINHAS = 2500;
+export async function sondarMovimentoDaConta(io, { razao, desde, linhas } = {}) {
   if (!temId(razao) || !DIA.test(String(desde || ''))) return { erro: 'conta ou data inválida' };
-  const v = await io.ixcListar('fn_movim_finan', { qtype: 'fn_movim_finan.id_conta', query: String(razao), oper: '=', sortname: 'fn_movim_finan.id', sortorder: 'asc' }, { paginas: 10, rp: 1000 });
+  const v = await io.ixcListar('fn_movim_finan', { qtype: 'fn_movim_finan.id_conta', query: String(razao), oper: '=', sortname: 'fn_movim_finan.id', sortorder: 'asc' }, { paginas: 20, rp: 1000 });
+  const numero = x => (temId(x) ? Number(x) : 0), cada = [];
   const regs = (v && v.registros) || [], mes = somador(['credito', 'debito']), dia = somador(['credito', 'debito']), total = { credito: 0, debito: 0 }, antes = { credito: 0, debito: 0 };
   for (const r of regs) {
     const d = diaDe(r.data) || 'sem data', x = { credito: valor(r.credito), debito: valor(r.debito) }, tp = codigo(r.tipo_lanc) + (temId(r.id_fn_tranferencia_caixa) ? ' transferencia' : '');
     total.credito += x.credito; total.debito += x.debito; mes.por(`${d.slice(0, 7)}|${tp}`, x);
     if (d >= desde) dia.por(`${d}|${tp}`, x); else { antes.credito += x.credito; antes.debito += x.debito; }
+    if (linhas === true && d >= desde) cada.push([numero(r.id), d, codigo(r.tipo_lanc), reais(x.debito), reais(x.credito), numero(r.id_pagar), numero(r.id_receber), numero(r.id_fn_tranferencia_caixa), numero(r.id_movim_finan)]);
   }
   return { razao: String(razao), total_no_ixc: Number((v && v.total) || 0), lidos: regs.length, saldo: { credito: reais(total.credito), debito: reais(total.debito) }, antes_de_desde: { credito: reais(antes.credito), debito: reais(antes.debito) },
-    por_mes: mes.tudo(), por_dia: dia.tudo() };
+    ...(linhas === true ? { linhas: cada.slice(-MAX_LINHAS), linhas_ao_todo: cada.length } : { por_mes: mes.tudo(), por_dia: dia.tudo() }) };
 }
 
 /* De quanto em quanto tempo o IXC atualiza o que cada cliente ligado baixou e
@@ -337,7 +342,7 @@ export async function sondarItensDosTitulos(io, { itens_dos_titulos: pedidos } =
 /* Pedido: [{ tabela, contar?: [campos], filtro?: { qtype, query, oper }, ordem? }]
    ou { contas_financeiro: true, dias? } para os caixas e contas do financeiro,
    { recebimentos_desde: 'aaaa-mm-dd' } para os recebimentos somados por dia e conta,
-   { movimento_razao: id, desde: 'aaaa-mm-dd' } para o movimento de uma conta do razão,
+   { movimento_razao: id, desde: 'aaaa-mm-dd', linhas?: true } para o movimento de uma conta do razão,
    { consumo: true } para o ritmo com que o IXC atualiza o consumo dos clientes ligados. */
 /* O usuário da API pode INCLUIR no contas a pagar do IXC? Teste sem criar
    nada: um POST em fn_apagar SEM NENHUM CAMPO. Com permissão, o IXC recusa
@@ -386,7 +391,7 @@ export async function sondarIxc(io, pedido, { agora = new Date() } = {}) {
     }
     if (it && (it.recebimentos_desde != null || it.movimento_razao != null)) {
       const k = it.recebimentos_desde != null ? 'recebimentos' : `movimento_${String(it.movimento_razao).replace(/\D/g, '').slice(0, 9)}`;
-      try { tabelas[k] = it.recebimentos_desde != null ? await sondarRecebimentos(io, { desde: it.recebimentos_desde }) : await sondarMovimentoDaConta(io, { razao: it.movimento_razao, desde: it.desde }); }
+      try { tabelas[k] = it.recebimentos_desde != null ? await sondarRecebimentos(io, { desde: it.recebimentos_desde }) : await sondarMovimentoDaConta(io, { razao: it.movimento_razao, desde: it.desde, linhas: it.linhas }); }
       catch (err) { tabelas[k] = { erro: String((err && err.message) || err).replace(/\d{6,}/g, '(número)').slice(0, 200) }; }
       continue;
     }
