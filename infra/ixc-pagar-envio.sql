@@ -199,7 +199,8 @@ $$;
 --   antigo    é de antes do início do envio: só vai se a equipe mandar
 --   manual    o IXC tem de ser ajustado à mão (baixa parcial, grupo, edição)
 --   ignorado  a equipe marcou para não mandar
--- Títulos com vencimento além de pagar_envio_dias ficam de fora (entram depois).
+-- Títulos com vencimento além de pagar_envio_dias ficam de fora (entram depois). Em 29/12/2026
+-- o prazo passou de 35 para 400 dias: as contas do ano ficam prontas nos dois sistemas.
 create or replace function public.ixc_pagar_envio_itens(p_lancamento bigint default null)
 returns table (
   lancamento_id bigint, operacao text, grupo text, motivo text, ixc_apagar_id bigint,

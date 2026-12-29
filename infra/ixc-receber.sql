@@ -595,7 +595,10 @@ grant execute on function public.ixc_receber_lancar() to service_role;
    ("TARIFA BOLETO", R$ 130, na Lytex) e abatia dela, à mão, a tarifa de cada dia. A tarifa agora
    vem do IXC, e é ela que abate: vira parte paga da conta do mês, que mostra só o que falta.
    A projeção nunca vai ao IXC, porque lá a tarifa já sai sozinha (ver ixc_pagar_envio_itens).
-   A do ModoBank não entra nisso: é conta comum, lançada pela equipe. */
+   A do ModoBank não entra nisso: é conta comum, lançada pela equipe.
+   ENCERRADA em 29/12/2026, a pedido: não há mais projeção (as contas de dezembro e de 2027 foram
+   canceladas), e a tarifa da Lytex fica no Livro Diário como uma saída por dia. A regra continua
+   aqui só para que uma "TARIFA BOLETO" digitada na Lytex nunca vá em dobro para o IXC. */
 alter table public.ixc_sync_config add column if not exists receber_projecao_encerra boolean not null default false;
 comment on column public.ixc_sync_config.receber_projecao_encerra is 'Passado o vencimento, o que sobrou da projeção da tarifa sai sozinho (cancelado por "IXC").';
 
