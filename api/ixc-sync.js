@@ -32,6 +32,7 @@ import { lerFaturasAbertas } from './_ixc_faturas.js';
 import { sincronizarPagar } from './_ixc_pagar.js';
 import { enviarUm, rodarEnvioPagar, diaFortaleza, OPERACOES_SOZINHAS } from './_ixc_pagar_envio.js';
 import { sincronizarReceber } from './_ixc_receber.js';
+import { sincronizarTransferencias } from './_ixc_transferencias.js';
 import { copiarRedeFibra } from './_ixc_fibra.js';
 import { copiarEstoqueDoIxc, resolverComodatosIxc } from './_ixc_estoque.js';
 import { reconciliarFibra, processarVinculosFibra } from './_ixc_fibra_sinc.js';
@@ -461,6 +462,9 @@ async function rodarReceber(cfg, prazo, { manual = null, completa = false } = {}
   if (r.ok && modo === 'ativo') {
     try { r.diario = await io.sbRpc('ixc_receber_lancar', {}); if (r.diario && r.diario.confere === false) console.error('[ixc-sync] contas a receber: o Livro Diário não bate com o IXC'); }
     catch (err) { r.diario = { erro: semDadosDoCliente(err.message || err) }; console.error('[ixc-sync] contas a receber no Livro Diário:', r.diario.erro); }
+    // as transferências entre bancos feitas no IXC; se falharem, os recebimentos já entraram
+    try { r.transferencias = await sincronizarTransferencias(io, { ate: prazo - 4e3 }); if (r.transferencias.ok === false) console.error('[ixc-sync] transferências:', r.transferencias.erro); }
+    catch (err) { r.transferencias = { ok: false, erro: semDadosDoCliente(err.message || err) }; console.error('[ixc-sync] transferências:', r.transferencias.erro); }
   }
   const { marco, ...guardar } = r;
   Object.assign(guardar, { modo, origem: manual ? `manual por ${manual}` : 'automática' });

@@ -7941,6 +7941,7 @@ const _SYNC_MAP = {
       pairId: r.pair_id, ts: r.ts,
       contaDestNome: r.conta_dest_nome, contaOrigNome: r.conta_orig_nome,
       usuarioNome: r.usuario_nome,
+      origem: r.origem || null,                 // 'ixc' = transferência que veio do IXC: só leitura (o banco ignora mudança)
     }),
   },
 };
@@ -9769,7 +9770,7 @@ function getTransferenciasDiario(){
     const hist=`${s.descricao||'Transferência entre contas'}${usuario?(' · '+usuario):''}`;
     if(busca&&![hist,origem,destino,brlTxt(valor)].join(' ').toLowerCase().includes(busca))return;
     rows.push({
-      _transf:true, _pairId:s.pairId, _valor:valor, _origem:origem, _destino:destino, _usuario:usuario,
+      _transf:true, _pairId:s.pairId, _ixc:s.origem==='ixc', _valor:valor, _origem:origem, _destino:destino, _usuario:usuario,
       status:'Transferência', data:s.data||'', dataEfetivacao:s.data||'',
       plano:'Transferência', cliente:'', fornecedor:'', historico:hist, descricao:s.descricao||'',
       aReceber:0, recebido:0, aPagar:0, pago:0, conta:origem+' → '+destino, lin:'⇄',
@@ -9816,6 +9817,7 @@ function getMovimentosDiario(){
 async function cancelarTransferencia(pairId){
   if(soVerBarra()) return;
   if(!pairId)return;
+  if(travaIxcMov(gdMov().find(m=>m.pairId===pairId))) return;
   if(!confirm('Cancelar esta transferência?\n\nAs DUAS movimentações (origem e destino) serão revertidas. O registro é mantido no histórico (auditoria).'))return;
   const u=window._usuario||{};
   const { error } = await sbClient.from('mov_bancarias').update({
@@ -10000,9 +10002,9 @@ function renderDiario(){
         <td class="td-mono td-muted">—</td>
         <td class="td-mono" style="color:var(--azul-txt);font-weight:600" title="Saída de ${l._origem} — não é despesa">− ${brlTxt(l._valor)}</td>
         <td style="font-size:11px;color:var(--azul-txt)">${l._origem} → ${l._destino}</td>
-        <td><div class="action-btns">
+        <td>${l._ixc?`<span class="dx-ixc" title="Vem do IXC: só muda lá">${DX_CADEADO}IXC</span>`:`<div class="action-btns">
           <button class="action-btn del" onclick="cancelarTransferencia('${l._pairId}')" title="Cancelar transferência (reverte as duas pontas)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6M9 6V4h6v2"/></svg></button>
-        </div></td>
+        </div>`}</td>
       </tr>`;
     }
     if(doIxc(l)) return dxLinha(l);
@@ -14560,6 +14562,12 @@ const doIxc = l => !!l && l.origem==='ixc';
 function travaIxc(l){
   if(!doIxc(l)) return false;
   showToast('🔒 Esta linha vem do IXC. Corrija no IXC: aqui muda sozinha na próxima leitura.', true);
+  return true;
+}
+// a transferência entre bancos feita no IXC (infra/ixc-transferencias.sql) também só muda lá
+function travaIxcMov(m){
+  if(!m || m.origem!=='ixc') return false;
+  showToast('🔒 Esta transferência vem do IXC. Corrija ou apague no IXC: aqui muda sozinha na próxima leitura.', true);
   return true;
 }
 // quantos recebimentos (ou títulos em aberto) há dentro de uma linha
@@ -19848,6 +19856,7 @@ function renderExtrato(){
       const contaNome=extratoContaIdx===null?(m.contaNome||''):'';
       const origemLabel=m._deLanc?'<span style="font-size:9.5px;background:var(--surface2);color:var(--text3);padding:1px 6px;border-radius:8px;margin-right:4px">Livro Diário</span>':'';
       const delBtn=m._deLanc?'<span style="font-size:10px;color:var(--text3)" title="Edite no Livro Diário">—</span>'
+        :m.origem==='ixc'?`<span class="dx-ixc" title="Vem do IXC: só muda lá">${DX_CADEADO}IXC</span>`
         :`<button class="action-btn del" onclick="excluirMovimento('${m.id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/></svg></button>`;
       return`<div class="extrato-line">
         <div><div class="extrato-date">${fmtData(m.data)}</div></div>
@@ -20029,6 +20038,7 @@ function salvarMovimento(){
 
 async function excluirMovimento(id){
   if(soVerBarra()) return;
+  if(travaIxcMov(gdMov().find(m=>String(m.id)===String(id)))) return;
   if(!confirm('Excluir esta movimentação?\n\nÉ mantida no histórico, apenas marcada como excluída.'))return;
   if(id != null){
     const u = window._usuario || {};
@@ -20077,6 +20087,7 @@ function salvarTransferencia(){
   if(valor>_saldoOrig && !confirm(`Atenção: a conta "${bancos[origIdx]?.nome||''}" tem saldo de ${'R$ '+_saldoOrig.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})} e ficará NEGATIVA após esta transferência.\n\nDeseja continuar mesmo assim?`))return;
   const data=document.getElementById('tr-data').value;
   if(!data){showToast('Informe a data.',true);return;}
+  if(data>=IXC_RECEBE_DESDE && !confirm(`Desde ${fmtData(IXC_RECEBE_DESDE)}, a transferência feita no IXC aparece aqui sozinha, em até 15 minutos.\n\nDigite aqui só se ela não vai ser lançada no IXC.\n\nGravar assim mesmo?`)) return;
   const desc=document.getElementById('tr-desc').value.trim()||'Transferência entre contas';
   const pairId='tr_'+Date.now();
   const _un=(window._usuario&&(window._usuario.nome||window._usuario.email))||'sistema';

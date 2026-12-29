@@ -173,11 +173,15 @@
   }
   // o que o IXC tem e não entrou no Livro Diário, e por quê
   function pendente() {
-    const p = F.pendencias; if (F.erro_diario) return `<div class="cpg-aviso cpg-falta">${ic('TriangleAlert', 20)}<span><b>Os recebimentos foram lidos, mas não chegaram ao Livro Diário.</b> O MoviOne tenta de novo na próxima leitura. ${esc(F.erro_diario)}</span></div>`;
-    if (!p.length) return ''; const n = c => p.filter(x => x.motivo === c), f = n('caixa_fechado'), s = n('sem_banco'), r = n('recusado'), cent = v => Math.round((+v || 0) * 100);
+    const so = F.pendencias.filter(x => x.motivo === 'transf_so_aqui'), p = F.pendencias.filter(x => x.motivo !== 'transf_so_aqui'); if (F.erro_diario) return `<div class="cpg-aviso cpg-falta">${ic('TriangleAlert', 20)}<span><b>Os recebimentos foram lidos, mas não chegaram ao Livro Diário.</b> O MoviOne tenta de novo na próxima leitura. ${esc(F.erro_diario)}</span></div>`;
+    const n = c => p.filter(x => x.motivo === c), f = n('caixa_fechado'), s = n('sem_banco'), r = n('recusado'), cent = v => Math.round((+v || 0) * 100), rota = x => `<b>${curta(x.dia)}, ${esc(x.de || 'outra conta')} → ${esc(x.para || 'outra conta')}:</b> transferência de ${reais(cent(x.valor))}`;
+    // digitada no MoviOne e que o IXC não tem: esquecida lá, ou com outro valor (aí conta duas vezes)
+    const soAqui = so.length ? `<div class="cpg-aviso cpg-falta">${ic('TriangleAlert', 20)}<span><b>${qt(so.length, 'transferência digitada aqui não está', 'transferências digitadas aqui não estão')} no IXC</b><ul class="cr-lista">${so.slice(0, 6).map(x => `<li>${rota(x)}.</li>`).join('')}${so.length > 6 ? `<li>E mais ${so.length - 6}.</li>` : ''}</ul>Lance no IXC também. Se ela já está lá com outro valor, apague a daqui no Livro Diário: a do IXC aparece sozinha.</span></div>` : '';
+    if (!p.length) return soAqui;
     const linhas = [...f.map(x => `<b>${curta(x.dia)}, ${esc(x.conta)}:</b> o caixa desse dia já foi fechado. No IXC são ${reais(cent(x.valor))} e no Livro Diário ${reais(cent(x.lancado))}. Se o administrador reabrir o dia, entra sozinho.`),
-      ...[...new Set(s.map(x => x.conta))].map(c => `<b>${esc(c)}:</b> essa conta do IXC não tem banco no MoviOne. ${reais(soma(s.filter(x => x.conta === c), x => cent(x.valor)))} estão de fora.`), ...r.map(x => `<b>${curta(x.dia)}:</b> ${reais(cent(x.valor))} não entraram. ${esc(x.erro || '')}`)];
-    return `<div class="cpg-aviso cpg-falta">${ic('TriangleAlert', 20)}<span><b>${qt(p.length, 'linha do IXC ficou', 'linhas do IXC ficaram')} fora do Livro Diário</b><ul class="cr-lista">${linhas.slice(0, 6).map(x => `<li>${x}</li>`).join('')}${linhas.length > 6 ? `<li>E mais ${linhas.length - 6}.</li>` : ''}</ul></span></div>`;
+      ...[...new Set(s.map(x => x.conta))].map(c => `<b>${esc(c)}:</b> essa conta do IXC não tem banco no MoviOne. ${reais(soma(s.filter(x => x.conta === c), x => cent(x.valor)))} estão de fora.`), ...r.map(x => `<b>${curta(x.dia)}:</b> ${reais(cent(x.valor))} não entraram. ${esc(x.erro || '')}`),
+      ...n('transf_caixa_fechado').map(x => `${rota(x)}. O caixa está fechado até ${curta(x.fechado_ate || x.dia)}. Se o administrador reabrir o dia, entra sozinha.`), ...n('transf_sem_banco').map(x => `${rota(x)}. A conta do IXC “${esc(x.conta)}” não tem banco no MoviOne.`), ...n('transf_recusada').map(x => `${rota(x)} não entrou. ${esc(x.erro || '')}`)];
+    return soAqui + `<div class="cpg-aviso cpg-falta">${ic('TriangleAlert', 20)}<span><b>${qt(p.length, 'linha do IXC ficou', 'linhas do IXC ficaram')} fora do Livro Diário</b><ul class="cr-lista">${linhas.slice(0, 6).map(x => `<li>${x}</li>`).join('')}${linhas.length > 6 ? `<li>E mais ${linhas.length - 6}.</li>` : ''}</ul></span></div>`;
   }
   function comparado(rec) {
     const atual = E.mes === HOJE.slice(0, 7), antes = mesMais(E.mes, -1), lim = atual ? HOJE.slice(8) : '31', v = soma(doMes(antes).filter(b => b.dia.slice(8) <= lim), b => b.valor); if (!v || !rec) return '';
@@ -257,7 +261,7 @@
   function recado() {
     const antes = HOJE < F.diario_desde;
     return `<div class="cpg-aviso ${antes ? '' : 'cr-ok'}">${ic(antes ? 'Info' : 'CircleCheck', 20)}<span>${antes ? `<b>A partir de ${br(F.diario_desde)}, a equipe deixa de digitar os recebimentos.</b> Eles vão sozinhos daqui para o Livro Diário, o Fluxo de Caixa e o saldo dos bancos. Até ${br(diaMais(F.diario_desde, -1))}, continue digitando como hoje.`
-      : `<b>Desde ${br(F.diario_desde)}, a equipe não digita mais os recebimentos.</b> Eles vêm do IXC e já estão no Livro Diário, no Fluxo de Caixa e no saldo dos bancos.`}</span></div>`;
+      : `<b>Desde ${br(F.diario_desde)}, a equipe não digita mais os recebimentos.</b> Eles vêm do IXC e já estão no Livro Diário, no Fluxo de Caixa e no saldo dos bancos. A transferência entre bancos feita no IXC também aparece sozinha.`}</span></div>`;
   }
 
   // ---------- em atraso: por cliente ----------
@@ -304,7 +308,7 @@
     const h = horaDe(F.lido_em), ruim = F.erro || falha, velha = atrasada();
     janela('Leitura do IXC', `<div class="cpg-aviso ${ruim || velha ? 'cpg-falta' : 'cr-ok'}">${ic(ruim || velha ? 'TriangleAlert' : 'CircleCheck', 20)}<span>${ruim ? `<b>A última tentativa não deu certo.</b> ${esc(ruim)}. Os números são os da leitura ${h ? 'das ' + h : 'anterior'}.` : velha ? `<b>${h ? 'A última leitura foi às ' + h + '.' : 'Ainda não houve leitura.'}</b> O MoviOne lê de 15 em 15 minutos, das 7h às 22h.` : `<b>Tudo em dia.</b> Última leitura às ${h}. O MoviOne lê de 15 em 15 minutos, das 7h às 22h.`}</span></div>
       ${pendente()}
-      <h3 class="cpg-sub">Como funciona</h3><ul class="cr-lista"><li>O IXC manda: título, vencimento, baixa, juros, desconto, tarifa e cancelamento.</li><li>O MoviOne só lê. Nada daqui muda o IXC.</li><li>Estornou ou cancelou no IXC? Na leitura seguinte sai daqui também.</li><li>A partir de ${br(F.diario_desde)}, cada dia vira uma linha por banco e plano de contas no Livro Diário.</li></ul>
+      <h3 class="cpg-sub">Como funciona</h3><ul class="cr-lista"><li>O IXC manda: título, vencimento, baixa, juros, desconto, tarifa e cancelamento.</li><li>O MoviOne só lê. Nada daqui muda o IXC.</li><li>Estornou ou cancelou no IXC? Na leitura seguinte sai daqui também.</li><li>A transferência entre bancos feita no IXC aparece aqui sozinha. Se alguém digitar a mesma nos dois, fica uma só.</li><li>A partir de ${br(F.diario_desde)}, cada dia vira uma linha por banco e plano de contas no Livro Diário.</li></ul>
       <h3 class="cpg-sub">Como separa por plano de contas</h3><ul class="cr-lista"><li><b>Mensalidade de Internet:</b> venceu no mês em que foi paga, ou depois.</li><li><b>Mensalidade Meses Anterior:</b> venceu em mês que já passou.</li><li><b>Taxa Comodato:</b> cobrança com o item TAXA - COMODATO no IXC (instalação, mudança).</li><li><b>Vendas:</b> cobrança com um produto do estoque.</li></ul>`);
   }
 
@@ -315,7 +319,7 @@
     await carregar(); E.lendo = false; if (naTela()) desenhar();
     if (erro) return avisa('Não deu para ler o IXC agora: ' + erro, true);
     if (r && r.pulado) return avisa(/andamento/.test(r.pulado) ? 'O IXC já está sendo lido. Aguarde um instante.' : 'A leitura do IXC está desligada.');
-    const b = (r && r.baixas) || {}, p = [b.novas ? qt(b.novas, 'recebimento novo', 'recebimentos novos') : '', b.mudadas ? qt(b.mudadas, 'corrigido', 'corrigidos') : '', b.desfeitas ? qt(b.desfeitas, 'estornado', 'estornados') : ''].filter(Boolean);
+    const b = (r && r.baixas) || {}, tr = (r && r.transferencias) || {}, p = [b.novas ? qt(b.novas, 'recebimento novo', 'recebimentos novos') : '', b.mudadas ? qt(b.mudadas, 'corrigido', 'corrigidos') : '', b.desfeitas ? qt(b.desfeitas, 'estornado', 'estornados') : '', tr.novas ? qt(tr.novas, 'transferência nova', 'transferências novas') : ''].filter(Boolean);
     avisa(p.length ? 'Do IXC: ' + p.join(', ') + '.' : 'Nada novo no IXC.');
   }
 
