@@ -2019,6 +2019,19 @@ body.dark-mode .dx-s,body.dark-mode .dx-elo,body.dark-mode .dx-ixc{color:#aaa4ff
 .mq-body{padding:20px;overflow-y:auto;flex:1;min-height:0}
 .mq-desc{font-size:12px;color:var(--text2);margin-bottom:14px;padding:10px 13px;background:var(--surface2);border-radius:8px;border-left:3px solid var(--danger)}
 .mq-footer{padding:12px 20px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:8px;flex-shrink:0}
+/* Aviso de conta a pagar que já está em aberto */
+#modal-ja-aberta .modal{max-width:520px}
+.ja-conta{border:1px solid var(--border);border-radius:12px;padding:13px 14px;margin-top:12px;background:var(--surface2)}
+.ja-topo{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.ja-nome{font-size:14px;font-weight:700;overflow-wrap:anywhere}
+.ja-valor{font-family:'DM Mono',monospace;font-size:14px;font-weight:600;white-space:nowrap}
+.ja-info,.ja-nota{font-size:12px;color:var(--text2);margin-top:3px;overflow-wrap:anywhere}
+.ja-acoes{display:flex;flex-wrap:wrap;gap:8px;margin-top:11px}
+.ja-acoes .btn{flex:1 1 200px;min-height:42px;font-size:13px;font-weight:600;color:var(--text);background:var(--surface)}
+.ja-acoes .btn-primary{color:#fff;background:var(--accent-fill)}
+.ja-acoes .btn small{display:block;font-size:11px;font-weight:400;margin-top:2px}
+#modal-ja-aberta .modal-footer{flex-wrap:wrap}
+#modal-ja-aberta .modal-footer .btn{min-height:40px}
 
 /* ======== LIVRO DIÁRIO — KPI DO DIA + SELETOR DE MÊS ======== */
 .diario-kpi-hoje{
@@ -5971,7 +5984,7 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
             <div class="form-group full">
               <label class="form-label" id="mq-valor-label">Valor Pago (R$)<span style="color:var(--danger)">*</span></label>
               <input type="number" id="mq-valor" step="0.01" min="0" placeholder="0,00" style="width:100%" oninput="atualizarTotalQuitar()">
-              <div style="font-size:11px;color:var(--text3);margin-top:4px">💡 Valor menor que o total em aberto = baixa parcial (o restante continua em aberto).</div>
+              <div id="mq-dica" style="font-size:11px;color:var(--text3);margin-top:4px">💡 Valor menor que o total em aberto = baixa parcial (o restante continua em aberto).</div>
             </div>
             <div class="form-group">
               <label class="form-label">Multa (R$)</label>
@@ -13451,6 +13464,8 @@ function ctxVBaixado(l,lado){
   return (lado==='pagar'? l.pago : l.recebido) || l.jaQuitado || 0;
 }
 
+// nome e histórico são dado digitado: aparecem como texto. Só a marca de valor dos históricos antigos continua valendo
+const ctxTexto=s=>ctxEsc(s).replace(/&lt;span class=&quot;val-monetario&quot;&gt;([^&]*)&lt;\/span&gt;/g,'<span class="val-monetario">$1</span>');
 function ctxCols(lado){
   const rotulo = lado==='pagar' ? 'Fornecedor' : 'Cliente';
   const cor    = lado==='pagar' ? 'var(--danger)' : 'var(--accent)';
@@ -13465,7 +13480,7 @@ function ctxCols(lado){
         + (l.parcGroupId?` <span style="font-size:9px;color:var(--text3)">📑${l.parcNum}/${l.parcTotal}</span>`:'')
         + (l.recGroupId ?` <span style="font-size:9px;color:var(--text3)">🔁${l.recNum}/${l.recTotal}</span>`:'')},
     {id:'nome', lbl:rotulo, sort:'nome', cls:'ctx-nome', on:true,
-     get:l=> (lado==='pagar'?l.fornecedor:l.cliente) || '<span style="color:var(--text3)">—</span>'},
+     get:l=> ctxTexto(lado==='pagar'?l.fornecedor:l.cliente) || '<span style="color:var(--text3)">—</span>'},
     {id:'emissao', lbl:'Emissão', sort:'emi', cls:'ctx-mono ctx-dim', on:true,
      get:l=> fmtData(l.dataOriginal||l.data)},
     {id:'venc', lbl:'Vencimento', sort:'venc', cls:'ctx-mono ctx-venc', on:true,
@@ -13483,11 +13498,11 @@ function ctxCols(lado){
     {id:'baixado', lbl:'Valor baixado', sort:'baixado', cls:'ctx-mono num', on:true,
      get:l=>{ const v=ctxVBaixado(l,lado); return v?`<span style="color:var(--accent)">${brl(v,true)}</span>`:'<span style="color:var(--text3)">—</span>'; }},
     {id:'plano', lbl:'Plano de contas', sort:'plano', cls:'ctx-txt', on:true,
-     get:l=> l.plano||'—'},
+     get:l=> ctxTexto(l.plano)||'—'},
     {id:'conta', lbl:'Conta', sort:'conta', cls:'ctx-dim', on:false,
-     get:l=> l.conta||'—'},
+     get:l=> ctxTexto(l.conta)||'—'},
     {id:'historico', lbl:'Histórico', sort:'hist', cls:'ctx-txt', on:true,
-     get:l=> l.historico||'—'},
+     get:l=> ctxTexto(l.historico)||'—'},
   ];
 }
 function ctxGarantirCols(){
@@ -14582,7 +14597,160 @@ function ixcJaTraz(plano, dia, conta){
   return !confirm(`Desde ${fmtData(IXC_RECEBE_DESDE)}, ${receb?'os recebimentos dos clientes vêm':'a tarifa dos boletos da Lytex vem'} do IXC sem ninguém digitar.\n\nSe este lançamento também está no IXC, ele vai contar duas vezes.\n\nGravar assim mesmo?`);
 }
 
-function fecharModalQuitar(){document.getElementById('modal-quitar').classList.remove('open');_quitarIdx=null;_quitarId=null;}
+/* ---- Conta a pagar que já está em aberto ----
+   Desde 29/12/2026 as contas fixas nascem em aberto para o ano todo, aqui e no IXC. A equipe
+   tinha o costume de digitar só na hora de pagar, com o nome de que lembrava ("ROSTE GATE"), e
+   a repetida entraria nos dois sistemas. Antes de gravar uma conta nova, o MoviOne procura em
+   aberto a que parece a mesma e pergunta: dar baixa nela ou gravar outra. */
+const JA_LIGA = new Set(['DE','DA','DO','DAS','DOS','EM','NO','NA','UM','UMA','AO','OS','AS','OU','POR','PARA','COM']);
+const jaCodigo = plano => String(plano||'').trim().split(/\s+/)[0];
+// o nome, sem o recado do pagamento (depois do travessão), a repetição e o código do plano
+const jaTitulo = l => String(l.historico||l.fornecedor||l.plano||'').split(/\s+[—–]\s+/)[0]
+  .replace(/\[[^\]]*\]/g,' ').replace(/\(recorr[^)]*\)/ig,' ').replace(/^\s*\d+(\.\d+)+\s+/,'').replace(/\s+/g,' ').trim() || 'Conta sem nome';
+function jaPalavras(txt){
+  const s = jaTitulo({historico:txt||' '}).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/\d+\s*\/\s*\d+/g,' ');
+  return String(txt||'').trim() ? [...new Set(s.split(/[^A-Z]+/).filter(p => p.length>1 && !JA_LIGA.has(p)))] : [];
+}
+// "compra 2/3" e "compra 3/3" são parcelas diferentes da mesma compra
+function jaParcela(txt){
+  const m = txt ? jaTitulo({historico:txt}).match(/(\d+)\s*\/\s*(\d+)/) : null;
+  return m ? `${+m[1]}/${+m[2]}` : '';
+}
+// quantas letras é preciso trocar, pôr ou tirar para uma palavra virar a outra (só até o limite)
+function jaDist(a, b, lim){
+  if(Math.abs(a.length-b.length)>lim) return lim+1;
+  let ant = Array.from({length:b.length+1},(_,i)=>i);
+  for(let i=1;i<=a.length;i++){
+    const at=[i];
+    for(let j=1;j<=b.length;j++) at[j]=Math.min(ant[j]+1, at[j-1]+1, ant[j-1]+(a[i-1]===b[j-1]?0:1));
+    ant=at;
+  }
+  return ant[b.length];
+}
+function jaMesmaPalavra(a, b){
+  if(a===b) return true;
+  const menor=Math.min(a.length,b.length), lim=menor>=9?2:1;
+  if(menor>=4 && (a.startsWith(b)||b.startsWith(a))) return true;   // TORR e TORRE, FERRAMENTA e FERRAMENTAS
+  return menor>=5 && jaDist(a,b,lim)<=lim;                          // VERSEL e VERCEL
+}
+// 1 = todas as palavras do nome mais curto estão no outro; 0 = nenhuma em comum
+function jaNome(a, b){
+  const x=jaPalavras(a), y=jaPalavras(b);
+  if(!x.length||!y.length) return 0;
+  const [curto,longo]=x.length<=y.length?[x,y]:[y,x];
+  const n=curto.filter(p=>longo.some(q=>jaMesmaPalavra(p,q))).length;
+  if(n) return n/curto.length;
+  const p=x.join(''), q=y.join(''), m=Math.max(p.length,q.length), lim=Math.floor(m/3);
+  return m>=8 && jaDist(p,q,lim)<=lim ? 1 : 0;                       // HOSTE GATE e HOSTGATOR
+}
+/* nova: {nome, fornecedor, plano, valor, data, pago}. Já paga: vale a que venceu e a que vence em
+   até 31 dias. A pagar: só a do mesmo vencimento, com 15 dias de folga (a do mês que vem é outra). */
+function contasJaEmAberto(nova, lista, max=3){
+  const dia=s=>Math.round(Date.parse(s+'T12:00:00Z')/864e5), D=dia(nova.data);
+  const nomesDe=(...t)=>{ const n=t.filter(x=>jaPalavras(x).length); return n.length?n:null; };
+  const nomes=nomesDe(nova.nome,nova.fornecedor)||[nova.plano], cod=jaCodigo(nova.plano), parc=jaParcela(nova.nome), achadas=[];
+  for(const l of lista){
+    if(l.tipo!=='pagar'||l.status!=='A Pagar'||l.cancelado||!(l.aPagar>0)||!l.data) continue;
+    const falta=dia(l.data)-D;
+    if(nova.pago ? falta>31 : Math.abs(falta)>15) continue;
+    const p=jaParcela(l.historico); if(p&&parc&&p!==parc) continue;
+    const delas=nomesDe(l.historico,l.fornecedor)||[l.plano], nome=Math.max(...nomes.flatMap(a=>delas.map(b=>jaNome(a,b))));
+    const planoIgual=jaCodigo(l.plano)===cod, planoParecido=planoIgual||jaNome(nova.plano,l.plano)===1;
+    const perto=folga=>nova.valor>0 && [l.aPagar,l.valorTotalTitulo].some(v=>v>0 && Math.abs(v-nova.valor)<=Math.max(0.05,v*folga));
+    // sem nada do nome em comum: mesmo plano e o mesmo valor, ou a conta mensal daquele dia com valor perto (ROSTE GATE em dólar)
+    if((nome===1 && (planoParecido||perto(0.01))) || (nome===0 && planoIgual && (perto(0.01) || (l.recTotal>1 && Math.abs(falta)<=5 && perto(0.15))))) achadas.push({l, falta, nome});
+  }
+  // com uma do mesmo nome, a que só tem o mesmo valor não interessa (dois salários iguais)
+  const porNome=achadas.filter(a=>a.nome===1), mesma=(a,b)=>(a.recGroupId&&a.recGroupId===b.recGroupId)||jaTitulo(a).toUpperCase()===jaTitulo(b).toUpperCase();
+  return (porNome.length?porNome:achadas).sort((a,b)=>Math.abs(a.falta)-Math.abs(b.falta)||a.falta-b.falta)
+    // a do mês que vem só entra se não houver a deste mês bem mais perto; a atrasada entra sempre
+    .filter((a,i,t)=>!(a.falta>0 && t.slice(0,i).some(b=>mesma(a.l,b.l) && a.falta-Math.abs(b.falta)>10)))
+    .slice(0,max).map(a=>a.l);
+}
+
+let _ja=null;   // o aviso aberto: {nova, contas, gravar}
+function jaFechar(){ _ja=null; document.getElementById('modal-ja-aberta')?.remove(); }
+function jaOutra(){ const a=_ja; jaFechar(); if(a) a.gravar(); }
+function jaQuando(l){
+  const f=hbDiasEntre(hoje(), l.data);
+  return f<0 ? `venceu em ${fmtData(l.data)}` : f===0 ? 'vence hoje' : `vence em ${fmtData(l.data)}`;
+}
+// os botões de cada conta: o que muda é o valor digitado perto do que está em aberto
+function jaBotoes(l, i, n){
+  const b=(modo, txt, nota, forte)=>`<button type="button" class="btn${forte&&i===0?' btn-primary':''}" onclick="jaEsta(${i},'${modo}')">${txt}${nota?`<small>${nota}</small>`:''}</button>`;
+  if(!n.pago) return b('ver', n.serie?'É esta: sair sem gravar':'É esta conta', '', true);
+  const dif=n.valor>0 ? +(n.valor-l.aPagar).toFixed(2) : 0;
+  if(!dif) return b('toda', 'É esta: dar baixa', '', true);
+  const quase=Math.abs(dif)<=l.aPagar*0.3;
+  // com parte já paga, o valor da conta não muda mais (nem no IXC): só o que falta
+  const fecha=l.parcial ? '' : b('final', `É esta: a conta é de ${brl(n.valor,true)}`, 'dá baixa com esse valor, sem deixar resto', dif>0||quase);
+  if(dif>0) return fecha || `<div class="ja-nota">Já tem parte paga, e só faltam ${brl(l.aPagar,true)}.</div>`;
+  const parte=b('parte', 'É esta, e foi só uma parte', `ficam ${brl(-dif,true)} em aberto`, !fecha||!quase);
+  return quase ? fecha+parte : parte+fecha;
+}
+function jaAvisar(nova, gravar){
+  const contas=contasJaEmAberto(nova, _cache.sf_lancamentos||[]);
+  if(!contas.length) return false;
+  jaFechar(); _ja={nova, contas, gravar};
+  const uma=contas.length===1, ov=document.createElement('div');
+  ov.id='modal-ja-aberta'; ov.className='modal-overlay open'; ov.tabIndex=-1;
+  ov.innerHTML=`<div class="modal" role="dialog" aria-modal="true" aria-labelledby="ja-tit">
+    <div class="modal-header"><span class="modal-title" id="ja-tit" style="font-weight:700">Esta conta já existe?</span><button type="button" class="modal-close" aria-label="Voltar" onclick="jaFechar()">✕</button></div>
+    <div class="modal-body"><div style="font-size:13px;line-height:1.5">${uma?'Já está em aberto uma conta parecida':'Já estão em aberto contas parecidas'}. Se for a mesma, ${nova.pago?'dê baixa nela':'use a que já existe'}: gravar outra deixa a conta em dobro, aqui e no IXC.</div>
+    ${contas.map((l,i)=>`<div class="ja-conta"><div class="ja-topo"><span class="ja-nome">${ctxEsc(jaTitulo(l))}</span><span class="ja-valor">${brl(l.aPagar,true)}</span></div>
+      <div class="ja-info">${jaQuando(l)}${l.recTotal?` · ${+l.recNum} de ${+l.recTotal}`:''}${l.parcial?' · falta pagar':''}${l.conta?' · '+ctxEsc(l.conta):''}</div>
+      <div class="ja-acoes">${jaBotoes(l,i,nova)}</div></div>`).join('')}</div>
+    <div class="modal-footer"><button type="button" class="btn" onclick="jaFechar()">Voltar</button><button type="button" class="btn" onclick="jaOutra()">Não é ${uma?'esta':'nenhuma destas'}: gravar outra</button></div></div>`;
+  ov.onclick=ev=>{ if(ev.target===ov) jaFechar(); };
+  ov.onkeydown=ev=>{ if(ev.key==='Escape'){ ev.stopPropagation(); jaFechar(); } };
+  document.body.appendChild(ov); ov.focus();
+  return true;
+}
+/* A pessoa reconheceu a conta. Já paga: abre a baixa dela com o que foi digitado (modo 'final' = o
+   valor digitado é o da conta; 'parte' = o resto segue em aberto). A pagar: abre a que já existe
+   com o valor e o vencimento digitados. Nada é gravado aqui: quem confirma é a janela de sempre. */
+function jaEsta(i, modo){
+  const a=_ja, era=a&&a.contas[i]; if(!era) return;
+  const n=a.nova, lc=_cache.sf_lancamentos||[], idx=era.id!=null ? lc.findIndex(x=>x.id===era.id) : lc.indexOf(era), l=lc[idx], $=id=>document.getElementById(id);
+  jaFechar();
+  if(!l||l.status!=='A Pagar'||l.cancelado){ showToast('Esta conta acabou de mudar. Atualize a tela.',true); refreshFinanceiro(); return; }
+  const outroValor=n.valor>0 && Math.abs(n.valor-l.aPagar)>=0.005;
+  if(!n.pago && (n.serie || (l.data===n.data && (!outroValor||l.parcial)))){
+    fecharModal('modal-lanc'); hubBalaoFechar();
+    showToast(`Nada foi gravado: ${jaTitulo(l)} já está em aberto, ${jaQuando(l)}.`);
+    return;
+  }
+  hubBalaoFechar();
+  if(!n.pago){
+    abrirModalLancamento(null, idx);
+    if(lancEditIdx!==idx) return;
+    if(outroValor && !l.parcial) $('l-ap').value=n.valor;
+    $('l-data').value=n.data;
+    atualizarResumoLanc();
+    showToast('Esta é a conta que já existia, com o valor e a data que você digitou. Confira e salve.');
+    return;
+  }
+  fecharModal('modal-lanc');
+  abrirModalQuitar(idx, l.id??null);
+  if(_quitarIdx!==idx) return;
+  $('mq-data').value=n.data;
+  if(outroValor) $('mq-valor').value=n.valor.toFixed(2);
+  if(n.forma) $('mq-forma').value=n.forma;
+  if(n.conta && !$('mq-conta').disabled) preencherContasQuitar(n.conta, n.contaId);
+  const nome=String(n.nome||'').trim(), recado=modo==='parte' && nome && nome.toUpperCase()!==jaTitulo(l).toUpperCase() ? nome : '';
+  $('mq-obs').value=[recado, n.doc?`doc. ${n.doc}`:''].filter(Boolean).join(' · ');
+  if(modo==='final') quitarComoFinal(l);
+  atualizarTotalQuitar();
+}
+// baixa que veio do aviso com o valor certo da conta: fecha com ele, para mais ou para menos
+const QUITAR_DICA='💡 Valor menor que o total em aberto = baixa parcial (o restante continua em aberto).';
+let _quitarFinal=false;
+function quitarComoFinal(l){
+  _quitarFinal=!!l;
+  const d=document.getElementById('mq-dica');
+  if(d) d.innerHTML=l ? `A conta estava com ${brl(l.aPagar,true)}. Ela fecha com o valor que você confirmar aqui, sem deixar resto.` : QUITAR_DICA;
+}
+/* ---- fim: conta já em aberto ---- */
 
 // Preenche o seletor de conta bancária do modal de quitação (default: a conta já vinculada ao lançamento)
 function preencherContasQuitar(contaNomeAtual, contaIdAtual){
@@ -14607,6 +14775,7 @@ function abrirModalReceber(idx, id=null){
   _quitarIdx=idx;
   _quitarTipo='receber';
   _quitarId=l.id??null;
+  quitarComoFinal(null);
   document.getElementById('mq-title').textContent='Confirmar Recebimento';
   document.getElementById('mq-forma-g').style.display='none';
   document.getElementById('mq-desc').className='mq-desc mq-rec';
@@ -14637,6 +14806,7 @@ function abrirModalQuitar(idx, id=null){
   _quitarIdx=idx;
   _quitarTipo='pagar';
   _quitarId=l.id??null;
+  quitarComoFinal(null);
   document.getElementById('mq-title').textContent='Quitar Conta a Pagar';
   document.getElementById('mq-forma-g').style.display='';
   document.getElementById('mq-forma').value=l.formaPagamento||'';
@@ -14659,7 +14829,7 @@ function abrirModalQuitar(idx, id=null){
   document.getElementById('modal-quitar').classList.add('open');
 }
 
-function fecharModalQuitar(){document.getElementById('modal-quitar').classList.remove('open');_quitarIdx=null;_quitarId=null;}
+function fecharModalQuitar(){document.getElementById('modal-quitar').classList.remove('open');_quitarIdx=null;_quitarId=null;quitarComoFinal(null);}
 
 // Atualiza o resumo de total (valor + multa + juros) ao vivo no modal de quitação
 function atualizarTotalQuitar(){
@@ -14755,9 +14925,11 @@ function salvarQuitar(){
   const isRec=_quitarTipo==='receber';
   const forma=isRec?null:(document.getElementById('mq-forma').value||null);
   const aberto=isRec?(l.aReceber||0):(l.aPagar||0);
-  if(valor > aberto + 0.001){ showToast('O valor não pode ser maior que o saldo em aberto ('+brlTxt(aberto)+').',true); return; }
+  // veio do aviso de conta já em aberto: o valor pago é o da conta. Com parte já paga, não muda mais
+  const final=_quitarFinal && !isRec && !l.parcial, eraOutro=final && Math.abs(valor-aberto)>0.001;
+  if(valor > aberto + 0.001 && !final){ showToast('O valor não pode ser maior que o saldo em aberto ('+brlTxt(aberto)+').',true); return; }
   if(ixcJaTraz(l.plano, dataEfet, contaNome)) return;
-  const parcial = valor < aberto - 0.001;
+  const parcial = valor < aberto - 0.001 && !final;
 
   if(parcial){
     // BAIXA PARCIAL: título original continua aberto com o restante, marcado como "parcial"
@@ -14814,7 +14986,7 @@ function salvarQuitar(){
     if(obs)lc[_quitarIdx].historico=(l.historico?l.historico+' — ':'')+obs;
     _pushMultaJuros(lc, false, multa, juros, contaNome, contaId, dataEfet, l);
     sd('sf_lancamentos',lc);
-    registrarAuditoria('pagamento','Contas a Pagar','lancamentos', l.id, (l.fornecedor||'')+' ← '+contaNome+' — '+brlTxt(valor)+(mj>0?` + multa/juros ${brlTxt(mj)}`:''));
+    registrarAuditoria('pagamento','Contas a Pagar','lancamentos', l.id, (l.fornecedor||'')+' ← '+contaNome+' — '+brlTxt(valor)+(eraOutro?` (a conta estava com ${brlTxt(aberto)})`:'')+(mj>0?` + multa/juros ${brlTxt(mj)}`:''));
     fecharModalQuitar();
     refreshFinanceiro();
     showToast('✓ Pagamento confirmado: '+brlTxt(valor+mj)+(mj>0?` (inclui ${brlTxt(mj)} de multa/juros)`:''));
@@ -17014,7 +17186,9 @@ function abrirModalLancamento(tipo=null,idx=null){
   atualizarResumoLanc();
 }
 
-function salvarLancamento(){
+// semAviso: a pessoa já viu o aviso de conta em aberto e quis gravar outra. gravar: o que fazer nesse
+// caso (o balão do menu passa a rotina dele). Devolve 'aviso' quando parou para perguntar.
+function salvarLancamento(semAviso=false, gravar=()=>salvarLancamento(true)){
   if(soVerBarra()) return;
   const data=document.getElementById('l-data').value;
   if(!data){showToast('Informe a data.',true);return;}
@@ -17064,6 +17238,13 @@ function salvarLancamento(){
 
   // a série pode começar antes da virada e passar dela: vale a data da última
   const vezes=repTipo==='parcelado'?+document.getElementById('parc-num').value||0:repTipo==='recorrente'?+document.getElementById('rec-meses').value||0:1;
+  const serie=repTipo==='parcelado'||repTipo==='recorrente';
+  if(!isRec && semAviso!==true && (!serie || vezes>=(repTipo==='parcelado'?2:1))){
+    const pago=!serie && baseItem.status==='Pago', v=pago ? (pg||aP) : (aP||pg);
+    if(jaAvisar({ nome:baseItem.historico, fornecedor:baseItem.fornecedor, plano:baseItem.plano, valor:repTipo==='parcelado'?+(v/vezes).toFixed(2):v, data, pago, serie,
+      conta:baseItem.conta, contaId:baseItem.contaId, forma:baseItem.formaPagamento, doc:baseItem.documento }, gravar)) return 'aviso';
+  }
+  const jaNota=!isRec && semAviso===true ? ' · gravada depois do aviso de conta parecida em aberto' : '';
   if(ixcJaTraz(baseItem.plano, vezes>1?addMeses(data,vezes-1,document.getElementById(repTipo==='parcelado'?'parc-periodo':'rec-periodo').value):data, baseItem.conta)) return;
 
   // --- Parcelado ---
@@ -17095,7 +17276,7 @@ function salvarLancamento(){
       });
     }
     sd('sf_lancamentos',lc);
-    auditarCriacao(lc[lc.length-nParc], 'criacao_parcelada', isRec?'Contas a Receber':'Contas a Pagar', `${nParc}x — ${baseItem.historico||baseItem.cliente||baseItem.fornecedor||''} — total ${brlTxt(valTotal)}`);
+    auditarCriacao(lc[lc.length-nParc], 'criacao_parcelada', isRec?'Contas a Receber':'Contas a Pagar', `${nParc}x — ${baseItem.historico||baseItem.cliente||baseItem.fornecedor||''} — total ${brlTxt(valTotal)}${jaNota}`);
     fecharModal('modal-lanc');
     atualizarBadges();
     showToast(`${nParc} parcelas criadas!`);
@@ -17126,7 +17307,7 @@ function salvarLancamento(){
       });
     }
     sd('sf_lancamentos',lc);
-    auditarCriacao(lc[lc.length-nRec], 'criacao_recorrente', isRec?'Contas a Receber':'Contas a Pagar', `${nRec}x — ${baseItem.historico||baseItem.cliente||baseItem.fornecedor||''}`);
+    auditarCriacao(lc[lc.length-nRec], 'criacao_recorrente', isRec?'Contas a Receber':'Contas a Pagar', `${nRec}x — ${baseItem.historico||baseItem.cliente||baseItem.fornecedor||''}${jaNota}`);
     fecharModal('modal-lanc');
     atualizarBadges();
     showToast(`${nRec} lançamentos recorrentes criados!`);
@@ -17143,7 +17324,7 @@ function salvarLancamento(){
   item.lin=lc.length+10;
   lc.push(item);
   sd('sf_lancamentos',lc);
-  auditarCriacao(item, 'criacao', isRec?'Contas a Receber':'Contas a Pagar', (item.historico||item.cliente||item.fornecedor||'')+' — '+brlTxt(Math.abs(liquido)||aR||aP));
+  auditarCriacao(item, 'criacao', isRec?'Contas a Receber':'Contas a Pagar', (item.historico||item.cliente||item.fornecedor||'')+' — '+brlTxt(Math.abs(liquido)||aR||aP)+jaNota);
   fecharModal('modal-lanc');
   atualizarBadges();
   showToast('Lançamento salvo!');
@@ -21111,7 +21292,7 @@ function hbLancPreencherJanela(v){
   const rg=document.getElementById('lg-repeticao'); if(rg) rg.style.display='';
   document.getElementById('lanc-titulo').textContent='Novo Lançamento';
 }
-function hbLancSalvar(){
+function hbLancSalvar(semAviso){
   const v=hbLancColetar();
   if(!(v.valor>0)) return hbErro('hb-l-msg','Informe o valor.','hb-l-valor');
   if(!v.data) return hbErro('hb-l-msg','Informe o vencimento.','hb-l-data');
@@ -21119,7 +21300,7 @@ function hbLancSalvar(){
   if(gdBancos().length&&!v.conta) return hbErro('hb-l-msg','Escolha a conta.','hb-l-conta');
   hbLancPreencherJanela(v);
   const antes=gd('sf_lancamentos').length;
-  salvarLancamento();
+  if(salvarLancamento(semAviso===true, ()=>hbLancSalvar(true))==='aviso') return;   // perguntou antes: o balão espera a resposta
   if(gd('sf_lancamentos').length<=antes) return hbErro('hb-l-msg','Não foi possível salvar. Confira os dados ou use "Mais opções".');
   hbCorpo().innerHTML=`<div class="hb-feito"><div class="ok">✓</div><h4>Lançamento salvo</h4>
     <p>${v.rec?'A receber':'A pagar'} · ${brl(v.valor,true)} · ${v.feito?(v.rec?'recebido em':'pago em'):'vence'} ${fmtData(v.data)}${v.hist?' · '+hbEsc(v.hist):''}</p>
