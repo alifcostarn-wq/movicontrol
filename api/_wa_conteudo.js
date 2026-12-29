@@ -77,6 +77,22 @@ export function abrirMensagem(bruta) {
   return midia ? { msg: {}, umaVez: midia, caminho } : { msg, umaVez: null, caminho };
 }
 
+// os envelopes que a Evolution sabe abrir sozinha na hora de baixar o arquivo
+const EVOLUTION_ABRE = new Set(['ephemeralMessage', 'documentWithCaptionMessage', 'viewOnceMessage', 'viewOnceMessageV2']);
+export const precisaMandarAberta = caminho => (caminho || []).some(k => !EVOLUTION_ABRE.has(k));
+
+/* FOTO EM ALTA (HD): o WhatsApp manda a foto normal e, logo depois, a mesma em
+   alta, como "filha" dela. Devolve o id da primeira: se ela já está na conversa,
+   a segunda é a mesma foto de novo. */
+export function versaoEmAlta(bruta) {
+  const topo = objeto(bruta);
+  if (!topo || !objeto(topo.associatedChildMessage)) return null;
+  const as = topo.messageContextInfo?.messageAssociation || abrirMensagem(topo).msg.messageContextInfo?.messageAssociation;
+  const t = String(as?.associationType ?? '');
+  if (!/DUAL_UPLOAD$|^MOTION_PHOTO$|^(5|10|12|19|21|22|23|24|25)$/.test(t)) return null;
+  return String(as.parentMessageKey?.id || '') || null;
+}
+
 /* Só aviso interno (fixou uma mensagem, trocou a chave da conversa…): não é
    mensagem, então não abre conversa nem vira balão. */
 export function ehAvisoTecnico(msg) {
@@ -220,9 +236,14 @@ const COMO_MOSTRAR = {
 };
 const DESCONHECIDA = '⚠️ Mensagem de um tipo que o MoviTalk ainda não mostra. Veja no celular da empresa.';
 
+const SEM_CONTEUDO = { audioMessage: 'Áudio', imageMessage: 'Foto', videoMessage: 'Vídeo', ptvMessage: 'Vídeo', documentMessage: 'Arquivo', stickerMessage: 'Figurinha',
+  contactMessage: 'Contato', contactsArrayMessage: 'Contato', locationMessage: 'Localização', liveLocationMessage: 'Localização' };
+
 /* Como mostrar o que não é texto nem arquivo. Nunca devolve vazio.
-   `tipo` é o nome interno, para contar o que ainda não sabemos mostrar. */
-export function descreverMensagem(msg, umaVez = null) {
+   `tipo` é o nome interno, para contar o que ainda não sabemos mostrar.
+   `tipoAvisado`: o messageType da Evolution — às vezes ela diz o que era e a
+   mensagem vem sem nada dentro (4 dos 94). */
+export function descreverMensagem(msg, umaVez = null, tipoAvisado = null) {
   if (umaVez) return { tipo: 'visualizacao_unica', texto: `👁️ ${umaVez[0].toUpperCase()}${umaVez.slice(1)} de visualização única. Só abre no celular da empresa.` };
   const m = objeto(msg) || {};
   const k = conteudos(m).find(x => Object.hasOwn(COMO_MOSTRAR, x));
@@ -231,8 +252,12 @@ export function descreverMensagem(msg, umaVez = null) {
     try { texto = txt(COMO_MOSTRAR[k](objeto(m[k]) || {}), 3000); } catch { /* formato inesperado: cai no aviso */ }
     if (texto) return { tipo: k, texto };
   }
-  // apagou ou mandou só espaço: existe a mensagem, não existe o que ler
-  if (!conteudos(m).length || ('conversation' in m) || m.extendedTextMessage) return { tipo: 'vazia', texto: '(mensagem sem texto)' };
+  // só espaço em branco: existe a mensagem, não existe o que ler
+  if (('conversation' in m) || m.extendedTextMessage) return { tipo: 'vazia', texto: '(mensagem sem texto)' };
+  if (!conteudos(m).length) {
+    const era = Object.hasOwn(SEM_CONTEUDO, tipoAvisado || '') ? SEM_CONTEUDO[tipoAvisado] : 'Mensagem';
+    return { tipo: 'sem conteúdo', texto: `⚠️ ${era} que chegou sem o conteúdo. Veja no celular da empresa.` };
+  }
   return { tipo: 'desconhecida', nome: conteudos(m)[0].slice(0, 60), texto: DESCONHECIDA };
 }
 
