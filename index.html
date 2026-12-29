@@ -11121,7 +11121,7 @@ function tsAging(){
     {k:'a3', l:'61–90 DIAS',  min:61,     max:90,  v:0, n:0},
     {k:'a4', l:'+90 DIAS',    min:91,     max:999999, v:0, n:0},
   ];
-  gd('sf_lancamentos').filter(l=>l.status==='A Receber').forEach(l=>{
+  gd('sf_lancamentos').filter(l=>l.status==='A Receber' && !soPrevisao(l)).forEach(l=>{
     if(!l.data) return;
     const d = new Date(l.data+'T00:00:00');
     const atraso = Math.floor((hD - d)/86400000);
@@ -11154,7 +11154,7 @@ function renderTesouraria(){
   const h = hoje();
   const vencidos = gd('sf_lancamentos').filter(l=>l.status==='A Receber' && (l.data||'')<h);
   const totVencido = vencidos.reduce((s,l)=>s+(l.aReceber||0),0);
-  const totAReceber = gd('sf_lancamentos').filter(l=>l.status==='A Receber').reduce((s,l)=>s+(l.aReceber||0),0);
+  const totAReceber = gd('sf_lancamentos').filter(l=>l.status==='A Receber' && !soPrevisao(l)).reduce((s,l)=>s+(l.aReceber||0),0);
   const pctVencido = totAReceber>0 ? (totVencido/totAReceber*100) : 0;
 
   // DSO simplificado: atraso médio ponderado dos títulos recebidos no ano
@@ -14570,6 +14570,8 @@ function travaIxcMov(m){
   showToast('🔒 Esta transferência vem do IXC. Corrija ou apague no IXC: aqui muda sozinha na próxima leitura.', true);
   return true;
 }
+// a previsão pelos contratos: ainda não é boleto. Entra no Fluxo de Caixa e na projeção, mas não na carteira a receber
+const soPrevisao = l => doIxc(l) && String(l.origemChave||'').startsWith('c|');
 // quantos recebimentos (ou títulos em aberto) há dentro de uma linha
 const qtdLanc = l => (doIxc(l) && l.status!=='Pago' && l.origemInfo && l.origemInfo.qtd) || 1;
 // Digitar aqui o que o IXC já traz contaria duas vezes. Devolve true quando a pessoa desiste.

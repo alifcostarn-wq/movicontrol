@@ -340,7 +340,7 @@ grant execute on function public.ixc_receber_do_servidor() to service_role;
 -- ============================================================================
 alter table public.lancamentos
   add column if not exists origem text,                    -- nulo = lançado no MoviOne; 'ixc' = veio do Contas a Receber do IXC
-  add column if not exists origem_chave text,              -- r|dia|banco|plano, t|dia|banco (tarifa), p|vencimento (previsão)
+  add column if not exists origem_chave text,              -- r|dia|banco|plano, t|dia|banco (tarifa), p|vencimento (em aberto), c|vencimento (contratos)
   add column if not exists origem_info jsonb;              -- { clientes, qtd }
 create unique index if not exists lancamentos_origem_uq on public.lancamentos (origem_chave) where origem = 'ixc' and not deletado;
 
@@ -410,6 +410,56 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke all on function public.ixc_receber_movimento(date, date) from public, anon, authenticated;
 
+-- ---------- a previsão pelos contratos ----------
+/* O IXC gera o boleto de um mês só no mês anterior. Para os meses que ainda não têm boleto, cada
+   contrato ativo entra com o valor e o dia do último boleto cheio dele. É contrato a contrato e mês
+   a mês: apareceu o boleto de verdade (até o proporcional ou o cancelado), a previsão daquele
+   contrato naquele mês some. Nunca cria nada com vencimento já passado. */
+alter table public.ixc_sync_config
+  add column if not exists receber_previsao_de date,       -- o primeiro mês (nulo = desligada)
+  add column if not exists receber_previsao_ate date;      -- o último dia
+
+create or replace function public.ixc_receber_previsao(p_hoje date default null)       -- p_hoje: só para os testes
+returns table (contrato text, cliente text, dia date, valor numeric)
+language sql stable security definer set search_path = public as $$
+  with cfg as (
+    select x.hoje, greatest(date_trunc('month', c.receber_previsao_de), date_trunc('month', x.hoje))::date as de, c.receber_previsao_ate as ate
+      from ixc_sync_config c, (select coalesce(p_hoje, (now() at time zone 'America/Fortaleza')::date) as hoje) x
+     where c.id = 1 and c.receber_previsao_de is not null and c.receber_previsao_ate is not null
+  ), b as materialized (
+    select t.id, t.ixc_contrato_id as contrato, t.ixc_cliente_id as cliente, t.vencimento, t.valor, not t.proporcional and t.status <> 'C' and t.valor > 0 as cheio
+      from ixc_areceber t, cfg
+     where not t.removido and t.ixc_avulso_id is null and t.vencimento >= cfg.hoje - 100
+       and exists (select 1 from clientes_contratos k where k.ixc_id = t.ixc_contrato_id and k.status_contrato = 'A')
+  ), tem as (
+    select distinct b.contrato, date_trunc('month', b.vencimento)::date as mes from b
+  ), u as (
+    -- o último boleto cheio. Sem nenhum nos últimos 35 dias nem à frente, o contrato não está sendo cobrado
+    select distinct on (b.contrato) b.contrato, b.cliente, b.valor, b.vencimento, extract(day from b.vencimento)::int as d
+      from b, cfg where b.cheio and b.vencimento >= cfg.hoje - 35 and b.vencimento < date_trunc('month', cfg.hoje) + interval '3 months'
+     order by b.contrato, b.vencimento desc, b.id desc
+  ), n as (
+    -- o dia combinado: o que cai no fim de semana o IXC passa para segunda, então vale o menor dia dos últimos boletos
+    select u.*, o.base, o.boletos from u cross join lateral (
+      select min(extract(day from x.vencimento)::int) filter (where extract(day from x.vencimento)::int between u.d - 3 and u.d) as base, count(*) as boletos
+        from b x where x.contrato = u.contrato and x.cheio) o
+  ), dias as (
+    -- quem só tem um boleto segue o dia de quem venceu junto
+    select n.vencimento, mode() within group (order by n.base) as base from n where n.boletos > 1 group by n.vencimento
+  ), f as (
+    select n.contrato, n.cliente, n.valor, case when n.boletos = 1 then coalesce(dias.base, n.base) else n.base end as base from n left join dias on dias.vencimento = n.vencimento
+  )
+  select f.contrato, f.cliente, q.dia, f.valor
+    from cfg cross join f
+    cross join lateral (select g::date as mes, (g + interval '1 month')::date - 1 as fim from generate_series(cfg.de, cfg.ate, interval '1 month') g) m
+    cross join lateral (select m.mes + least(f.base, extract(day from m.fim)::int) - 1 as cai) z
+    cross join lateral (select case when z.cai + z2.empurra > m.fim then z.cai else z.cai + z2.empurra end as dia
+                          from (select case extract(isodow from z.cai) when 6 then 2 when 7 then 1 else 0 end::int as empurra) z2) q
+   where q.dia between cfg.hoje and cfg.ate
+     and not exists (select 1 from tem where tem.contrato = f.contrato and tem.mes = m.mes)
+$$;
+revoke all on function public.ixc_receber_previsao(date) from public, anon, authenticated;
+
 -- As linhas que o Livro Diário deve ter, de um dia a outro.
 create or replace function public.ixc_receber_linhas(p_de date, p_ate date default null)
 returns table (chave text, especie text, dia date, banco_id bigint, banco_ixc bigint, codigo text, valor numeric, qtd int, clientes int)
@@ -433,6 +483,9 @@ language sql stable security definer set search_path = public as $$
     from ixc_areceber t
    where not t.removido and t.status in ('A', 'P') and t.aberto > 0 and t.vencimento >= p_de and (p_ate is null or t.vencimento <= p_ate)
    group by t.vencimento
+  union all
+  select 'c|' || v.dia, 'projetado', v.dia, null, null, '3.1.1', sum(v.valor), count(*)::int, count(distinct v.cliente)::int
+    from ixc_receber_previsao() v where v.dia >= p_de and (p_ate is null or v.dia <= p_ate) group by v.dia
 $$;
 revoke all on function public.ixc_receber_linhas(date, date) from public, anon, authenticated;
 
@@ -465,6 +518,7 @@ begin
              ixc_receber_nome_plano(l.codigo) as plano, b.nome as banco,
              case l.especie when 'recebido' then 'Recebimentos do IXC · ' || l.clientes || case when l.clientes = 1 then ' cliente' else ' clientes' end
                             when 'tarifa' then coalesce('Tarifa de ' || l.qtd || case when l.qtd = 1 then ' boleto' else ' boletos' end, 'Tarifa dos boletos')
+                            when 'projetado' then 'Previsão pelos contratos · ' || l.qtd || case when l.qtd = 1 then ' contrato' else ' contratos' end
                             else 'Em aberto no IXC · ' || l.qtd || case when l.qtd = 1 then ' título' else ' títulos' end end as historico
         from ixc_receber_linhas(v_de) l left join bancos b on b.id = l.banco_id
     ), tenho as (
@@ -479,7 +533,7 @@ begin
      order by coalesce(q.dia, t.data), coalesce(q.chave, t.origem_chave)
   loop
     -- conta do IXC sem banco no MoviOne: não entra em conta nenhuma até alguém dizer qual é
-    if r.chave is not null and r.especie <> 'previsto' and r.banco_id is null then
+    if r.chave is not null and r.especie in ('recebido', 'tarifa') and r.banco_id is null then
       v_pend := v_pend || jsonb_build_object('motivo', 'sem_banco', 'dia', r.dia, 'conta_ixc', r.banco_ixc, 'valor', r.valor, 'plano', r.codigo);
       continue;
     end if;
@@ -494,21 +548,21 @@ begin
     end if;
     begin
       if r.chave is null then
-        if r.t_chave like 'p|%' then delete from lancamentos where id = r.lanc_id;                 -- previsão que já entrou ou foi cancelada
+        if r.t_chave ~ '^[pc]\|' then delete from lancamentos where id = r.lanc_id;                -- previsão que já entrou, virou boleto ou foi cancelada
         else update lancamentos set deletado = true, deletado_em = now(), deletado_por = 'IXC' where id = r.lanc_id; end if;
         v_sairam := v_sairam + 1;
       elsif r.lanc_id is null then
         insert into lancamentos (tipo, data, data_original, data_efetivacao, status, plano, conta, conta_id, a_receber, recebido, a_pagar, pago,
                                  valor_liquido, historico, origem, origem_chave, origem_info)
-        values (r.tipo, r.dia, r.dia, case when r.especie <> 'previsto' then r.dia end, r.status, r.plano, r.banco, r.banco_id,
-                case when r.especie = 'previsto' then r.valor else 0 end, case when r.especie = 'recebido' then r.valor else 0 end, 0,
+        values (r.tipo, r.dia, r.dia, case when r.especie in ('recebido', 'tarifa') then r.dia end, r.status, r.plano, r.banco, r.banco_id,
+                case when r.especie in ('previsto', 'projetado') then r.valor else 0 end, case when r.especie = 'recebido' then r.valor else 0 end, 0,
                 case when r.especie = 'tarifa' then r.valor else 0 end,
                 case r.especie when 'recebido' then r.valor when 'tarifa' then -r.valor else 0 end,
                 r.historico, 'ixc', r.chave, jsonb_strip_nulls(jsonb_build_object('clientes', r.clientes, 'qtd', r.qtd)));
         v_novas := v_novas + 1;
       else
         update lancamentos set plano = r.plano, conta = r.banco, conta_id = r.banco_id, historico = r.historico,
-               a_receber = case when r.especie = 'previsto' then r.valor else 0 end, recebido = case when r.especie = 'recebido' then r.valor else 0 end,
+               a_receber = case when r.especie in ('previsto', 'projetado') then r.valor else 0 end, recebido = case when r.especie = 'recebido' then r.valor else 0 end,
                pago = case when r.especie = 'tarifa' then r.valor else 0 end,
                valor_liquido = case r.especie when 'recebido' then r.valor when 'tarifa' then -r.valor else 0 end,
                origem_info = jsonb_strip_nulls(jsonb_build_object('clientes', r.clientes, 'qtd', r.qtd))
@@ -674,11 +728,13 @@ declare
 begin
   if not public.ixc_receber_pode_ler() then raise exception 'Seu usuário não pode ver o Contas a Receber' using errcode = '42501'; end if;
   v_versao := md5(concat_ws('|', v_hoje, (select max(mudou_em) from ixc_areceber), (select max(mudou_em) from ixc_areceber_baixas),
-    (select max(mudou_em) from ixc_areceber_tarifas), (select count(*) from ixc_receber_bancos)));
+    (select max(mudou_em) from ixc_areceber_tarifas), (select count(*) from ixc_receber_bancos),
+    (select count(*) || ':' || sum(l.a_receber) from lancamentos l where l.origem = 'ixc' and not l.deletado and l.origem_chave like 'c|%')));
   select jsonb_build_object('versao', v_versao, 'hoje', v_hoje, 'desde', v_desde, 'modo', c.receber_modo, 'lido_em', c.receber_em, 'inteira_em', c.receber_completo_em,
       'lendo', coalesce(c.receber_rodando_desde > now() - interval '2 minutes', false),
       'erro', case when coalesce((c.receber_resultado->>'ok')::boolean, true) then null else c.receber_resultado->>'erro' end,
       'suspeita', c.receber_resultado->>'suspeita', 'tentou_em', c.receber_resultado->>'em', 'erro_diario', c.receber_resultado->'diario'->>'erro',
+      'erro_transf', c.receber_resultado->'transferencias'->>'erro',
       'diario_desde', ixc_receber_inicio(), 'lancado', c.receber_lancado,
       'pendencias', coalesce((select jsonb_agg(x || jsonb_build_object('conta', coalesce(b.nome, cb.descricao, 'Conta ' || (x->>'conta_ixc') || ' do IXC')))
                                 from jsonb_array_elements(coalesce(c.receber_pendencias, '[]'::jsonb)) x
@@ -710,19 +766,28 @@ begin
       'baixas', coalesce((select jsonb_agg(jsonb_build_array(ba.titulo_id, ba.dia, coalesce(ba.banco_id, -ba.banco_ixc, 0), round(ba.valor * 100)::bigint,
           round(ba.acrescimo * 100)::bigint, round(ba.desconto * 100)::bigint) order by ba.dia, ba.id) from ba), '[]'::jsonb),
       'tarifas', coalesce((select jsonb_agg(jsonb_build_array(x.dia, coalesce(k.banco_id, -x.banco_ixc), round(x.valor * 100)::bigint) order by x.dia, x.id)
-          from ixc_areceber_tarifas x left join ixc_receber_bancos k on k.ixc_contas_id = x.banco_ixc where not x.removido and x.dia >= v_desde), '[]'::jsonb)));
+          from ixc_areceber_tarifas x left join ixc_receber_bancos k on k.ixc_contas_id = x.banco_ixc where not x.removido and x.dia >= v_desde), '[]'::jsonb),
+      -- a previsão pelos contratos: dia, quantos contratos e quanto
+      'previsao', coalesce((select jsonb_agg(jsonb_build_array(l.data, (l.origem_info->>'qtd')::int, round(l.a_receber * 100)::bigint) order by l.data)
+          from lancamentos l where l.origem = 'ixc' and not l.deletado and l.origem_chave like 'c|%'), '[]'::jsonb)));
 end $$;
 revoke all on function public.ixc_receber_ler(text) from public, anon;
 grant execute on function public.ixc_receber_ler(text) to authenticated, service_role;
 
-/* Quem está dentro de uma linha do Livro Diário (r|dia|banco|plano) ou da previsão
-   (p|vencimento): cliente, título, vencimento e valor. */
+/* Quem está dentro de uma linha do Livro Diário (r|dia|banco|plano), do que está em aberto
+   (p|vencimento) ou da previsão pelos contratos (c|vencimento ou c|mês): cliente, título (ou
+   contrato), vencimento e valor. */
 create or replace function public.ixc_receber_detalhe(p_chave text)
 returns jsonb language plpgsql stable security definer set search_path = public as $$
 declare k text[] := string_to_array(p_chave, '|'); v_dia date;
 begin
   if not public.ixc_receber_pode_ler() then raise exception 'Seu usuário não pode ver o Contas a Receber' using errcode = '42501'; end if;
-  if coalesce(p_chave, '') !~ '^(r\|\d{4}-\d{2}-\d{2}\|\d{1,9}\|\d\.\d\.\d{1,2}|p\|\d{4}-\d{2}-\d{2})$' then return '[]'::jsonb; end if;
+  if coalesce(p_chave, '') !~ '^(r\|\d{4}-\d{2}-\d{2}\|\d{1,9}\|\d\.\d\.\d{1,2}|p\|\d{4}-\d{2}-\d{2}|c\|\d{4}-\d{2}(-\d{2})?)$' then return '[]'::jsonb; end if;
+  if k[1] = 'c' then
+    return coalesce((select jsonb_agg(jsonb_build_object('contrato', v.contrato, 'cliente', c.nome, 'venc', v.dia, 'valor', v.valor, 'codigo', '3.1.1') order by v.dia, c.nome, v.contrato)
+      from ixc_receber_previsao() v left join lateral (select coalesce(nullif(btrim(z.nome), ''), z.razao) as nome from clientes z where z.ixc_id = v.cliente order by z.id limit 1) c on true
+     where to_char(v.dia, 'YYYY-MM-DD') like k[2] || '%'), '[]'::jsonb);
+  end if;
   v_dia := k[2]::date;
   return coalesce((select jsonb_agg(jsonb_build_object('titulo', x.titulo_id, 'cliente', x.nome, 'venc', x.vencimento, 'valor', x.valor, 'codigo', x.codigo) order by x.valor desc, x.titulo_id)
     from (select m.titulo_id, m.vencimento, m.valor, m.codigo, c.nome

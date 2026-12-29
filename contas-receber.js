@@ -97,7 +97,7 @@
     const titulos = v.titulos.map(([n, c, venc, emissao, valor, falta, sit, tipo, prop, contrato]) => ({ n: String(n), cli: clientes.get(String(c)) || { id: String(c), nome: 'Cliente ' + c, bairro: 'Sem bairro', internet: NET.D }, venc, emissao, valor, falta, sit, contrato: contrato || '',
       que: tipo === '1' ? `${prop ? 'Proporcional' : TIPOS[1]} ${venc.slice(5, 7)}/${venc.slice(0, 4)}` : tipo === '2' ? 'Instalação ou mudança' : TIPOS[3], tipo, baixas: [] })), porN = new Map(titulos.map(t => [t.n, t]));
     for (const [n, dia, b, valor, acr, desc] of v.baixas) { const t = porN.get(String(n)); if (t) t.baixas.push({ dia, banco: b, valor, acr, desc, t }); }
-    return { ...v, bancos: bancos.concat(v.baixas.some(b => b[2] === 0) ? [porBanco.get(0)] : []), porBanco, titulos, porN };
+    return { ...v, previsao: (v.previsao || []).map(([dia, qtd, valor]) => ({ dia, qtd, valor })), bancos: bancos.concat(v.baixas.some(b => b[2] === 0) ? [porBanco.get(0)] : []), porBanco, titulos, porN };
   }
   /* Lê do banco do MoviOne (não é o IXC): inteiro na primeira vez; depois manda a versão que
      tem e, se nada mudou, volta só a hora da leitura. */
@@ -123,6 +123,9 @@
   const doMes = (m = E.mes) => baixasDe(b => b.dia.startsWith(m));
   const deve = () => validos().filter(t => aberto(t) > 0 && t.venc < HOJE), antiga = t => dias(t.venc, HOJE) > UM_ANO;
   const atrasados = () => deve().filter(t => !antiga(t)), antigas = () => deve().filter(antiga);
+
+  // a previsão pelos contratos: os ativos que ainda não têm boleto naquele mês (some conforme o IXC gera)
+  const previsto = (m = E.mes) => { const l = F.previsao.filter(x => x.dia.startsWith(m)); return { l, valor: soma(l, x => x.valor), qtd: soma(l, x => x.qtd) }; };
 
   // listas que se abrem ao tocar num número
   let guardados = [];
@@ -164,8 +167,8 @@
   function painel() {
     const bx = doMes(), rec = soma(bx, b => b.valor), prev = validos().filter(t => t.venc.startsWith(E.mes)), vPrev = soma(prev, t => t.valor), vEnt = soma(prev, t => Math.min(t.valor, recebido(t)));
     const av = prev.filter(t => aberto(t) > 0 && t.venc >= HOJE), at = atrasados(), cli = new Set(at.map(t => t.cli.id)).size;
-    const ate = diaMais(HOJE, 7), prox = validos().filter(t => aberto(t) > 0 && t.venc >= HOJE && t.venc <= ate), atual = E.mes === HOJE.slice(0, 7);
-    return `<div class="cpg-g4">${cartao('aba', DIAS, 'CircleCheck', 'verde', 'Recebido', rec, qt(bx.length, 'recebimento', 'recebimentos'))}${cartao('sit', 'A vencer', 'CalendarClock', 'roxo', 'A vencer', soma(av, aberto), av.length ? qt(av.length, 'título', 'títulos') + ' neste mês' : 'nenhum neste mês')}${cartao('aba', ATRASO, 'CircleAlert', 'verm', 'Em atraso', soma(at, aberto), `${qt(at.length, 'título', 'títulos')} · ${qt(cli, 'cliente', 'clientes')}`)}${cartao('sit', 'Todas', 'Wallet', 'azul', 'Previsto no mês', vPrev, vPrev ? pct(vEnt, vPrev) + ' já recebido' : 'nenhum título')}</div>
+    const pv = previsto(), ate = diaMais(HOJE, 7), prox = validos().filter(t => aberto(t) > 0 && t.venc >= HOJE && t.venc <= ate), atual = E.mes === HOJE.slice(0, 7);
+    return `<div class="cpg-g4">${cartao('aba', DIAS, 'CircleCheck', 'verde', 'Recebido', rec, qt(bx.length, 'recebimento', 'recebimentos'))}${cartao('sit', 'A vencer', 'CalendarClock', 'roxo', 'A vencer', soma(av, aberto), av.length ? qt(av.length, 'título', 'títulos') + ' neste mês' : 'nenhum neste mês')}${cartao('aba', ATRASO, 'CircleAlert', 'verm', 'Em atraso', soma(at, aberto), `${qt(at.length, 'título', 'títulos')} · ${qt(cli, 'cliente', 'clientes')}`)}${cartao('sit', 'Todas', 'Wallet', 'azul', 'Previsto no mês', vPrev + pv.valor, pv.qtd ? qt(pv.qtd, 'contrato ainda sem boleto', 'contratos ainda sem boleto') : vPrev ? pct(vEnt, vPrev) + ' já recebido' : 'nenhum título')}</div>
       ${pendente()}
       ${atual && prox.length ? `<div class="cpg-prox"><div><b>${din(soma(prox, aberto))} vencem nos próximos 7 dias</b><small>${curta(HOJE)} a ${curta(ate)} · ${qt(prox.length, 'título', 'títulos')}</small></div>${bt('prox', '', ic('ReceiptText') + 'Ver títulos', 'cpg-branco')}</div>` : ''}
       <div class="cpg-g2 cr-g">${caixa('Recebido por dia', colunas(bx), comparado(rec))}${caixa('Por onde entrou', porBanco(bx, rec))}</div>
@@ -230,8 +233,9 @@
   }
   const entre = (k, nome, [a, b]) => `<div class="cpg-entre ${a || b ? 'on' : ''}"><b>${nome}</b>${[0, 1].map(i => `${i ? '<b>até</b>' : ''}<label class="cpg-dt ${E[k][i] ? 'tem' : ''}"><span>${E[k][i] ? br(E[k][i]) : i ? 'fim' : 'início'}</span><input type="date" data-cpd data-crd="${k}${i}" value="${E[k][i]}" aria-label="${nome} ${i ? 'até' : 'de'}"></label>`).join('')}${bi('limpaData', k, 'X', 'Tirar as datas de ' + nome.toLowerCase())}</div>`;
   function titulos() {
-    const l = filtrados(), filtrando = E.busca || E.sit !== 'Todas' || E.banco || temData() || E.tudo, v = l.slice(0, E.linhas);
-    return `<article class="cpg-cx" id="crc-lista"><div class="cpg-cx-t"><h2>Títulos</h2><div class="cpg-lado">${bt('planilha', '', ic('FileSpreadsheet', 17) + 'Excel', 'cpg-claro')}</div></div>
+    const l = filtrados(), filtrando = E.busca || E.sit !== 'Todas' || E.banco || temData() || E.tudo, v = l.slice(0, E.linhas), pv = filtrando && E.sit !== 'A vencer' && E.sit !== 'Em aberto' ? { qtd: 0 } : previsto();
+    const prev = pv.qtd && !E.busca && !E.tudo && !temData() ? `<div class="cpg-aviso cr-prev">${ic('CalendarClock', 20)}<span><b>Mais ${reais(pv.valor)} previstos em ${nomeMes(E.mes)}.</b> São ${qt(pv.qtd, 'contrato ativo', 'contratos ativos')} que ainda não ${pv.qtd === 1 ? 'tem' : 'têm'} boleto. Quando o IXC gerar, o boleto entra no lugar da previsão.</span>${bt('previsao', E.mes, 'Ver contratos', 'cpg-claro')}</div>` : '';
+    return `${prev}<article class="cpg-cx" id="crc-lista"><div class="cpg-cx-t"><h2>Títulos</h2><div class="cpg-lado">${bt('planilha', '', ic('FileSpreadsheet', 17) + 'Excel', 'cpg-claro')}</div></div>
       <div class="cpg-filtros">${procura('busca', E.busca, 'Cliente, nº do título ou contrato')}${sel('sit', ['Todas', 'Em aberto', 'A vencer', 'Vence hoje', 'Em atraso', 'Em parte', 'Recebido', 'Cancelado'], E.sit, 'Situação')}${sel('banco', [['', 'Todos os bancos'], ...F.bancos.map(b => [b.id, b.nome])], E.banco, 'Banco')}${sel('tudo', [['', 'Só o mês'], ['1', 'Todos os meses']], E.tudo ? '1' : '', 'Quais meses')}</div>
       <div class="cpg-filtros">${entre('venc', 'Vencimento', E.venc)}${entre('pago', 'Pagamento', E.pago)}${filtrando ? elo('limpar', '', 'Limpar') : ''}</div>
       <div class="cpg-resumo">${qt(l.length, 'título', 'títulos')} · Em aberto <b>${din(soma(l, aberto))}</b> · Recebido <b>${din(soma(l, recebido))}</b></div>${v.length ? tabela(v) : vazio('Nenhum título com esses filtros.')}
@@ -304,11 +308,21 @@
     const receb = !!g.itens[0].t, l = [...g.itens].sort((a, b) => (receb ? b.valor - a.valor : a.venc.localeCompare(b.venc))), v = x => (receb ? x.valor : aberto(x)), c = l[0].cli;
     janela(g.nome, `<p class="cpg-nota cr-cima">${receb ? qt(l.length, 'recebimento', 'recebimentos') : qt(l.length, 'título', 'títulos')} · <b>${din(soma(l, v))}</b>${receb ? '' : ` · ${esc(c.bairro)} · internet ${c.internet.toLowerCase()}`}</p>${l.slice(0, 80).map(x => { const t = receb ? x.t : x; return bt('titulo', t.n, `${receb ? bolaBanco(x.banco) : bola('ReceiptText', TOM[situacao(t)])}<span><b>${esc(receb ? t.cli.nome : t.que)}</b><small>${receb ? `${esc(t.que)} · venc. ${curta(t.venc)}` : `venceu ${br(t.venc)} · ${qt(dias(t.venc, HOJE), 'dia', 'dias')}`}</small></span><b>${din(v(x))}</b>`, 'cpg-item'); }).join('')}${l.length > 80 ? `<p class="cpg-nota cr-cima">E mais ${l.length - 80}. A planilha traz todos.</p>` : ''}`);
   }
+  /* Os contratos por trás da previsão do mês, por dia de vencimento (lidos do banco na hora). */
+  async function verPrevisao(mes) {
+    const p = previsto(mes), nome = 'Previsão de ' + rotulo(mes).toLowerCase(), topoP = `<p class="cpg-nota cr-cima">${qt(p.qtd, 'contrato ativo ainda sem boleto', 'contratos ativos ainda sem boleto')} · <b>${din(p.valor)}</b>. O valor é o do último boleto de cada um.</p>`;
+    janela(nome, topoP + `<div class="cpg-vazio cr-abrindo">${ic('RefreshCw', 24)}<span>Abrindo os contratos…</span></div>`);
+    let l; try { const { data, error } = await sbClient.rpc('ixc_receber_detalhe', { p_chave: 'c|' + mes }); if (error) throw error; l = data || []; } catch (e) { l = String((e && e.message) || e).slice(0, 160); }
+    if (!jan || !jan.open || jan.getAttribute('aria-label') !== nome) return;
+    if (typeof l === 'string') return janela(nome, topoP + `<div class="cpg-vazio">${ic('CircleAlert', 24)}<span>Não deu para abrir: ${esc(l)}</span>${bt('previsao', mes, 'Tentar de novo', 'cpg-claro')}</div>`);
+    const cent = x => Math.round((+x.valor || 0) * 100), ds = [...new Set(l.map(x => x.venc))].sort();
+    janela(nome, topoP + (ds.map(d => { const g = l.filter(x => x.venc === d); return `<details class="cr-dia"><summary><b>Vence ${curta(d)}</b><small>${qt(g.length, 'contrato', 'contratos')}</small><b>${din(soma(g, cent))}</b></summary>${g.map(x => `<div class="cpg-item">${bola('Users', 'cinza')}<span><b>${esc(nomeBom(x.cliente) || 'Cliente sem cadastro no MoviOne')}</b><small>contrato ${esc(x.contrato)}</small></span><b>${din(cent(x))}</b></div>`).join('')}</details>`; }).join('') || vazio('Nenhum contrato sem boleto neste mês.')));
+  }
   function verIxc() {
     const h = horaDe(F.lido_em), ruim = F.erro || falha, velha = atrasada();
     janela('Leitura do IXC', `<div class="cpg-aviso ${ruim || velha ? 'cpg-falta' : 'cr-ok'}">${ic(ruim || velha ? 'TriangleAlert' : 'CircleCheck', 20)}<span>${ruim ? `<b>A última tentativa não deu certo.</b> ${esc(ruim)}. Os números são os da leitura ${h ? 'das ' + h : 'anterior'}.` : velha ? `<b>${h ? 'A última leitura foi às ' + h + '.' : 'Ainda não houve leitura.'}</b> O MoviOne lê de 15 em 15 minutos, das 7h às 22h.` : `<b>Tudo em dia.</b> Última leitura às ${h}. O MoviOne lê de 15 em 15 minutos, das 7h às 22h.`}</span></div>
-      ${pendente()}
-      <h3 class="cpg-sub">Como funciona</h3><ul class="cr-lista"><li>O IXC manda: título, vencimento, baixa, juros, desconto, tarifa e cancelamento.</li><li>O MoviOne só lê. Nada daqui muda o IXC.</li><li>Estornou ou cancelou no IXC? Na leitura seguinte sai daqui também.</li><li>A transferência entre bancos feita no IXC aparece aqui sozinha. Se alguém digitar a mesma nos dois, fica uma só.</li><li>A partir de ${br(F.diario_desde)}, cada dia vira uma linha por banco e plano de contas no Livro Diário.</li></ul>
+      ${F.erro_transf && !ruim ? `<div class="cpg-aviso cpg-falta">${ic('TriangleAlert', 20)}<span><b>As transferências entre bancos não vieram na última leitura.</b> O MoviOne tenta de novo sozinho. ${esc(F.erro_transf)}</span></div>` : ''}${pendente()}
+      <h3 class="cpg-sub">Como funciona</h3><ul class="cr-lista"><li>O IXC manda: título, vencimento, baixa, juros, desconto, tarifa e cancelamento.</li><li>O MoviOne só lê. Nada daqui muda o IXC.</li><li>Estornou ou cancelou no IXC? Na leitura seguinte sai daqui também.</li><li>A transferência entre bancos feita no IXC aparece aqui sozinha. Se alguém digitar a mesma nos dois, fica uma só.</li><li>Desde ${br(F.diario_desde)}, cada dia vira uma linha por banco e plano de contas no Livro Diário.</li><li>Mês que ainda não tem boleto: cada contrato ativo entra como previsão, com o valor do último boleto dele. Quando o IXC gera o boleto, a previsão sai.</li></ul>
       <h3 class="cpg-sub">Como separa por plano de contas</h3><ul class="cr-lista"><li><b>Mensalidade de Internet:</b> venceu no mês em que foi paga, ou depois.</li><li><b>Mensalidade Meses Anterior:</b> venceu em mês que já passou.</li><li><b>Taxa Comodato:</b> cobrança com o item TAXA - COMODATO no IXC (instalação, mudança).</li><li><b>Vendas:</b> cobrança com um produto do estoque.</li></ul>`);
   }
 
@@ -345,7 +359,7 @@
   const ACOES = {
     aba: v => ir(+v), mes: v => { const m = mesMais(E.mes, +v); if (F && (m < F.desde.slice(0, 7) || m > mesMais(HOJE.slice(0, 7), 12))) return avisa(+v < 0 ? 'A tela guarda os últimos 12 meses.' : 'Ainda não há títulos tão à frente.'); E.mes = m; E.linhas = 40; desenhar(); },
     mesHoje: () => { E.mes = hoje().slice(0, 7); E.linhas = 40; desenhar(); }, sit: v => ir(TITULOS, { sit: v }), prox: () => ir(TITULOS, { sit: 'Em aberto', venc: [HOJE, diaMais(HOJE, 7)] }), faixa: v => ir(ATRASO, { faixa: +v }),
-    lista: verLista, titulo: verTitulo, fecha: fechar, ixc: verIxc, ler, planilha, denovo: () => { falha = ''; desenhar(); abrir(); },
+    lista: verLista, titulo: verTitulo, previsao: verPrevisao, fecha: fechar, ixc: verIxc, ler, planilha, denovo: () => { falha = ''; desenhar(); abrir(); },
     ordem: k => { if (E.ord === k) E.desce = !E.desce; else { E.ord = k; E.desce = k !== 'cli'; } desenhar(); },
     mais: () => { E.linhas += 40; desenhar(); }, maisA: () => { E.linhasA += 25; desenhar(); }, limpar: () => ir(TITULOS), limpaData: k => { E[k] = ['', '']; desenhar(); },
   };
