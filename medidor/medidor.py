@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Medidor de velocidade do MoviOne.
+"""A ligação do MoviOne com o MikroTik (o "medidor").
 
-Roda num servidor da empresa com endereço fixo e mostra, na tela do MoviOne, do
-MoviTalk e do moviTec, quanto um cliente está usando agora, por até 5 minutos.
-Também conta ao MoviOne como o MikroTik está (nome, versão, carga, clientes
-ligados) e, quando a tela pede, a lista dos clientes ligados naquele momento.
+Roda num servidor da empresa com endereço fixo e é a base do monitoramento do
+MikroTik pelo MoviOne. Hoje: conta ao MoviOne como o MikroTik está (nome,
+versão, carga, memória, clientes ligados e um ping feito por ele) a cada 5
+minutos; mostra na tela quanto um cliente está usando agora, por até 5 minutos;
+e, quando a tela pede, a lista dos clientes ligados naquele momento.
 
   - Só faz conexões de SAÍDA: não abre porta nenhuma neste servidor.
-  - Só LÊ o MikroTik: o usuário criado lá tem as permissões "read" e "api" e só
-    entra a partir do endereço deste servidor. A conversa é cifrada (api-ssl).
+  - Não MUDA nada no MikroTik: o usuário criado lá tem as permissões "read"
+    (ler), "api" (entrar pela API) e "test" (ping e traceroute), e só entra a
+    partir do endereço deste servidor. A conversa é cifrada (api-ssl). Não tem
+    "write", "sensitive" (senhas) nem "sniff" (conteúdo do tráfego).
   - Na primeira conexão guarda a identidade (o certificado) do MikroTik. Se ela
     mudar, para e avisa, antes de mandar a senha.
   - Do cliente recebe só o login, e não escreve esse login em lugar nenhum. A
@@ -40,7 +43,7 @@ import sys
 import time
 import urllib.parse
 
-VERSAO = '2'
+VERSAO = '3'
 # o endereço e a chave pública do banco, os mesmos que as páginas do MoviOne já usam
 API = 'https://mgtetsmcswdtvsgewcen.supabase.co'
 CHAVE = 'sb_publishable_sJbQFk74Yhxw9Mnt6r3Piw_ahaydtFQ'
@@ -53,6 +56,10 @@ SEM_NINGUEM = 25               # sem nenhuma tela olhando por este tempo, para
 OLHADA = 300                   # a cada 5 minutos, uma olhada rápida em como o MikroTik está
 LISTA_DURA = 40                # a lista dos clientes ligados espera a tela por até este tempo
 LISTA_PEDACO = 400             # clientes por mensagem (cada mensagem fica bem abaixo do limite do canal)
+ALVO_PING = '1.1.1.1'          # o ping de prova sai do MikroTik para a internet
+# o que o usuário do MoviOne pode fazer no MikroTik: ler (menos senhas), entrar pela
+# API e rodar testes (ping, traceroute). Existem com o mesmo nome no RouterOS 6 e 7.
+PERMISSOES = 'read,api,test'
 
 FALHAS = {
     'porta_fechada': 'O MikroTik não respondeu na porta segura (%s).',
@@ -127,6 +134,20 @@ def numero(texto):
         return int(str(texto).strip())
     except (TypeError, ValueError):
         return None
+
+
+def milis(texto):
+    """Um tempo curto do RouterOS em milissegundos: '12ms' (versão 6) ou '11ms512us' (versão 7)."""
+    total, achou = 0.0, False
+    for n, u in re.findall(r'(\d+(?:\.\d+)?)(us|ms|s|m|h)', str(texto or '')):
+        total += float(n) * {'us': .001, 'ms': 1, 's': 1000, 'm': 60000, 'h': 3600000}[u]
+        achou = True
+    return round(total, 1) if achou else None
+
+
+def duracao(seg):
+    d, h, m = seg // 86400, seg % 86400 // 3600, seg % 3600 // 60
+    return '%dd %dh' % (d, h) if d else '%dh %dmin' % (h, m) if h else '%d min' % m
 
 
 def tamanho(n):
@@ -309,6 +330,21 @@ class MikroTik:
                  't': segundos(x.get('uptime')), 's': x.get('service', '')[:12], 'r': x.get('radius') == 'true'}
                 for x in linhas if x.get('name')]
 
+    async def pingar(self, alvo, vezes=3):
+        """Ping feito pelo próprio MikroTik (precisa da permissão test). Cada resposta
+        traz a conta até ali; a última tem o resumo."""
+        linhas = (await self.conversa('/ping', '=address=' + alvo, '=count=%d' % vezes))[0]
+        fim = linhas[-1] if linhas else {}
+        recebidos = numero(fim.get('received'))
+        if recebidos is None:
+            recebidos = sum(1 for x in linhas if x.get('time'))
+        tempos = [t for t in (milis(x.get('time')) for x in linhas) if t is not None]
+        media = milis(fim.get('avg-rtt'))
+        if media is None and tempos:
+            media = round(sum(tempos) / len(tempos), 1)
+        return {'alvo': alvo, 'enviados': numero(fim.get('sent')) or len(linhas), 'recebidos': recebidos,
+                'ms': media if recebidos else None}
+
     async def interfaces(self, login):
         """As conexões PPPoE ligadas agora com este login (quase sempre uma só)."""
         campos = '=.proplist=name,user,running'
@@ -365,13 +401,20 @@ class MikroTik:
 
 
 async def testar(mk, ler=True):
-    """Entra, vê quem é e como está, conta os clientes ligados e, se tem algum, faz
-    uma leitura curta de velocidade (confere que o usuário pode ler o tráfego).
-    Um MikroTik sem nenhum cliente também passa: a conversa com ele funciona."""
+    """Entra, vê quem é e como está, conta os clientes ligados, faz um ping pelo
+    MikroTik e, se tem cliente, uma leitura curta de velocidade (confere que o
+    usuário pode ler o tráfego). Um MikroTik sem nenhum cliente também passa: a
+    conversa com ele funciona."""
     c = MikroTik(mk)
     try:
         await c.abrir()
         info = await c.saude()
+        try:                       # o ping sai do MikroTik: confere a permissão de testes
+            info['ping'] = await c.pingar(ALVO_PING)
+        except Falha as e:
+            if e.situacao == 'conexao_caiu':
+                raise
+            info['ping'] = {'alvo': ALVO_PING, 'erro': e.situacao, 'detalhe': str(e.detalhe or '')[:80]}
         if ler and info['clientes']:
             ligados = [x for x in (await c.conversa('/interface/pppoe-server/print', '=.proplist=name,running'))[0]
                        if x.get('name') and x.get('running', 'true') == 'true']
@@ -398,6 +441,32 @@ async def testar(mk, ler=True):
         return {'situacao': e.situacao, 'detalhe': e.detalhe, '_texto': e.texto()}
     finally:
         c.fechar()
+
+
+def texto_ping(p):
+    if not p:
+        return ''
+    if p.get('erro') == 'sem_permissao':
+        return 'ping pelo MikroTik: sem permissão (falta "test" no grupo %s)' % NOME
+    if p.get('erro'):
+        return 'ping pelo MikroTik até %s: não saiu (%s)' % (p.get('alvo'), p.get('detalhe') or p['erro'])
+    return 'ping pelo MikroTik até %s: %d de %d respostas%s' % (
+        p.get('alvo'), p.get('recebidos') or 0, p.get('enviados') or 0,
+        ', média %s ms' % ('%g' % p['ms']).replace('.', ',') if p.get('ms') is not None else '')
+
+
+def resumo(info):
+    """O que o MoviOne já lê do MikroTik, em duas linhas (sem senha nenhuma)."""
+    partes = [info.get('placa')]
+    if info.get('ligado_seg') is not None:
+        partes.append('ligado há ' + duracao(info['ligado_seg']))
+    if info.get('cpu') is not None:
+        partes.append('CPU %d%%' % info['cpu'])
+    if info.get('memoria_total'):
+        partes.append('memória livre %d de %d MB' % ((info.get('memoria_livre') or 0) // 2**20, info['memoria_total'] // 2**20))
+    if info.get('temperatura') is not None:
+        partes.append(('%g °C' % info['temperatura']).replace('.', ','))
+    return [x for x in (' · '.join(p for p in partes if p), texto_ping(info.get('ping'))) if x]
 
 
 # ---------------------------------------------------------------- banco
@@ -631,7 +700,7 @@ class Servico:
     async def conferir_mk(self, ler=True):
         r = dict(await testar(self.cfg['mk'], ler), host=str(self.cfg['mk']['host'])[:80])
         if ler or r['situacao'] != 'ok' or not self.mk_ok:
-            log('MikroTik: ' + (r['detalhe'] if r['situacao'] == 'ok' else r['_texto']))
+            log('MikroTik: ' + ('; '.join([r['detalhe']] + resumo(r['info'])) if r['situacao'] == 'ok' else r['_texto']))
         self.estado_mk, self.mk_ok = r, r['situacao'] == 'ok'
         self.acordar.set()
         return self.mk_ok
@@ -800,7 +869,8 @@ def passos(cfg):
     """Os comandos do MikroTik. Uma linha curta por comando; servem na versão 6 e na 7."""
     mk = cfg['mk']
     return [
-        ['/user group add name=%s policy=read,api' % NOME,
+        ['/user group add name=%s policy=%s' % (NOME, PERMISSOES),
+         '/user group set %s policy=%s' % (NOME, PERMISSOES),
          '/user add name=%s group=%s password=%s' % (NOME, NOME, mk['senha']),
          '/user set %s address=%s' % (NOME, barras(cfg)),
          '/certificate add name=mv-modelo common-name=%s days-valid=3650' % NOME,
@@ -931,8 +1001,32 @@ def rodar(coisa):
     return laco.run_until_complete(coisa)
 
 
+def pronto(r):
+    """O fim feliz do assistente: o que já chega do MikroTik e, se faltar a permissão
+    de testes (o grupo de uma instalação antiga), a linha que acerta."""
+    print('\n' + '=' * 64 + '\n PRONTO! O MikroTik %s (RouterOS %s) respondeu: %s.'
+          % (r.get('nome') or '', r.get('versao') or '?', r['detalhe']))
+    for linha in resumo(r.get('info') or {}):
+        print(' ' + linha[:1].upper() + linha[1:] + '.')
+    if ((r.get('info') or {}).get('ping') or {}).get('erro') == 'sem_permissao':
+        print('=' * 64)
+        bloco('Falta a permissão de testes (ping). Cole esta linha no MikroTik', ['/user group set %s policy=%s' % (NOME, PERMISSOES)],
+              'Aperte ENTER no WinBox. O MoviOne confere de novo sozinho em até 5 minutos.')
+        print('Depois pode fechar esta janela e avisar no chat.')
+    else:
+        print(' Pode fechar esta janela e avisar no chat.\n' + '=' * 64)
+    return 0
+
+
 def assistente(cfg):
     um, dois, tres = passos(cfg)
+    # instalando de novo (para atualizar o programa): se este servidor já fala com o
+    # MikroTik, não precisa colar nada lá
+    if '%s:%s' % (cfg['mk']['host'], cfg['mk'].get('porta') or 8729) in (ler_json(caminho_pino(), {}) or {}):
+        print('Conferindo a ligação com o MikroTik (%s)...' % cfg['mk']['host'])
+        r = rodar(testar(cfg['mk']))
+        if r['situacao'] == 'ok':
+            return pronto(r)
     print('\nAgora falta o MikroTik (%s). São duas colagens.' % cfg['mk']['host'])
     print('ATENÇÃO: o passo 1 mostra uma senha. Não mande foto desta tela para ninguém.')
     try:
@@ -945,9 +1039,7 @@ def assistente(cfg):
             print('Testando a ligação com o MikroTik...')
             r = rodar(testar(cfg['mk']))
             if r['situacao'] == 'ok':
-                print('\n' + '=' * 64 + '\n PRONTO! O MikroTik %s (RouterOS %s) respondeu: %s.\n Pode fechar esta janela e avisar no chat.\n'
-                      % (r.get('nome') or '', r.get('versao') or '?', r['detalhe']) + '=' * 64)
-                return 0
+                return pronto(r)
             print('\nAinda não: ' + r['_texto'] + '  [%s]' % r['situacao'])
             calado = r['situacao'] == 'porta_fechada' and 'recusou' not in r['detalhe']
             recusas += r['situacao'] == 'porta_fechada' and not calado

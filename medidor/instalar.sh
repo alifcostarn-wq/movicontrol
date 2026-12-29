@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
-# Instala o medidor de velocidade do MoviOne neste servidor (Linux com systemd e Python 3).
+# Instala neste servidor a ligação do MoviOne com o MikroTik, o "medidor" (Linux com
+# systemd e Python 3): a base do monitoramento do MikroTik pelo MoviOne.
 #
-#   curl -fsSL https://movicontrol.vercel.app/medidor/instalar.sh | bash -s -- CODIGO
-#   curl -fsSL https://movicontrol.vercel.app/medidor/instalar.sh | bash -s -- --remover
+#   curl -fsSL https://movicontrol.vercel.app/medidor/instalar.sh | bash -s -- CODIGO     (instala)
+#   curl -fsSL https://movicontrol.vercel.app/medidor/instalar.sh | bash                  (atualiza o programa)
+#   curl -fsSL https://movicontrol.vercel.app/medidor/instalar.sh | bash -s -- --remover  (remove)
+#
+# Para atualizar não precisa de código nem de mexer no MikroTik: o programa novo
+# entra no lugar do antigo e confere a ligação.
 #
 # O que ele faz aqui: guarda um programa em /opt/movione-medidor, cria uma conta sem
 # acesso (movione-medidor) e um serviço com pouca memória e pouca CPU. Não abre porta,
@@ -11,7 +16,7 @@ set -euo pipefail
 
 principal() {
   local base="${MEDIDOR_BASE:-https://movicontrol.vercel.app/medidor}"
-  local resumo="def35d6d407bca798cb997004d48bbb5780b80ebb0959a7d6d367b19d494aa02"                       # sha256 do medidor.py desta versão
+  local resumo="75a8b16103d5dbb8eb7365e686004a5280cf6221176832246571c46dabeadf62"                       # sha256 do medidor.py desta versão
   local pasta=/opt/movione-medidor config=/etc/movione-medidor.json estado=/var/lib/movione-medidor
   local conta=movione-medidor unidade=/etc/systemd/system/movione-medidor.service py baixado
   parar() { printf '\n%s\n' "$1" >&2; exit 1; }
@@ -62,7 +67,7 @@ principal() {
 
   cat > "$unidade" <<FIM
 [Unit]
-Description=MoviOne: medidor de velocidade do cliente
+Description=MoviOne: ligação com o MikroTik (medidor)
 After=network-online.target
 Wants=network-online.target
 
