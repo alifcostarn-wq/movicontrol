@@ -1064,9 +1064,17 @@ body.dark-mode #page-tesouraria .ts-tbl tr.hoje td{background:rgba(5,150,105,.15
    com a barra de baixo lá no fim das linhas. O "clip" recorta os cantos como
    o "hidden" sem virar área de rolagem — é o que deixa a barra grudar no topo. */
 #page-fluxo .dre-wrap{overflow:clip}
-/* a tabela anda arrastando com o mouse (sem barras de rolagem); roda e touchpad continuam valendo */
-#page-fluxo #fx-dre-scroll{cursor:grab;scrollbar-width:none;overscroll-behavior-x:contain}
-#page-fluxo #fx-dre-scroll::-webkit-scrollbar{display:none}
+/* a tabela anda arrastando com o mouse; roda, touchpad e dedo continuam valendo. No computador a barra de
+   cima e baixo fica sempre à vista (são mais de 100 linhas numa janela, e sem ela não se via que havia
+   mais). A de lado continua sem barra: o arrasto faz esse papel */
+#page-fluxo #fx-dre-scroll{cursor:grab;overscroll-behavior-x:contain}
+@media (hover:hover) and (pointer:fine){
+  #page-fluxo #fx-dre-scroll::-webkit-scrollbar{width:14px;height:0}
+  #page-fluxo #fx-dre-scroll::-webkit-scrollbar-track{background:var(--surface2);border-left:1px solid var(--border)}
+  #page-fluxo #fx-dre-scroll::-webkit-scrollbar-thumb{background:var(--text3);border-radius:7px;border:3px solid var(--surface2);min-height:44px}
+  #page-fluxo #fx-dre-scroll::-webkit-scrollbar-thumb:hover{background:var(--text2)}
+}
+@supports not selector(::-webkit-scrollbar){ #page-fluxo #fx-dre-scroll{scrollbar-width:thin;scrollbar-color:var(--text3) var(--surface2)} }
 /* tela cheia: o fluxo por cima do menu e do topo (abaixo das janelas do fluxo, 9000, e da ficha, 9100) */
 :root body #page-fluxo[data-fxv2].fx-max{position:fixed;inset:0;z-index:800;margin:0;padding:16px 22px;min-height:0;overflow:auto;background:var(--fx-plano,var(--bg))}
 body.fx-max-on{overflow:hidden}
@@ -10287,10 +10295,14 @@ function fxLigarArraste(base){
   let ini=null, arrastou=false;
   base.addEventListener('pointerdown', e=>{
     if(e.pointerType!=='mouse' || e.button!==0 || e.target.closest('button,a,input,select,textarea')) return;
+    // em cima da barra de rolagem quem manda é ela (o navegador nem avisa quando o botão é solto)
+    const r=base.getBoundingClientRect();
+    if(e.clientX>=r.left+base.clientLeft+base.clientWidth || e.clientY>=r.top+base.clientTop+base.clientHeight) return;
     ini={x:e.clientX, y:e.clientY, sl:base.scrollLeft, st:base.scrollTop, id:e.pointerId}; arrastou=false;
   });
   base.addEventListener('pointermove', e=>{
     if(!ini || e.pointerId!==ini.id) return;
+    if(!(e.buttons&1)){ soltar(e); return; }               // o botão já foi solto fora daqui
     const dx=e.clientX-ini.x, dy=e.clientY-ini.y;
     if(!arrastou){
       if(Math.hypot(dx,dy)<5) return;
