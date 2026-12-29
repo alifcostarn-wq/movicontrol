@@ -32,7 +32,6 @@ import { lerFaturasAbertas } from './_ixc_faturas.js';
 import { sincronizarPagar } from './_ixc_pagar.js';
 import { enviarUm, rodarEnvioPagar, diaFortaleza, OPERACOES_SOZINHAS } from './_ixc_pagar_envio.js';
 import { sincronizarReceber } from './_ixc_receber.js';
-import { rodarTarifa } from './_ixc_pagar_tarifa.js';              // temporário: as 2 cópias da projeção da tarifa no IXC (12/2026)
 import { sincronizarTransferencias } from './_ixc_transferencias.js';
 import { copiarRedeFibra } from './_ixc_fibra.js';
 import { copiarEstoqueDoIxc, resolverComodatosIxc } from './_ixc_estoque.js';
@@ -881,19 +880,13 @@ async function handler(req, res) {
   const acao = String(b.acao || '');
   try {
     // ---- o agendador do banco: sem pessoa, com o token da tabela ----
-    if (acao === 'rodar' || acao === 'os' || acao === 'sondar' || acao === 'receber' || acao === 'pagar.tarifa') {
+    if (acao === 'rodar' || acao === 'os' || acao === 'sondar' || acao === 'receber') {
       let cfg = null;
       try { cfg = await lerConfig(); } catch { cfg = null; }
       if (!cfg || !tokenConfere(req.headers['x-sync-token'], cfg.token)) return res.status(401).json({ erro: 'token do agendador inválido' });
       if (acao === 'os') return res.status(200).json(await rodarOs(cfg, Date.now() + 50e3));
       if (acao === 'sondar') return res.status(200).json(await rodarSondagem(cfg, Date.now() + 50e3));
       if (acao === 'receber') return res.status(200).json(await rodarReceber(cfg, Date.now() + 50e3, { completa: b.completa === true }));
-      // temporário (29/12/2026): apaga do IXC as duas cópias da projeção da tarifa de boleto (9488 e 9124)
-      if (acao === 'pagar.tarifa') {
-        const prazo = Date.now() + 50e3;
-        return res.status(200).json(await rodarTarifa({ passo: String(b.passo || ''), io: ioPagar(prazo), prazo, pegarTrava: () => pegarTravaPagar(Date.now()),
-          soltarTrava: () => sb('ixc_sync_config?id=eq.1', { method: 'PATCH', prefer: 'return=minimal', body: { pagar_rodando_desde: null } }) }));
-      }
       return res.status(200).json(await rodar(cfg));
     }
 
