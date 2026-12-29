@@ -361,7 +361,9 @@ language sql stable security definer set search_path = public as $$
            (t.data >= cfg.inicio_dia or t.created_at >= cfg.inicio) as novo,
            (t.data <= cfg.hoje + cfg.dias) as no_prazo,
            (t.data_efetivacao >= cfg.inicio_dia) as pago_depois,
-           coalesce(um.foi_valor = to_char(t.valor, 'FM999999999990.00') and um.foi_venc = to_char(t.data, 'DD/MM/YYYY'), false) as igual_ao_mandado
+           coalesce(um.foi_valor = to_char(t.valor, 'FM999999999990.00') and um.foi_venc = to_char(t.data, 'DD/MM/YYYY'), false) as igual_ao_mandado,
+           -- título lançado lá à mão cujo valor de agora foi o MoviOne que pôs (conta paga com outro valor)
+           coalesce(env.ixc_criado is distinct from v.ixc_apagar_id and um.foi_valor = to_char(a.valor, 'FM999999999990.00'), false) as valor_nosso
     from t
     cross join cfg
     left join v on v.lancamento_id = t.id
@@ -609,9 +611,9 @@ language sql stable security definer set search_path = public as $$
       and not (b.a_status = 'F' and b.baixa_viva and b.pagamento_mudou)
     union all
     -- estornar: pago no IXC, e aqui o título foi reaberto, apagado ou cancelado, ou o
-    -- pagamento mudou depois da baixa. O MoviOne só desfaz a baixa que ele mesmo mandou,
-    -- pelo botão, um por um (nem no modo ativo vai sozinho). O que não deu certo uma vez
-    -- fica à mão: o servidor não insiste.
+    -- pagamento mudou depois da baixa. O MoviOne só desfaz a baixa que ele mesmo mandou.
+    -- Desde 29/12/2026 vai sozinho no modo ativo, como o resto (pedido do administrador). O
+    -- que não deu certo uma vez fica à mão: o servidor não insiste.
     select b.*, 'estornar',
       case when b.ignorar then 'ignorado'
            when not b.baixa_viva or b.estorno_falhou then 'manual'
@@ -694,7 +696,8 @@ language sql stable security definer set search_path = public as $$
       and not exists (select 1 from soma s where s.titulo = b.id and s.pago_aqui - b.a_pago > 0.01)
     union all
     -- editar: mudou no MoviOne depois de criado no IXC. Só o título que o MoviOne criou (o que a
-    -- equipe lançou lá à mão pode ter outro vencimento de propósito) e ainda sem parte paga (com
+    -- equipe lançou lá à mão pode ter outro vencimento de propósito; nele, só o valor que o
+    -- próprio MoviOne tinha mudado) e ainda sem parte paga (com
     -- parte paga o IXC não deixa mudar: a diferença se acerta na última baixa)
     select b.*, 'editar',
       case when b.ignorar then 'ignorado' when cfg.partes and not b.igual_ao_mandado then 'pronto' else 'manual' end,
@@ -705,13 +708,15 @@ language sql stable security definer set search_path = public as $$
              || '): acerte num dos dois lados'
            when cfg.partes then 'mudou no MoviOne: ' || concat_ws(' e ',
              case when abs(b.valor - b.a_valor) > 0.01 then 'valor de ' || public.ixc_pagar_rs(b.a_valor) || ' para ' || public.ixc_pagar_rs(b.valor) end,
-             case when b.data <> b.a_venc then 'vencimento de ' || to_char(b.a_venc, 'DD/MM/YYYY') || ' para ' || to_char(b.data, 'DD/MM/YYYY') end)
+             case when b.data <> b.a_venc and not b.valor_nosso then 'vencimento de ' || to_char(b.a_venc, 'DD/MM/YYYY') || ' para ' || to_char(b.data, 'DD/MM/YYYY') end)
            else 'valor ou vencimento mudou no MoviOne depois de criado no IXC: ajuste lá' end,
       false
     from b
     cross join cfg
     where b.ixc_apagar_id is not null and not b.fora and b.status = 'A Pagar' and b.a_status = 'A' and not b.a_removido
-      and b.ixc_criado = b.ixc_apagar_id and (abs(b.valor - b.a_valor) > 0.01 or b.data <> b.a_venc)
+      and ((b.ixc_criado = b.ixc_apagar_id and (abs(b.valor - b.a_valor) > 0.01 or b.data <> b.a_venc))
+        -- a baixa com outro valor mudou o valor lá e depois foi estornada: ele volta a ser o da conta
+        or (b.valor_nosso and abs(b.valor - b.a_valor) > 0.01))
     union all
     -- repetida: aviso para a equipe apagar no IXC a que foi digitada à mão
     select b.*, 'repetida', 'manual',

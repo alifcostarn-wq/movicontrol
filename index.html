@@ -29991,7 +29991,7 @@ function ixpRenderContas(d){
    A fila sai do banco (ixc_pagar_envio_painel, em infra/ixc-pagar-envio.sql) e
    quem grava no IXC é o servidor (api/_ixc_pagar_envio.js, ação pagar.enviar):
    no modo teste o administrador manda um título por vez; no ativo vai sozinho,
-   menos o estorno, que é sempre o administrador no botão.
+   desde 29/12/2026 também o estorno do que o MoviOne pagou lá.
    Aqui a equipe resolve o que falta (fornecedor, conta contábil), marca o que
    não deve ir e manda mesmo assim o que é de antes do início do envio. */
 const IXP_OP = { criar:'Criar no IXC', baixar:'Dar a baixa no IXC', estornar:'Estornar a baixa no IXC', cancelar:'Tirar do IXC',
@@ -30043,7 +30043,7 @@ function ixpRenderEnvio(){
   const caixa = modo === 'ativo'
       ? `<b>Modo ativo:</b> o que estiver pronto vai ao IXC sozinho, em até 2 minutos no horário comercial (segunda a sexta das 7h às 19h, sábado das 8h às 12h)${c.desde ? `, para o que foi lançado ou pago desde ${fmtData(String(c.desde).slice(0, 10))}` : ''}.
          ${c.conta_desde ? `A partir de ${fmtData(c.conta_desde)}, todas as contas do IXC saem do MoviOne; o que é de antes não aparece mais nas listas.` : ''}
-         O estorno não vai sozinho: espera o administrador em “Mandar ao IXC”.
+         O pagamento estornado aqui é estornado lá também, se foi o MoviOne que mandou.
          A atendente não precisa mais lançar no IXC o que lança aqui.`
         + (c.partes && c.juros ? '' : `<br><b>Ainda à mão no IXC:</b> ${c.partes ? 'juros e multa. Lance lá; eles aparecem'
             : `pagamento em partes, conta paga com valor diferente do lançado${c.juros ? '' : ', juros e multa'}. Faça aqui e lá; eles aparecem`} em “Para ajustar à mão no IXC” até resolver.`)
@@ -30319,7 +30319,7 @@ async function ixpModo(modo){
   if(!ixpAdmin() || _ixp.ocupado) return;
   const atual = ((_ixp.d && _ixp.d.config) || {}).modo || 'desligado';
   if(modo === atual) return;
-  if(modo === 'ativo' && !confirm('Ligar o modo ATIVO?\n\nO MoviOne passa a criar, dar a baixa (também em partes), mudar valor e vencimento e cancelar no IXC sozinho, em até 2 minutos no horário comercial, o que estiver pronto na aba Envio ao IXC (lançado ou pago a partir de hoje). O estorno não vai sozinho: espera o administrador em “Mandar ao IXC”.\n\nDaí em diante a atendente não deve mais lançar no IXC o que lança no MoviOne, senão o título fica em dobro.')){ ixpRender(); return; }
+  if(modo === 'ativo' && !confirm('Ligar o modo ATIVO?\n\nO MoviOne passa a criar, dar a baixa (também em partes), mudar valor e vencimento e cancelar no IXC sozinho, em até 2 minutos no horário comercial, o que estiver pronto na aba Envio ao IXC (lançado ou pago a partir de hoje). O pagamento que o MoviOne mandou e for estornado aqui é estornado lá também.\n\nDaí em diante a atendente não deve mais lançar no IXC o que lança no MoviOne, senão o título fica em dobro.')){ ixpRender(); return; }
   if(modo === 'teste' && atual !== 'ativo' && !confirm('Ligar o modo TESTE?\n\nO servidor continua lendo o IXC e a aba Envio ao IXC ganha o botão “Mandar ao IXC”, para o administrador mandar um título por vez. Nada vai sozinho.')){ ixpRender(); return; }
   _ixp.ocupado = true;
   let ok = false;
@@ -30330,7 +30330,7 @@ async function ixpModo(modo){
       desligado: 'Leitura do contas a pagar do IXC desligada', previa: 'Leitura do contas a pagar do IXC ligada (prévia, só leitura)',
       teste: 'Envio do contas a pagar ao IXC em modo teste (o administrador manda um por um)', ativo: 'Envio do contas a pagar ao IXC ATIVO (automático)' }[modo]);
     showToast({ desligado: 'Leitura do IXC desligada.', previa: 'Prévia ligada: o servidor só lê o IXC.',
-      teste: 'Modo teste ligado: mande um título por vez na aba Envio ao IXC.', ativo: 'Modo ativo ligado: o que estiver pronto vai ao IXC sozinho, menos o estorno.' }[modo]);
+      teste: 'Modo teste ligado: mande um título por vez na aba Envio ao IXC.', ativo: 'Modo ativo ligado: o que estiver pronto vai ao IXC sozinho.' }[modo]);
   }catch(e){ showToast(e.message, true); }
   finally{ _ixp.ocupado = false; }
   _ixp.env = null;

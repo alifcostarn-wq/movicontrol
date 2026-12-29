@@ -22,8 +22,9 @@
 //             no IXC de verdade em 23/12/2026 com um título de R$ 1,00: mudar valor e
 //             vencimento, três pagamentos, três estornos um por um e excluir)
 //  * estornar desfaz no IXC a baixa que o MoviOne fez (pela linha do pagamento).
-//             Só pelo botão, nunca sozinho. Provado no IXC de verdade em
-//             22/12/2026 com um título de R$ 1,00 (tabela ixc_pagar_testes).
+//             Provado no IXC de verdade em 22/12/2026 com um título de R$ 1,00
+//             (tabela ixc_pagar_testes). Vai sozinho desde 29/12/2026; o que não
+//             der certo uma vez fica à mão, sem insistir.
 //  * cancelar tira do IXC o título que o MoviOne criou, se ninguém pagou.
 // Texto livre (observação, histórico) vai sem acento, por garantia: houve IXC
 // que gravou o UTF-8 como Latin-1. A forma de pagamento vai com o rótulo exato
@@ -34,9 +35,9 @@ import { linhaTituloPagar } from './_ixc_pagar.js';
 import { dataParaGravar, camposDiferentes } from './_ixc_localizacao.js';
 
 export const OPERACOES_QUE_VAO = ['criar', 'baixar', 'estornar', 'cancelar', 'editar'];
-// no modo ativo, o que vai sem ninguém clicar. O estorno mexe em dinheiro já baixado:
-// é sempre o administrador, no botão, um por um.
-export const OPERACOES_SOZINHAS = ['criar', 'baixar', 'cancelar', 'editar'];
+// no modo ativo, o que vai sem ninguém clicar: tudo, também o estorno. Até 29/12/2026 ele
+// esperava o administrador no botão, e o pagamento estornado aqui seguia valendo no IXC.
+export const OPERACOES_SOZINHAS = ['criar', 'baixar', 'estornar', 'cancelar', 'editar'];
 const FOLGA_POR_ITEM_MS = 9e3;          // o que um envio leva no pior caso (3 chamadas ao IXC)
 const FOLGA_COM_ACERTO_MS = 15e3;       // a baixa que antes acerta o valor do título (mais 2 chamadas)
 
@@ -501,7 +502,13 @@ async function cancelarNoIxc(io, it, ctx) {
 
 /* O valor ou o vencimento mudou no MoviOne depois de criado no IXC. Só no título que o
    MoviOne criou (a marca na observação) e que ainda não tem parte paga (o IXC recusa:
-   "Parcela já está paga ou cancelada!"). O que a equipe lançou lá à mão não se mexe. */
+   "Parcela já está paga ou cancelada!"). No que a equipe lançou lá à mão, só se devolve o
+   valor que o próprio MoviOne tinha mudado (a baixa com outro valor, depois estornada). */
+async function ultimoValorNosso(io, ixcId) {
+  const e = await io.sb(`ixc_pagar_envios?ixc_apagar_id=eq.${Number(ixcId)}&operacao=eq.editar&situacao=eq.enviado&order=criado_em.desc,id.desc&limit=1&select=pedido`).catch(() => null);
+  const v = Array.isArray(e) && e[0] && e[0].pedido ? e[0].pedido.valor : null;
+  return v == null ? null : centavos(v);
+}
 async function editarNoIxc(io, it, ctx) {
   const base = { lancamento_id: it.lancamento_id, ixc_apagar_id: it.ixc_apagar_id, modo: ctx.modo, feito_por: ctx.quem };
   const falhou = async (erro, resposta, extra = {}) => { await registrar(io, { ...base, operacao: 'editar', situacao: 'erro', ...(resposta ? { resposta } : {}), erro, ...extra }); return { ok: false, erro }; };
@@ -509,14 +516,15 @@ async function editarNoIxc(io, it, ctx) {
   const antes = await lerTituloIxc(io, it.ixc_apagar_id);
   if (!antes) return falhou('o título não foi achado no IXC');
   const vencIxc = String(antes.data_vencimento || '').slice(0, 10), valor = centavos(it.valor);
-  if (!String(antes.obs || '').includes(marcaMoviOne(it.lancamento_id))) return falhou('o título no IXC não tem a marca do MoviOne: ajuste lá', { parar: true });
+  const daEquipe = !String(antes.obs || '').includes(marcaMoviOne(it.lancamento_id));
+  if (daEquipe && !iguais(await ultimoValorNosso(io, antes.id) ?? -1, antes.valor)) return falhou('o título no IXC não tem a marca do MoviOne: ajuste lá', { parar: true });
   if (codigoStatus(antes.status) !== 'A' || !iguais(antes.valor, it.ixc_valor ?? antes.valor) || (it.ixc_vencimento && it.ixc_vencimento !== vencIxc)) {
     await espelhar(io, antes, ctx.agora);
     return falhou('o título mudou no IXC desde a última leitura: nada foi enviado');
   }
   if (valor < 0.01) return falhou('o valor novo é zero: ajuste no IXC', { parar: true });
-  const pedido = { valor: valorPonto(valor), data_vencimento: dataBr(it.data) };
-  const m = await mudarTitulo(io, antes, { valor, vencimento: it.data }, ctx);
+  const pedido = { valor: valorPonto(valor), data_vencimento: dataBr(daEquipe ? vencIxc : it.data) };
+  const m = await mudarTitulo(io, antes, { valor, vencimento: daEquipe ? null : it.data }, ctx);
   if (!m.ok) return falhou(m.erro, m.resposta, { pedido });
   await registrar(io, { ...base, operacao: 'editar', situacao: 'enviado', pedido, resposta: m.resposta });
   return { ok: true, operacao: 'editar', ixc: Number(it.ixc_apagar_id) };
@@ -543,7 +551,7 @@ export async function enviarUm(io, { lancamento_id, operacao }, ctx) {
   return enviarItem(io, it, { ...ctx, clique: true });
 }
 
-// modo ativo: o que estiver pronto vai sozinho (menos o estorno), até o lote e o tempo da rodada
+// modo ativo: o que estiver pronto vai sozinho, até o lote e o tempo da rodada
 export async function rodarEnvioPagar(io, { modo, partes = false, lote = 10, ate, agora = new Date(), quem = 'automático' }) {
   const ini = Date.now();
   const itens = await io.sbRpc('ixc_pagar_envio_itens?grupo=eq.pronto', {});

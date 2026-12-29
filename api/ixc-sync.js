@@ -394,9 +394,8 @@ const semDadosDoCliente = m => String(m || '').replace(/"details":"(?:[^"\\]|\\.
    (a cada 15 min, se sobrar tempo) e pelo botão da tela Contas a Pagar › IXC.
    Etapa 2 (api/_ixc_pagar_envio.js): no modo 'teste' o administrador manda ao
    IXC um título por vez (ação pagar.enviar); no 'ativo', depois de cada
-   leitura vai sozinho o que estiver pronto (menos o estorno, que é sempre pelo
-   botão). Trava própria: botão, leitura e
-   envio não se atropelam. */
+   leitura vai sozinho o que estiver pronto (desde 29/12/2026, também o estorno).
+   Trava própria: botão, leitura e envio não se atropelam. */
 const PAGAR_CADA_MS = 15 * 60e3;
 const PAGAR_TRAVA_MS = 2 * 60e3;
 const PAGAR_MODOS_LEITURA = ['previa', 'teste', 'ativo'];
