@@ -38,7 +38,6 @@ export function historicoDe(faturas, { hoje, feriados = [] }) {
 }
 
 const emDia = l => (l.length ? l.filter(d => d <= 0).length / l.length : 0), meio = l => { const s = [...l].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2); };
-const media = l => (l.length ? l.reduce((a, b) => a + b, 0) / l.length : 0);
 /* A conta que confere a IA: as últimas seis em dia, quase todas as outras também,
    e nada vencido hoje. */
 export const podePular = h => h.dias.length >= 6 && !h.vencida && h.dias.slice(-6).every(d => d <= 0) && emDia(h.dias) >= 0.8;
@@ -57,11 +56,11 @@ export function jeitoDe(h) {
   const d = h.dias, u = d.slice(-3), a = d.slice(0, -3);
   if (d.length < 4) return 'novo';
   if (h.vencida > 15) return 'devendo';
-  if (a.length >= 3 && media(u) - media(a) >= 4 && media(u) >= 3) return 'piorou';
-  if (a.length >= 3 && media(a) - media(u) >= 4 && u.every(x => x <= 1)) return 'melhorou';
+  if (a.length >= 3 && meio(u) - meio(a) >= 4 && meio(u) >= 3) return 'piorou';
+  if (a.length >= 3 && emDia(a) < 0.5 && u.every(x => x <= 0)) return 'melhorou';
   if (emDia(d) >= 0.8) return meio(d) <= -2 ? 'adianta' : 'no_dia';
   if (emDia(d) >= 0.5) return 'esquece';
-  return meio(d.slice(-6)) <= 10 ? 'atrasa_pouco' : 'atrasa_muito';
+  return meio(d.slice(-6)) <= 10 && Math.max(...d.slice(-6)) <= 25 ? 'atrasa_pouco' : 'atrasa_muito';
 }
 const FRASE = { novo: 'Ainda tem pouco histórico. Vale lembrar antes até conhecer o jeito de pagar.', devendo: 'Está com fatura vencida há mais tempo. Vale um contato da equipe.', piorou: 'Vinha pagando melhor e passou a atrasar mais nas últimas faturas.',
   melhorou: 'Atrasava antes e vem pagando em dia nas últimas faturas.', adianta: 'Costuma pagar antes do vencimento, sem precisar de lembrete.', no_dia: 'Costuma pagar no dia ou bem perto, de forma constante.',
@@ -76,7 +75,13 @@ export function leituraServe(t, h) {
   const bom = /sempre (?:paga |pagou )?(?:em dia|no dia|antes|adiant)|(?:pontual|adiantad[oa]|nunca atras|sem atras|n[ãa]o atras)/i.test(s), mau = /(?<!n[ãa]o |nunca |sem |sem nenhum |raramente |deixou de )atras(?!ava|ou antes)|depois do vencimento|esquec|demor/i.test(s);
   if (bom && emDia(ult) < 0.6) return false;
   if (mau && !bom && ult.length >= 4 && emDia(h.dias) === 1) return false;
-  return true;
+  // as últimas mandam: não dizer que atrasa quem acertou o passo, nem que melhorou quem piorou
+  const agora = h.dias.slice(-3), bemAgora = h.dias.length >= 4 && h.dias.slice(-4).every(x => x <= 0), malAgora = agora.filter(x => x > 0).length >= 2, deTempos = /[àa]s vezes|de vez em quando|algum|um atraso|uma vez|nem sempre/i.test(s), virou = /melhor|atrasava|j[áa] atras|voltou a pagar|agora paga|deixou de|parou de/i.test(s);
+  if (bemAgora && (mau || /tarde|tardio/i.test(s)) && !bom && !virou && !deTempos) return false;
+  if (h.dias.slice(-4).filter(x => x > 0).length < 2 && /(?:recent|[úu]ltim|come[çc]ou a|passou a)[^.]*(?:atras|depois|tard)/i.test(s) && !virou) return false;
+  if (malAgora && /melhor(?!ar|a a|ia a)|agora paga em dia/i.test(s)) return false;
+  if (agora.every(x => x <= 0) && /pior/i.test(s)) return false;
+  return !/pr[ée].{0,2}vencimento|recorrente|refor[çc]ar comunica/i.test(s);
 }
 
 export function pedido(linhas) {
@@ -87,7 +92,14 @@ Cada linha tem um número e, entre colchetes, quando a pessoa pagou cada fatura,
 
 "lembrete": false para quem paga sozinho, antes ou no dia, de forma constante. Para essa pessoa o lembrete a mais só incomoda.
 "lembrete": true para quem esquece, atrasa, mudou de jeito nas últimas faturas, tem pouco histórico ou tem fatura vencida. Na dúvida, true.
-"leitura": uma frase para a equipe de cobrança, de 40 a 120 letras, com o padrão que você viu nesses pagamentos e, se ajudar, o que fazer. Português do Brasil, simples. NÃO escreva números, nem por extenso. NÃO julgue a pessoa e NÃO fale em bloqueio, negativação ou desconto. Varie as frases.
+"leitura": uma ou duas frases curtas para a equipe de cobrança, de 40 a 120 letras no total. Olhe primeiro as TRÊS ÚLTIMAS faturas da linha: elas mostram como a pessoa está agora. Depois diga o padrão e, se ajudar, o que fazer. Fale simples, como quem conta para um colega: nada de palavra de relatório ("recorrente", "consistente", "adicional", "reforçar comunicação"). NÃO escreva números, nem por extenso. NÃO julgue a pessoa e NÃO fale em bloqueio, negativação ou desconto. Varie as frases.
+
+EXEMPLOS DO JEITO DE ESCREVER (não copie, só siga o jeito):
+- Paga sempre antes ou no dia. Não precisa de mais aviso.
+- Vinha pagando em dia e começou a atrasar nas últimas. Vale ficar de olho.
+- Atrasava, mas acertou o passo: as últimas foram todas em dia.
+- Paga sempre uns dias depois, perto da mesma data. Vale oferecer outro vencimento.
+- Cada mês paga de um jeito. O lembrete ajuda.
 
 Responda SOMENTE com JSON válido, um item para cada linha: {"r":[{"n":1,"lembrete":false,"leitura":"..."}]}` },
     { role: 'user', content: linhas.map((h, i) => `${i + 1} [${h.dias.join(',')}]${h.vencida ? ` vencida ${Math.min(h.vencida, 99)}` : ''}`).join('\n') },
@@ -106,7 +118,7 @@ export function lerResposta(bruto) {
    (null = não respondeu); `pular`: o que vale, depois da conta. */
 export async function analisar(clientes, { chave, pedir = groqChat } = {}) {
   if (!clientes.length) return [];
-  const r = await pedir({ messages: pedido(clientes.map(c => c.h)), chave, origem: 'cobranca', temperature: 0.4, raciocinio: 'low', maxTokens: Math.min(2600, 300 + clientes.length * 75), prazoMs: 40000, esperaMs: 12000 });
+  const r = await pedir({ messages: pedido(clientes.map(c => c.h)), chave, origem: 'cobranca', temperature: 0.4, raciocinio: 'medium', maxTokens: Math.min(2600, 300 + clientes.length * 75), prazoMs: 40000, esperaMs: 12000 });
   const respostas = new Map(); for (const x of lerResposta(r && r.texto)) if (x.n >= 1 && x.n <= clientes.length && !respostas.has(x.n)) respostas.set(x.n, x);
   if (!respostas.size) throw new Error('a IA não devolveu a análise no formato certo');
   return clientes.map(({ id, h }, i) => {

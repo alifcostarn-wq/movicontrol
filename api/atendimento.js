@@ -8054,11 +8054,11 @@ async function atualizarPerfisDeCobranca(e, { forcar = false } = {}) {
 /* A IA olha como paga cada cliente com fatura vencendo nos próximos dias. Um lote
    por chamada (o banco chama de manhã cedo, até acabar); cada cliente é visto uma
    vez por mês, uma semana antes de vencer. Só grava a análise: não manda nada. */
-async function analisarClientes(e, { dias = 9 } = {}) {
+async function analisarClientes(e, { dias = 9, desde = null } = {}) {
   if (!(await pegarTrava(e, 'cobranca_analise', 100, false))) return { ok: true, pulado: 'outra rodada está fazendo' };
   const { feriados } = await configDaCobranca(e), hoje = agoraDaCobranca().iso, ate = new Date(Date.parse(hoje + 'T12:00:00Z') + dias * 864e5).toISOString().slice(0, 10);
   const [base, contratos, feitas] = await Promise.all([sb(e, 'rpc/cobranca_base', { method: 'POST', body: {} }), sb(e, 'clientes_contratos?status_contrato=eq.A&select=ixc_cliente_id&limit=1000'),
-    sb(e, `atend_cobranca_analises?analisado_em=gte.${new Date(Date.now() - REFAZ_DIAS * 864e5).toISOString()}&select=cliente_ixc_id&limit=1000`)]);
+    sb(e, `atend_cobranca_analises?analisado_em=gte.${new Date(Math.max(Date.now() - REFAZ_DIAS * 864e5, Date.parse(desde) || 0)).toISOString()}&select=cliente_ixc_id&limit=1000`)]);
   if (!base || !Array.isArray(base.titulos) || !base.titulos.length) throw new Error('a base da cobrança veio vazia');
   const porCliente = faturasPorCliente(base.titulos, hoje), novas = new Set((feitas || []).map(x => String(x.cliente_ixc_id)));
   const fila = [...new Set((contratos || []).map(c => String(c.ixc_cliente_id)))].filter(id => !novas.has(id))
@@ -10263,7 +10263,7 @@ async function handler(req, res) {
        infra/cobranca-analista.sql). Não envia nada. */
     if (acao === 'cobranca.analisar') {
       if (!(await tokenDoMonitorConfere(e, req))) return res.status(401).json({ ok: false });
-      return res.status(200).json(await analisarClientes(e, { dias: Math.min(Math.max(Number(body.dias) || 9, 1), 31) }));
+      return res.status(200).json(await analisarClientes(e, { dias: Math.min(Math.max(Number(body.dias) || 9, 1), 31), desde: body.desde || null }));
     }
 
     /* A rodada da cobrança, chamada pelo banco a cada 2 minutos dentro do horário de
