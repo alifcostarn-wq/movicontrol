@@ -13,54 +13,78 @@
 import { groqChat } from './_groq.js';
 import { FAIXAS } from './_score.js';
 
-export const CAMPOS = ['primeiro_nome', 'valor', 'vencimento', 'dias'];
+export const CAMPOS = ['primeiro_nome', 'valor', 'vencimento', 'atraso', 'dias'];
 export const ASSINATURA = '— MoviOn Internet';
 const JA_PAGOU = 'Se já pagou, desconsidere.';
 
 // o que muda de um modo para o outro, em palavras para a IA
 const JEITO = {
-  1: 'Cliente que PAGA EM DIA. Quase nunca atrasa; quando atrasa, foi esquecimento. Tom leve, de quem confia e agradece. Nunca soe como cobrança. Mensagens bem curtas. Pode usar um emoji simpático por mensagem.',
-  2: 'Cliente que ÀS VEZES ESQUECE. Paga, mas passa alguns dias da data. Tom amigável e prático: lembrar e facilitar. Pode usar um emoji por mensagem.',
-  3: 'Cliente que COSTUMA ATRASAR cerca de uma semana quase todo mês. Tom direto e educado, sem rodeio: diz a situação, mostra que o Pix resolve em um minuto e que pagar logo evita ficar sem internet. Sem emoji.',
-  4: 'Cliente de RISCO ALTO: atrasa muito e às vezes passa de um mês. Tom firme, sério e respeitoso. Frases curtas. Nas mensagens depois do vencimento, convide a responder para combinar uma saída antes de acumular. Sem emoji.',
+  1: { quem: 'PAGA EM DIA. Quase nunca atrasa; quando atrasa, foi esquecimento.', tom: 'leve, de quem confia e agradece. Não pode soar como cobrança, nem depois do vencimento. Mensagens bem curtas. Pode usar um emoji simpático em algumas.',
+    ex: ['Oi, {primeiro_nome}! Tudo bem? Sua fatura de {valor} vence em {vencimento}. Já deixei tudo pronto aqui embaixo para facilitar 😊', '{primeiro_nome}, a fatura de {valor} passou do dia {vencimento} e ainda está aberta. Deve ter escapado na correria, né?'] },
+  2: { quem: 'ÀS VEZES ESQUECE. Paga, mas deixa passar alguns dias.', tom: 'amigável e prático: lembrar e facilitar. Pode usar um emoji em algumas.',
+    ex: ['{primeiro_nome}, passando para lembrar da sua fatura de {valor}, que vence em {vencimento}. Se quiser já resolver agora, leva um minutinho.', 'Oi, {primeiro_nome}! A fatura de {valor} está com {atraso} de atraso. Conseguiu ver o Pix que mandei?'] },
+  3: { quem: 'COSTUMA ATRASAR cerca de uma semana quase todo mês.', tom: 'direto e educado, sem rodeio e sem bronca. Sem emoji.',
+    ex: ['{primeiro_nome}, sua fatura de {valor} vence em {vencimento}. Pagando até lá você não precisa se preocupar com mais nada este mês.', '{primeiro_nome}, a fatura de {valor} continua aberta, com {atraso} de atraso. Dá para resolver hoje pelo Pix?'] },
+  4: { quem: 'RISCO ALTO: atrasa muito e às vezes passa de um mês.', tom: 'firme, sério e respeitoso. Frases curtas. Depois do vencimento, chame para responder e combinar uma saída. Sem emoji.',
+    ex: ['{primeiro_nome}, sua fatura de {valor} vence em {vencimento}. Estou mandando com antecedência para você se organizar.', '{primeiro_nome}, a fatura de {valor} está com {atraso} de atraso. Consegue acertar hoje? Se não der, me responde aqui para a gente ver o que dá para fazer.'] },
 };
 const PASSO = d => (d < 0 ? `${-d} dia(s) ANTES do vencimento` : d === 0 ? 'NO DIA do vencimento' : `${d} dia(s) DEPOIS do vencimento, sem pagar`);
+// cada aviso tem o seu assunto: sem isso todos saem iguais
+function ideia(d) {
+  if (d <= -5) return 'avisar cedo, com calma, para a pessoa se organizar';
+  if (d < -1) return 'lembrar que a data está chegando e deixar fácil';
+  if (d === -1) return 'dizer que é amanhã';
+  if (d === 0) return 'dizer que é hoje e que é rápido';
+  if (d <= 2) return 'a data passou; supor que foi esquecimento';
+  if (d <= 4) return 'perguntar se aconteceu alguma coisa';
+  if (d <= 6) return 'mostrar que dá para resolver em um minuto pelo Pix';
+  if (d <= 8) return 'avisar que, sem pagamento, a internet pode ser bloqueada';
+  if (d <= 11) return 'convidar para conversar e combinar';
+  if (d <= 14) return 'pedir para a pessoa dizer em que dia consegue pagar';
+  if (d <= 20) return 'mostrar que é melhor resolver antes de juntar com a próxima fatura';
+  if (d <= 28) return 'perguntar se a pessoa quer continuar com a internet e como a gente pode ajudar';
+  return 'já faz bastante tempo; chamar para resolver de vez nesta conversa';
+}
 
 export function pedidoParaIa({ faixa, passos, previsao = null, bloqueiaEm = null, evitar = [] }) {
-  const f = ((previsao && previsao.faixas) || []).find(x => x.faixa === faixa), depois = passos.filter(p => p.dias > 0);
-  const bloqueio = Number(bloqueiaEm) > 0
-    ? `A internet costuma ser bloqueada com ${bloqueiaEm} dias de atraso. Só fale em bloqueio nas mensagens a partir de ${Math.max(1, bloqueiaEm - 3)} dias depois do vencimento, sem dizer em quantos dias.`
-    : 'Só fale em bloqueio da internet nas mensagens a partir de 5 dias depois do vencimento, sempre como possibilidade ("pode ser bloqueada"), sem dizer data.';
+  const f = ((previsao && previsao.faixas) || []).find(x => x.faixa === faixa), depois = passos.filter(p => p.dias > 0), j = JEITO[faixa];
+  const desde = Number(bloqueiaEm) > 0 ? Math.max(1, bloqueiaEm - 3) : 5;
   return [
-    { role: 'system', content: `Você escreve mensagens de WhatsApp para os clientes da MoviOn, um provedor de internet do interior do Rio Grande do Norte. Escreve em português do Brasil simples, como uma pessoa da empresa falaria: frases curtas, sem palavra difícil, sem parecer robô.
+    { role: 'system', content: `Você escreve mensagens de WhatsApp para os clientes da MoviOn, um provedor de internet do interior do Rio Grande do Norte. Escreva como uma pessoa da empresa que atende bem: português do Brasil simples e natural, frases curtas. Leia em voz alta: se parecer robô ou carta de cobrança, escreva de novo.
 
-REGRAS (todas valem para toda mensagem)
-1. De uma a três frases, entre 80 e 300 caracteres.
-2. Use os campos exatamente assim, com chaves: {primeiro_nome}, {valor}, {vencimento}, {dias}. {valor} já vem com "R$". {vencimento} é a data. {dias} é só o número de dias de atraso.
-3. Toda mensagem tem {primeiro_nome} e {valor}. Antes do vencimento e no dia, use também {vencimento}. Depois do vencimento, use {dias} ou {vencimento}.
-4. NÃO escreva nenhum número, data, valor, telefone ou link por conta própria.
-5. NÃO prometa desconto, parcelamento, prazo, perdão nem desbloqueio. Pode convidar a responder para conversar.
-6. NÃO ameace e NÃO fale em negativação, SPC, Serasa, protesto, justiça, advogado, juros, multa nem cancelamento.
-7. ${bloqueio}
-8. Logo depois de cada mensagem o sistema envia sozinho o QR Code e o código do Pix. Pode dizer que o Pix vem em seguida. Não peça para o cliente pedir o código.
-9. NÃO assine e NÃO escreva "se já pagou, desconsidere": o sistema acrescenta.
-10. Evite: "prezado", "identificamos", "regularize", "débito", "inadimplência", "pendência financeira", "gentilmente", "informamos".
-11. Cada mensagem é diferente das outras: comece de outro jeito, use outra ideia. Elas chegam uma depois da outra para a mesma pessoa.
+REGRAS (valem para toda mensagem)
+1. De uma a três frases curtas, entre 80 e 260 caracteres.
+2. Campos, escritos exatamente assim, com chaves: {primeiro_nome}, {valor} (já vem com "R$"), {vencimento} (a data, como 05/01/2027) e {atraso} (já vem escrito "1 dia" ou "7 dias"; é o atraso DA FATURA).
+3. Toda mensagem tem {primeiro_nome} e {valor}. Antes do vencimento e no dia, use também {vencimento}. Depois do vencimento, use {atraso} ou {vencimento}.
+4. NÃO escreva nenhum número, nem por extenso, nem data, telefone ou link.
+5. NÃO prometa desconto, parcelamento, prazo, nem que a internet volta na hora. Pode convidar a responder.
+6. NÃO ameace e NÃO fale em negativação, SPC, Serasa, protesto, justiça, juros, multa, cancelamento, nem em "piorar" ou "complicar".
+7. Só fale em bloqueio nas mensagens a partir de ${desde} dias depois do vencimento, e como possibilidade: "pode ser bloqueada".
+8. NÃO use "bom dia", "boa tarde" nem "boa noite", nem "ontem": a mensagem pode sair em outra hora ou no dia seguinte. "Amanhã" só na mensagem de 1 dia antes.
+9. O QR Code e o código do Pix chegam sozinhos logo depois. Fale do Pix em no máximo metade das mensagens, cada vez de um jeito.
+10. NÃO assine e NÃO escreva "se já pagou, desconsidere": o sistema põe.
+11. NÃO use: prezado, identificamos, regularizar, débito, pendência, inadimplência, gentilmente, informamos, efetuar, quitar, alinhar, entre em contato.
+12. As mensagens chegam uma depois da outra para a mesma pessoa: comece cada uma de um jeito diferente e siga a ideia de cada momento.
 
 Responda SOMENTE com JSON válido, sem comentário.` },
-    { role: 'user', content: `PERFIL: ${JEITO[faixa]}${f && f.d3 != null ? `\nNo histórico, de cada 100 faturas deste perfil, ${f.d3} passaram de 3 dias de atraso e ${f.d7} passaram de 7.` : ''}
+    { role: 'user', content: `PARA QUEM: cliente que ${j.quem}${f && f.d3 != null ? ` (de cada 100 faturas, ${f.d3} passam de 3 dias de atraso.)` : ''}
+TOM: ${j.tom}
+EXEMPLOS DO JEITO DE ESCREVER (não copie, só siga o jeito):
+${j.ex.map(t => '- ' + t).join('\n')}
 
 Escreva uma mensagem para cada momento:
-${passos.map(p => `- "dias": ${p.dias} → ${PASSO(p.dias)}${p.boleto ? ' (vai junto o boleto em PDF)' : ''}`).join('\n')}
+${passos.map(p => `- "dias": ${p.dias} → ${PASSO(p.dias)}. Ideia: ${ideia(p.dias)}.${p.boleto ? ' (o boleto em PDF vai junto)' : ''}`).join('\n')}
 ${depois.length ? `
-E, para quem JÁ ESTÁ COM A INTERNET BLOQUEADA por falta de pagamento, escreva outra para cada um destes momentos. Nela diga que a internet está bloqueada (use a palavra "bloqueada") e que pagar é o caminho para voltar; nunca diga "para evitar o bloqueio":
+E, para quem JÁ ESTÁ COM A INTERNET BLOQUEADA por causa desta fatura, escreva outra para cada momento abaixo. Diga que a internet está bloqueada (use a palavra "bloqueada") por causa da fatura, e que é só pagar e mandar o comprovante aqui. Não diga há quanto tempo está bloqueada (não sabemos), nem "para evitar o bloqueio", nem que volta na hora:
 ${depois.map(p => `- "dias": ${p.dias} → ${PASSO(p.dias)}`).join('\n')}
-` : ''}${evitar.length ? `\nJá existem estes textos. Escreva outros, com ideias diferentes:\n${evitar.slice(0, 14).map(t => '- ' + t).join('\n')}\n` : ''}
+` : ''}${evitar.length ? `\nJá existem estes textos. Escreva outros, com ideias e começos diferentes:\n${evitar.slice(0, 14).map(t => '- ' + t.replace(/ (Se já pagou, desconsidere\. )?— MoviOn Internet$/, '')).join('\n')}\n` : ''}
 Formato: {"mensagens":[{"dias":${passos[0].dias},"texto":"..."}],"bloqueado":[{"dias":${depois.length ? depois[0].dias : 0},"texto":"..."}]}` },
   ];
 }
 
-const PROIBIDAS = /\b(spc|serasa|negativa\w*|protest\w*|judicia\w*|justi[çc]a|advogad\w*|processo|cart[óo]rio|pol[íi]cia|calote\w*|devedor\w*|inadimpl\w*|juros|multa|cancela\w*|desconto\w*|gr[áa]tis|parcel\w*|promo[çc]\w*|garant\w*)\b/i;
+const PROIBIDAS = /\b(spc|serasa|negativa\w*|protest\w*|judicia\w*|justi[çc]a|advogad\w*|processo|cart[óo]rio|pol[íi]cia|calote\w*|devedor\w*|inadimpl\w*|juros|multa|cancela\w*|desconto\w*|gr[áa]tis|parcel\w*|promo[çc]\w*|garant\w*|pior\w*|complic\w*)\b/i;
+const DE_ROBO = /\b(prezad\w*|identificamos|regulariz\w*|d[ée]bitos?|pend[êe]nci\w*|gentil\w*|informamos|efetu\w*|quitar|quita[çc]\w*|alinhar\w*|entre em contato)\b/i;
+const POR_EXTENSO = /\b(um|uma|dois|duas|tr[êe]s|quatro|cinco|seis|sete|oito|nove|dez|quinze|vinte|trinta)\s+(dias?|semanas?|m[êe]s|meses|horas?|reais)\b/i;
 /* O texto pode ir para um cliente? Devolve a lista do que está errado (vazia = pode). */
 export function conferirTexto(texto, { dias, situacao = 'normal' }) {
   const t = String(texto || '').trim(), erros = [], tem = c => t.includes(`{${c}}`), semCampos = t.replace(/\{[^{}]*\}/g, '');
@@ -68,11 +92,16 @@ export function conferirTexto(texto, { dias, situacao = 'normal' }) {
   const estranhos = (t.match(/\{[^{}]*\}/g) || []).filter(c => !CAMPOS.includes(c.slice(1, -1))); if (estranhos.length) erros.push('campo que não existe: ' + estranhos[0]);
   if (/[{}]/.test(semCampos)) erros.push('chave solta');
   if (!tem('primeiro_nome')) erros.push('sem o nome'); if (!tem('valor')) erros.push('sem o valor');
-  if (dias <= 0 && !tem('vencimento')) erros.push('sem o vencimento'); if (dias > 0 && !tem('dias') && !tem('vencimento')) erros.push('sem os dias nem o vencimento');
-  if (dias <= 0 && tem('dias')) erros.push('dias de atraso antes de vencer');
+  if (dias <= 0 && !tem('vencimento')) erros.push('sem o vencimento'); if (dias > 0 && !tem('dias') && !tem('atraso') && !tem('vencimento')) erros.push('sem o atraso nem o vencimento');
+  if (dias <= 0 && (tem('dias') || tem('atraso'))) erros.push('dias de atraso antes de vencer');
   if (/\d/.test(semCampos.replace(/[\u20e3\ufe0f]/g, ''))) erros.push('número escrito à mão');
   if (/https?:|www\.|\.com\b|@/i.test(t)) erros.push('link ou e-mail');
   const p = t.match(PROIBIDAS); if (p) erros.push('palavra que não pode: ' + p[0].toLowerCase());
+  const r = t.match(DE_ROBO); if (r) erros.push('palavra de robô: ' + r[0].toLowerCase());
+  if (POR_EXTENSO.test(semCampos)) erros.push('número por extenso');
+  if (/\b(bom dia|boa tarde|boa noite|ontem)\b/i.test(t)) erros.push('hora do dia ou "ontem"');
+  if (dias !== -1 && /amanh[ãa]/i.test(t)) erros.push('diz "amanhã" fora do dia');
+  if (/bloquead\w*\s+(h[áa]|faz|desde)\s/i.test(t)) erros.push('diz há quanto tempo está bloqueada');
   if (dias < 0 && /venceu|atras|em aberto h[áa]|vencida/i.test(semCampos)) erros.push('fala em atraso antes de vencer');
   if (dias < 0 && /\bhoje\b/i.test(semCampos)) erros.push('diz "hoje" antes do dia');
   if (dias === 0 && !/\bhoje\b/i.test(semCampos)) erros.push('não diz que vence hoje');
@@ -97,7 +126,7 @@ export function lerResposta(bruto) {
 export async function escreverTextos({ faixa, passos, previsao, bloqueiaEm, evitar = [], chave, pedir = groqChat }) {
   if (!FAIXAS.some(f => f.faixa === faixa)) throw new Error('modo que não existe');
   const lista = [...passos].sort((a, b) => a.dias - b.dias), certos = [], recusados = [];
-  const r = await pedir({ messages: pedidoParaIa({ faixa, passos: lista, previsao, bloqueiaEm, evitar }), chave, maxTokens: 2600, temperature: 0.8, raciocinio: 'low', prazoMs: 45000, origem: 'cobranca' });
+  const r = await pedir({ messages: pedidoParaIa({ faixa, passos: lista, previsao, bloqueiaEm, evitar }), chave, maxTokens: 2600, temperature: 0.8, raciocinio: 'medium', prazoMs: 50000, origem: 'cobranca' });
   const d = lerResposta(r && r.texto);
   if (!d) throw new Error('a IA não devolveu os textos no formato certo. Tente de novo.');
   const vistos = new Set(evitar.map(t => t.toLowerCase()));

@@ -96,6 +96,7 @@ export function textoDaEtapa(tpl, nome, fat, dias) {
     .replace(/{valor}/g, 'R$ ' + Number(fat.valor || 0).toFixed(2).replace('.', ','))
     .replace(/{vencimento}/g, venc)
     .replace(/{dias}/g, String(Math.abs(dias)))
+    .replace(/{atraso}/g, `${Math.abs(dias)} dia${Math.abs(dias) === 1 ? '' : 's'}`)      // "1 dia", "7 dias"
     .replace(/{contrato}/g, fat.rotulo || '');
 }
 /* "nº 2151 (30MB)" — o que a mensagem diz quando o cliente tem mais de um. */
