@@ -19242,7 +19242,7 @@ async function confirmarDevolucaoComodato(){
     const { error } = await sbClient.rpc('devolver_comodato', { p_comodato_id:id, p_sub_destino_id:sub, p_motivo:motivo });
     if(error) throw error;
   }catch(e){ showToast('Erro: '+(e.message||e), true); return; }
-  const it = _comodatosCliente.find(x=>x.id==id), naTela = it && it.ixc_mov_id && it.ixc_patrimonio_id && _cmx.modo==='ativo' && !_cmx.patrimonio;
+  const it = _comodatosCliente.find(x=>x.id==id), naTela = it && it.ixc_mov_id && it.ixc_contrato_id && _cmx.modo==='ativo';   // só os antigos, que vieram do IXC com patrimônio
   fecharModal('modal-com-devolver');
   if(typeof carregarCampo==='function'){ try{ await carregarCampo(); }catch(e){} }
   await renderCliComodato(window._cliAtual);
@@ -23610,7 +23610,7 @@ async function eqcResolver(id, bt, dispensar){
 
 // ---------- COMODATO NO IXC ----------
 // O que o técnico lança na OS vai sozinho para o comodato do contrato no IXC. Aqui aparece só o que
-// precisa de alguém: o IXC recusou, falta dizer o contrato ou o produto, ou a devolução é pela tela do IXC.
+// precisa de alguém: o IXC recusou, falta escolher o contrato, ou é um comodato antigo, com patrimônio, que só volta pela tela do IXC.
 let _cmx = { itens:[] };
 async function cmxCarregar(){
   if(['admin','operador'].includes((window._usuario||{}).perfil)){
@@ -23634,7 +23634,7 @@ function cmxRender(){
     const op = (l, rot, vazio) => `<label>${rot}<select class="cp-form-select" id="cmx-s-${i.id}"><option value="">${vazio}</option>${l.join('')}</select></label>`;
     const escolha = tela || dev ? '' : i.falta_produto ? op((_cmx.produtos||[]).map(p=>`<option value="${escHtml(p.id)}">${escHtml(p.nome)}</option>`), 'Qual produto é no IXC', '— Escolher —')
       : i.contratos ? op(i.contratos.map(c=>`<option value="${escHtml(c.id)}">${escHtml(c.id)}${c.plano?' · '+escHtml(c.plano):''}</option>`), 'Contrato que recebe', '— Escolher —') : '';
-    const motivo = tela ? `Este aparelho tem patrimônio. Devolva no IXC: contrato ${i.contrato?escHtml(i.contrato):'do cliente'}, aba Comodato. Depois ele sai daqui sozinho.` : `<b>${dev?'A devolução não entrou:':'Motivo:'}</b> ${escHtml(i.erro||'sem resposta do IXC')}`;
+    const motivo = tela ? `Comodato antigo, com patrimônio no IXC. Devolva lá: contrato ${i.contrato?escHtml(i.contrato):'do cliente'}, aba Comodato. Depois ele sai daqui sozinho.` : `<b>${dev?'A devolução não entrou:':'Motivo:'}</b> ${escHtml(i.erro||'sem resposta do IXC')}`;
     return `<div class="eqc-item"><div class="eqc-topo"><div><b>${EQC_IC[eqcTipo(i.item, it && it.categoria)]} ${escHtml(i.item||'Item')}</b><small>${i.qtd!=null?escHtml(i.qtd)+escHtml(un):''}${i.codigo?' · '+escHtml(i.codigo):''}${i.contrato?' · contrato '+escHtml(i.contrato):''}</small></div>
       <div class="q"><small>${i.os_numero||i.os_id?'OS #'+String(i.os_numero||i.os_id).padStart(4,'0')+(i.os_ixc?' · IXC '+escHtml(i.os_ixc):''):'Lançado no cadastro'}${i.cliente?' · '+escHtml(i.cliente):''}</small><small>${new Date(i.criado_em).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</small></div></div>
       <div class="cmx-motivo">${motivo}</div>
@@ -23644,7 +23644,7 @@ function cmxRender(){
   const tela = _cmx.itens.filter(cmxNaTela), rec = _cmx.itens.filter(i=>!cmxNaTela(i));
   corpo.innerHTML = !_cmx.itens.length ? '<div class="cp-info-box info">Tudo certo com o IXC. Nada esperando.</div>'
     : (rec.length ? `<div class="form-section">Não entraram no IXC (${rec.length})</div>${rec.map(cartao).join('')}` : '')
-    + (rec.some(i=>i.falta_produto) ? '<div class="cmx-dica">O produto não está na lista? Cadastre no IXC: ele aparece aqui em até 30 minutos.</div>' : '')
+    + (rec.some(i=>i.falta_produto) ? '<div class="cmx-dica">O produto não está na lista? Cadastre no IXC com o tipo Consumo: ele aparece aqui em até 30 minutos.</div>' : '')
     + (rec.length ? '<div class="cmx-dica">Lançou à mão no IXC? Toque em <b>Tentar de novo</b>: ele é achado e ligado aqui, sem repetir.</div>' : '')
     + (tela.length ? `<div class="form-section">Devolver no IXC (${tela.length})</div>${tela.map(cartao).join('')}` : '');
 }

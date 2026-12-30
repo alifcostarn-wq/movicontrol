@@ -29,7 +29,7 @@ import { previaOsDoIxc, importarOsDoIxc, linhaFuncionarioDoIxc, processarAcoesIx
 import { processarLocalizacoesIxc } from './_ixc_localizacao.js';
 import { sondarIxc } from './_ixc_sondagem.js';
 import { processarComodatos, rotaComodatoPermitida } from './_ixc_comodato.js';
-import { processarTiposDeProduto, rotaProdutoPermitida } from './_ixc_produtos.js';
+import { processarProdutosNormais, rotaProdutoPermitida } from './_ixc_produtos.js';
 import { lerFaturasAbertas } from './_ixc_faturas.js';
 import { sincronizarPagar } from './_ixc_pagar.js';
 import { enviarUm, rodarEnvioPagar, diaFortaleza, OPERACOES_SOZINHAS } from './_ixc_pagar_envio.js';
@@ -365,7 +365,7 @@ async function ixcComodatoHttp(metodo, caminho, corpo, prazo) {
   if (!rotaComodatoPermitida(metodo, caminho)) throw new Error(`endereço do IXC não permitido: ${metodo} ${caminho}`);
   return ixcHttpCru(metodo, caminho, corpo, prazo);
 }
-// tipo do produto (_ixc_produtos.js): só a edição do cadastro de um produto
+// produto de estoque normal (_ixc_produtos.js): só incluir
 async function ixcProdutoHttp(metodo, caminho, corpo, prazo) {
   if (!rotaProdutoPermitida(metodo, caminho)) throw new Error('gravação fora do cadastro de produto');
   return ixcHttpCru(metodo, caminho, corpo, prazo);
@@ -504,18 +504,19 @@ async function rodarSondagem(cfg, prazo) {
 /* Só a fila do comodato (o que o técnico lançou na OS → contrato no IXC). */
 async function rodarComodatos(cfg, prazo) {
   if (!process.env.IXC_USER || !process.env.IXC_TOKEN) return { ok: false, erro: 'IXC não configurado no servidor' };
-  const io = { ixcListar: (t, f, o = {}) => ixcListar(t, f, { ...o, prazo }), ixcComodatoHttp: (m, c, corpo) => ixcComodatoHttp(m, c, corpo, prazo), sb };
+  const io = { ixcListar: (t, f, o = {}) => ixcListar(t, f, { ...o, prazo }), ...gravarComodato(prazo), sb };
   // a mesma trava da rodada das OS: dois ao mesmo tempo poderiam mandar o mesmo item duas vezes
   if (!(await pegarTravaOs(Date.now()))) return { ok: true, pulado: 'a rodada das OS está em andamento' };
   try {
     const r = { ok: true, ...(await processarComodatos(io, { agora: new Date(), ...opcoesComodato(cfg), ate: prazo })) };
-    const tipos = await processarTiposDeProduto({ ...io, ixcProdutoHttp: (m, c, corpo) => ixcProdutoHttp(m, c, corpo, prazo) }, { agora: new Date(), ate: prazo });
-    return tipos.feitas || tipos.falhas ? { ...r, tipos } : r;
+    const produtos = await processarProdutosNormais(io, { agora: new Date(), ate: prazo });
+    return produtos.feitas || produtos.falhas ? { ...r, produtos } : r;
   }
   catch (err) { return { ok: false, erro: semDadosDoCliente(err.message || err) }; }
   finally { await sb('ixc_sync_config?id=eq.1', { method: 'PATCH', prefer: 'return=minimal', body: { os_rodando_desde: null } }).catch(() => null); }
 }
-const opcoesComodato = cfg => ({ modo: cfg.comodato_ixc || 'desligado', osTeste: cfg.comodato_ixc_teste, comPatrimonio: cfg.comodato_ixc_patrimonio === true, caminhoOs: cfg.comodato_ixc_pela_os || 'nao', formas: cfg.comodato_ixc_formas || {} });
+const opcoesComodato = cfg => ({ modo: cfg.comodato_ixc || 'desligado', osTeste: cfg.comodato_ixc_teste });
+const gravarComodato = prazo => ({ ixcComodatoHttp: (m, c, corpo) => ixcComodatoHttp(m, c, corpo, prazo), ixcProdutoHttp: (m, c, corpo) => ixcProdutoHttp(m, c, corpo, prazo) });
 /* Uma rodada das OS por vez: quem não conseguir marcar a linha não roda. */
 async function pegarTravaOs(agora) {
   const pego = await sb(`ixc_sync_config?id=eq.1&or=(os_rodando_desde.is.null,os_rodando_desde.lt.${new Date(agora - OS_TRAVA_MS).toISOString()})`, {
@@ -587,7 +588,7 @@ async function rodarOs(cfg, prazo) {
       // depois de fechada, o IXC não aceita mais comodato por ela (só pelo contrato)
       if (['teste', 'ativo'].includes(cfg.comodato_ixc)) {
         try {
-          const rc = await processarComodatos({ ...io, ixcComodatoHttp: (m, c, corpo) => ixcComodatoHttp(m, c, corpo, prazo) },
+          const rc = await processarComodatos({ ...io, ...gravarComodato(prazo) },
             { agora: new Date(agora), ...opcoesComodato(cfg), ate: Math.min(prazo - 12e3, Date.now() + 25e3) });
           if (rc.feitas || rc.falhas || rc.adiadas || rc.esperando) resultado.comodatos = rc;
         } catch (err) { resultado.comodatos = { ok: false, erro: semDadosDoCliente(err.message || err) }; }
