@@ -342,6 +342,27 @@ export async function sondarItensDosTitulos(io, { itens_dos_titulos: pedidos } =
   return out;
 }
 
+/* Comodatos com patrimônio: o que a tela do IXC copia do cadastro do patrimônio para o
+   lançamento (série, MAC, número), e como fica a situação do patrimônio em cada caso.
+   Só leitura e só contagem: nenhuma série, MAC ou cliente sai daqui. */
+export async function sondarComodatosComPatrimonio(io) {
+  const [mv, pv] = await Promise.all([
+    io.ixcListar('cliente_contrato_comodato', { qtype: 'movimento_produtos.id_patrimonio', query: '0', oper: '>', sortname: 'movimento_produtos.id', sortorder: 'asc' }, { paginas: 5, rp: 1000 }),
+    io.ixcListar('patrimonio', { qtype: 'patrimonio.id', query: '0', oper: '>', sortorder: 'asc' }, { paginas: 5, rp: 1000 })]);
+  const movs = (mv && mv.registros) || [], pats = new Map(((pv && pv.registros) || []).map(p => [String(p.id), p]));
+  const limpo = v => String(v ?? '').trim().toUpperCase(), vazio = v => !limpo(v) || /^0+$/.test(limpo(v));
+  const pares = [['numero_serie', 'serial'], ['numero_serie', 'serial_fornecedor'], ['mac', 'id_mac'], ['mac', 'serial'], ['numero_patrimonial', 'nro_patrimonio'], ['numero_patrimonial', 'cod_patrimonio'], ['numero_patrimonial', 'id'], ['patrimonio', 'id'], ['patrimonio', 'serial'], ['patrimonio', 'descricao']];
+  const conta = {}, situacoes = {}, soma = (o, k) => { o[k] = (o[k] || 0) + 1; };
+  const emprestimos = movs.filter(m => limpo(m.tipo) === 'S');
+  for (const m of emprestimos) {
+    const p = pats.get(String(m.id_patrimonio));
+    for (const [a, b] of pares) soma(conta[`${a} x ${b}`] = conta[`${a} x ${b}`] || {}, !p ? 'sem cadastro' : vazio(m[a]) && vazio(p[b]) ? 'os dois vazios' : vazio(m[a]) ? 'vazio no comodato' : vazio(p[b]) ? 'vazio no patrimônio' : limpo(m[a]) === limpo(p[b]) ? 'igual' : 'diferente');
+    soma(situacoes, `comodato ${codigo(m.status_comodato)} | patrimônio ${codigo(p && p.situacao)} | qtd ${Number(m.qtde_saida) || 0} | produto ${codigo(m.tipo_produto)}`);
+  }
+  return { lancamentos: movs.length, emprestimos: emprestimos.length, patrimonios: pats.size, conta, situacoes,
+    campos_patrimonio: pats.size ? Object.keys([...pats.values()][0]).sort() : [], campos_comodato: movs[0] ? Object.keys(movs[0]).sort() : [] };
+}
+
 /* Pedido: [{ tabela, contar?: [campos], filtro?: { qtype, query, oper }, ordem? }]
    ou { contas_financeiro: true, dias? } para os caixas e contas do financeiro,
    { recebimentos_desde: 'aaaa-mm-dd' } para os recebimentos somados por dia e conta,
@@ -401,6 +422,11 @@ export async function sondarIxc(io, pedido, { agora = new Date() } = {}) {
     if (it && it.consumo === true) {
       try { tabelas.consumo = await sondarConsumo(io); }
       catch (err) { tabelas.consumo = { erro: String((err && err.message) || err).replace(/\d{6,}/g, '(número)').slice(0, 200) }; }
+      continue;
+    }
+    if (it && it.comodatos_patrimonio === true) {
+      try { tabelas.comodatos_patrimonio = await sondarComodatosComPatrimonio(io); }
+      catch (err) { tabelas.comodatos_patrimonio = { erro: String((err && err.message) || err).replace(/\d{6,}/g, '(número)').slice(0, 200) }; }
       continue;
     }
     if (it && Array.isArray(it.itens_dos_titulos)) {
