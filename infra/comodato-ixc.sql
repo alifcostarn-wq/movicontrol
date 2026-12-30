@@ -54,7 +54,8 @@ alter table public.ixc_acoes
 -- qual item é (equip_fora_resolver cria o comodato). OS de estrutura (sem cliente) não vai.
 -- Quem manda: api/_ixc_comodato.js, na rodada das OS, antes de fechar a OS no IXC.
 
--- devolver aparelho com patrimônio pela API ainda não foi conferido: enquanto falso, espera a tela do IXC
+-- devolver item de tipo P (patrimônio): o IXC não deixa pela API ("Alteração não permitida para produtos do tipo
+-- PATRIMÔNIO", conferido em 30/12). Falso = a devolução espera a tela do IXC e a fila só confere se já voltou
 alter table public.ixc_sync_config add column if not exists comodato_ixc_patrimonio boolean not null default false;
 -- por onde o comodato entra no IXC: 'nao' = só pelo contrato (conferido em 29/12); 'um' = o próximo item vai pela OS
 -- ainda aberta, uma vez, e volta sozinho para 'nao' (para conferir); 'sim' = pela OS primeiro
@@ -145,7 +146,7 @@ begin
   perform public.exigir_escritorio();
   select coalesce(jsonb_agg(x order by x.id desc), '[]'::jsonb) into v_itens from (
     select a.id, a.acao, a.status, a.erro, a.criado_em, a.os_id, o.numero as os_numero, coalesce(o.cliente, cl.nome) as cliente, cl.id as cliente_id,
-           coalesce(e.nome, p.peca_nome) as item, e.id as peca_id, coalesce(c.qtd, p.qtd) as qtd, coalesce(c.serial, c.mac) as codigo,
+           coalesce(e.nome, p.peca_nome, a.dados->>'item') as item, e.id as peca_id, coalesce(c.qtd, p.qtd) as qtd, coalesce(c.serial, c.mac, a.dados->>'codigo') as codigo,
            (e.id is not null and e.ixc_produto_id is null and coalesce(e.sku, '') !~ '^IXC-[1-9][0-9]*$') as falta_produto,
            case when a.erro ilike '%mais de um contrato%' then
              (select jsonb_agg(jsonb_build_object('id', k.ixc_id, 'plano', k.plano) order by k.ixc_id) from clientes_contratos k where k.cliente_id = cl.id and k.status_contrato = 'A') end as contratos

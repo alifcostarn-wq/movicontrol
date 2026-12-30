@@ -22,6 +22,11 @@
 //     aparece dentro da OS do IXC);
 //   · incluir uma linha de devolução é recusado: devolver é mudar a situação;
 //   · apagar não existe: cada inclusão precisa sair certa de primeira.
+// Conferido em 30/12 com 1 ONU com patrimônio, no mesmo contrato (lançamento 66788):
+//   · incluir funciona: a linha entra igual à da equipe e o patrimônio passa sozinho de
+//     1 (disponível) para 4 (em comodato);
+//   · devolver, não: "Alteração não permitida para produtos do tipo PATRIMÔNIO". A volta
+//     de item de tipo P é na tela do IXC, e a fila só confere se já voltou.
 // Os valores são os que a equipe sempre usou: preço e unidade do cadastro do
 // produto, almoxarifado 1, filial 1, classificação tributária 1. Item de tipo P: a
 // série do cadastro do patrimônio vai em numero_patrimonial, e numero_serie e mac ficam
@@ -37,12 +42,13 @@
 //   · só vale o que aparecer na releitura, igual ao que foi mandado;
 //   · quando o escritório manda tentar de novo (dados.revisto), antes de tudo se procura o
 //     que ele lançou à mão na tela do IXC: achou, só liga.
-// Formas (comodato_ixc_formas): item simples foi conferido. Item de tipo P (com ou sem
-// patrimônio) ainda não: o primeiro vai sozinho; entrou certo, a forma fica 'ok' e os
+// Formas (comodato_ixc_formas): item simples e aparelho com patrimônio foram conferidos.
+// Item de tipo P sem patrimônio ainda não: o primeiro vai sozinho; entrou certo, a forma fica 'ok' e os
 // outros seguem; entrou diferente, fica 'diferente' e os outros são pela tela do IXC;
 // entrou certo, mas o patrimônio não ficou como "em comodato", fica 'conferir' e os
 // outros esperam. Só quem cuida do sistema tira de 'diferente' ou 'conferir'.
-// Devolver só funciona em lançamento que o MoviOne criou ou já tem ligado.
+// Devolver só funciona em lançamento que o MoviOne criou ou já tem ligado (e item de tipo
+// P espera a tela do IXC; comodato_ixc_patrimonio liga a tentativa pela API, se um dia ele deixar).
 // Na fila e no resultado ficam só códigos, quantidades e valores: nada de nome,
 // telefone, endereço ou CPF.
 // Modos (ixc_sync_config.comodato_ixc): 'desligado', 'teste' (só a OS de teste,
@@ -328,8 +334,8 @@ async function jaLigados(io, ids) {
 }
 
 /* A fila. `ate`: hora-limite. No modo de teste só anda a OS de teste. `comPatrimonio`:
-   devolver pela API aparelho com patrimônio (enquanto não for conferido, a volta deles
-   é pela tela do IXC, e aqui só se confere se já voltou). `caminhoOs`: 'nao', 'um' ou 'sim'.
+   tentar devolver pela API item de tipo P (o IXC recusa; a volta deles é pela tela do
+   IXC, e aqui só se confere se já voltou). `caminhoOs`: 'nao', 'um' ou 'sim'.
    `formas`: o que já foi conferido ({ simples: 'ok', patrimonio: 'ok' | 'diferente' | 'conferir' | ausente }). */
 export async function processarComodatos(io, { agora = new Date(), modo = 'desligado', osTeste = null, comPatrimonio = false, caminhoOs = 'nao', formas = {}, max = 12, ate = Infinity } = {}) {
   const r = { modo, feitas: 0, falhas: 0, adiadas: 0, esperando: 0 };
@@ -430,7 +436,7 @@ export async function processarComodatos(io, { agora = new Date(), modo = 'desli
         // devolver: só o que o MoviOne criou ou já tem ligado
         if (!(await jaLigados(io, [mov])).has(mov)) throw recusa('este lançamento não foi criado pelo MoviOne');
         const emp = await lerMov(io, mov);
-        if (emp && idValido(emp.id_patrimonio) && emAberto(emp) && !comPatrimonio && a.origem !== 'teste') {
+        if (emp && (idValido(emp.id_patrimonio) || texto(emp.tipo_produto).toUpperCase() === 'P') && emAberto(emp) && !comPatrimonio && a.origem !== 'teste') {
           await marcar({ erro: ESPERA_TELA, dados: { ...d, verificar_apos: new Date(agora.getTime() + VERIFICAR_CADA_MS).toISOString().slice(0, 19) + 'Z' } });
           r.esperando++; continue;
         }
