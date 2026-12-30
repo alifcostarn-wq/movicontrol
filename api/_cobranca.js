@@ -194,10 +194,11 @@ export const MOTIVOS = {
      modos, textos: os modos por score (acima)
      tratos:     Map cliente → {modo, combinado_ate}: o que a equipe combinou com ele
      semLembrete: Set dos clientes que a IA analisou e pagam sozinhos (só com cfg.ia_lembrete)
+     feriados:   os cadastrados no horário do MoviTalk (os nacionais já estão aqui)
      bloqueiaEm: o dia de atraso em que a internet é bloqueada, pela aba Configuração
                  (null = bloqueio desligado; sem dizer, não olha) */
 export const FALA_DE_BLOQUEIO = /pode ser bloquead|poder[áa] ser bloquead|vai ser bloquead|ser[áa] bloquead/i;
-export function escolherCobrancas({ faturas, contratos, cadastros, perfis, envios, bloqueado, atendendo, regua, cfg, trilhas, agora, soDia = false, modos = null, textos = null, tratos = null, semLembrete = null, bloqueiaEm = undefined }) {
+export function escolherCobrancas({ faturas, contratos, cadastros, perfis, envios, bloqueado, atendendo, regua, cfg, trilhas, agora, soDia = false, modos = null, textos = null, tratos = null, semLembrete = null, feriados = [], bloqueiaEm = undefined }) {
   const hoje = agora.iso, ligadas = new Set(trilhas), etapas = [...(regua || [])].filter(e => e.ativo !== false).sort((a, b) => a.dias - b.dias);
   const daTrilha = t => etapas.filter(e => (e.trilha || 'recuperacao') === t);
   const riscoAtivo = ligadas.has('risco') && daTrilha('risco').length > 0;
@@ -240,6 +241,7 @@ export function escolherCobrancas({ faturas, contratos, cadastros, perfis, envio
   }
 
   const usaRotulo = etapas.some(e => /{contrato}/.test(String(e.tpl || '')));
+  const temEnvio = v => { const d = String(v).slice(0, 10); return (cfg.dias_semana || [0, 1, 2, 3, 4, 5, 6]).includes(diaDaSemana(d)) && (cfg.feriados_pausa === false || !feriadoDoDia(d, feriados)); };
   const enviar = [], segurar = [], adiadas = [], devendo = new Set(lista.filter(f => f.aberto > 0 && diasEntre(f.vencimento, hoje) > 0).map(f => f.cliente));
   for (const [chave, abertas] of grupos) {
     const cli = abertas[0].cliente, ctr = abertas[0].contrato || '';
@@ -297,8 +299,9 @@ export function escolherCobrancas({ faturas, contratos, cadastros, perfis, envio
       if (trilha === 'recuperacao' && inicio && String(f.vencimento).slice(0, 10) < inicio) { fora(f, etapa, dias, trilha, 'antes_do_inicio'); continue; }
       if (!ligadas.has(trilha)) { fora(f, etapa, dias, trilha, 'desligado'); continue; }
       if (trato.modo === 0) { fora(f, etapa, dias, trilha, 'sem_automatico'); continue; }
-      // quem paga sozinho não recebe o lembrete antes; com fatura vencida, ou com o modo escolhido pela equipe, recebe
-      if (dias < 0 && cfg.ia_lembrete === true && semLembrete && semLembrete.has(cli) && !devendo.has(cli) && trato.modo == null) { fora(f, etapa, dias, trilha, 'ia_sem_lembrete'); continue; }
+      // quem paga sozinho não recebe o lembrete antes; com fatura vencida, ou com o modo escolhido pela equipe, recebe.
+      // Vence num dia sem envio (domingo, feriado): o aviso do dia não sairia, então vai o de antes
+      if (dias < 0 && cfg.ia_lembrete === true && semLembrete && semLembrete.has(cli) && !devendo.has(cli) && trato.modo == null && temEnvio(f.vencimento)) { fora(f, etapa, dias, trilha, 'ia_sem_lembrete'); continue; }
       if (dias > 0 && trato.combinado_ate && String(trato.combinado_ate).slice(0, 10) >= hoje) { fora(f, etapa, dias, trilha, 'combinado'); continue; }
       if (f.aberto < Number(etapa.valor_min ?? cfg.valor_minimo ?? 0) || (etapa.valor_max != null && f.aberto > Number(etapa.valor_max))) { fora(f, etapa, dias, trilha, 'valor'); continue; }
       const score = (p && p.score) ?? 0, grupo = sit === 'bloqueado' ? 'bloqueado' : (p && p.grupo) || sit;

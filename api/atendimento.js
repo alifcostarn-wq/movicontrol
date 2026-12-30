@@ -7761,7 +7761,7 @@ async function faturasEmAberto(e, inicio, fim) {
 /* Tudo o que as regras precisam, só dos clientes com fatura na janela. Pedir a
    base inteira não serve: a API devolve no máximo 1.000 linhas por vez, e o
    cliente que ficava depois delas não tinha telefone e era pulado calado. */
-async function dadosDaCobranca(e, { cfg, regua, agora, ate = 0, comAnalise = cfg.ia_lembrete === true }) {
+async function dadosDaCobranca(e, { cfg, regua, agora, feriados = [], ate = 0, comAnalise = cfg.ia_lembrete === true }) {
   // os modos por score e os textos aprovados deles (só valem com cfg.modo_score)
   const porScore = cfg.modo_score === true;
   const [modos, textos] = porScore ? await Promise.all([sb(e, 'atend_cobranca_modos?select=faixa,passos,intervalo_dias,max_mes&order=faixa.asc'),
@@ -7798,7 +7798,7 @@ async function dadosDaCobranca(e, { cfg, regua, agora, ate = 0, comAnalise = cfg
   return {
     origem, lido_em, janela, analisados: (analises || []).length,
     base: {
-      faturas, contratos, regua, cfg, agora, envios, modos, textos, bloqueiaEm: diaDoBloqueio(cfg), semLembrete: new Set((analises || []).filter(x => x.pular === true).map(x => String(x.cliente_ixc_id))),
+      faturas, contratos, regua, cfg, agora, envios, modos, textos, feriados, bloqueiaEm: diaDoBloqueio(cfg), semLembrete: new Set((analises || []).filter(x => x.pular === true).map(x => String(x.cliente_ixc_id))),
       tratos: new Map((combinados || []).map(x => [String(x.cliente_ixc_id), x])),
       cadastros: new Map(clientes.map(c => [String(c.ixc_id), { nome: nomeCliente(c), fone: normalizarFone(c.whatsapp || c.tel1 || '') }])),
       perfis: new Map(perfis.map(p => [String(p.ixc_id), { ...p, fone: normalizarFone(p.fone || '') }])),
@@ -7932,7 +7932,7 @@ async function cobrancaAutomatica(e, { forcar = false } = {}) {
   catch (err) { console.error('[cobranca auto] órfãs:', err.message); }
 
   let d;
-  try { d = await dadosDaCobranca(e, { cfg, regua, agora }); }
+  try { d = await dadosDaCobranca(e, { cfg, regua, agora, feriados }); }
   catch (err) {
     console.error('[cobranca auto] faturas:', err.message);
     return { ok: true, auto: 'erro ao ler as faturas', erro: err.message };
@@ -8064,8 +8064,9 @@ async function analisarClientes(e, { dias = 9, desde = null } = {}) {
   const fila = [...new Set((contratos || []).map(c => String(c.ixc_cliente_id)))].filter(id => !novas.has(id))
     .map(id => [id, (porCliente.get(id) || []).filter(f => f.tipo === 'aberta' && f.venc > hoje && f.venc <= ate).map(f => f.venc).sort()[0]]).filter(x => x[1]).sort((a, b) => (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : Number(a[0]) - Number(b[0])));
   const lote = fila.slice(0, ANALISE_LOTE).map(([id]) => ({ id, h: historicoDe(porCliente.get(id), { hoje, feriados }) }));
-  if (!lote.length) return { ok: true, analisados: 0, faltam: 0 };
-  const r = await analisar(lote, { chave: e.GROQ }), agora = new Date().toISOString();
+  if (!lote.length) { await definirTrava(e, 'cobranca_analise', 3600); return { ok: true, analisados: 0, faltam: 0 }; }
+  // com a IA fora do ar ou no limite, espera uma hora: a cota é a mesma do robô do atendimento
+  const r = await analisar(lote, { chave: e.GROQ }).catch(async err => { await definirTrava(e, 'cobranca_analise', 3600); throw err; }), agora = new Date().toISOString();
   await sb(e, 'atend_cobranca_analises?on_conflict=cliente_ixc_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: r.map(({ cliente, ...x }) => ({ cliente_ixc_id: cliente, ...x, analisado_em: agora })) });
   return { ok: true, analisados: r.length, sem_lembrete: r.filter(x => x.pular).length, ia_disse_sem: r.filter(x => x.ia === true).length, sem_resposta: r.filter(x => x.ia === null).length, faltam: fila.length - lote.length };
 }
@@ -8145,7 +8146,7 @@ async function ensaioCobranca(e, { dias = 7, ajustes = {} } = {}) {
   const n = Math.min(Math.max(Number(dias) || 7, 1), 14), agora = agoraDaCobranca();
   const regua = (await sb(e, 'atend_cobranca_regua?ativo=eq.true&select=*&order=dias.asc')) || [];
   if (!regua.length) return { hoje: agora.iso, dias: [], segurar: [] };
-  const [d, hojeEnv] = await Promise.all([dadosDaCobranca(e, { cfg, regua, agora, ate: n, comAnalise: true }),
+  const [d, hojeEnv] = await Promise.all([dadosDaCobranca(e, { cfg, regua, agora, feriados, ate: n, comAnalise: true }),
     sb(e, `atend_cobranca_envios?status=eq.enviado&enviado_em=gte.${inicioDoDiaISP(agora.iso)}&select=id&limit=1000`)]);
   const conta = c => ensaiarDias({ ...d.base, cfg: c, trilhas: COB_TRILHAS_AUTO.filter(k => c['auto_' + k] === true), enviadasHoje: (hojeEnv || []).length }, { dias: n, feriados });
   const r = conta(cfg), quantas = x => x.dias.reduce((s, y) => s + y.enviar.length, 0), pulam = d.base.semLembrete.size;

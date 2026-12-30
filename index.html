@@ -32039,7 +32039,7 @@ async function cobRenderAuto(){
         cfg.modo_score?`<b>✓</b> ${cbaN((COB_state.modos?.textos||[]).filter(x=>x.status==='aprovado').length,'texto','textos')} em uso`:`<b>${cbaLista(mo).length}</b> mensagens em 7 dias, em vez de ${cbaLista(a).length}`,
         '<button type="button" class="cba-link" style="align-self:flex-start;margin:0" onclick="cbiVerRegua(\'score\')">ver os avisos e os textos de cada grupo</button>')}
       ${cartao('ia_lembrete','🧠','A IA decide quem recebe antes de vencer',
-        cfg.ia_lembrete?'Quem paga sozinho recebe só o aviso do dia. Se atrasar, volta a ser avisado.':'Desligado, todos recebem o lembrete antes. Ligado, quem paga sozinho recebe só o aviso do dia.',
+        cfg.ia_lembrete?'Quem paga sozinho recebe só o aviso do dia. Se atrasar, ou se vencer em dia sem envio, recebe antes também.':'Desligado, todos recebem o lembrete antes. Ligado, quem paga sozinho recebe só o aviso do dia.',
         !a.ia?.analisados?'A análise dos clientes sai de manhã cedo.':cfg.ia_lembrete?`<b>✓</b> ${cbaN(a.ia.sem_lembrete,'cliente recebe','clientes recebem')} só no dia`:`<b>${a.ia.sem_lembrete}</b> de ${cbaN(a.ia.analisados,'cliente analisado','clientes analisados')} pagam sozinhos${a.ia.a_menos?`: ${cbaN(a.ia.a_menos,'mensagem','mensagens')} a menos em 7 dias`:''}`,
         a.ia?.analisados?'<button type="button" class="cba-link" style="align-self:flex-start;margin:0" onclick="cbiFiltro(\'ver\',\'ia_pula\')">ver a análise de cada cliente</button>':'')}
     </div>
@@ -32441,7 +32441,7 @@ async function cfrSalvar(){
    aqui: a equipe reduz, bloqueia e religa lá, e o cliente sai da lista quando a
    cópia dos contratos é atualizada (a cada 5 minutos). */
 const CPR={
-  religar:{ico:'🔓',cor:'#2F9E44',tit:'Religar',txt:'Estão bloqueados e não devem nenhuma fatura vencida. Confira no IXC se o bloqueio tem outro motivo.'},
+  religar:{ico:'🔓',cor:'#2F9E44',tit:'Religar',txt:'Estão bloqueados sem fatura vencida para cobrar. Confira no IXC se o bloqueio tem outro motivo.'},
   bloqueio:{ico:'🔒',cor:'#F08C00',tit:'Bloquear',txt:'Chegaram ao prazo de bloqueio. Quem ainda não foi avisado aparece em vermelho.'},
   reducao:{ico:'🐢',cor:'#8B5CF6',tit:'Reduzir a velocidade',txt:'Chegaram ao prazo de redução.'},
   carta:{ico:'✉️',cor:'#3B82F6',tit:'Enviar carta',txt:'Gere o PDF, envie e marque como enviada.'},
@@ -32462,7 +32462,7 @@ async function cprResumo(){
 function cprLinha(x,k){
   const quem=`<div><button type="button" class="n" onclick="cbiAbrir(${ifArg(x.cliente)})">${ifH(x.nome)}</button><small>Contrato ${ifH(x.contrato)}${x.plano?` · ${ifH(x.plano)}`:''}</small></div>`;
   if(k==='antigas') return `<div class="cpr-l">${quem}<span>${cbaN(x.n,'fatura','faturas')}, a mais antiga de ${ifH(x.vencimento.split('-').reverse().join('/'))}</span><span class="v">${brlTxt(x.total)}</span><span class="ac"></span></div>`;
-  if(k==='religar') return `<div class="cpr-l">${quem}<span>${x.total>0?`Só ${brlTxt(x.total)} vencido, menos que o mínimo para cobrar`:'Nenhuma fatura vencida'}${x.varios?'<small>tem outro contrato: veja se a dívida é dele</small>':''}</span><span class="v"></span><span class="ac"></span></div>`;
+  if(k==='religar') return `<div class="cpr-l">${quem}<span>${x.total>0?`Só ${brlTxt(x.total)} vencido, menos que o mínimo para cobrar`:x.antiga?'Só deve fatura com mais de 5 anos':'Nenhuma fatura vencida'}${x.varios?'<small>tem outro contrato: veja se a dívida é dele</small>':''}</span><span class="v"></span><span class="ac"></span></div>`;
   const av=k==='bloqueio'?(x.avisado?`Avisado do bloqueio em ${cprNoAr(x.avisado)}`:'<span class="sem">Ainda não foi avisado do bloqueio</span>'):x.n>1?`${x.n} faturas vencidas`:`Venceu em ${cbaDia(x.vencimento)}`;
   const at=[x.contrato,x.fatura,x.cliente].map(ifArg).join(','), pode=podeEditarTela('cobranca');
   const ac=k==='carta'?`<button type="button" class="btn" onclick="cprCarta(${ifArg(x.contrato)})">Gerar PDF</button>${pode?`<button type="button" class="btn" onclick="cprMarcar('carta',${at},this)">Já enviei</button>`:''}`:k==='rescisao'&&pode?`<button type="button" class="btn" onclick="cprMarcar('rescisao',${at},this)">Já encerrei</button>`:k==='negativacao'?`<button type="button" class="btn" onclick="cobTab('negativacao')">Abrir</button>`:'';

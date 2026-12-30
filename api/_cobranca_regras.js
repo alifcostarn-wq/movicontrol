@@ -142,7 +142,7 @@ export function filaDosProcessos({ contratos, vencidas, nomes, avisados, feitos,
     const id = String(c.ixc_id), cli = String(c.ixc_cliente_id), l = (porCtr.get(id) || []).sort((a, b) => (a.vencimento < b.vencimento ? -1 : 1)), acesso = String(c.status_acesso || '');
     const bloqueado = /^C[AM]$/.test(acesso), reduzido = acesso === 'FA', trato = (tratos && tratos.get(cli)) || {}, base = { contrato: id, cliente: cli, nome: (nomes && nomes.get(cli)) || 'cliente', plano: c.plano || null, varios: doCliente.get(cli) > 1 };
     const total = somaDe(l), v = velhas.get(id); if (v) antigas.push({ ...base, dias: null, fatura: null, vencimento: v.map(x => x.vencimento).sort()[0], total: somaDe(v), n: v.length });
-    if (!l.length || total < minimo) { if (bloqueado) hojeL.religar.push({ ...base, dias: null, fatura: null, vencimento: null, total, n: l.length }); continue; }
+    if (!l.length || total < minimo) { if (bloqueado) hojeL.religar.push({ ...base, dias: null, fatura: null, vencimento: null, total, n: l.length, antiga: !!v }); continue; }
     const f = l[0], atraso = diasEntre(f.vencimento, hoje), item = { ...base, fatura: String(f.id), vencimento: f.vencimento, dias: atraso, total, n: l.length, faturas: l.map(x => ({ id: String(x.id), vencimento: x.vencimento, aberto: Number(x.aberto) })) };
     const combinou = trato.combinado_ate && String(trato.combinado_ate).slice(0, 10) >= hoje ? String(trato.combinado_ate).slice(0, 10) : null;
     const feito = k => !!(feitos && feitos.get(`${k}|${id}|${f.id}`)), chegou = k => p[k].ativo && p[k].dias && atraso >= p[k].dias;
