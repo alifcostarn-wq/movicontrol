@@ -2462,22 +2462,41 @@ html:has(#auth-screen.visible),html:has(#auth-screen.visible) body{overflow:hidd
 @keyframes hub-surgir{from{opacity:0}to{opacity:1}}
 html:has(#hub-screen.visible),html:has(#hub-screen.visible) body{overflow:hidden}
 #hub-screen svg.ic{width:22px;height:22px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.hub-top{background:#111230;color:#fff;padding:22px 40px 86px;position:relative;overflow:hidden}
-.hub-top::after{content:'';position:absolute;right:-120px;top:-160px;width:460px;height:460px;border-radius:50%;background:radial-gradient(circle,rgba(80,86,224,.45),transparent 65%);pointer-events:none}
-.hub-barra{display:flex;align-items:center;gap:12px;position:relative;z-index:1;max-width:1180px;margin:0 auto}
+.hub-top{position:relative;z-index:3;box-sizing:border-box;width:calc(100% - 48px);max-width:1296px;margin:14px auto 0;padding:20px 28px 24px;border-radius:26px;color:#fff;
+  background:radial-gradient(60% 120% at 100% 0%,rgba(80,86,224,.45),transparent 62%),#111230}
+.hub-barra{display:flex;align-items:center;gap:12px}
 .hub-logo{width:40px;height:40px;border-radius:11px;display:block}
 .hub-marca{font-family:'Nunito',sans-serif;font-weight:900;color:#FCDF39;font-size:20px;letter-spacing:-.3px;line-height:1.2}
-.hub-sub{font-size:11.5px;color:rgba(255,255,255,.6)}
+.hub-sub{font-size:11.5px;color:rgba(255,255,255,.68)}
 .hub-esp{flex:1}
-.hub-usr{display:flex;align-items:center;gap:10px;font-size:13px;color:rgba(255,255,255,.85)}
+.hub-usr{display:flex;align-items:center;gap:10px;font-size:13px;color:rgba(255,255,255,.88);margin-left:8px}
 .hub-av{width:36px;height:36px;border-radius:50%;background:var(--accent-fill);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:13px;flex-shrink:0}
 .hub-sair{border:1px solid rgba(255,255,255,.2);color:#fff;background:rgba(255,255,255,.06);border-radius:8px;padding:7px 11px;font-family:inherit;font-size:12.5px;display:flex;gap:6px;align-items:center;cursor:pointer;transition:background .15s}
 .hub-sair:hover{background:rgba(255,255,255,.14)}
+.hub-sair:focus-visible,.hub-pend:focus-visible{outline:3px solid rgba(169,172,255,.75);outline-offset:2px}
 #hub-screen .hub-sair svg.ic{width:15px;height:15px}
-.hub-ola{position:relative;z-index:1;max-width:1180px;margin:34px auto 0}
-.hub-ola h1{font-size:30px;font-weight:600;letter-spacing:-.4px;margin:0;color:#fff}
-.hub-ola p{color:rgba(255,255,255,.7);margin:6px 0 0;font-size:14.5px}
-.hub-grade{max-width:1180px;margin:-60px auto 0;padding:0 40px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;position:relative;z-index:2;box-sizing:content-box}
+.hub-ola{margin-top:20px}
+.hub-ola h1{font-size:28px;font-weight:700;letter-spacing:-.4px;margin:0;color:#fff}
+.hub-ola p{color:rgba(255,255,255,.76);margin:4px 0 0;font-size:14px}
+/* o que pede atenção agora: some quando não há nada */
+.hub-hoje{display:flex;flex-wrap:wrap;gap:9px;margin-top:15px}
+.hub-hoje:empty{display:none}
+.hub-pend{--p:#4DA3E8;display:inline-flex;align-items:center;gap:8px;min-height:34px;padding:6px 14px;border:1px solid rgba(255,255,255,.16);border-radius:999px;background:rgba(255,255,255,.1);color:#fff;font-family:inherit;font-size:12.5px;cursor:pointer;text-align:left;transition:background .15s}
+.hub-pend:hover{background:rgba(255,255,255,.2)}
+.hub-pend i{width:8px;height:8px;border-radius:50%;background:var(--p);flex-shrink:0}
+.hub-pend b{font-weight:700}
+/* busca de cliente no topo (Ctrl K) */
+.hub-busca{position:relative;flex:0 1 420px;min-width:0}
+.hub-busca-cx{display:flex;align-items:center;gap:10px;height:42px;padding:0 9px 0 15px;border-radius:999px;background:rgba(255,255,255,.12);box-shadow:inset 0 0 0 1px rgba(255,255,255,.2);color:rgba(255,255,255,.82);cursor:text;transition:background .15s,box-shadow .15s}
+.hub-busca-cx:hover{background:rgba(255,255,255,.17)}
+.hub-busca-cx:focus-within{background:rgba(255,255,255,.2);box-shadow:inset 0 0 0 1px rgba(255,255,255,.65),0 0 0 3px rgba(169,172,255,.4)}
+#hub-screen .hub-busca-cx svg.ic{width:17px;height:17px}
+#hub-screen #hub-busca{flex:1;min-width:0;width:auto;height:100%;padding:0;margin:0;border:0;border-radius:0;background:none;box-shadow:none;color:#fff;font-family:inherit;font-size:13.5px;outline:none;text-overflow:ellipsis}
+#hub-screen #hub-busca::placeholder{color:rgba(255,255,255,.78);opacity:1}
+.hub-busca kbd{font-family:inherit;font-size:11px;padding:4px 8px;border-radius:8px;background:rgba(255,255,255,.15);white-space:nowrap}
+#hub-busca-res{position:absolute;z-index:5;top:calc(100% + 8px);left:0;right:0;max-height:min(440px,62vh);overflow-y:auto;padding:8px;border:1px solid var(--border);border-radius:18px;background:var(--surface);color:var(--text);box-shadow:0 18px 50px rgba(17,18,48,.3)}
+#hub-busca-res[hidden]{display:none}
+.hub-grade{position:relative;z-index:2;box-sizing:border-box;width:calc(100% - 48px);max-width:1296px;margin:14px auto 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .hub-app{
   --c:#5056E0;
   background:var(--surface);color:var(--text);border-radius:16px;padding:20px;border:1px solid var(--border);
@@ -2486,7 +2505,7 @@ html:has(#hub-screen.visible),html:has(#hub-screen.visible) body{overflow:hidden
 }
 .hub-app:hover{transform:translateY(-3px);box-shadow:0 12px 30px rgba(17,18,48,.14);border-color:color-mix(in srgb,var(--c) 45%,var(--border))}
 .hub-app:focus-visible{outline:3px solid color-mix(in srgb,var(--c) 55%,transparent);outline-offset:2px}
-.hub-cab{display:flex;align-items:center;gap:12px}
+.hub-cab{display:flex;align-items:center;gap:12px;min-width:0}
 .hub-ico{width:48px;height:48px;border-radius:13px;display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--c);background:color-mix(in srgb,var(--c) 13%,transparent)}
 .hub-ico.com-logo{background:none;overflow:hidden}
 .hub-ico.com-logo img{width:100%;height:100%;display:block}
@@ -2500,15 +2519,94 @@ body.dark-mode .hub-abrir{color:#A9ACFF}
 #hub-screen .hub-abrir svg.ic{width:16px;height:16px}
 .hub-app:hover .hub-abrir svg.ic{transform:translateX(2px)}
 .hub-abrir svg.ic{transition:transform .15s}
-/* sistema de fora (MoviTalk, MoviFiber, MoviApp): o cartão inteiro é um link
-   para a aba própria; o "Abrir" é um botão por cima, que mostra o sistema
-   aqui dentro, sem sair do MoviOne */
+/* cartão com link por cima: o cartão inteiro é clicável e o "Abrir" de um
+   sistema de fora (MoviTalk, MoviFiber, MoviApp) é um botão por cima do link,
+   que mostra o sistema aqui dentro, sem sair do MoviOne */
 .hub-ext{position:relative}
 .hub-link{position:absolute;inset:0;border-radius:inherit;z-index:1}
+button.hub-link{border:0;padding:0;background:none;font:inherit;cursor:pointer}
 .hub-link:focus-visible{outline:3px solid color-mix(in srgb,var(--c) 55%,transparent);outline-offset:2px}
-.hub-ext .hub-abrir{position:relative;z-index:2;border:none;background:none;font-family:inherit;cursor:pointer;padding:7px 10px;margin:-7px -10px -7px auto;border-radius:9px;transition:background .15s}
-.hub-ext .hub-abrir:hover{background:color-mix(in srgb,#5056E0 12%,transparent)}
-.hub-ext .hub-abrir:focus-visible{outline:2px solid #5056E0;outline-offset:1px}
+.hub-ext button.hub-abrir{position:relative;z-index:2;border:none;background:none;font-family:inherit;cursor:pointer;padding:7px 10px;margin:-7px -10px -7px auto;border-radius:9px;transition:background .15s}
+.hub-ext button.hub-abrir:hover{background:color-mix(in srgb,#5056E0 12%,transparent)}
+.hub-ext button.hub-abrir:focus-visible{outline:2px solid #5056E0;outline-offset:1px}
+
+/* cartões grandes: MoviOne, MoviTalk e moviTec, com os números do dia.
+   Nenhum número do financeiro aparece no menu inicial. */
+.hub-grande{display:grid;grid-template:"cab abrir" auto "nums nums" 1fr / minmax(0,1fr) auto;gap:14px;min-height:0;padding:17px 20px 20px;border-radius:22px;overflow:hidden}
+.hub-grande::before{content:'';position:absolute;right:-70px;top:-80px;width:240px;height:240px;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--c) 20%,transparent),transparent 66%);pointer-events:none}
+.hub-grande:hover{transform:none}
+.hub-grande>.hub-link:focus-visible{outline-offset:-4px}
+.hub-grande .hub-cab{grid-area:cab}
+.hub-tit{min-width:0}
+.hub-grande h3{font-size:18px;font-weight:700}
+.hub-grande .hub-d{font-size:12.5px;line-height:1.35}
+.hub-grande .hub-sel{grid-area:sel;display:none}
+.hub-grande .hub-abrir,.hub-ext.hub-grande button.hub-abrir{grid-area:abrir;align-self:center;height:36px;margin:0;padding:0 15px;border-radius:999px;background:color-mix(in srgb,#5056E0 11%,transparent)}
+body:not(.dark-mode) .hub-grande .hub-abrir{color:#3A3FB8}
+.hub-ext.hub-grande button.hub-abrir:hover,.hub-grande:not(:has(button.hub-abrir)):hover .hub-abrir{background:color-mix(in srgb,#5056E0 20%,transparent)}
+body.dark-mode .hub-grande .hub-abrir,body.dark-mode .hub-ext.hub-grande button.hub-abrir{background:rgba(169,172,255,.16)}
+body.dark-mode .hub-ext.hub-grande button.hub-abrir:hover,body.dark-mode .hub-grande:not(:has(button.hub-abrir)):hover .hub-abrir{background:rgba(169,172,255,.28)}
+.hub-nums{grid-area:nums;position:relative;display:flex;flex-direction:column;gap:10px;min-width:0;min-height:0}
+.hub-grade[data-grandes="3"] .hub-app[data-app=movione]{grid-row:span 2}
+.hub-grade[data-grandes="1"] .hub-grande,.hub-grade[data-grandes="2"]:has(.sem-nums) .hub-grande,.hub-grade .hub-grande.sem-nums{grid-column:1/-1;grid-row:auto}
+.hub-grande.sem-nums{grid-template:"cab abrir" auto / minmax(0,1fr) auto}
+.hub-grande.sem-nums .hub-nums{display:none}
+.hub-cxs{display:grid;grid-template-columns:repeat(var(--n,3),minmax(0,1fr));gap:10px}
+.hub-num{--t:transparent;min-width:0;padding:10px 13px 11px;border:1px solid var(--border);border-radius:16px;background:linear-gradient(160deg,color-mix(in srgb,var(--t) 15%,var(--surface)),var(--surface) 78%)}
+.hub-num.verm{--t:#D00000}.hub-num.lar{--t:#F5A300}.hub-num.azul{--t:#1E7FD6}.hub-num.verde{--t:#3C9D23}
+.hub-num small,.hub-num em{display:block}
+.hub-num small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hub-num small{font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--text3)}
+.hub-num b{display:block;font-family:'DM Mono',monospace;font-weight:500;font-size:22px;line-height:1.25;letter-spacing:-.3px;margin-top:2px;color:var(--text)}
+.hub-num em{font-style:normal;font-size:11.5px;color:var(--text2)}
+.hub-num.lendo b{width:46px;height:20px;margin:5px 0;border-radius:7px;color:transparent;background:linear-gradient(90deg,var(--surface2) 25%,var(--border) 50%,var(--surface2) 75%);background-size:200% 100%;animation:hub-brilho 1.2s linear infinite}
+/* colunas por mês ou por dia: o número vem escrito em cima de cada uma */
+.hub-graf{--bar:color-mix(in srgb,var(--c) 62%,var(--surface));flex:1;display:flex;flex-direction:column;gap:6px}
+body.dark-mode .hub-graf{--bar:color-mix(in srgb,var(--c) 70%,#fff)}
+.hub-graf.lado{flex-direction:row;align-items:stretch;gap:18px}
+.hub-graf.lado .hub-graf-t{flex:0 0 auto}
+.hub-cols{flex:1;display:flex;gap:4px;min-width:0;min-height:74px}
+.hub-graf:not(.lado) .hub-cols{min-height:150px}
+.hub-col{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:4px}
+.hub-col-a{flex:1;width:100%;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:2px}
+.hub-col-a span{font-size:10.5px;line-height:13px;font-weight:600;color:var(--text2)}
+.hub-col-a i{display:block;width:100%;max-width:24px;height:calc((100% - 15px)*var(--v));min-height:3px;border-radius:4px 4px 0 0;background:var(--bar)}
+.hub-col.zero .hub-col-a i{border-radius:2px;background:var(--border)}
+.hub-col.agora .hub-col-a i{background:var(--c)}
+body.dark-mode .hub-col.agora .hub-col-a i{background:color-mix(in srgb,var(--c) 40%,#fff)}
+.hub-col.zero.agora .hub-col-a i{background:var(--text3)}
+.hub-col.agora .hub-col-a span,.hub-col.agora>small{color:var(--text);font-weight:700}
+.hub-num .hub-col>small{font-size:10px;font-weight:500;line-height:12px;letter-spacing:0;text-transform:none;overflow:visible;text-overflow:clip}
+/* próximas ordens de serviço */
+.hub-prox{flex:1;display:flex;flex-direction:column;gap:7px}
+.hub-prox>div{display:flex;align-items:center;gap:10px;min-width:0;font-size:12.5px}
+.hub-prox>div>span{flex-shrink:0;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap;background:var(--info-bg);color:var(--info)}
+.hub-prox>div>span.hj{background:var(--warn-bg);color:#A34D00}
+body.dark-mode .hub-prox>div>span{background:rgba(77,163,232,.2);color:#9CCBF5}
+body.dark-mode .hub-prox>div>span.hj{background:rgba(255,140,46,.2);color:#FFC08A}
+.hub-num .hub-prox>div>b,.hub-prox>div>b{flex:1;min-width:0;margin:0;font-family:inherit;font-size:12.5px;font-weight:600;line-height:1.35;letter-spacing:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hub-prox p,.hub-aviso{margin:0;font-size:12.5px;color:var(--text2)}
+/* os outros sistemas: uma linha de cartões baixos */
+.hub-outros{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(212px,1fr));gap:14px}
+.hub-outros:not(:has(> :nth-child(2))){grid-template-columns:minmax(0,420px)}
+@media (min-width:701px){
+  .hub-grade:not([data-grandes="0"]) .hub-outros .hub-app{display:grid;grid-template:"ico nome ir" auto "ico sel ir" auto / 40px minmax(0,1fr) auto;column-gap:12px;row-gap:3px;align-content:center;align-items:center;min-height:68px;padding:12px 14px;border-radius:18px}
+  .hub-grade:not([data-grandes="0"]) .hub-outros :is(.hub-cab,.hub-pe){display:contents}
+  .hub-grade:not([data-grandes="0"]) .hub-outros .hub-ico{grid-area:ico;width:40px;height:40px;border-radius:12px}
+  .hub-grade:not([data-grandes="0"]) .hub-outros h3{grid-area:nome;align-self:end;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .hub-grade:not([data-grandes="0"]) .hub-outros .hub-sel{grid-area:sel;align-self:start;justify-self:start;margin-left:-3px}
+  .hub-grade:not([data-grandes="0"]) .hub-outros .hub-abrir{grid-area:ir}
+  .hub-grade:not([data-grandes="0"]) .hub-outros :is(.hub-d,.hub-fora,.hub-abrir span){display:none}
+  .hub-grade:not([data-grandes="0"]) .hub-outros .hub-app:has(.hub-sel:empty:not(.carregando)) h3{grid-row:1/-1;align-self:center}
+  .hub-grade[data-grandes="0"] .hub-outros{grid-template-columns:repeat(auto-fit,minmax(260px,400px))}
+}
+@media (min-width:701px) and (max-width:1000px){
+  .hub-top,.hub-grade{width:calc(100% - 32px)}
+  .hub-grade{grid-template-columns:minmax(0,1fr)}
+  .hub-grade[data-grandes="3"] .hub-app[data-app=movione]{grid-row:auto}
+  .hub-nm{display:none}
+}
+@media (min-width:1001px) and (max-width:1150px){.hub-num{padding:10px 11px}.hub-num small{letter-spacing:.02em}}
 
 /* sistema aberto dentro do MoviOne */
 #hub-sis{display:none;position:fixed;inset:0;z-index:490;flex-direction:column;background:var(--bg)}
@@ -2534,9 +2632,8 @@ html:has(#hub-sis.visible),html:has(#hub-sis.visible) body{overflow:hidden}
 .sis-carregando i{width:20px;height:20px;border-radius:50%;border:2.5px solid var(--border);border-top-color:#5056E0;animation:au-girar .8s linear infinite}
 @media (max-width:700px){.sis-btn span{display:none}.sis-btn{padding:7px 9px}.sis-barra img{display:none}}
 /* ---------- balões dos atalhos rápidos ---------- */
-/* Cada atalho abre um balão preso ao botão, com a função dentro (lançar,
-   pagar, abrir chamado, achar cliente, cobrar, ver o caixa) sem sair do menu.
-   No celular vira uma folha que sobe do rodapé. */
+/* "Novo lançamento" e "Buscar cliente" abrem um balão preso ao botão, com a
+   função dentro, sem sair do menu. No celular vira uma folha que sobe do rodapé. */
 .hub-atalhos{position:relative}
 .hub-chip.ativo{border-color:#5056E0;background:color-mix(in srgb,#5056E0 10%,var(--surface));box-shadow:0 0 0 3px rgba(80,86,224,.14)}
 #hub-balao{
@@ -2591,7 +2688,6 @@ body.dark-mode .hb-seg button.on.media{color:#FFC08A}
 .hb-link{border:none;background:none;padding:0;color:#5056E0;font-family:inherit;font-size:12.5px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
 body.dark-mode .hb-link{color:#A9ACFF}
 .hb-link:hover{text-decoration:underline}
-.hb-rodape{display:flex;justify-content:center;padding-top:4px}
 .hb-msg{border-radius:10px;padding:9px 12px;font-size:12.5px;line-height:1.45;background:#FDECEC;border:1px solid #F3B5B5;color:#9B1C1C}
 .hb-msg.ok{background:var(--accent2);border-color:var(--accent3);color:#24661A}
 body.dark-mode .hb-msg{background:rgba(208,0,0,.15);border-color:rgba(208,0,0,.4);color:#FF9C9C}
@@ -2603,14 +2699,6 @@ body.dark-mode .hb-msg.ok{background:rgba(60,157,35,.15);border-color:rgba(60,15
 .hb-feito h4{margin:0 0 4px;font-size:15px;font-weight:600}
 .hb-feito p{margin:0 0 14px;font-size:12.5px;color:var(--text3)}
 .hb-feito .hb-acoes{justify-content:center}
-/* números em destaque */
-.hb-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.hb-kpi{border-radius:11px;padding:9px 10px;background:var(--surface2);min-width:0}
-.hb-kpi small{display:block;font-size:10.5px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:.04em}
-.hb-kpi b{display:block;font-family:'DM Mono',monospace;font-size:13.5px;font-weight:500;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.hb-kpi>span{font-size:11px;color:var(--text3)}
-.hb-kpi.verm b{color:var(--warn)}.hb-kpi.lar b{color:#C25E00}.hb-kpi.verde b{color:#2A7418}.hb-kpi.azul b{color:var(--info)}
-body.dark-mode .hb-kpi.verm b{color:#FF9C9C}body.dark-mode .hb-kpi.lar b{color:#FFC08A}body.dark-mode .hb-kpi.verde b{color:#9BE07F}body.dark-mode .hb-kpi.azul b{color:#9CCBF5}
 /* listas */
 .hb-lista{display:flex;flex-direction:column;border:1px solid var(--border);border-radius:12px;overflow:hidden}
 .hb-item{display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--surface);text-align:left;font-family:inherit;color:var(--text);border:none;width:100%;box-sizing:border-box}
@@ -2620,11 +2708,9 @@ button.hb-item:hover,button.hb-item:focus-visible{background:var(--surface2);out
 .hb-item .hb-tx{flex:1;min-width:0}
 .hb-item .hb-t1{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hb-item .hb-t2{font-size:11.5px;color:var(--text3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
-.hb-item .hb-val{font-family:'DM Mono',monospace;font-size:12.5px;white-space:nowrap}
 .hb-tag{display:inline-block;font-size:10.5px;font-weight:600;padding:1px 7px;border-radius:10px;white-space:nowrap}
 .hb-tag.verm{background:var(--danger-bg);color:#B00000}.hb-tag.lar{background:var(--warn-bg);color:#A34D00}.hb-tag.azul{background:var(--info-bg);color:var(--info)}.hb-tag.verde{background:var(--accent2);color:#2A7418}.hb-tag.cinza{background:var(--surface2);color:var(--text3)}
 body.dark-mode .hb-tag.verm{background:rgba(208,0,0,.22);color:#FF9C9C}body.dark-mode .hb-tag.lar{background:rgba(255,140,46,.2);color:#FFC08A}body.dark-mode .hb-tag.azul{background:rgba(77,163,232,.2);color:#9CCBF5}body.dark-mode .hb-tag.verde{background:rgba(60,157,35,.22);color:#9BE07F}
-.hb-sec{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text3)}
 /* ficha curta do cliente */
 .hb-ficha{border:1px solid var(--border);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:7px;font-size:12.5px}
 .hb-ficha .hb-nome{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600}
@@ -2633,20 +2719,6 @@ body.dark-mode .hb-tag.verm{background:rgba(208,0,0,.22);color:#FF9C9C}body.dark
 .hb-ficha .hb-dado b{font-weight:500;color:var(--text);word-break:break-word}
 .hb-ficha .hb-dado i{font-style:normal;width:18px;flex-shrink:0;text-align:center}
 .hb-ficha a{color:var(--accent);font-weight:600;text-decoration:none}
-/* barras do fluxo */
-.hb-barras{display:flex;align-items:flex-end;gap:10px;height:96px;padding:6px 2px 0}
-.hb-mes{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;height:100%}
-.hb-mes .hb-par{flex:1;display:flex;align-items:flex-end;gap:3px;width:100%;justify-content:center}
-.hb-mes .hb-par i{display:block;width:40%;max-width:14px;border-radius:4px 4px 0 0;min-height:2px}
-.hb-mes .hb-par i.e{background:var(--accent-fill)}.hb-mes .hb-par i.s{background:#D00000;opacity:.8}
-.hb-mes small{font-size:10.5px;color:var(--text3)}
-.hb-legenda{display:flex;gap:14px;font-size:11px;color:var(--text3);justify-content:center}
-.hb-legenda span::before{content:'';display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px;vertical-align:-1px;background:var(--accent-fill)}
-.hb-legenda span.s::before{background:#D00000;opacity:.8}
-.hb-trilha{display:flex;align-items:center;gap:10px}
-.hb-trilha .hb-tico{font-size:17px;width:26px;text-align:center}
-.hb-carregando{display:flex;align-items:center;gap:10px;justify-content:center;color:var(--text3);font-size:13px;padding:22px 6px}
-.hb-carregando i{width:18px;height:18px;border-radius:50%;border:2.5px solid var(--border);border-top-color:#5056E0;animation:au-girar .8s linear infinite;flex-shrink:0}
 body.perfil-visualizador #hub-balao .perm-edit{display:none!important}
 /* com o menu aberto, as janelas do sistema abrem por cima dele */
 html:has(#hub-screen.visible) .modal-overlay,html:has(#hub-screen.visible) .modal-quitar-overlay{z-index:650}
@@ -2663,7 +2735,7 @@ html:has(#hub-screen.visible) .modal-overlay,html:has(#hub-screen.visible) .moda
 
 /* selo de situação de cada sistema */
 .hub-sel{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;padding:3px 9px;border-radius:20px;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
-.hub-sel:empty{display:none}
+.hub-sel:empty:not(.carregando){display:none}
 .hub-pe .hub-sel{min-width:0}
 .hub-sel.verm{background:var(--danger-bg);color:#B00000}
 .hub-sel.lar{background:var(--warn-bg);color:#A34D00}
@@ -2676,7 +2748,7 @@ body.dark-mode .hub-sel.verde{background:rgba(60,157,35,.22);color:#9BE07F}
 body.dark-mode .hub-sel.azul{background:rgba(77,163,232,.2);color:#9CCBF5}
 .hub-sel.carregando{width:84px;height:20px;padding:0;background:linear-gradient(90deg,var(--surface2) 25%,var(--border) 50%,var(--surface2) 75%);background-size:200% 100%;animation:hub-brilho 1.2s linear infinite;opacity:.7}
 @keyframes hub-brilho{from{background-position:200% 0}to{background-position:-200% 0}}
-.hub-atalhos{max-width:1180px;margin:22px auto 30px;padding:0 40px;box-sizing:content-box}
+.hub-atalhos{box-sizing:border-box;width:calc(100% - 48px);max-width:1296px;margin:18px auto 28px}
 .hub-atalhos h4{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--text3);margin:0 0 10px;font-weight:600}
 .hub-chips{display:flex;flex-wrap:wrap;gap:8px}
 .hub-chip{display:flex;align-items:center;gap:7px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:30px;padding:9px 15px;font-family:inherit;font-size:13px;font-weight:600;cursor:pointer;transition:border-color .15s,background .15s}
@@ -2686,19 +2758,28 @@ body.dark-mode .hub-sel.azul{background:rgba(77,163,232,.2);color:#9CCBF5}
 body.dark-mode #hub-screen .hub-chip svg.ic{color:#A9ACFF}
 body.perfil-visualizador .hub-chip.perm-edit{display:none}
 body.dark-mode .hub-ico{color:color-mix(in srgb,var(--c) 55%,#fff)}
-@media (max-width:900px){.hub-grade{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:700px){
-  .hub-top{padding:18px 18px 76px}
+  .hub-top{width:auto;max-width:none;margin:0;padding:18px 18px 76px;border-radius:0;z-index:auto}
+  .hub-busca{display:none}
   .hub-ola{margin-top:26px}
-  .hub-ola h1{font-size:24px}
-  .hub-ola p{font-size:13.5px}
-  .hub-grade{padding:0 14px;gap:10px;margin-top:-52px}
+  .hub-ola h1{font-size:24px;font-weight:600}
+  .hub-ola p{font-size:13.5px;margin-top:6px}
+  .hub-hoje{gap:7px;margin-top:13px}
+  .hub-grade{width:auto;padding:0 14px;gap:10px;margin-top:-52px}
+  .hub-outros{display:contents}
   .hub-app{padding:14px;min-height:0;gap:9px}
+  .hub-grande,.hub-grade .hub-grande.sem-nums,.hub-grade[data-grandes="1"] .hub-grande,.hub-grade[data-grandes="2"]:has(.sem-nums) .hub-grande{grid-column:auto;grid-template:"cab cab" auto "sel abrir" minmax(22px,auto) / minmax(0,1fr) auto;align-content:start;align-items:center;border-radius:16px}
+  .hub-grade[data-grandes="3"] .hub-app[data-app=movione]{grid-row:auto}
+  .hub-grande::before,.hub-nums{display:none}
+  .hub-grande h3{font-weight:600}
+  .hub-grande .hub-sel:is(:not(:empty),.carregando){display:inline-flex;justify-self:start;min-width:0}
+  .hub-grande .hub-abrir,body.dark-mode .hub-grande .hub-abrir{height:auto;padding:0;background:none}
+  .hub-ext.hub-grande button.hub-abrir,body.dark-mode .hub-ext.hub-grande button.hub-abrir{height:auto;background:none}
   .hub-ico{width:40px;height:40px;border-radius:11px}
-  .hub-app h3{font-size:15px}
+  .hub-app h3,.hub-grande h3{font-size:15px}
   .hub-d,.hub-fora,.hub-abrir span{display:none}
-  .hub-ext .hub-abrir{padding:9px 11px;margin:-9px -11px -9px auto}
-  .hub-atalhos{padding:0 14px}
+  .hub-ext button.hub-abrir,.hub-ext.hub-grande button.hub-abrir{padding:9px 11px;margin:-9px -11px -9px auto}
+  .hub-atalhos{width:auto;margin:22px 0 30px;padding:0 14px}
   .hub-nm,.hub-sair span{display:none}
 }
 @media (max-width:700px){
@@ -4094,22 +4175,28 @@ body.dark-mode .if-fstatus-pill{color:color-mix(in srgb,var(--fc) 42%,#fff)}
       <img class="hub-logo" id="hub-logo" alt="MoviOn"/>
       <div><div class="hub-marca">moviOn</div><div class="hub-sub">MoviControl</div></div>
       <span class="hub-esp"></span>
+      <div class="hub-busca" id="hub-busca-caixa">
+        <label class="hub-busca-cx"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input id="hub-busca" type="text" autocomplete="off" spellcheck="false" placeholder="Buscar cliente: nome, CPF, telefone ou login" aria-label="Buscar cliente" aria-controls="hub-busca-res" aria-expanded="false"><kbd aria-hidden="true">Ctrl K</kbd></label>
+        <div id="hub-busca-res" hidden></div>
+      </div>
       <div class="hub-usr"><span class="hub-nm" id="hub-nm"></span><div class="hub-av" id="hub-av" aria-hidden="true"></div></div>
       <button type="button" class="hub-sair" onclick="fazerLogout()" title="Sair do sistema">
         <svg class="ic" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg><span>Sair</span>
       </button>
     </div>
     <div class="hub-ola"><h1 id="hub-saud">Olá 👋</h1><p id="hub-data"></p></div>
+    <div class="hub-hoje" id="hub-hoje" role="group" aria-label="O que pede atenção agora"></div>
   </header>
   <nav class="hub-grade" id="hub-grade" aria-label="Sistemas"></nav>
   <section class="hub-atalhos" aria-label="Atalhos rápidos">
     <h4>Atalhos rápidos</h4>
     <div class="hub-chips">
       <button type="button" class="hub-chip perm-edit" data-hb="lancamento" aria-haspopup="dialog" aria-expanded="false" onclick="hubBalao('lancamento',this)"><svg class="ic" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>Novo lançamento</button>
-      <button type="button" class="hub-chip" data-hb="contas" aria-haspopup="dialog" aria-expanded="false" onclick="hubBalao('contas',this)"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>Contas a pagar</button>
+      <button type="button" class="hub-chip" data-hb="contas" onclick="hubFechar('pagar')"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>Contas a pagar</button>
       <button type="button" class="hub-chip" data-hb="cliente" aria-haspopup="dialog" aria-expanded="false" onclick="hubBalao('cliente',this)"><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>Buscar cliente</button>
-      <button type="button" class="hub-chip" data-hb="cobranca" aria-haspopup="dialog" aria-expanded="false" onclick="hubBalao('cobranca',this)"><svg class="ic" viewBox="0 0 24 24"><path d="M3 5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M8 8h6M8 12h8M8 16h5"/></svg>Cobrança</button>
-      <button type="button" class="hub-chip" data-hb="fluxo" aria-haspopup="dialog" aria-expanded="false" onclick="hubBalao('fluxo',this)"><svg class="ic" viewBox="0 0 24 24"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>Fluxo de caixa</button>
+      <button type="button" class="hub-chip" data-hb="cobranca" onclick="hubFechar('cobranca')"><svg class="ic" viewBox="0 0 24 24"><path d="M3 5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M8 8h6M8 12h8M8 16h5"/></svg>Cobrança</button>
+      <button type="button" class="hub-chip" data-hb="fluxo" onclick="hubFechar('fluxo')"><svg class="ic" viewBox="0 0 24 24"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>Fluxo de caixa</button>
     </div>
     <div id="hub-balao-fundo"></div>
     <div id="hub-balao" role="dialog" aria-labelledby="hb-titulo">
@@ -7149,7 +7236,6 @@ body.dark-mode .ctx-atraso-d{background:#D00000}
 .pr0 td.pcv.neg,.prres td.pcv.neg{color:#FF8A80}
 .nav-item .nav-badge.warn{color:#fff}
 .if-hero p{color:rgba(255,255,255,.88)!important}
-.hb-kpi.lar b{color:var(--laranja-txt)}
 /* cores que o JavaScript escreve na hora: verde e laranja da paleta como
    texto não leem no fundo claro (os modelos de PDF, .pdf-fixo, ficam de fora) */
 :is([style^="color:#3C9D23" i],
@@ -20933,22 +21019,51 @@ function hubAtalhosPorModulo(u){
   if(sec) sec.style.display = algum ? '' : 'none';
 }
 
+// ---------- cartões ----------
+// Três sistemas em cartões grandes, com os números do dia; os outros em
+// cartões baixos. No celular todos ficam compactos, só com o selo.
+// Os números são os mesmos que cada sistema mostra dentro dele, e nenhum é do
+// financeiro: nem valor, nem quantidade de contas vencidas ou de clientes em atraso.
+const HUB_GRANDES=['movione','movitalk','movitec'];
+let _hubDados={};                // o último resumo do MoviTalk e do moviTec
+
 function hubRender(){
   const u=window._usuario||{};
-  document.getElementById('hub-grade').innerHTML=HUB_APPS.filter(a=>hubPode(a,u)).map(a=>{
-    const dentro=`<div class="hub-cab"><div class="hub-ico${a.logo?' com-logo':''}">${hubMarca(a)}</div><h3>${a.nome}</h3>`
-      +(a.url?`<span class="hub-fora" title="Abre em outra aba">${hubSvg('fora')}nova aba</span>`:'')+`</div>
-      <div class="hub-d">${a.desc}</div>
-      <div class="hub-pe"><span class="hub-sel${a.semSelo?'':' carregando'}" id="hub-sel-${a.id}"></span><span class="hub-abrir"><span>Abrir</span>${hubSvg('seta')}</span></div>`;
-    // Um único link cobre o cartão e o texto Abrir, inclusive no celular.
-    if(a.somenteExterno) return `<a class="hub-app" href="${a.url}" target="${a.id}" style="--c:${a.cor}" data-app="${a.id}" aria-label="Abrir ${a.nome} em nova aba">${dentro.replace(hubSvg('seta'),hubSvg('fora'))}</a>`;
-    if(!a.url) return `<button type="button" class="hub-app" style="--c:${a.cor}" data-app="${a.id}" onclick="hubFechar('${a.abre}')">${dentro}</button>`;
-    // sistema de fora: o cartão abre a aba própria; o "Abrir" mostra aqui dentro
-    return `<div class="hub-app hub-ext" style="--c:${a.cor}" data-app="${a.id}">
-      <a class="hub-link" href="${a.url}" target="${a.id}" title="Abrir o ${a.nome} em nova aba" aria-label="Abrir o ${a.nome} em nova aba"></a>
-      ${dentro.replace(`<span class="hub-abrir"><span>Abrir</span>${hubSvg('seta')}</span>`,
-        `<button type="button" class="hub-abrir" onclick="hubEmbutir('${a.id}')" title="Abrir aqui, sem sair do MoviOne" aria-label="Abrir o ${a.nome} aqui, sem sair do MoviOne"><span>Abrir</span>${hubSvg('seta')}</button>`)}</div>`;
-  }).join('');
+  const apps=HUB_APPS.filter(a=>hubPode(a,u));
+  const grandes=HUB_GRANDES.map(id=>apps.find(a=>a.id===id)).filter(Boolean);
+  const outros=apps.filter(a=>!HUB_GRANDES.includes(a.id));
+  const g=document.getElementById('hub-grade');
+  g.dataset.grandes=grandes.length;
+  g.innerHTML=grandes.map(hubCartaoGrande).join('')
+    +(outros.length?`<div class="hub-outros">${outros.map(hubCartao).join('')}</div>`:'');
+}
+
+const hubIco=a=>`<div class="hub-ico${a.logo?' com-logo':''}">${hubMarca(a)}</div>`;
+const hubSeloHtml=a=>`<span class="hub-sel${a.semSelo?'':' carregando'}" id="hub-sel-${a.id}"></span>`;
+const hubLinkFora=a=>`<a class="hub-link" href="${a.url}" target="${a.id}" title="Abrir o ${a.nome} em nova aba" aria-label="Abrir o ${a.nome} em nova aba"></a>`;
+const hubBotaoDentro=a=>`<button type="button" class="hub-abrir" onclick="hubEmbutir('${a.id}')" title="Abrir aqui, sem sair do MoviOne" aria-label="Abrir o ${a.nome} aqui, sem sair do MoviOne"><span>Abrir</span>${hubSvg('seta')}</button>`;
+
+function hubCartaoGrande(a){
+  return `<div class="hub-app hub-ext hub-grande" style="--c:${a.cor}" data-app="${a.id}">
+    ${a.url?hubLinkFora(a):`<button type="button" class="hub-link" onclick="hubFechar('${a.abre}')" title="Abrir o ${a.nome}" aria-label="Abrir o ${a.nome}"></button>`}
+    <div class="hub-cab">${hubIco(a)}<div class="hub-tit"><h3>${a.nome}</h3><div class="hub-d">${a.desc}</div></div>${a.url?`<span class="hub-fora">${hubSvg('fora')}nova aba</span>`:''}</div>
+    ${a.url?hubBotaoDentro(a):`<span class="hub-abrir" aria-hidden="true"><span>Abrir</span>${hubSvg('seta')}</span>`}
+    ${hubSeloHtml(a)}
+    <div class="hub-nums" id="hub-nums-${a.id}">${HUB_LENDO[a.id]||''}</div></div>`;
+}
+
+function hubCartao(a){
+  const dentro=`<div class="hub-cab">${hubIco(a)}<h3>${a.nome}</h3>`
+    +(a.url?`<span class="hub-fora" title="Abre em outra aba">${hubSvg('fora')}nova aba</span>`:'')+`</div>
+    <div class="hub-d">${a.desc}</div>
+    <div class="hub-pe">${hubSeloHtml(a)}`;
+  const abrir=ico=>`<span class="hub-abrir"><span>Abrir</span>${hubSvg(ico)}</span></div>`;
+  // Um único link cobre o cartão e o texto Abrir, inclusive no celular.
+  if(a.somenteExterno) return `<a class="hub-app" href="${a.url}" target="${a.id}" style="--c:${a.cor}" data-app="${a.id}" title="${a.desc}" aria-label="Abrir ${a.nome} em nova aba">${dentro}${abrir('fora')}</a>`;
+  if(!a.url) return `<button type="button" class="hub-app" style="--c:${a.cor}" data-app="${a.id}" title="${a.desc}" onclick="hubFechar('${a.abre}')">${dentro}${abrir('seta')}</button>`;
+  // sistema de fora: o cartão abre a aba própria; o "Abrir" mostra aqui dentro
+  return `<div class="hub-app hub-ext" style="--c:${a.cor}" data-app="${a.id}">${hubLinkFora(a)}
+    ${dentro}${hubBotaoDentro(a)}</div></div>`;
 }
 
 // selo de situação do cartão; texto vazio esconde o selo
@@ -20959,24 +21074,84 @@ function hubSelo(id,texto,tom){
   el.textContent=texto||'';
 }
 
-function hubSeloMoviOne(){
-  // o selo fala das contas a pagar: só para quem tem essa tela
-  if(!podeTela('pagar')){ hubSelo('movione',''); return; }
-  const lc=gd('sf_lancamentos'), hj=hoje();
-  const venc=lc.filter(l=>l.status==='A Pagar'&&(l.data||'')<hj).length;
-  const vHoje=lc.filter(l=>l.status==='A Pagar'&&l.data===hj).length;
-  if(venc) hubSelo('movione',hubPlural(venc,'1 conta vencida','contas vencidas'),'verm');
-  else if(vHoje) hubSelo('movione',hubPlural(vHoje,'1 conta vence hoje','contas vencem hoje'),'lar');
-  else hubSelo('movione','Contas em dia','verde');
+// ---------- números dos cartões grandes ----------
+const hubNum=(rot,val,sub,tom)=>`<div class="hub-num${tom?' '+tom:''}"><small>${rot}</small><b>${val}</b><em>${sub||'&nbsp;'}</em></div>`;
+const hubCaixas=l=>`<div class="hub-cxs" style="--n:${l.length}">${l.join('')}</div>`;
+const HUB_LENDO={
+  movione:hubCaixas([hubNum('Clientes ativos','','','lendo'),hubNum('Ativações no mês','','','lendo')]),
+  movitalk:hubCaixas([hubNum('Na fila','','','lendo'),hubNum('Em atendimento','','','lendo'),hubNum('Finalizados hoje','','','lendo')]),
+  movitec:hubCaixas([hubNum('OS de hoje','','','lendo'),hubNum('Em rota','','','lendo'),hubNum('Atrasadas','','','lendo')]),
+};
+const HUB_MES=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+// colunas com o número escrito em cima; a última é o mês (ou o dia) de agora
+function hubColunas(l){
+  const max=Math.max(1,...l.map(x=>x.n));
+  return `<div class="hub-cols" role="img" aria-label="${l.map(x=>`${x.r}: ${x.n}`).join(', ')}">${l.map((x,i)=>`<div class="hub-col${x.n?'':' zero'}${i===l.length-1?' agora':''}"><div class="hub-col-a"><span>${x.n||''}</span><i style="--v:${(x.n/max).toFixed(3)}"></i></div><small>${x.r}</small></div>`).join('')}</div>`;
+}
+function hubNumsPor(id,html){
+  const el=document.getElementById('hub-nums-'+id);
+  if(!el) return;
+  el.innerHTML=html;
+  el.closest('.hub-app').classList.toggle('sem-nums',!html);
 }
 
-function hubSeloCampo(){
-  // as OS nascem no IXC; aqui só o que está com os técnicos agora
-  const emCampo=(_cpOS||[]).filter(o=>['aberta','assumida','executando'].includes(o.status)).length;
-  hubSelo('movitec',emCampo?hubPlural(emCampo,'1 OS com os técnicos','OS com os técnicos'):'Nenhuma OS em campo',emCampo?'azul':'verde');
+// MoviOne: clientes e ativações, com a mesma conta da tela Clientes
+function hubNumerosMoviOne(){
+  if(!document.getElementById('hub-nums-movione')) return;
+  const lista=podeTela('clientes')?_cliCache('sf_clientes'):[];
+  if(!lista.length){ hubSelo('movione',''); hubNumsPor('movione',''); return; }
+  const ativos=lista.reduce((n,c)=>n+(statusDoCli(c)==='Ativo'?1:0),0);
+  hubSelo('movione',hubPlural(ativos,'1 cliente ativo','clientes ativos'),'azul');
+  const [a,m]=hoje().split('-').map(Number), meses=[];
+  for(let k=11;k>=0;k--){ const d=new Date(a,m-1-k,1); meses.push({k:isoLocal(d).slice(0,7),n:0,r:HUB_MES[d.getMonth()].slice(0,3),mes:HUB_MES[d.getMonth()]}); }
+  const doMes=new Map(meses.map(x=>[x.k,x]));
+  _cliCache('sf_clientes_contratos').forEach(c=>{ const x=doMes.get(String(c.dataAtivacao||'').slice(0,7)); if(x) x.n++; });
+  const total=meses.reduce((s,x)=>s+x.n,0), agora=meses[11], antes=meses[10];
+  hubNumsPor('movione',hubCaixas([
+      hubNum('Clientes ativos',ativos.toLocaleString('pt-BR'),'com a internet liberada'),
+      hubNum(`Ativações em ${agora.mes}`,agora.n,`${antes.n} em ${antes.mes}`,agora.n>antes.n?'verde':''),
+    ])
+    +(total?`<div class="hub-num hub-graf"><div class="hub-graf-t"><small>Ativações por mês · últimos 12 meses</small><b>${total.toLocaleString('pt-BR')}</b></div>${hubColunas(meses)}</div>`:''));
 }
 
-async function hubSeloMoviTalk(){
+// moviTec: as OS nascem no IXC; aqui, o que está com os técnicos
+let _hubAssuntos=null;           // código do assunto → nome
+async function hubAssuntos(){
+  if(_hubAssuntos) return;
+  _hubAssuntos=new Map();
+  try{
+    const {data,error}=await sbClient.from('ixc_assuntos').select('id,assunto');
+    if(error) throw error;
+    (data||[]).forEach(x=>{ const t=String(x.assunto||'').replace(/\s+/g,' ').trim().toLowerCase(); if(t) _hubAssuntos.set(String(x.id),t.charAt(0).toUpperCase()+t.slice(1)); });
+    hubNumerosTec();
+  }catch(e){ _hubAssuntos=null; console.warn('[menu inicial] assuntos:',e.message); }
+}
+function hubNumerosTec(){
+  if(!_hubCampoPronto||!document.getElementById('hub-nums-movitec')) return;
+  const hj=hoje(), amanha=hbSomaDias(hj,1), dia=o=>String(o.data||'').slice(0,10);
+  const abertas=(_cpOS||[]).filter(o=>['aberta','assumida','executando'].includes(o.status));
+  const feitas=(_cpOS||[]).filter(o=>o.status==='finalizada'&&o.finalizado_em&&isoLocal(new Date(o.finalizado_em))===hj).length;
+  const deHoje=abertas.filter(o=>dia(o)===hj).length, atrasadas=abertas.filter(o=>dia(o)&&dia(o)<hj).length;
+  const caminho=abertas.filter(o=>o.status==='assumida').length, local=abertas.filter(o=>o.status==='executando').length;
+  hubSelo('movitec',abertas.length?hubPlural(abertas.length,'1 OS em campo','OS em campo'):'Nenhuma OS em campo',abertas.length?'azul':'verde');
+  const prox=abertas.filter(o=>dia(o)>=hj).sort((x,y)=>dia(x).localeCompare(dia(y))||x.id-y.id).slice(0,3);
+  if(prox.length&&!_hubAssuntos) hubAssuntos();
+  const quando=d=>d===hj?'hoje':d===amanha?'amanhã':`${d.slice(8)}/${d.slice(5,7)}`;
+  hubNumsPor('movitec',hubCaixas([
+      hubNum('OS de hoje',deHoje+feitas,feitas?hubPlural(feitas,'1 já concluída','já concluídas'):deHoje?'nenhuma concluída ainda':'nenhuma marcada',deHoje?'azul':''),
+      hubNum('Em rota',caminho+local,caminho+local?`${caminho} a caminho · ${local} no cliente`:'ninguém na rua agora'),
+      hubNum('Atrasadas',atrasadas,atrasadas?(atrasadas===1?'passou do dia marcado':'passaram do dia marcado'):'nenhuma',atrasadas?'lar':''),
+    ])
+    +`<div class="hub-num hub-prox"><small>Próximas ordens de serviço</small>${prox.map(o=>`<div><span${dia(o)===hj?' class="hj"':''}>${quando(dia(o))}</span><b>${hbEsc(_hubAssuntos?.get(String(o.ixc_assunto_id))||'Ordem de serviço')}</b><em>${hbEsc(String(o.tecnico_nome||'').trim().split(/\s+/).slice(0,2).join(' ')||'sem técnico')}</em></div>`).join('')||'<p>Nenhuma marcada para os próximos dias.</p>'}</div>`);
+  _hubDados.tec={deHoje,atrasadas,rota:caminho+local};
+  hubHoje();
+}
+
+// MoviTalk: um pedido só, com as contagens do servidor (nenhum dado de cliente)
+const hubEspera=m=>m<60?`${m} min`:m<1440?`${Math.floor(m/60)} h${m%60?` ${m%60} min`:''}`:hubPlural(Math.floor(m/1440),'1 dia','dias');
+let _hubTalkEm=0;                // quando foi o último pedido
+async function hubLerMoviTalk(){
+  _hubTalkEm=Date.now();
   try{
     const {data}=await sbClient.auth.getSession();
     const t=data&&data.session&&data.session.access_token;
@@ -20987,9 +21162,61 @@ async function hubSeloMoviTalk(){
     clearTimeout(tm);
     const j=await r.json();
     if(!j.ok) throw new Error(j.error||r.status);
-    hubSelo('movitalk',j.fila?hubPlural(j.fila,'1 na fila','na fila'):'Fila vazia',j.fila?'lar':'verde');
-  }catch(e){ console.warn('[menu inicial] MoviTalk:',e.message); hubSelo('movitalk',''); }
+    _hubDados.talk=j;
+  }catch(e){
+    console.warn('[menu inicial] MoviTalk:',e.message);
+    _hubDados.talk=null;         // número velho não fica na tela como se fosse de agora
+  }
+  hubNumerosTalk();
 }
+function hubNumerosTalk(){
+  if(!document.getElementById('hub-nums-movitalk')) return;
+  const j=_hubDados.talk;
+  hubHoje();
+  if(!j){ hubSelo('movitalk',''); hubNumsPor('movitalk','<p class="hub-aviso">O MoviTalk não respondeu agora. Tento de novo daqui a pouco.</p>'); return; }
+  hubSelo('movitalk',j.fila?hubPlural(j.fila,'1 na fila','na fila'):'Fila vazia',j.fila?'lar':'verde');
+  const dias=(j.dias||[]).map(x=>({d:x.d,n:+x.n||0,r:String(x.d).slice(8)})), hj=dias[dias.length-1];
+  const cx=[hubNum('Na fila',j.fila,j.fila?(j.espera_min!=null?`maior espera ${hubEspera(j.espera_min)}`:'esperando atendente'):'ninguém esperando',j.fila?'verm':'')];
+  if(j.atendimento!=null) cx.push(hubNum('Em atendimento',j.atendimento,j.aguardando?`${j.aguardando} aguardando o cliente`:j.robo?`${j.robo} com o robô`:'com atendente agora'));
+  if(j.finalizados_hoje!=null) cx.push(hubNum('Finalizados hoje',j.finalizados_hoje,hj?(hj.n?hubPlural(hj.n,'1 cliente chamou','clientes chamaram'):'ninguém chamou ainda'):''));
+  hubNumsPor('movitalk',hubCaixas(cx)
+    +(dias.length>1?`<div class="hub-num hub-graf lado"><div class="hub-graf-t"><small>Clientes que chamaram</small><b>${dias.reduce((s,x)=>s+x.n,0).toLocaleString('pt-BR')}</b><em>nos últimos ${dias.length} dias</em></div>${hubColunas(dias)}</div>`:''));
+}
+
+// ---------- o que pede atenção agora ----------
+function hubHoje(){
+  const el=document.getElementById('hub-hoje');
+  if(!el) return;
+  const t=_hubDados.talk||{}, c=_hubDados.tec||{}, l=[], u=window._usuario||{};
+  const tem=id=>hubPode(HUB_APPS.find(a=>a.id===id),u);
+  const por=(cor,n,txt,acao)=>l.push(`<button type="button" class="hub-pend" style="--p:${cor}" onclick="${acao}"><i aria-hidden="true"></i><span>${n?`<b>${n}</b> `:''}${txt}</span></button>`);
+  if(tem('movitalk')){
+    if(t.whatsapp_fora) por('#FF5A3C','','<b>WhatsApp fora do ar</b>',"hubEmbutir('movitalk')");
+    if(t.fila) por('#FF5A3C',t.fila,t.fila===1?'cliente na fila do WhatsApp':'clientes na fila do WhatsApp',"hubEmbutir('movitalk')");
+  }
+  if(tem('movitec')){
+    if(c.atrasadas) por('#FF8C2E',c.atrasadas,c.atrasadas===1?'OS atrasada':'OS atrasadas',"hubFechar('cp-registros')");
+    if(c.deHoje||c.rota) por('#4DA3E8',c.deHoje||'',(c.deHoje?'OS para hoje':'')+(c.rota?`${c.deHoje?' · ':''}<b>${c.rota}</b> em rota`:''),"hubFechar('cp-registros')");
+  }
+  if(podeTela('cp-estoque')&&_eqc.length) por('#FCDF39',_eqc.length,_eqc.length===1?'equipamento para conferir':'equipamentos para conferir',"hubFechar('cp-estoque')");
+  el.innerHTML=l.join('');
+  const dt=new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'});
+  document.getElementById('hub-data').textContent=dt.charAt(0).toUpperCase()+dt.slice(1)+(l.length?' · o que pede atenção agora':' · escolha por onde começar');
+}
+
+// Com o menu aberto, o MoviTalk é lido de novo a cada 3 minutos e quando a
+// pessoa volta para a aba. O resto se atualiza pelo tempo real do MoviOne.
+let _hubVigia=null;
+const hubVisivel=()=>!!document.getElementById('hub-screen')?.classList.contains('visible');
+function hubReler(minimo){
+  if(!hubVisivel()||document.hidden||Date.now()-_hubTalkEm<minimo) return;
+  if(document.getElementById('hub-nums-movitalk')) hubLerMoviTalk();
+}
+function hubVigiar(){
+  clearInterval(_hubVigia);
+  _hubVigia=setInterval(()=>{ if(!hubVisivel()){ clearInterval(_hubVigia); _hubVigia=null; return; } hubReler(0); },180000);
+}
+document.addEventListener('visibilitychange',()=>hubReler(60000));
 
 async function hubSeloRoteadores(){
   try{
@@ -21007,7 +21234,7 @@ async function hubSeloMoviApp(){
     const {data,error}=await sbClient.rpc('moviapp_total_clientes');
     if(error) throw error;
     if(data==null) return hubSelo('moviapp','');
-    hubSelo('moviapp',data?hubPlural(data,'1 cliente no app','clientes no app'):'Nenhum cliente no app',data?'verde':'cinza');
+    hubSelo('moviapp',data?hubPlural(data,'1 no app','no app'):'Ninguém no app',data?'verde':'cinza');
   }catch(e){ console.warn('[menu inicial] MoviApp:',e.message); hubSelo('moviapp',''); }
 }
 
@@ -21052,18 +21279,25 @@ function hubAbrir(){
   if(logo) document.getElementById('hub-logo').src=logo.src;
 
   hubBalaoFechar();
+  hubBuscaFechar(true);
+  document.getElementById('hub-busca-caixa').style.display=podeTela('clientes',u)?'':'none';
   hubRender();
   hubAtalhosPorModulo(u);
-  hubSeloMoviOne();
-  if(_hubCampoPronto) hubSeloCampo();
-  else setTimeout(()=>{ if(!_hubCampoPronto) hubSelo('movitec',''); },20000);
+  hubHoje();
+  hubNumerosMoviOne();
+  if(_hubCampoPronto) hubNumerosTec();
+  else setTimeout(()=>{ if(!_hubCampoPronto){ hubSelo('movitec',''); hubNumsPor('movitec',''); } },20000);
   const pode=id=>hubPode(HUB_APPS.find(a=>a.id===id),u);
-  if(pode('movitalk')) hubSeloMoviTalk();
+  if(pode('movitalk')){
+    if(_hubDados.talk) hubNumerosTalk();   // o último número enquanto o novo não chega
+    hubLerMoviTalk();
+  }
   if(pode('roteadores')) hubSeloRoteadores();
   if(pode('ponto')) hubSeloPonto();
   hubSeloMoviApp();
 
   document.getElementById('hub-screen').classList.add('visible');
+  hubVigiar();
   document.body.classList.remove('tela-so-ver');   // o menu inicial não é tela "só ver"; volta ao fechar
   aplicarTemaDaTela();             // o menu inicial é do MoviOne
   try{ sessionStorage.setItem(HUB_VISTO_KEY,'1'); }catch(e){}
@@ -21113,6 +21347,7 @@ function hubEmbutir(id){
   const logo=document.getElementById('movion-logo');
   if(logo) document.getElementById('sis-logo').src=logo.src;
   _hubSisAtual=id;
+  hubBalaoFechar(); hubBuscaFechar(true);
   document.getElementById('hub-screen').classList.remove('visible');
   document.getElementById('hub-sis').classList.add('visible');
   document.title=`${a.nome} · MoviOne`;
@@ -21145,7 +21380,7 @@ function hubSisNovaAba(){
 }
 
 function hubFechar(pagina){
-  hubBalaoFechar();
+  hubBalaoFechar(); hubBuscaFechar(true);
   document.getElementById('hub-screen').classList.remove('visible');
   // a tela do cartão não está liberada: a primeira liberada daquele sistema
   if(pagina && !podeTela(pagina)){
@@ -21156,18 +21391,54 @@ function hubFechar(pagina){
   else { if(aplicarTemaDaTela()) redesenharTema(); aplicarSoVer(); }
 }
 
+// ---------- busca de cliente no topo (Ctrl K) ----------
+// A mesma busca do balão "Buscar cliente"; o clique abre a ficha completa.
+function hubBuscaFechar(limpar){
+  const c=document.getElementById('hub-busca'), r=document.getElementById('hub-busca-res');
+  if(!c||!r) return;
+  r.hidden=true; r.innerHTML=''; c.setAttribute('aria-expanded','false');
+  if(limpar){ c.value=''; c.blur(); }   // sem isso o cursor ficava na busca, por trás da ficha
+}
+function hubBuscar(){
+  const c=document.getElementById('hub-busca'), r=document.getElementById('hub-busca-res');
+  const t=c.value.trim();
+  if(t.length<2){ hubBuscaFechar(); return; }
+  const l=hbClientesBuscar(t,8);
+  r.innerHTML=l.length?`<div class="hb-lista">${l.map(({c,i})=>hbItemCliente(c,`hubBuscaAbrir(${i})`)).join('')}</div>`:'<div class="hb-vazio">Nenhum cliente encontrado.</div>';
+  r.hidden=false; r.scrollTop=0; c.setAttribute('aria-expanded','true');
+}
+function hubBuscaAbrir(i){ hubBuscaFechar(true); abrirModalCliente(i); }
+(function(){
+  const c=document.getElementById('hub-busca'), caixa=document.getElementById('hub-busca-caixa');
+  if(!c||!caixa) return;
+  if(/Mac|iPhone|iPad/.test(navigator.platform||'')) caixa.querySelector('kbd').textContent='⌘ K';
+  c.addEventListener('input',hubBuscar);
+  c.addEventListener('focus',()=>{ carregarLocaisIXC(); hubBuscar(); });
+  caixa.addEventListener('keydown',ev=>{
+    const itens=[...caixa.querySelectorAll('.hb-item')], em=itens.indexOf(document.activeElement);
+    if(ev.key==='Escape'){ ev.stopPropagation(); if(em>=0) c.focus(); hubBuscaFechar(c.value.trim().length<2||em<0); }
+    else if(ev.key==='ArrowDown'&&itens.length){ ev.preventDefault(); itens[Math.min(em+1,itens.length-1)].focus(); }
+    else if(ev.key==='ArrowUp'&&em>=0){ ev.preventDefault(); (itens[em-1]||c).focus(); }
+    else if(ev.key==='Enter'&&em<0&&itens.length){ ev.preventDefault(); itens[0].click(); }
+  });
+  document.addEventListener('mousedown',ev=>{ if(!caixa.contains(ev.target)) hubBuscaFechar(); });
+  document.addEventListener('keydown',ev=>{
+    if(!(ev.ctrlKey||ev.metaKey)||ev.altKey||ev.shiftKey||String(ev.key).toLowerCase()!=='k') return;
+    if(!hubVisivel()||!caixa.offsetParent||document.querySelector('.modal-overlay.open,.modal-quitar-overlay.open')) return;
+    ev.preventDefault(); hubBalaoFechar(); c.focus(); c.select();
+  });
+})();
+
 // ---------- balões dos atalhos rápidos ----------
-// Cada atalho abre um balão com a função dentro. Quem grava são as mesmas
-// rotinas das janelas completas (salvarLancamento, a quitação,
-// o envio da cobrança): o balão só preenche e chama, para não existirem duas
-// regras de negócio para a mesma coisa.
+// "Novo lançamento" e "Buscar cliente" abrem um balão com a função dentro.
+// Quem grava são as mesmas rotinas das janelas completas (salvarLancamento):
+// o balão só preenche e chama, para não existirem duas regras de negócio para
+// a mesma coisa. Contas a pagar, Cobrança e Fluxo de caixa abrem a tela
+// direto: o menu inicial não mostra valores.
 let _hbTipo=null;
 const HB_DEF={
   lancamento:{titulo:'Novo lançamento', render:(el,d)=>hbLancamento(el,d)},
-  contas:    {titulo:'Contas a pagar',  render:(el,d)=>hbContas(el,d)},
   cliente:   {titulo:'Buscar cliente',  render:(el,d)=>hbCliente(el,d)},
-  cobranca:  {titulo:'Cobrança',        render:(el,d)=>hbCobranca(el,d)},
-  fluxo:     {titulo:'Fluxo de caixa',  render:(el,d)=>hbFluxo(el,d)},
 };
 const hbEsc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 const hbNorm=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
@@ -21262,15 +21533,8 @@ document.addEventListener('keydown',ev=>{
 });
 window.addEventListener('resize',()=>hubBalaoPosicionar());
 
-// chamado pelo atualizarBadges: dado financeiro mudou (baixa, lançamento, outro usuário)
-function hubAposMudanca(){
-  hubSeloMoviOne();
-  if(_hbTipo==='contas'||_hbTipo==='fluxo'){
-    const c=hbCorpo(), st=c.scrollTop;
-    HB_DEF[_hbTipo].render(c,{});
-    c.scrollTop=st;
-  }
-}
+// chamado pelo atualizarBadges: algum dado mudou (aqui ou em outro computador)
+function hubAposMudanca(){ if(hubVisivel()) hubNumerosMoviOne(); }
 
 function hbErro(caixaId,texto,campoId){
   const cx=document.getElementById(caixaId);
@@ -21310,7 +21574,7 @@ function hbClientesBuscar(q,lim){
 function hbItemCliente(c,acao){
   return `<button type="button" class="hb-item" onclick="${acao}">
     <div class="hb-tx"><div class="hb-t1">${hbEsc(c.nome||'—')}</div>
-    <div class="hb-t2">${hbEsc([c.cnpj,c.bairro,c.cidade].filter(Boolean).join(' · '))}</div></div>${hbStatusCliente(c)}</button>`;
+    <div class="hb-t2">${hbEsc([c.cnpj,c.bairro,cidadeNomeCli(c)].filter(Boolean).join(' · '))}</div></div>${hbStatusCliente(c)}</button>`;
 }
 function hbFoneWa(f){
   let d=String(f||'').replace(/\D/g,'');
@@ -21320,7 +21584,7 @@ function hbFoneWa(f){
 }
 function hbFicha(c,{trocar,completa}={}){
   const login=_getLoginCliente(c), ct=_getContratoAtivo(c);
-  const end=[c.end,c.numero,c.complemento,c.bairro,c.cidade].filter(Boolean).join(', ');
+  const end=[c.end,c.numero,c.complemento,c.bairro,cidadeNomeCli(c)].filter(Boolean).join(', ');
   const fone=c.whatsapp||c.tel1||c.tel2||'';
   const wa=hbFoneWa(c.whatsapp||c.tel1);
   const dado=(i,v)=>v?`<div class="hb-dado"><i>${i}</i><b>${v}</b></div>`:'';
@@ -21330,7 +21594,7 @@ function hbFicha(c,{trocar,completa}={}){
     ${dado('📍',hbEsc(end))}
     ${fone?`<div class="hb-dado"><i>📞</i><b>${hbEsc(fone)}${wa&&completa?` · <a href="https://wa.me/${wa}" target="_blank" rel="noopener">WhatsApp</a>`:''}</b></div>`:''}
     ${dado('🌐',hbEsc(login?.login||c.ixcLogin||''))}
-    ${ct?dado('📡',hbEsc(ct.plano||'')+(completa&&ct.valor?' · '+brl(ct.valor,true)+'/mês':'')):''}
+    ${ct?dado('📡',hbEsc(ct.plano||'')):''}
     ${completa&&ct&&ct.pagoAte?dado('🗓',`Pago até ${fmtData(String(ct.pagoAte).slice(0,10))}`):''}
   </div>`;
 }
@@ -21417,41 +21681,6 @@ function hbLancMais(){
   atualizarResumoLanc();
 }
 
-/* ===== Contas a pagar ===== */
-function hbContas(el){
-  const lc=gd('sf_lancamentos'), hj=hoje(), ate=hbSomaDias(hj,7);
-  const lista=lc.map((l,i)=>({l,i}))
-    .filter(({l})=>l.status==='A Pagar'&&!l.cancelado&&(+l.aPagar||0)>0&&(l.data||'')<=ate)
-    .sort((a,b)=>(a.l.data||'').localeCompare(b.l.data||''));
-  const soma=a=>a.reduce((s,{l})=>s+(+l.aPagar||0),0);
-  const venc=lista.filter(x=>(x.l.data||'')<hj), hoj=lista.filter(x=>x.l.data===hj), prox=lista.filter(x=>x.l.data>hj);
-  const qtd=n=>`${n} conta${n===1?'':'s'}`;
-  const pode=!document.body.classList.contains('perfil-visualizador') && podeEditarTela('pagar');
-  el.innerHTML=`
-    <div class="hb-kpis">
-      <div class="hb-kpi verm"><small>Vencidas</small><b>${brl(soma(venc),true)}</b><span>${qtd(venc.length)}</span></div>
-      <div class="hb-kpi lar"><small>Hoje</small><b>${brl(soma(hoj),true)}</b><span>${qtd(hoj.length)}</span></div>
-      <div class="hb-kpi azul"><small>Próx. 7 dias</small><b>${brl(soma(prox),true)}</b><span>${qtd(prox.length)}</span></div>
-    </div>
-    ${lista.length?`<div class="hb-lista">${lista.slice(0,40).map(({l,i})=>{
-      const dd=hbDiasEntre(hj,l.data||hj);
-      const tag=dd<0?`<span class="hb-tag verm">vencida há ${-dd} dia${dd===-1?'':'s'}</span>`:dd===0?'<span class="hb-tag lar">vence hoje</span>':`<span class="hb-tag azul">${fmtData(l.data).slice(0,5)} · em ${dd} dia${dd===1?'':'s'}</span>`;
-      const t1=l.fornecedor||l.historico||l.plano||'Sem descrição';
-      const t2=l.fornecedor?(l.historico||l.plano||''):(l.historico?l.plano||'':'');
-      return `<div class="hb-item"><div class="hb-tx"><div class="hb-t1">${hbEsc(t1)}</div><div class="hb-t2">${tag} ${hbEsc(t2)}</div></div>
-        <div class="hb-val">${brl(l.aPagar,true)}</div>
-        ${pode?`<button type="button" class="hb-btn2 hb-mini perm-edit" data-idx="${i}" data-id="${hbEsc(JSON.stringify(l.id??null))}" onclick="hbPagar(this)">Pagar</button>`:''}</div>`;
-    }).join('')}</div>${lista.length>40?`<div class="hb-vazio" style="padding:4px">E mais ${lista.length-40} na tela completa.</div>`:''}`
-    :'<div class="hb-vazio"><b>🎉</b>Nada vencido nem vencendo nos próximos 7 dias.</div>'}
-    <div class="hb-rodape"><button type="button" class="hb-link" onclick="hubFechar('pagar')">Ver todas as contas a pagar →</button></div>`;
-}
-// a baixa usa a janela de quitação de sempre (conta, multa, juros, baixa parcial);
-// quando ela grava, o atualizarBadges redesenha o balão
-function hbPagar(btn){
-  let id=null; try{ id=JSON.parse(btn.dataset.id); }catch(e){}
-  abrirModalQuitar(+btn.dataset.idx,id);
-}
-
 /* ===== Buscar cliente ===== */
 let _hbCliBusca='';
 function hbCliente(el,d){
@@ -21485,86 +21714,6 @@ function hbCliFicha(i){
 function hbCliLancar(i){
   if(!HUB_ATALHO_TELAS.lancamento.some(p=>podeEditarTela(p))){ showToast('Seu usuário só pode ver os lançamentos, sem alterar.', true); return; }
   const c=hbCli()[i]; hubBalao('lancamento',null,{tipo:'receber',pessoa:c?c.nome:''});
-}
-
-/* ===== Cobrança ===== */
-let _hbCobCarga=null;
-async function hbCobranca(el){
-  if(!COB_state.baseOk){
-    el.innerHTML='<div class="hb-carregando"><i></i><span id="hb-cob-load">Carregando a cobrança…</span></div>';
-    try{
-      // mesmo caminho da tela de Cobrança: histórico, configuração e faturas do IXC
-      _hbCobCarga=_hbCobCarga||(async()=>{
-        await ifCobCarregar(); await cobCarregarConfig(); COB_state.prontas=true;
-        if(!IF_state.geradoEm) await cobCarregarBase(document.getElementById('hb-cob-load'));
-        COB_state.baseOk=true;
-      })();
-      await _hbCobCarga;
-    }catch(e){
-      console.error('[balão cobrança]',e);
-      _hbCobCarga=null;
-      if(_hbTipo!=='cobranca') return;
-      el.innerHTML=`<div class="hb-msg">Não consegui abrir a cobrança: ${hbEsc(e.message||e)}</div>
-        <div class="hb-acoes"><button type="button" class="hb-btn2" onclick="hubBalao('cobranca',null,{})">Tentar de novo</button></div>`;
-      hubBalaoPosicionar();
-      return;
-    }
-    _hbCobCarga=null;
-    if(_hbTipo!=='cobranca') return;
-  }
-  const fila=k=>{ try{ return ifFilaCobranca(k).filter(x=>!x.bloqueio); }catch(e){ return []; } };
-  const trilhas=COB_ORDEM.map(k=>{ const f=fila(k); return {k,n:f.length,v:f.reduce((s,i)=>s+(+i.fat.valor||0),0)}; });
-  const agora=fila('recuperacao').slice(0,8);
-  window._ifFilaMsgs=window._ifFilaMsgs||{};
-  agora.forEach(it=>{ window._ifFilaMsgs[it.fat.id+'|'+it.etapa.id]=it.msg; });
-  el.innerHTML=`
-    <div class="hb-lista">${trilhas.map(t=>{ const T=COB_TRILHAS[t.k]; return `<button type="button" class="hb-item hb-trilha" onclick="hbCobTrilha('${t.k}')">
-      <span class="hb-tico">${T.ico}</span><div class="hb-tx"><div class="hb-t1">${T.lbl}</div><div class="hb-t2">${t.n?`${t.n} para cobrar · ${brl(t.v,true)}`:'nada pendente'}</div></div><span style="color:var(--text3)">›</span></button>`; }).join('')}</div>
-    <div class="hb-sec">Para cobrar agora (vencidas)</div>
-    ${agora.length?`<div class="hb-lista">${agora.map(it=>{
-      const key=it.fat.id+'|'+it.etapa.id, fone=ifFoneNorm(it.pf.fone);
-      return `<div class="hb-item"><div class="hb-tx"><div class="hb-t1">${hbEsc(it.pf.nome)}</div>
-        <div class="hb-t2"><span class="hb-tag verm">${it.dias>0?it.dias+' dia'+(it.dias===1?'':'s'):'hoje'}</span> ${hbEsc(it.etapa.nome||'')}${fone?'':' · sem telefone'}</div></div>
-        <div class="hb-val">${brl(it.fat.valor,true)}</div>
-        ${podeEditarTela('cobranca')?`<button type="button" class="hb-btn2 hb-mini perm-edit" ${fone?'':'disabled'} onclick="ifCobEnviar('${hbEsc(key)}','${hbEsc(it.pf.ixcId)}','${hbEsc(it.fat.id)}','${hbEsc(it.etapa.id)}',this)">💬 Enviar</button>`:''}</div>`;
-    }).join('')}</div>`:'<div class="hb-vazio"><b>🎉</b>Ninguém para cobrar agora.</div>'}
-    <div class="hb-rodape"><button type="button" class="hb-link" onclick="hubFechar('cobranca')">Abrir a cobrança completa →</button></div>`;
-  hubBalaoPosicionar();
-}
-function hbCobTrilha(k){ COB_state.tab=k; hubFechar('cobranca'); }
-
-/* ===== Fluxo de caixa ===== */
-function hbFluxo(el){
-  const lc=gd('sf_lancamentos'), hj=hoje(), mes=hj.slice(0,7), ate=hbSomaDias(hj,30);
-  const bancos=gdBancos();
-  const saldo=bancos.reduce((s,_,i)=>s+calcSaldoConta(i),0);
-  const meses=[], base=new Date(hj.slice(0,7)+'-01T12:00:00');
-  for(let k=5;k>=0;k--){ const d=new Date(base); d.setMonth(base.getMonth()-k); meses.push({k:isoLocal(d).slice(0,7),e:0,s:0}); }
-  const porMes=Object.fromEntries(meses.map(m=>[m.k,m]));
-  let arec=0,apag=0,vRec=0,vPag=0;
-  lc.forEach(l=>{
-    const v=_lancRealizado(l);
-    if(v){ const m=porMes[(l.dataEfetivacao||l.data||'').slice(0,7)]; if(m){ if(v>0) m.e+=v; else m.s-=v; } }
-    if(l.cancelado||l.status==='Cancelado') return;
-    const d=l.data||'';
-    if(l.status==='A Receber'){ if(d<hj) vRec+=+l.aReceber||0; else if(d<=ate) arec+=+l.aReceber||0; }
-    if(l.status==='A Pagar'){ if(d<hj) vPag+=+l.aPagar||0; else if(d<=ate) apag+=+l.aPagar||0; }
-  });
-  const ent=porMes[mes]?.e||0, sai=porMes[mes]?.s||0, previsto=saldo+arec-apag;
-  const max=Math.max(1,...meses.map(m=>Math.max(m.e,m.s)));
-  const NM=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
-  const kpi=(tom,rot,v)=>`<div class="hb-kpi ${tom}"><small>${rot}</small><b>${brl(v,true)}</b></div>`;
-  el.innerHTML=`
-    <div class="hb-kpi ${saldo<0?'verm':'verde'}" style="padding:12px 14px"><small>Saldo hoje nas contas</small><b style="font-size:20px">${brl(saldo,true)}</b><span>${bancos.length} conta${bancos.length===1?'':'s'} bancária${bancos.length===1?'':'s'}</span></div>
-    <div class="hb-sec">Este mês · realizado</div>
-    <div class="hb-kpis">${kpi('verde','Entrou',ent)}${kpi('verm','Saiu',sai)}${kpi(ent-sai<0?'verm':'azul','Resultado',ent-sai)}</div>
-    <div class="hb-sec">Próximos 30 dias</div>
-    <div class="hb-kpis">${kpi('verde','A receber',arec)}${kpi('verm','A pagar',apag)}${kpi(previsto<0?'verm':'azul','Saldo previsto',previsto)}</div>
-    ${vRec||vPag?`<div class="hb-t2" style="font-size:12px;color:var(--text3);line-height:1.45">Fora da previsão: ${[vRec?brl(vRec,true)+' a receber vencido':'',vPag?brl(vPag,true)+' a pagar vencido':''].filter(Boolean).join(' e ')}.</div>`:''}
-    <div class="hb-sec">Últimos 6 meses</div>
-    <div class="hb-barras">${meses.map(m=>`<div class="hb-mes" title="${NM[+m.k.slice(5)-1]}: entrou ${brlTxt(m.e)} · saiu ${brlTxt(m.s)}"><div class="hb-par"><i class="e" style="height:${(m.e/max*100).toFixed(1)}%"></i><i class="s" style="height:${(m.s/max*100).toFixed(1)}%"></i></div><small>${NM[+m.k.slice(5)-1]}</small></div>`).join('')}</div>
-    <div class="hb-legenda"><span>Entradas</span><span class="s">Saídas</span></div>
-    <div class="hb-rodape"><button type="button" class="hb-link" onclick="hubFechar('fluxo')">Abrir o fluxo de caixa completo →</button></div>`;
 }
 
 
@@ -22330,7 +22479,7 @@ function atualizarBadgesCampo(){
   const bdEst = document.getElementById('badge-cp-estoque');
   if(bdEst){ bdEst.style.display = alertas>0?'':'none'; navAlerta(bdEst, alertas>0); }
   _hubCampoPronto = true;
-  hubSeloCampo();
+  hubNumerosTec();
 }
 
 function popularSelectsTecnicosCampo(){
@@ -23570,6 +23719,7 @@ async function eqcCarregar(){
   eqcFaixa();
 }
 function eqcFaixa(){
+  hubHoje();   // o aviso do menu inicial conta os mesmos equipamentos
   const el = document.getElementById('eqc-faixa'); if(!el) return;
   const ret = _eqc.filter(e=>e.acao==='retirado').length, fora = _eqc.length - ret;
   el.innerHTML = !_eqc.length ? '' : `<button type="button" class="eqc-faixa" onclick="eqcAbrir()">
@@ -35110,7 +35260,6 @@ body.dark-mode .km-apagar-sem,body.dark-mode .km-areceber{background:linear-grad
 
 /* ---- menu inicial ---- */
 .hub-top{background:radial-gradient(60% 120% at 100% 0%,rgba(106,112,255,.5),transparent 62%),radial-gradient(40% 90% at 0% 100%,rgba(77,163,232,.26),transparent 70%),linear-gradient(135deg,#22255F 0%,#111230 100%)}
-.hub-top::after{background:none}
 .hub-app{border-radius:20px;border-color:var(--vn-hub);box-shadow:var(--vn-som)}
 .hub-app:hover{box-shadow:var(--vn-som-g)}
 .hub-ico.com-logo{box-shadow:0 10px 18px -12px rgba(25,30,57,.7)}

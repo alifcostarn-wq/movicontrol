@@ -10215,12 +10215,31 @@ async function handler(req, res) {
       case 'me':
         return res.status(200).json({ ok: true, user });
 
-      // Contador do menu inicial do MoviOne: só o número de conversas
-      // esperando atendente, no setor de quem pergunta. Nenhum dado de cliente.
+      // Cartão do MoviTalk no menu inicial do MoviOne: só contagens, nenhum
+      // dado de cliente. Fila e atendimentos são os do setor de quem pergunta
+      // (a mesma regra do quadro); o movimento dos dias é o da empresa toda.
       case 'resumo': {
-        const fila = await sb(e,
-          `atend_conversas?select=id&deleted_at=is.null&coluna=eq.fila${filtroSetor(user)}&limit=1000`);
-        return res.status(200).json({ ok: true, fila: (fila || []).length });
+        const [abertas, mov, fora] = await Promise.all([
+          sb(e, `atend_conversas?select=coluna,fila_desde&deleted_at=is.null&coluna=neq.resolvidos${filtroSetor(user)}&limit=1000`),
+          sb(e, 'rpc/atend_movimento_menu', { method: 'POST', body: { p_dias: 14 } })
+            .catch(err => { console.error('[resumo] movimento:', err.message); return null; }),
+          whatsappForaDoAr(e),
+        ]);
+        const lista = abertas || [];
+        const na = coluna => lista.filter(c => c.coluna === coluna);
+        const fila = na('fila');
+        const desde = fila.map(c => Date.parse(c.fila_desde || '')).filter(Number.isFinite);
+        return res.status(200).json({
+          ok: true,
+          fila: fila.length,
+          espera_min: desde.length ? Math.max(0, Math.floor((Date.now() - Math.min(...desde)) / 60000)) : null,
+          atendimento: na('atendimento').length,
+          aguardando: na('aguardando').length,
+          robo: na('novos').length,
+          finalizados_hoje: mov ? mov.finalizados_hoje : null,
+          dias: (mov && mov.dias) || [],
+          whatsapp_fora: fora,
+        });
       }
 
       // O painel chama de tempos em tempos enquanto está aberto. É o gatilho
