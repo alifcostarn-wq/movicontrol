@@ -7,6 +7,7 @@ const cfg = require('./fontes.json');
 const foto = require('./recorte.json');
 const { consultas, validarAtualizacao } = require('./coleta.js');
 const DIA = 86400, SEMANA = 7 * DIA, FUSO = -10800;
+const PASSO = 900, JANELA = DIA / PASSO;
 const agora = () => Math.floor(Date.now()/1000);
 const inicio = ts => Math.floor((ts + FUSO) / DIA) * DIA - FUSO;
 const dia = ts => new Date((ts + FUSO) * 1000).toISOString().slice(0, 10);
@@ -42,6 +43,28 @@ function vazio(j) {
 }
 function avisar(e,data,fonte,codigo,tipo,titulo) {
   e.alertas.push({id:++e.sequencia,data,fonte,codigo,tipo,titulo});
+}
+
+function estadoBoletim(dado,ts) {
+  if (!Number.isInteger(dado.data) || ts-dado.data>2*DIA ||
+      !['none','minor','major','critical','maintenance'].includes(dado.situacao)) return null;
+  return dado.situacao==='none' && dado.avisos.some(a=>a.status!=='completed'&&!encerrado(a)) ? 'notice' : dado.situacao;
+}
+// O último intervalo inclui o instante da rodada, não a data publicada pelo
+// provedor. Rodadas ausentes deixam lacunas, mesmo com um boletim em cache.
+function trilha(e,j,prev,ts) {
+  const valores=Array(JANELA).fill(null);
+  if (!prev || !Number.isInteger(e.ultima)) return valores;
+  const salto=Math.floor(ts/PASSO)-Math.floor(e.ultima/PASSO);
+  if (salto<0 || salto>=JANELA) return valores;
+  const salva=e.trilhas?.[j.id];
+  if (Array.isArray(salva) && salva.length===JANELA) {
+    for (let i=salto;i<JANELA;i++) valores[i-salto]=salva[i];
+  } else if (!e.falhas?.includes(j.id) && valido(j,prev,null,e.ultima) && e.ultima-prev.consulta<PASSO) {
+    // Na migração só há evidência da última coleta bem-sucedida daquela rodada.
+    valores[JANELA-1-salto]=estadoBoletim(prev,e.ultima);
+  }
+  return valores;
 }
 
 function registrar(e,id,atual,emitir,novo) {
@@ -168,13 +191,17 @@ function aplicar(e,novos,ts=agora(),dias={}) {
   e.desvios ??= {};
   e.alertas ??= [];
   e.sequencia ??= 0;
-  const jobs = consultas(cfg,ts), falhas=[];
+  const jobs = consultas(cfg,ts), falhas=[], trilhas={};
   const hoje = inicio(ts);
   for (const j of jobs) {
     const dado = novos[j.id], prev = ultimo(e,j);
     const anterior = prev || (foto[j.id]?.consulta<=ts ? foto[j.id] : null);
+    if (j.form==='status') trilhas[j.id]=trilha(e,j,prev,ts);
     if (!valido(j,dado,anterior,ts)) {falhas.push(j.id);continue}
-    if (j.form==='status') boletim(e,j,dado,prev);
+    if (j.form==='status') {
+      trilhas[j.id][JANELA-1]=estadoBoletim(dado,ts);
+      boletim(e,j,dado,prev);
+    }
     else if (j.form==='eventos') eventos(e,j,dado,prev);
     else series(e,dias,j,dado,hoje-2*DIA);
     e.base[j.id]=dado;
@@ -186,6 +213,7 @@ function aplicar(e,novos,ts=agora(),dias={}) {
   }
   e.ultima=ts;
   e.falhas=falhas;
+  e.trilhas=trilhas;
   const ciclo=e.ciclos[dia(ts)] ??= {desde:null,coletas:0,tentativas:0};
   ciclo.tentativas++;
   if (falhas.length<jobs.length) {
@@ -208,13 +236,14 @@ function desvios(e,ts) {
   return Object.values(e.desvios || {}).filter(d=>ts-d.data<=(d.metrica==='trafego'?10800:3600)).sort((a,b)=>b.data-a.data);
 }
 function painel(e,ts=agora()) {
-  const base={}, recorte=[];
+  const base={}, recorte=[], trilhas={};
   for (const j of consultas(cfg,ts)) {
     const dado=ultimo(e,j);
+    if (j.form==='status') trilhas[j.id]=trilha(e,j,dado,e.ultima);
     if (!dado) recorte.push(j.id);
     base[j.id]=dado || foto[j.id] || vazio(j);
   }
-  return {base,recorte,ultima:e.ultima??null,falhas:e.falhas || [],desvios:desvios(e,ts),
+  return {base,recorte,trilhas,ultima:e.ultima??null,falhas:e.falhas || [],desvios:desvios(e,ts),
     alertas:(e.alertas || []).slice(-50).reverse()};
 }
 

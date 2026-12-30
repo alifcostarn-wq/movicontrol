@@ -3,6 +3,8 @@
 const cfg=require('../radar/fontes.json');
 const {consultas,normalizar}=require('../radar/coleta.js');
 const {aplicar,painel,historico,evolucao,alertas,dia}=require('../radar/estado.js');
+const {coletar:coletarMeta}=require("../radar/meta.js");
+const {coletarWeb,painelWeb}=require('../radar/web.js');
 const agora=()=>Math.floor(Date.now()/1000);
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const falha=(status,mensagem)=>Object.assign(new Error(mensagem),{status});
@@ -44,7 +46,7 @@ async function baixar(j,fim,global){
   if(url.protocol!=='https:'||url.username||url.password)throw Error();
   const r=await fetch(url,{method:'GET',redirect:'error',credentials:'omit',
     signal:AbortSignal.any([global,AbortSignal.timeout(10500)]),
-    headers:{Accept:'application/json','User-Agent':'MoviRadar/4.0 (public status reader)'}});
+    headers:{Accept:'application/json','User-Agent':'MoviRadar/4.1 (public status reader)'}});
   if(!r.ok||Number(r.headers.get('content-length'))>5000000){await r.body?.cancel();throw Error()}
   const partes=[];let n=0;
   for await(const bloco of r.body){n+=bloco.byteLength;if(n>5000000)throw Error();partes.push(bloco)}
@@ -67,8 +69,13 @@ async function coletar(req){
       try{novos[j.id]=await baixar(j,fim,prazo)}catch{/* Mantém a última amostra válida. */}
     }
   }
-  await Promise.all([ler(ioda),ler(ioda),ler(ioda),ler(boletins),ler(boletins),ler(boletins)]);
+  const [web,meta]=await Promise.all([
+    coletarWeb(lote.estado.web,prazo),coletarMeta(prazo),
+    ler(ioda),ler(ioda),ler(ioda),ler(boletins),ler(boletins),ler(boletins)
+  ]);
   const {estado,dias,reserva}=lote,ts=agora();
+  estado.web=web;
+  estado.meta=meta;
   const falhas=aplicar(estado,novos,ts,dias);
   const diasAtuais={};
   for(let n=0;n<=3;n++){
@@ -92,7 +99,7 @@ module.exports=async function radar(req,res){
     const ts=agora();
     if(acao==='painel'){
       const visao=painel(estado,ts);
-      return res.status(200).json({...visao,usuario:id,revisao,intervalo:900,offline:false,coletando,
+      return res.status(200).json({...visao,meta:estado.meta||null,web:painelWeb(estado.web,ts),usuario:id,revisao,intervalo:900,offline:false,coletando,
         proxima:Math.floor(ts/900)*900+900,erro:!visao.ultima||ts-visao.ultima>2400});
     }
     if(acao==='historico'&&['30','60','90'].includes(q.dias))return res.status(200).json(historico(estado,Number(q.dias),ts));
