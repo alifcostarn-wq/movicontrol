@@ -21,6 +21,11 @@ async function banco(caminho,body){
     headers:{apikey:key,authorization:'Bearer '+key,'Content-Type':'application/json'},
     body:body?JSON.stringify(body):undefined
   });
+  // Compatibilidade durante a publicação da nova função no banco.
+  if(r.status===404&&caminho==='rpc/moviradar_painel'){
+    await r.body?.cancel();
+    return banco('rpc/moviradar_ler',{});
+  }
   if(!r.ok)throw falha(503,'Não foi possível consultar o acervo.');
   return r.json();
 }
@@ -39,6 +44,19 @@ async function autorizar(req){
     throw falha(403,'MoviRadar não liberado para esta conta.');
   }
   return u.id;
+}
+async function lerPainel(usuario,valor){
+  const n=typeof valor==='string'&&/^\d{1,16}$/.test(valor)?Number(valor):NaN;
+  const anterior=Number.isSafeInteger(n)?n:null;
+  const dados=await banco('rpc/moviradar_painel',{p_revisao:anterior});
+  const {estado,coletando,revisao}=dados;
+  const ultima=dados.ultima??estado?.ultima??null;
+  const ts=agora(),intervalo=900;
+  const resumo={usuario,revisao,ultima,intervalo,coletando,
+    proxima:(Math.floor(ts/intervalo)+1)*intervalo,erro:!ultima||ts-ultima>2400};
+  if(anterior!==null&&anterior===revisao)return {...resumo,semMudanca:true};
+  if(!estado)throw falha(503,'Não foi possível consultar o acervo.');
+  return {...painel(estado,ts),...resumo,meta:estado.meta||null,web:painelWeb(estado.web,ts),offline:false};
 }
 async function baixar(j,fim,global){
   // Somente origens do catálogo compilado. O cliente não define destinos.
@@ -95,13 +113,9 @@ module.exports=async function radar(req,res){
     if(req.method!=='GET')return res.status(405).json({erro:'Método indisponível.'});
     const id=await autorizar(req);
     const q=req.query||{},acao=q.acao||'painel';
-    const {estado,coletando,revisao}=await banco('rpc/moviradar_ler',{});
+    if(acao==='painel')return res.status(200).json(await lerPainel(id,q.revisao));
+    const {estado}=await banco('rpc/moviradar_ler',{});
     const ts=agora();
-    if(acao==='painel'){
-      const visao=painel(estado,ts);
-      return res.status(200).json({...visao,meta:estado.meta||null,web:painelWeb(estado.web,ts),usuario:id,revisao,intervalo:900,offline:false,coletando,
-        proxima:Math.floor(ts/900)*900+900,erro:!visao.ultima||ts-visao.ultima>2400});
-    }
     if(acao==='historico'&&['30','60','90'].includes(q.dias))return res.status(200).json(historico(estado,Number(q.dias),ts));
     if(acao==='evolucao'&&typeof q.id==='string'&&q.id.length<=2048)return res.status(200).json(evolucao(estado,q.id));
     if(acao==='alertas'&&/^\d{1,12}$/.test(q.apos||'0'))return res.status(200).json(alertas(estado,Number(q.apos||'0')));
