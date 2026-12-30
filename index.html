@@ -31188,11 +31188,12 @@ function cobTrilhaDe(pf, dias, cfg){
 
 /* Elegível para negativação: dívida antiga, valor que justifique e régua já
    cumprida. Negativar sem ter cobrado antes é o que gera ação por dano moral. */
+const negLimite=()=>{ const h=hoje(); return (h.slice(0,4)-5)+h.slice(4); };   // fatura com mais de 5 anos não pode ir para o SPC nem para a Serasa
 const negLigada=()=>COB_cfg().processos?.negativacao?.ativo!==false;   // desligada na Configuração: ninguém novo entra
 function cobElegivelNegativacao(pf,dias,cfg){
   if(!negLigada()) return false;
   if(dias < Number(cfg.neg_dias_min??60)) return false;
-  const venc=(pf.fats||[]).filter(f=>f.tipo==='vencida').reduce((s,f)=>s+f.valor,0);
+  const venc=(pf.fats||[]).filter(f=>f.tipo==='vencida'&&f.venc>=negLimite()).reduce((s,f)=>s+f.valor,0);
   if(venc < Number(cfg.neg_valor_min??50)) return false;
   const nCob=(window.IF_COB.log||[]).filter(x=>cobSaiu(x)&&String(x.ixcId)===String(pf.ixcId)).length;
   return nCob >= Number(cfg.neg_min_cobrancas??3);
@@ -32442,7 +32443,8 @@ async function cprResumo(){
 }
 function cprLinha(x,k){
   const quem=`<div><button type="button" class="n" onclick="cbiAbrir(${ifArg(x.cliente)})">${ifH(x.nome)}</button><small>Contrato ${ifH(x.contrato)}${x.plano?` · ${ifH(x.plano)}`:''}</small></div>`;
-  if(k==='religar') return `<div class="cpr-l">${quem}<span>Nenhuma fatura vencida${x.varios?'<small>tem outro contrato: veja se a dívida é dele</small>':''}</span><span class="v"></span><span class="ac"></span></div>`;
+  if(k==='antigas') return `<div class="cpr-l">${quem}<span>${cbaN(x.n,'fatura','faturas')}, a mais antiga de ${ifH(x.vencimento.split('-').reverse().join('/'))}</span><span class="v">${brlTxt(x.total)}</span><span class="ac"></span></div>`;
+  if(k==='religar') return `<div class="cpr-l">${quem}<span>${x.total>0?`Só ${brlTxt(x.total)} vencido, menos que o mínimo para cobrar`:'Nenhuma fatura vencida'}${x.varios?'<small>tem outro contrato: veja se a dívida é dele</small>':''}</span><span class="v"></span><span class="ac"></span></div>`;
   const av=k==='bloqueio'?(x.avisado?`Avisado do bloqueio em ${cprNoAr(x.avisado)}`:'<span class="sem">Ainda não foi avisado do bloqueio</span>'):x.n>1?`${x.n} faturas vencidas`:`Venceu em ${cbaDia(x.vencimento)}`;
   const at=[x.contrato,x.fatura,x.cliente].map(ifArg).join(','), pode=podeEditarTela('cobranca');
   const ac=k==='carta'?`<button type="button" class="btn" onclick="cprCarta(${ifArg(x.contrato)})">Gerar PDF</button>${pode?`<button type="button" class="btn" onclick="cprMarcar('carta',${at},this)">Já enviei</button>`:''}`:k==='rescisao'&&pode?`<button type="button" class="btn" onclick="cprMarcar('rescisao',${at},this)">Já encerrei</button>`:k==='negativacao'?`<button type="button" class="btn" onclick="cobTab('negativacao')">Abrir</button>`:'';
@@ -32456,6 +32458,7 @@ function cprDesenhar(){
     <div class="cfr-tit"><h3>Quem chegou ao prazo <small style="font-size:12px;font-weight:500;color:var(--text3)">hoje, ${cbaDia(P.dia)}</small></h3><p>Os prazos vêm da aba Configuração. A equipe faz no IXC, e o cliente sai desta lista em até 5 minutos. Quem combinou pagar fica de fora até a data.</p></div>
     ${cheios.map(k=>`<div class="cfr-tit" style="--mc:${CPR[k].cor}"><h3><span aria-hidden="true">${CPR[k].ico}</span> ${CPR[k].tit}<span class="cpr-n">${P.hoje[k].length}</span></h3><p>${CPR[k].txt}</p></div><div class="cpr-lista">${P.hoje[k].map(x=>cprLinha(x,k)).join('')}</div>`).join('')||'<div class="cfr-bloco"><p class="cfr-nota" style="margin:0">✓ Ninguém no prazo de nenhum processo hoje.</p></div>'}
     ${Object.keys(porDia).length?`<div class="cfr-tit"><h3>Próximos 7 dias</h3><p>Se não pagarem até lá.</p></div><div class="cba-dias">${Object.entries(porDia).map(([d,l])=>`<details class="cba-dia"><summary><b>${CBA_SEMANA[new Date(d+'T12:00:00').getDay()].replace(/^./,c=>c.toUpperCase())} <small>${cbaDia(d)}</small></b><span>${['bloqueio','reducao'].map(k=>{ const n=l.filter(x=>x.processo===k).length; return n?`${n} para ${k==='bloqueio'?'bloquear':'reduzir'}`:''; }).filter(Boolean).join(' · ')}</span></summary><div class="cba-linhas">${l.map(x=>cprLinha(x,x.processo)).join('')}</div></details>`).join('')}</div>`:''}
+    ${P.antigas?.length?`<details class="cba-dia" style="margin-top:22px"><summary><b>Faturas com mais de 5 anos</b><span>${cbaN(P.antigas.length,'cliente','clientes')}, fora de todas as listas</span></summary><p class="cfr-nota" style="margin:0;padding:0 15px 11px">Pela lei, dívida com mais de 5 anos não pode ir para o SPC nem para a Serasa. Se não vai mais ser paga, cancele no IXC.</p><div class="cba-linhas">${P.antigas.map(x=>cprLinha(x,'antigas')).join('')}</div></details>`:''}
     ${off.length?`<p class="cfr-nota" style="margin-top:18px">Desligados na Configuração: ${off.join(', ')}. <button type="button" class="cba-link" onclick="cobTab('config')">Abrir a Configuração</button></p>`:''}
     <p class="cfr-nota">Cópia do IXC lida em ${P.lido_em?new Date(P.lido_em).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}).replace(', ',' às '):'—'}.</p></div>`;
 }
@@ -33025,7 +33028,7 @@ async function cobRenderNegativacao(){
   /* 1. CANDIDATOS — critério sobre a fatura MAIS ANTIGA em aberto */
   const candidatos=[], ligada=negLigada();
   if(ligada) perfis.forEach(pf=>{
-    const venc=(pf.fats||[]).filter(f=>f.tipo==='vencida').sort((a,b)=>a.venc.localeCompare(b.venc));
+    const venc=(pf.fats||[]).filter(f=>f.tipo==='vencida'&&f.venc>=negLimite()).sort((a,b)=>a.venc.localeCompare(b.venc));
     if(!venc.length) return;
     const geradora=venc[0];                     // a mais antiga é a que dispara
     const dias=ifDiasEntre(geradora.venc,hj);

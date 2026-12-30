@@ -8097,7 +8097,7 @@ async function processosDaCobranca(e) {
   const r = filaDosProcessos({ contratos: contratos || [], vencidas: faturas, nomes: new Map(clientes.map(c => [String(c.ixc_id), nomeCliente(c)])), avisados, cobrancas, feriados, hoje, cfg,
     feitos: new Map((marcados || []).map(m => [`${m.processo}|${m.contrato_ixc_id}|${m.fatura_id}`, m])), tratos: new Map((tratos || []).map(t => [String(t.cliente_ixc_id), t])), negativados: new Set((negativados || []).map(n => String(n.cliente_ixc_id))) });
   const onde = new Map(clientes.map(c => [String(c.ixc_id), { cidade: c.cidade || null, bairro: c.bairro || null }])), poe = x => ({ ...x, ...(onde.get(x.cliente) || {}) });
-  return { dia: hoje, processos: processosDe(cfg), origem, lido_em, hoje: Object.fromEntries(Object.entries(r.hoje).map(([k, l]) => [k, l.map(poe)])), proximos: r.proximos.map(poe) };
+  return { dia: hoje, processos: processosDe(cfg), origem, lido_em, hoje: Object.fromEntries(Object.entries(r.hoje).map(([k, l]) => [k, l.map(poe)])), proximos: r.proximos.map(poe), antigas: r.antigas };
 }
 
 /* Os textos de um modo, escritos pela IA: entram como rascunho. Só o que uma
@@ -10221,7 +10221,7 @@ async function handler(req, res) {
       // quem está no prazo de cada processo e o que a Configuração avisa
       if (body.processos) {
         const [p, g] = await Promise.all([processosDaCobranca(e), regrasDaCobranca(e)]);
-        return res.status(200).json({ ok: true, dia: p.dia, origem: p.origem, lido_em: p.lido_em, avisos: g.avisos, proximos: p.proximos.map(x => [x.dia, x.processo, x.contrato, x.dias]),
+        return res.status(200).json({ ok: true, dia: p.dia, origem: p.origem, lido_em: p.lido_em, avisos: g.avisos, antigas: p.antigas.map(x => [x.contrato, x.vencimento, x.n]), proximos: p.proximos.map(x => [x.dia, x.processo, x.contrato, x.dias]),
           hoje: Object.fromEntries(Object.entries(p.hoje).map(([k, l]) => [k, l.map(x => [x.contrato, x.dias, x.n, x.avisado ? 1 : 0])])) });
       }
       const r = await ensaioCobranca(e, { dias: body.dias, ajustes: body.ajustes });

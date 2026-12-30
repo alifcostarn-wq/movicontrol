@@ -122,22 +122,28 @@ export function diaDeBloquear(vencimento, p, feriados = []) {
      feitos:     Map "processo|contrato|fatura" → registro do que a equipe marcou
      tratos:     Map cliente → {combinado_ate}
    Cada contrato aparece uma vez, no processo mais adiantado que já venceu, pela
-   fatura mais antiga. "religar": quem está bloqueado sem nenhuma fatura vencida. */
+   fatura mais antiga. "religar": quem está bloqueado sem nenhuma fatura vencida.
+   Ficam de fora de tudo: a dívida menor que o valor mínimo da cobrança (ninguém é
+   bloqueado por centavos) e a fatura com mais de 5 anos, que nem pode ir para o
+   SPC ou a Serasa (CDC, art. 43, § 1º). Essas saem em "antigas", só para saber. */
+export const cincoAnosAntes = iso => `${Number(iso.slice(0, 4)) - 5}${iso.slice(4).replace('-02-29', '-02-28')}`;
 export function filaDosProcessos({ contratos, vencidas, nomes, avisados, feitos, tratos, cfg, feriados = [], hoje, cobrancas = new Map(), negativados = new Set(), dias = 7 }) {
   const p = processosDe(cfg), porCtr = new Map(), ativos = (contratos || []).filter(c => c.status_contrato === 'A');
+  const minimo = Number(cfg.valor_minimo ?? 0) || 0, limite = cincoAnosAntes(hoje), velhas = new Map(), somaDe = l => Math.round(l.reduce((s, x) => s + Number(x.aberto), 0) * 100) / 100;
   const doCliente = new Map(); for (const c of ativos) { const k = String(c.ixc_cliente_id); doCliente.set(k, (doCliente.get(k) || 0) + 1); }
   for (const f of vencidas || []) {
     // título sem contrato vai para o contrato do cliente, se ele só tem um
     let k = String(f.contrato || ''); if (!k) { const l = ativos.filter(c => String(c.ixc_cliente_id) === String(f.cliente)); if (l.length === 1) k = String(l[0].ixc_id); }
     if (!k || !(f.aberto > 0) || !(diasEntre(f.vencimento, hoje) > 0)) continue;
-    if (!porCtr.has(k)) porCtr.set(k, []); porCtr.get(k).push(f);
+    const m = f.vencimento < limite ? velhas : porCtr; if (!m.has(k)) m.set(k, []); m.get(k).push(f);
   }
-  const hojeL = { religar: [], reducao: [], bloqueio: [], carta: [], rescisao: [], negativacao: [] }, proximos = [];
+  const hojeL = { religar: [], reducao: [], bloqueio: [], carta: [], rescisao: [], negativacao: [] }, proximos = [], antigas = [];
   for (const c of ativos) {
     const id = String(c.ixc_id), cli = String(c.ixc_cliente_id), l = (porCtr.get(id) || []).sort((a, b) => (a.vencimento < b.vencimento ? -1 : 1)), acesso = String(c.status_acesso || '');
     const bloqueado = /^C[AM]$/.test(acesso), reduzido = acesso === 'FA', trato = (tratos && tratos.get(cli)) || {}, base = { contrato: id, cliente: cli, nome: (nomes && nomes.get(cli)) || 'cliente', plano: c.plano || null, varios: doCliente.get(cli) > 1 };
-    if (!l.length) { if (bloqueado) hojeL.religar.push({ ...base, dias: null, fatura: null, vencimento: null, total: 0, n: 0 }); continue; }
-    const f = l[0], atraso = diasEntre(f.vencimento, hoje), total = Math.round(l.reduce((s, x) => s + Number(x.aberto), 0) * 100) / 100, item = { ...base, fatura: String(f.id), vencimento: f.vencimento, dias: atraso, total, n: l.length, faturas: l.map(x => ({ id: String(x.id), vencimento: x.vencimento, aberto: Number(x.aberto) })) };
+    const total = somaDe(l), v = velhas.get(id); if (v) antigas.push({ ...base, dias: null, fatura: null, vencimento: v.map(x => x.vencimento).sort()[0], total: somaDe(v), n: v.length });
+    if (!l.length || total < minimo) { if (bloqueado) hojeL.religar.push({ ...base, dias: null, fatura: null, vencimento: null, total, n: l.length }); continue; }
+    const f = l[0], atraso = diasEntre(f.vencimento, hoje), item = { ...base, fatura: String(f.id), vencimento: f.vencimento, dias: atraso, total, n: l.length, faturas: l.map(x => ({ id: String(x.id), vencimento: x.vencimento, aberto: Number(x.aberto) })) };
     const combinou = trato.combinado_ate && String(trato.combinado_ate).slice(0, 10) >= hoje ? String(trato.combinado_ate).slice(0, 10) : null;
     const feito = k => !!(feitos && feitos.get(`${k}|${id}|${f.id}`)), chegou = k => p[k].ativo && p[k].dias && atraso >= p[k].dias;
     if (combinou) continue;                                   // combinou pagar: nenhum processo anda até a data
@@ -156,7 +162,7 @@ export function filaDosProcessos({ contratos, vencidas, nomes, avisados, feitos,
   }
   const ordem = (a, b) => (b.dias || 0) - (a.dias || 0) || a.nome.localeCompare(b.nome);
   for (const k of Object.keys(hojeL)) hojeL[k].sort(ordem); proximos.sort((a, b) => (a.dia < b.dia ? -1 : a.dia > b.dia ? 1 : ordem(a, b)));
-  return { hoje: hojeL, proximos };
+  return { hoje: hojeL, proximos, antigas: antigas.sort((a, b) => a.nome.localeCompare(b.nome)) };
 }
 function proximoLivre(iso, p, feriados) { let d = somaDias(iso, 1); for (let i = 0; i < 15 && !podeBloquear(d, p.bloqueio.poupar, feriados); i++) d = somaDias(d, 1); return d; }
 
@@ -222,6 +228,6 @@ export const LEI = {
     { vale: 'sempre', fonte: 'STJ, Súmula 359', url: SUM, texto: 'Quem manda esse aviso é o SPC ou a Serasa. A carta da MoviOn vem antes e serve de prova de que a empresa cobrou.' },
     { vale: 'referencia', fonte: ANATEL('arts. 71 e 76'), url: RGC, texto: 'O registro no SPC ou na Serasa vem depois do encerramento do contrato.' },
     { vale: 'referencia', fonte: ANATEL('art. 79'), url: RGC, texto: 'Pagou, a empresa pede a baixa do nome em até 5 dias, mesmo que o cliente não peça.' },
-    { vale: 'sempre', fonte: DEFESA('art. 43, § 1º'), url: CDC, texto: 'O nome pode ficar no cadastro por no máximo 5 anos.' },
+    { vale: 'sempre', fonte: DEFESA('art. 43, § 1º'), url: CDC, texto: 'O nome pode ficar no cadastro por no máximo 5 anos. Fatura mais velha que isso não entra na lista.' },
   ],
 };
