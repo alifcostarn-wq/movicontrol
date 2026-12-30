@@ -26,7 +26,7 @@ const JEITO = {
     ex: ['{primeiro_nome}, passando para lembrar da sua fatura de {valor}, que vence em {vencimento}. Se quiser já resolver agora, leva um minutinho.', 'Oi, {primeiro_nome}! A fatura de {valor} está com {atraso} de atraso. Conseguiu ver o Pix que mandei?'],
     preso: 'A sua internet continua bloqueada, {primeiro_nome}. A fatura de {valor} está com {atraso} de atraso. Quer que eu te ajude a resolver hoje? Depois de pagar, me manda o comprovante.' },
   3: { quem: 'COSTUMA ATRASAR cerca de uma semana quase todo mês.', tom: 'direto e educado, sem rodeio e sem bronca. Sem emoji.',
-    ex: ['{primeiro_nome}, sua fatura de {valor} vence em {vencimento}. Pagando até lá você não precisa se preocupar com mais nada este mês.', 'Oi, {primeiro_nome}. Vi aqui que a fatura de {valor} venceu em {vencimento} e ainda está aberta. Dá para resolver hoje?', 'Conseguiu ver a fatura de {valor}, {primeiro_nome}? Ela venceu há {atraso}. Se aconteceu alguma coisa, me fala aqui.'],
+    ex: ['{primeiro_nome}, sua fatura de {valor} vence em {vencimento}. Já deixei tudo aqui embaixo, é só pagar.', 'Oi, {primeiro_nome}. Vi aqui que a fatura de {valor} venceu em {vencimento} e ainda está aberta. Dá para resolver hoje?', 'Conseguiu ver a fatura de {valor}, {primeiro_nome}? Ela venceu há {atraso}. Se aconteceu alguma coisa, me fala aqui.'],
     preso: 'Oi, {primeiro_nome}. A sua internet está bloqueada e a fatura de {valor}, que venceu em {vencimento}, também está aberta. Pagou? Manda o comprovante aqui que a gente confere.' },
   4: { quem: 'RISCO ALTO: atrasa muito e às vezes passa de um mês.', tom: 'firme, sério e respeitoso. Frases curtas. Depois do vencimento, chame para responder e combinar uma saída. Sem emoji.',
     ex: ['{primeiro_nome}, sua fatura de {valor} vence em {vencimento}. Estou mandando com antecedência para você se organizar.', '{primeiro_nome}, a fatura de {valor} está com {atraso} de atraso. Consegue acertar hoje? Se não der, me responde aqui para a gente ver o que dá para fazer.', 'Oi, {primeiro_nome}. Preciso de um retorno seu sobre a fatura de {valor}, que venceu em {vencimento}. Em que dia você consegue pagar?'],
@@ -76,7 +76,7 @@ export function pedidoParaIa({ faixa, normais = [], presos = [], ordem = null, p
   const limpo = t => t.replace(/ (Se já pagou, [^.]*\. )?— MoviOn Internet$/, '');
   const antes = (dias, sit) => { const x = (corrigir || []).find(y => y.dias === dias && y.situacao === sit); return x && x.texto ? ` A anterior foi recusada (${x.motivo}): "${x.texto}"` : ''; };
   return [
-    { role: 'system', content: `Você escreve mensagens de WhatsApp para os clientes da MoviOn, um provedor de internet do interior do Rio Grande do Norte. Escreva como uma pessoa da equipe que atende bem, falando em primeira pessoa ("deixei aqui", "me manda", "te ajudo"): português do Brasil simples e natural, frases curtas. Leia em voz alta: se parecer robô ou carta de cobrança, escreva de novo.
+    { role: 'system', content: `Você escreve mensagens de WhatsApp para os clientes da MoviOn, um provedor de internet do interior do Rio Grande do Norte. Escreva como uma pessoa da equipe que atende bem, falando em primeira pessoa ("deixei aqui", "me manda", "te ajudo"): português do Brasil simples e natural, sem erro, frases curtas. Leia em voz alta: se parecer robô ou carta de cobrança, escreva de novo.
 
 REGRAS (valem para toda mensagem)
 1. De uma a três frases curtas, entre 80 e 260 caracteres.
@@ -84,11 +84,11 @@ REGRAS (valem para toda mensagem)
 3. Toda mensagem tem {primeiro_nome} e {valor}. Antes do vencimento e no dia, use também {vencimento}. Depois do vencimento, use {atraso} ou {vencimento}.
 4. {atraso} só pode aparecer em "{atraso} de atraso" ou "há {atraso}". Certo: "está com {atraso} de atraso", "venceu há {atraso}". Errado: "está com {atraso}".
 5. NÃO escreva nenhum número, nem por extenso, nem data, telefone ou link.
-6. NÃO prometa desconto, parcelamento, prazo, nem que a internet volta na hora. Pode convidar a responder.
+6. NÃO prometa desconto, parcelamento, prazo, nem que a internet volta na hora. NÃO diga que, pagando, a pessoa fica em dia, livre ou sem preocupação: ela pode ter outra fatura aberta. Pode convidar a responder.
 7. NÃO ameace e NÃO fale em negativação, SPC, Serasa, protesto, justiça, juros, multa, cancelamento, nem em "piorar" ou "complicar".
 8. NÃO fale em bloqueio, a não ser na mensagem em que a ideia pede. Nela, diga que "a internet pode ser bloqueada".
 9. NÃO use "bom dia", "boa tarde" nem "boa noite", nem "ontem": a mensagem pode sair em outra hora ou no dia seguinte. "Amanhã" só na mensagem de 1 dia antes.
-10. O QR Code e o código do Pix chegam sozinhos logo depois. Fale do Pix em no máximo metade das mensagens, cada vez de um jeito.
+10. O QR Code e o código do Pix chegam sozinhos logo depois. Fale do Pix em no máximo metade das mensagens, cada vez de um jeito. Só fale em boleto ou PDF quando estiver escrito que ele vai junto.
 11. NÃO assine e NÃO escreva "se já pagou, desconsidere": o sistema põe.
 12. NÃO use: prezado, identificamos, percebemos, consta, regularizar, débito, pendência, inadimplência, gentilmente, informamos, efetuar, realizar, encaminhar, quitar, alinhar, devido a, contratempos, posição, proceder, aguardo, dificuldade, entre em contato.
 13. As mensagens chegam uma depois da outra para a mesma pessoa. Siga o começo e a ideia de cada momento, e não repita frases: varie entre "está com {atraso} de atraso", "venceu há {atraso}", "venceu em {vencimento}" e "ainda está aberta".
@@ -103,7 +103,7 @@ Escreva em "mensagens" uma para cada momento:
 ${normais.map(p => `- "dias": ${p.dias} → ${PASSO(p.dias)}.${comeco(p.dias <= 0 ? 'antes' : 'depois', p.dias)} Ideia: ${assunto(p.dias)}.${p.boleto ? ' (o boleto em PDF vai junto)' : ''}${antes(p.dias, 'normal')}`).join('\n')}
 ` : ''}${presos.length ? `
 Escreva em "bloqueado" uma para cada momento abaixo, para quem JÁ ESTÁ COM A INTERNET BLOQUEADA. O bloqueio pode ser por uma fatura anterior: NUNCA diga que é por causa desta. Diga que a internet está bloqueada E que esta fatura está aberta. Cada uma tem {primeiro_nome}, {valor}, {vencimento} ou {atraso}, a palavra "bloqueada" e o pedido do comprovante aqui depois de pagar. Não diga há quanto tempo está bloqueada (não sabemos), nem "para evitar o bloqueio", nem que volta na hora:
-${presos.map(p => `- "dias": ${p.dias} → ${PASSO(p.dias)}.${comeco('preso', p.dias)} Ideia: ${ideiaPreso(p.dias)}.${antes(p.dias, 'bloqueado')}`).join('\n')}
+${presos.map(p => `- "dias": ${p.dias} → ${PASSO(p.dias)}.${comeco('preso', p.dias)} Ideia: ${ideiaPreso(p.dias)}.${p.boleto ? ' (o boleto em PDF vai junto)' : ''}${antes(p.dias, 'bloqueado')}`).join('\n')}
 ` : ''}${evitar.length ? `\nJá existem estes textos. Escreva outros, com ideias e começos diferentes:\n${evitar.slice(0, 14).map(t => '- ' + limpo(t)).join('\n')}\n` : ''}
 Formato: {"mensagens":[${normais.length ? `{"dias":${normais[0].dias},"texto":"..."}` : ''}],"bloqueado":[${presos.length ? `{"dias":${presos[0].dias},"texto":"..."}` : ''}]}` },
   ];
@@ -113,7 +113,9 @@ const PROIBIDAS = /\b(spc|serasa|negativa\w*|protest\w*|judicia\w*|justi[çc]a|a
 const DE_ROBO = /\b(prezad\w*|identificamos|percebemos|verificamos|constam?|regulariz\w*|d[ée]bitos?|pend[êe]nci\w*|gentil\w*|informamos|efetu\w*|realiz\w*|encaminh\w*|quitar|quita[çc]\w*|alinhar\w*|continuidade|contratempo\w*|sua posi[çc][ãa]o|procede\w*|aguard\w*|devido (?=(?:a|à|ao|às|aos)\s)|entre em contato)/i;
 const POR_EXTENSO = /\b(um|uma|dois|duas|tr[êe]s|quatro|cinco|seis|sete|oito|nove|dez|quinze|vinte|trinta)\s+(dias?|semanas?|m[êe]s|meses|horas?|reais)\b/i;
 /* O texto pode ir para um cliente? Devolve a lista do que está errado (vazia = pode). */
-export function conferirTexto(texto, { dias, situacao = 'normal' }) {
+// pagar esta fatura não deixa em dia quem tem outra mais antiga aberta
+const PROMETE = /\b(?:fi(?:ca|que|car)|deix|volt|segu|continu|est[áa])\p{L}*[^.!?]{0,30}\bem dia\b|\blivre\b|n[ãa]o (?:vai )?precisa\p{L}* (?:mais )?se preocupar|\bsem (?:se )?preocup|\b(?:fi(?:ca|que|car)|deix|est[áa])\p{L}* (?:com )?tudo (?:certo|resolvido|em ordem|pago)|\bnada (?:pendente|em aberto)/iu;
+export function conferirTexto(texto, { dias, situacao = 'normal', boleto = null }) {
   const t = String(texto || '').trim(), erros = [], tem = c => t.includes(`{${c}}`), semCampos = t.replace(/\{[^{}]*\}/g, '');
   if (t.length < 60) erros.push('curto demais'); if (t.length > 420) erros.push('comprido demais');
   const estranhos = (t.match(/\{[^{}]*\}/g) || []).filter(c => !CAMPOS.includes(c.slice(1, -1))); if (estranhos.length) erros.push('campo que não existe: ' + estranhos[0]);
@@ -130,6 +132,8 @@ export function conferirTexto(texto, { dias, situacao = 'normal' }) {
   const p = t.match(PROIBIDAS); if (p) erros.push('palavra que não pode: ' + p[0].toLowerCase());
   const r = t.match(DE_ROBO); if (r) erros.push('palavra de robô: ' + r[0].toLowerCase());
   if (POR_EXTENSO.test(semCampos)) erros.push('número por extenso');
+  if (PROMETE.test(t)) erros.push('promete que a pessoa fica em dia pagando só esta fatura');
+  if (boleto === false && /\b(boleto|pdf)\b/i.test(t)) erros.push('fala do boleto em PDF, que não vai junto nesse dia');
   if (/\b(bom dia|boa tarde|boa noite|ontem)\b/i.test(t)) erros.push('hora do dia ou "ontem"');
   if (dias !== -1 && /amanh[ãa]/i.test(t)) erros.push('diz "amanhã" fora do dia');
   if (/bloquead\w*\s+(h[áa]|faz|desde)\s/i.test(t)) erros.push('diz há quanto tempo está bloqueada');
@@ -181,7 +185,7 @@ export async function escreverTextos({ faixa, passos, normais, presos, previsao,
     for (const [situacao, lista, l] of [['normal', normais, d.normal], ['bloqueado', presos, d.bloqueado]]) for (const p of lista) {
       const m = l.find(x => x.dias === p.dias);
       if (!m) { recusados.push({ dias: p.dias, situacao, motivo: 'a IA não escreveu' }); continue; }
-      const erros = conferirTexto(m.texto, { dias: p.dias, situacao }), texto = acabamento(m.texto, p.dias, situacao);
+      const erros = conferirTexto(m.texto, { dias: p.dias, situacao, boleto: p.boleto === true }), texto = acabamento(m.texto, p.dias, situacao);
       if (vistos.has(texto.toLowerCase())) erros.push('repetido');
       else if (certos.filter(c => c.situacao === situacao && comecoDe(c.texto) === comecoDe(m.texto)).length > 1) erros.push('começa igual às outras');
       if (erros.length) recusados.push({ dias: p.dias, situacao, motivo: erros.join(', '), texto: m.texto.slice(0, 300) });
