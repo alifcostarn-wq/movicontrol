@@ -105,13 +105,18 @@ export async function registrarUsoGroq(dados, env = process.env) {
    recusada ("Request too large"). 3.072 cabe e sobra para o raciocínio de
    uma resposta de WhatsApp. */
 const RESERVA_RACIOCINIO = { low: 1024, medium: 2048, high: 3072 };
-export async function groqChat({ messages, maxTokens = 600, temperature = 0.4, chave, env = process.env, prazoMs = 25000, raciocinio = 'low', origem = 'outro' } = {}) {
+/* `esperaMs`: no limite por minuto, a Groq diz em quantos segundos libera. Quem
+   pode esperar (os textos da cobrança) aguarda até isso e repete UMA vez no mesmo
+   modelo; a conversa com o cliente não espera, vai direto para o próximo. */
+export async function groqChat({ messages, maxTokens = 600, temperature = 0.4, chave, env = process.env, prazoMs = 25000, raciocinio = 'low', origem = 'outro', esperaMs = 0 } = {}) {
   const key = chave || env.GROQ_API_KEY || '';
   if (!key) throw new Error('GROQ_API_KEY não configurada na Vercel.');
   if (!Array.isArray(messages) || !messages.length) throw new Error('Sem mensagens para a IA.');
 
   let ultimoErro = null, limitado = false;
-  for (const modelo of groqModelos(env)) {
+  const fila = groqModelos(env);
+  for (let i = 0; i < fila.length; i++) {
+    const modelo = fila[i];
     const corpo = { model: modelo, messages, temperature, max_completion_tokens: maxTokens };
     if (ehRaciocinio(modelo)) {
       // por padrão, raciocínio curto (resumos e análises); a conversa com o
@@ -148,6 +153,8 @@ export async function groqChat({ messages, maxTokens = 600, temperature = 0.4, c
       if (r.status === 429) {
         limitado = true; ultimoErro = `limite de uso do ${modelo}`;
         await registrarUsoGroq({ modelo, origem, limitados: 1, ...limitesDosCabecalhos(r.headers), ...limiteDoErro(err.message), limite_msg: String(err.message || '').slice(0, 300) }, env);
+        const falta = 1000 * Number((String(err.message || '').match(/try again in ([\d.]+)s/i) || [])[1]) + 400;
+        if (falta > 0 && falta <= esperaMs) { esperaMs = 0; await new Promise(ok => setTimeout(ok, falta)); i--; }
         continue;
       }
       // pedido maior que o limite por minuto: o outro modelo tem o mesmo limite,

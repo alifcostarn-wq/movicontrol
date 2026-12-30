@@ -139,9 +139,15 @@ export function acabamento(texto, dias, situacao = 'normal') {
   const fim = dias <= 0 ? '' : situacao !== 'bloqueado' ? JA_PAGOU + ' ' : /comprovante/i.test(t) ? '' : MANDE + ' ';
   return `${/[.!?…]$|\p{Extended_Pictographic}\uFE0F?$/u.test(t) ? t : t + '.'} ${fim}${ASSINATURA}`;
 }
+/* Lê a resposta. Se o JSON veio cortado (resposta comprida demais) ou com uma
+   vírgula fora do lugar, aproveita cada mensagem que chegou inteira. */
 export function lerResposta(bruto) {
-  const s = String(bruto || ''), i = s.indexOf('{'), j = s.lastIndexOf('}'); if (i < 0 || j <= i) return null;
-  try { const d = JSON.parse(s.slice(i, j + 1)); const l = x => (Array.isArray(x) ? x : []).filter(m => m && Number.isInteger(Number(m.dias)) && typeof m.texto === 'string').map(m => ({ dias: Number(m.dias), texto: m.texto.trim() })); return { normal: l(d.mensagens), bloqueado: l(d.bloqueado) }; } catch { return null; }
+  const s = String(bruto || ''), i = s.indexOf('{'), j = s.lastIndexOf('}'); if (i < 0) return null;
+  const limpa = l => (Array.isArray(l) ? l : []).filter(m => m && Number.isInteger(Number(m.dias)) && typeof m.texto === 'string').map(m => ({ dias: Number(m.dias), texto: m.texto.trim() }));
+  try { const d = JSON.parse(s.slice(i, j + 1)); return { normal: limpa(d.mensagens), bloqueado: limpa(d.bloqueado) }; } catch { /* tenta uma a uma */ }
+  const corte = s.search(/"bloqueado"\s*:/), pega = t => limpa([...t.matchAll(/\{\s*"dias"\s*:\s*"?(-?\d+)"?\s*,\s*"texto"\s*:\s*("(?:[^"\\]|\\.)*")\s*\}/g)].map(m => { try { return { dias: m[1], texto: JSON.parse(m[2]) }; } catch { return null; } }));
+  const d = { normal: pega(corte < 0 ? s : s.slice(0, corte)), bloqueado: corte < 0 ? [] : pega(s.slice(corte)) };
+  return d.normal.length + d.bloqueado.length ? d : null;
 }
 
 /* Escreve os textos de um modo e devolve os que podem ser usados e o que foi
@@ -155,9 +161,9 @@ export async function escreverTextos({ faixa, passos, normais, presos, previsao,
   const rodada = async ({ normais, presos, corrigir = null }) => {
     const n = normais.length + presos.length;
     const r = await pedir({ messages: pedidoParaIa({ faixa, normais, presos, previsao, bloqueiaEm, evitar: corrigir ? [] : evitar, corrigir }), chave, origem: 'cobranca', temperature: 0.8,
-      maxTokens: Math.min(2600, 300 + n * 130), raciocinio: corrigir ? 'low' : 'medium', prazoMs: Math.max(5000, 54000 - (Date.now() - inicio)) });
+      maxTokens: Math.min(2600, 300 + n * 130), raciocinio: corrigir ? 'low' : 'medium', prazoMs: Math.max(5000, 54000 - (Date.now() - inicio)), esperaMs: Math.max(0, 30000 - (Date.now() - inicio)) });
     const d = lerResposta(r && r.texto);
-    if (!d) throw new Error('a IA não devolveu os textos no formato certo. Tente de novo.');
+    if (!d) { console.error('[cobrança] textos: resposta que não deu para ler, ' + String((r && r.texto) || '').length + ' letras'); throw new Error('a IA não devolveu os textos no formato certo. Tente de novo.'); }
     modelo = r.modelo; const recusados = [];
     for (const [situacao, lista, l] of [['normal', normais, d.normal], ['bloqueado', presos, d.bloqueado]]) for (const p of lista) {
       const m = l.find(x => x.dias === p.dias);
@@ -170,8 +176,11 @@ export async function escreverTextos({ faixa, passos, normais, presos, previsao,
     return recusados;
   };
   const todos = ordem(passos || []), pedido = { normais: ordem(normais || todos), presos: ordem((presos || todos).filter(p => p.dias > 0)) };
-  let recusados = await rodada(pedido);
-  // a segunda volta é um extra: se a IA estiver no limite, fica o que já deu certo
+  // muita mensagem num pedido só vem cortada: os de quem está bloqueado vão num segundo pedido
+  const duas = pedido.normais.length > 0 && pedido.presos.length > 0 && pedido.normais.length + pedido.presos.length > 12;
+  let recusados = await rodada(duas ? { normais: pedido.normais, presos: [] } : pedido);
+  if (duas) recusados = recusados.concat(await rodada({ normais: [], presos: pedido.presos }).catch(err => { console.error('[cobrança] textos de bloqueado: ' + err.message); return pedido.presos.map(p => ({ dias: p.dias, situacao: 'bloqueado', motivo: 'a IA não escreveu' })); }));
+  // a volta que conserta é um extra: se a IA estiver no limite, fica o que já deu certo
   if (recusados.length && Date.now() - inicio < 38000) {
     const de = sit => recusados.filter(x => x.situacao === sit).map(x => (sit === 'normal' ? pedido.normais : pedido.presos).find(p => p.dias === x.dias));
     try { recusados = await rodada({ normais: de('normal'), presos: de('bloqueado'), corrigir: recusados }); }
