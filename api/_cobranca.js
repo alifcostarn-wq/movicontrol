@@ -103,6 +103,12 @@ export function rotuloContrato(ctr, plano) {
   return `nº ${ctr}${plano ? ` (${String(plano).trim()})` : ''}`;
 }
 
+/* Dias entre duas mensagens ao mesmo contrato. O "vence hoje" só serve no dia:
+   basta 1 dia desde a última. Quando o lembrete caía num domingo ou feriado, ia
+   no dia útil seguinte e o intervalo de 3 dias engolia o aviso do vencimento
+   (toda fatura que vencia numa quarta-feira). */
+export const esperaEntre = (cfg, dias) => { const n = Number(cfg.cooldown_dias ?? 3) || 0; return dias === 0 ? Math.min(1, n) : n; };
+
 /* Em qual trilha a fatura cai hoje. Quem tende a atrasar vai para "risco" antes
    do vencimento SÓ quando essa trilha tem o que mandar; senão recebe o lembrete
    de todo mundo. Sem isso, justamente quem mais atrasa ficava sem lembrete
@@ -224,7 +230,7 @@ export function escolherCobrancas({ faturas, contratos, cadastros, perfis, envio
       // daqui para baixo o impedimento é do cliente (ou do contrato), não da fatura
       if (!fone) { fora(f, etapa, dias, trilha, 'sem_telefone'); break; }
       if (cfg.respeitar_optout !== false && bloqueado(fone)) { fora(f, etapa, dias, trilha, 'nao_perturbe'); break; }
-      if (Number(cfg.cooldown_dias ?? 3) > 0 && ult[chave] && (agora.ms - ult[chave]) / 864e5 < Number(cfg.cooldown_dias ?? 3)) { fora(f, etapa, dias, trilha, 'intervalo'); break; }
+      if (ult[chave] && (agora.ms - ult[chave]) / 864e5 < esperaEntre(cfg, dias)) { fora(f, etapa, dias, trilha, 'intervalo'); continue; }
       if (Number(cfg.max_por_cliente_mes ?? 6) > 0 && (noMes[chave] || 0) >= Number(cfg.max_por_cliente_mes ?? 6)) { fora(f, etapa, dias, trilha, 'limite_mes'); break; }
       if (atendendo(cli, fone)) { fora(f, etapa, dias, trilha, 'em_atendimento'); break; }
       if (!janelaAberta(etapa, cfg, agora, soDia)) break;

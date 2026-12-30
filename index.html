@@ -31074,8 +31074,9 @@ function ifFilaCobranca(trilhaAlvo){
       else if(Array.isArray(etapa.grupos)&&etapa.grupos.length&&!etapa.grupos.includes(pf.grupo)) bloqueio='Etapa não se aplica a '+pf.grupo;
       else if(etapa.risco_min!=null&&pf.sc.score<Number(etapa.risco_min)) bloqueio='Score fora da faixa da etapa';
       else if(etapa.risco_max!=null&&pf.sc.score>Number(etapa.risco_max)) bloqueio='Score fora da faixa da etapa';
-      else if(cfg.cooldown_dias>0&&ult[chave]&&(agora-ult[chave])/864e5<cfg.cooldown_dias)
-        bloqueio=`Cobrado há menos de ${cfg.cooldown_dias} dia(s)`;
+      // o "vence hoje" só serve no dia: basta 1 dia desde a última (igual ao servidor)
+      else if(cfg.cooldown_dias>0&&ult[chave]&&(agora-ult[chave])/864e5<(dias===0?Math.min(1,cfg.cooldown_dias):cfg.cooldown_dias))
+        bloqueio=`Recebeu mensagem há menos de ${dias===0?1:cfg.cooldown_dias} dia(s)`;
       else if(cfg.max_por_cliente_mes>0&&(noMes[chave]||0)>=cfg.max_por_cliente_mes)
         bloqueio=`Limite de ${cfg.max_por_cliente_mes} mensagens em 30 dias atingido`;
       else if(!COB_janelaOk(etapa,cfg,agora)) bloqueio='Fora da janela de horário permitida';
