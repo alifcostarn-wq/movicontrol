@@ -4801,7 +4801,7 @@ body.dark-mode #board.painel-lista .pill.ok{background:linear-gradient(160deg,rg
 body.dark-mode #board.painel-lista .pill.warn{background:linear-gradient(160deg,rgba(120,80,10,.45),rgba(120,80,10,.2));}
 body.dark-mode #board.painel-lista .pill.bad{background:linear-gradient(160deg,rgba(127,29,29,.45),rgba(127,29,29,.2));}
 body.dark-mode #board.painel-lista .pill.sc{background:linear-gradient(160deg,rgba(30,64,120,.5),rgba(30,64,120,.22));}
-#board.painel-lista .ms-trilho{align-self:flex-start;max-height:100%;width:66px;padding:8px 5px;gap:4px;border:1px solid var(--av-borda);border-radius:22px;background:var(--av-vidro-f);
+#board.painel-lista .ms-trilho{align-self:flex-start;max-height:100%;overflow-x:hidden;width:66px;padding:8px 5px;gap:4px;border:1px solid var(--av-borda);border-radius:22px;background:var(--av-vidro-f);
   -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);box-shadow:var(--av-sombra);}
 #board.painel-lista .ms-tr{width:56px;border-radius:16px;color:var(--av-tx2);}
 #board.painel-lista .ms-tr:hover{color:var(--av-tx);}
@@ -4952,7 +4952,7 @@ body.dark-mode #board.painel-lista .modal.ficha-cheia .m-side{background-color:#
   #board.painel-lista .m-composer textarea{font-size:16px;min-height:44px;}
   #board.painel-lista .act{padding:13px 10px;}
   /* o trilho de abas do cadastro continua deitado em cima, como antes */
-  #board.painel-lista .ms-trilho{align-self:stretch;width:auto;max-height:none;margin:0 10px;padding:5px;border-radius:20px;}
+  #board.painel-lista .ms-trilho{align-self:stretch;overflow-x:auto;width:auto;max-height:none;margin:0 10px;padding:5px;border-radius:20px;}
   #board.painel-lista .ms-tr{width:auto;}
   #board.painel-lista .ms-topo{padding:2px 10px 8px 16px;}
   #board.painel-lista .fc-corpo{padding:0 10px calc(14px + env(safe-area-inset-bottom));}
@@ -13404,7 +13404,7 @@ function openModal(id){
   // daqui ele não alcançaria o campo
   let fmtMarcar=null;
   if(inp){
-    const cresce=()=>{ inp.style.height='auto'; inp.style.height=Math.min(inp.scrollHeight,132)+'px'; };
+    const cresce=()=>{ inp.style.height='auto'; inp.style.height=Math.min(inp.scrollHeight+inp.offsetHeight-inp.clientHeight,132)+'px'; };
     // com o campo transplantado não há nada a repor: o que está escrito já
     // está lá, no mesmo elemento. Só uma tela nova — outra conversa, ou o
     // modal reaberto — precisa do rascunho.
@@ -13704,7 +13704,7 @@ O WhatsApp só permite isso por cerca de dois dias depois do envio.`)) return;
      do campo. */
   const colarAtalho = i => {
     const t=$('#mInput'); t.value=state.atalhos[i].m;
-    t.style.height='auto'; t.style.height=Math.min(t.scrollHeight,132)+'px';
+    t.style.height='auto'; t.style.height=Math.min(t.scrollHeight+t.offsetHeight-t.clientHeight,132)+'px';
     t.focus(); t.setSelectionRange(t.value.length,t.value.length);
     guardarRascunho(c.id,{ texto:t.value, cursor:t.value.length, digitando:true });
   };
@@ -16811,7 +16811,7 @@ function cqMontarMain(){
 
   const ta=$('#ciInput');
   ta.value=CHAT.rascunhos.get(ch)||'';
-  const crescer=()=>{ ta.style.height='auto'; if(ta.value) ta.style.height=Math.min(140, ta.scrollHeight)+'px'; cqPintarEnviar(); };
+  const crescer=()=>{ ta.style.height='auto'; if(ta.value) ta.style.height=Math.min(140, ta.scrollHeight+ta.offsetHeight-ta.clientHeight)+'px'; cqPintarEnviar(); };
   crescer();
   ta.oninput=()=>{ crescer(); if(ta.value.trim() && !CHAT.editar) cqEuDigitando(ch); cqMencaoChecar(ta); };
   ta.onpaste=e=>{ const f=[...((e.clipboardData&&e.clipboardData.files)||[])][0]; if(f){ e.preventDefault(); cqEscolherArquivo(f); } };
