@@ -33,7 +33,7 @@ import { processarProdutosNormais, rotaProdutoPermitida } from './_ixc_produtos.
 import { lerFaturasAbertas } from './_ixc_faturas.js';
 import { sincronizarPagar } from './_ixc_pagar.js';
 import { enviarUm, rodarEnvioPagar, diaFortaleza, OPERACOES_SOZINHAS } from './_ixc_pagar_envio.js';
-import { sincronizarReceber } from './_ixc_receber.js';
+import { sincronizarReceber, lerAntigos } from './_ixc_receber.js';
 import { sincronizarTransferencias } from './_ixc_transferencias.js';
 import { copiarRedeFibra } from './_ixc_fibra.js';
 import { copiarEstoqueDoIxc, copiarProdutosDoIxc, resolverComodatosIxc } from './_ixc_estoque.js';
@@ -490,6 +490,17 @@ async function rodarReceber(cfg, prazo, { manual = null, completa = false } = {}
   }).catch(err => console.error('[ixc-sync] gravar contas a receber:', err.message));
   return guardar;
 }
+/* As faturas pagas de antes do espelho, para o score de 24 meses da Cobrança.
+   Uma vez basta: pagamento de 2025 não muda mais. */
+async function guardarReceberAntigo(cfg, prazo) {
+  if (!process.env.IXC_USER || !process.env.IXC_TOKEN) return { ok: false, erro: 'IXC não configurado no servidor' };
+  const antesDe = String(cfg.receber_desde || '2026-01-01').slice(0, 10), [a, m] = new Date().toISOString().split('-').map(Number);
+  try {
+    const r = await lerAntigos({ ixcListar: (t, f, o = {}) => ixcListar(t, f, { ...o, prazo }) }, { emissaoDesde: `${a - 2}-${String(m).padStart(2, '0')}-01`, antesDe });
+    await sbUpsert('ixc_areceber_antigo', r.linhas, { conflito: 'id' });
+    return { ok: true, lidos: r.lidos, inteira: r.inteira, gravados: r.linhas.length };
+  } catch (err) { return { ok: false, erro: semDadosDoCliente(err.message || err) }; }
+}
 /* Só a sondagem pedida (leitura do IXC, sem dado de cliente), sem o resto da
    rodada: a leitura longa não atrasa as OS nem faz o contas a pagar tentar de novo. */
 async function rodarSondagem(cfg, prazo) {
@@ -931,7 +942,7 @@ async function handler(req, res) {
   const acao = String(b.acao || '');
   try {
     // ---- o agendador do banco: sem pessoa, com o token da tabela ----
-    if (acao === 'rodar' || acao === 'os' || acao === 'sondar' || acao === 'receber' || acao === 'comodato') {
+    if (acao === 'rodar' || acao === 'os' || acao === 'sondar' || acao === 'receber' || acao === 'receber_antigos' || acao === 'comodato') {
       let cfg = null;
       try { cfg = await lerConfig(); } catch { cfg = null; }
       if (!cfg || !tokenConfere(req.headers['x-sync-token'], cfg.token)) return res.status(401).json({ erro: 'token do agendador inválido' });
@@ -939,6 +950,7 @@ async function handler(req, res) {
       if (acao === 'sondar') return res.status(200).json(await rodarSondagem(cfg, Date.now() + 50e3));
       if (acao === 'comodato') return res.status(200).json(await rodarComodatos(cfg, Date.now() + 50e3));
       if (acao === 'receber') return res.status(200).json(await rodarReceber(cfg, Date.now() + 50e3, { completa: b.completa === true }));
+      if (acao === 'receber_antigos') return res.status(200).json(await guardarReceberAntigo(cfg, Date.now() + 50e3));
       return res.status(200).json(await rodar(cfg));
     }
 

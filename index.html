@@ -31661,19 +31661,6 @@ async function cobCarregarBase(msgEl){
   IF_state.origem = origem;
 }
 
-async function cobEnviarPerfis(){
-  if(soVerBarra('cobranca')) return;
-  const perfis=ifPerfisFiltrados().map(pf=>({
-    ixcId:String(pf.ixcId), nome:pf.nome, fone:ifFoneNorm(pf.fone||''), grupo:pf.grupo,
-    score:pf.sc?.score, probAtraso:pf.prob?.probAtraso, probRecup:pf.prob?.probRecup,
-    freqAtraso:pf.p?.freqAtraso, medianaAtraso:Math.round(pf.p?.medianaAtraso||0),
-    seqEmDia:pf.p?.seqEmDia, nPagas:pf.p?.nPagas, tendencia:pf.p?.tendencia,
-  })).filter(p=>p.fone);
-  if(!perfis.length) return;
-  await ifCobAPI('cobranca.perfis.salvar',{perfis});
-  COB_state.perfisEnviados=perfis.length;
-}
-
 async function renderCobrancaModulo(){
   const el = document.getElementById('cob-conteudo');
   if(!el) return;
@@ -31688,9 +31675,6 @@ async function renderCobrancaModulo(){
     COB_state.prontas = true;
     if(!IF_state.geradoEm) await cobCarregarBase(msg);
     COB_state.baseOk = true;
-    // O automático roda no servidor, que não calcula score. Mandamos o retrato
-    // de risco daqui para que as duas decisões sigam a MESMA regra.
-    cobEnviarPerfis().catch(e=>console.error('[cobrança] snapshot:',e.message));
   }catch(e){
     console.error('[cobrança]', e);
     el.innerHTML = `<div class="if-hero"><div class="if-hero-inner">

@@ -56,6 +56,7 @@ import { linhaClienteDoIxc, linhaContratoDoIxc, idValido, ehHoraIxc, linhaClient
 import { desbloquearEmConfianca, pedirPelaCentral } from './_ixc_confianca.js';
 import { corpoAbrirOs, osDoClienteNoPainel, textoIxc } from './_ixc_os.js';
 import { escolherCobrancas, ensaiarDias, feriadoDoDia, janelaAberta, MOTIVOS as MOTIVOS_COBRANCA } from './_cobranca.js';
+import { faturaDaBase, linhaDoIxc, perfilDoCliente, scoreDe, probAtraso, faixaDoScore, conferirComPassado, chanceNaCurva, somaMeses } from './_score.js';
 import { abrirMensagem, ehAvisoTecnico, textoDoCliente, tipoDaMensagem, descreverMensagem, nomeDoTipo, edicaoTrancada, abrirEdicao, versaoEmAlta, precisaMandarAberta } from './_wa_conteudo.js';
 
 export const config = { api: { bodyParser: { sizeLimit: '4mb' } }, maxDuration: 60 };
@@ -7994,6 +7995,64 @@ async function cobrancaAutomatica(e, { forcar = false } = {}) {
            retrato_velho: retratoVelho, continua: faltouTempo };
 }
 
+/* O RETRATO DE CADA CLIENTE: score (o mesmo da Inteligência Financeira), modo de
+   cobrança e chance de atrasar. O servidor refaz uma vez por dia, a partir do
+   espelho do IXC; antes só mudava quando alguém abria a tela de Cobrança. */
+const faturasPorCliente = (titulos, hoje) => {
+  const m = new Map();
+  for (const l of titulos) { const f = faturaDaBase(l, hoje); if (!f.cliente || !f.venc) continue; if (!m.has(f.cliente)) m.set(f.cliente, []); m.get(f.cliente).push(f); }
+  return m;
+};
+let _diaDoScore = '';
+async function atualizarPerfisDeCobranca(e, { forcar = false } = {}) {
+  const { iso: hoje, hm } = agoraDaCobranca();
+  if (!forcar) {
+    if (_diaDoScore === hoje || hm < '05:00') return { pulado: 'já feito hoje' };
+    const c = await sbUm(e, 'atend_cobranca_config?id=eq.1&select=previsao_em');
+    if (c && c.previsao_em && agoraDaCobranca(new Date(c.previsao_em)).iso === hoje) { _diaDoScore = hoje; return { pulado: 'já feito hoje' }; }
+    if (!(await pegarTrava(e, 'cobranca_perfis', 900, false))) return { pulado: 'outra rodada está fazendo' };
+  }
+  const [base, contratos] = await Promise.all([sb(e, 'rpc/cobranca_base', { method: 'POST', body: {} }),
+    sb(e, 'clientes_contratos?status_contrato=eq.A&select=ixc_cliente_id,status_acesso&order=ixc_id.asc&limit=1000')]);
+  if (!base || !Array.isArray(base.titulos) || !base.titulos.length) throw new Error('a base da cobrança veio vazia');
+  const porCliente = faturasPorCliente(base.titulos, hoje), vivos = new Map();
+  for (const c of contratos || []) { const k = String(c.ixc_cliente_id || ''); if (k) vivos.set(k, (vivos.get(k) || []).concat(String(c.status_acesso || ''))); }
+  const previsao = { ...conferirComPassado(porCliente, { hoje, meses: 12 }), em: new Date().toISOString(), base_desde: base.desde };
+  const ids = [...vivos.keys()].filter(x => /^\d+$/.test(x)), cadastro = new Map();
+  for (let i = 0; i < ids.length; i += 150) for (const c of await sb(e, `clientes?ixc_id=in.(${ids.slice(i, i + 150).join(',')})&select=ixc_id,nome,razao,nome_social,whatsapp,tel1&limit=1000`) || []) cadastro.set(String(c.ixc_id), c);
+  const agora = new Date().toISOString(), mediana = f => (previsao.faixas[f - 1] || {}).mediana || 0;
+  const linhas = ids.map(id => {
+    const p = perfilDoCliente(porCliente.get(id) || [], { hoje }), { score, fatores } = scoreDe(p), faixa = faixaDoScore(score), c = cadastro.get(id), acessos = vivos.get(id);
+    return { ixc_id: id, nome: c ? nomeCliente(c) : null, fone: c ? normalizarFone(c.whatsapp || c.tel1 || '') || null : null,
+      grupo: acessos.every(a => /^C[AM]$/.test(a)) ? 'bloqueado' : acessos.includes('FA') ? 'atraso' : 'ativo',
+      score, faixa, prob_atraso: probAtraso(p), chance_3: chanceNaCurva(previsao.curvas.d3, score), chance_7: chanceNaCurva(previsao.curvas.d7, score), chance_15: chanceNaCurva(previsao.curvas.d15, score),
+      atraso_tipico: p.medianaAtraso || mediana(faixa), freq_atraso: Math.round(p.freqAtraso * 1000) / 1000, mediana_atraso: p.medianaAtraso, seq_em_dia: p.seqEmDia, n_pagas: p.nPagas, tendencia: p.tendencia,
+      fatores, valor_medio: Math.round(p.valorMedio * 100) / 100, vencido: Math.round(p.valorVencido * 100) / 100, meses: p.mesesHistorico, atualizado_em: agora };
+  });
+  for (let i = 0; i < linhas.length; i += 500) await sb(e, 'atend_cobranca_perfis?on_conflict=ixc_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: linhas.slice(i, i + 500) });
+  await sb(e, 'atend_cobranca_config?id=eq.1', { method: 'PATCH', prefer: 'return=minimal', body: { previsao, previsao_em: agora } });
+  const porFaixa = {}; linhas.forEach(l => { porFaixa[l.faixa] = (porFaixa[l.faixa] || 0) + 1; });
+  return { ok: true, clientes: linhas.length, por_faixa: porFaixa, titulos: base.titulos.length, previsao };
+}
+/* Só números: o score do espelho é o mesmo que sairia das faturas lidas agora do IXC? */
+async function conferirScoreComIxc(e) {
+  const { iso: hoje } = agoraDaCobranca(), corte = somaMeses(hoje.slice(0, 7), -24) + '-01';
+  const [base, contratos] = await Promise.all([sb(e, 'rpc/cobranca_base', { method: 'POST', body: {} }), sb(e, 'clientes_contratos?status_contrato=eq.A&select=ixc_cliente_id&limit=1000')]);
+  const doIxc = []; let total = 0;
+  for (let pag = 1; pag <= 12; pag++) {
+    const d = await ixc(e, 'fn_areceber', { qtype: 'fn_areceber.data_emissao', query: corte, oper: '>=', page: String(pag), rp: '1000', sortname: 'fn_areceber.id', sortorder: 'asc' });
+    const l = (d && d.registros) || []; total = parseInt(d && d.total, 10) || 0; doIxc.push(...l.map(linhaDoIxc));
+    if (!l.length || doIxc.length >= total) break;
+  }
+  const a = faturasPorCliente(base.titulos, hoje), b = faturasPorCliente(doIxc, hoje), ano = somaMeses(hoje.slice(0, 7), -12) + '-01', r = { clientes: 0, iguais: 0, ate_2: 0, mais: 0, outro_modo: 0, modo_12_meses: 0, titulos_banco: base.titulos.length, titulos_ixc: doIxc.length, total_ixc: total, difs: {} };
+  for (const id of new Set((contratos || []).map(c => String(c.ixc_cliente_id)))) {
+    const s = f => scoreDe(perfilDoCliente(f || [], { hoje })).score, x = s(a.get(id)), y = s(b.get(id)), z = s((a.get(id) || []).filter(f => f.venc >= ano)), d = Math.abs(x - y);
+    r.clientes++; if (!d) r.iguais++; else if (d <= 2) r.ate_2++; else r.mais++;
+    if (faixaDoScore(x) !== faixaDoScore(y)) r.outro_modo++; if (faixaDoScore(x) !== faixaDoScore(z)) r.modo_12_meses++; if (d) r.difs[d] = (r.difs[d] || 0) + 1;
+  }
+  return r;
+}
+
 /* O ENSAIO: o que sairia nos próximos dias se ninguém pagasse até lá, e o que
    fica de fora hoje e por quê. Nada é enviado nem gravado. `ajustes` responde
    "e se eu ligar?" sem mexer na configuração. */
@@ -8865,6 +8924,8 @@ async function tratarCron(e) {
   etapa('sessoes');
   // cobrança automática: só age nas trilhas ligadas e dentro da janela
   let auto = null;
+  // antes da rodada: o score e o modo de cada cliente, uma vez por dia
+  try { await atualizarPerfisDeCobranca(e); } catch (err) { console.error('[cobranca] score do dia:', err.message); }
   try { auto = await cobrancaAutomatica(e); }
   catch (err) { console.error('[cobranca auto]', err.message); auto = { erro: err.message }; }
   etapa('cobranca');
@@ -10087,6 +10148,8 @@ async function handler(req, res) {
        motivos (sem nome, telefone nem texto). Nada é enviado. */
     if (acao === 'cobranca.conferir') {
       if (!(await tokenDoMonitorConfere(e, req))) return res.status(401).json({ ok: false });
+      if (body.score === 'ixc') return res.status(200).json({ ok: true, ...(await conferirScoreComIxc(e)) });
+      if (body.score === 'refazer') return res.status(200).json(await atualizarPerfisDeCobranca(e, { forcar: true }));
       const r = await ensaioCobranca(e, { dias: body.dias, ajustes: body.ajustes });
       const motivos = {}; r.segurar.forEach(x => { motivos[x.motivo] = (motivos[x.motivo] || 0) + 1; });
       // ixc: n → o que o IXC responde agora sobre as n primeiras (a consulta feita antes de cada envio)
@@ -11906,29 +11969,10 @@ async function handler(req, res) {
         return res.status(200).json({ ok: true, total: etapas.length });
       }
 
-      // MoviOn envia o retrato de risco calculado pela Inteligência Financeira
-      case 'cobranca.perfis.salvar': {
-        if (user.cobrancaSoVer) return res.status(403).json({ ok: false, error: 'Seu usuário só pode ver a Cobrança, sem alterar.' });
-        const lista = Array.isArray(body.perfis) ? body.perfis : null;
-        if (!lista) return res.status(400).json({ ok: false, error: 'perfis deve ser uma lista.' });
-        const agora = new Date().toISOString();
-        // lotes de 500: payload único com milhares de linhas estoura o limite
-        for (let i = 0; i < lista.length; i += 500) {
-          await sb(e, 'atend_cobranca_perfis?on_conflict=ixc_id', {
-            method: 'POST',
-            headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-            body: lista.slice(i, i + 500).map(p => ({
-              ixc_id: String(p.ixcId), nome: p.nome || null, fone: p.fone || null,
-              grupo: p.grupo || null, score: p.score ?? null,
-              prob_atraso: p.probAtraso ?? null, prob_recup: p.probRecup ?? null,
-              freq_atraso: p.freqAtraso ?? null, mediana_atraso: p.medianaAtraso ?? null,
-              seq_em_dia: p.seqEmDia ?? null, n_pagas: p.nPagas ?? null,
-              tendencia: p.tendencia || null, atualizado_em: agora,
-            })),
-          });
-        }
-        return res.status(200).json({ ok: true, total: lista.length });
-      }
+      // o retrato de cada cliente agora é feito aqui no servidor, todo dia (atualizarPerfisDeCobranca);
+      // uma tela antiga aberta ainda manda o dela, que não vale mais
+      case 'cobranca.perfis.salvar':
+        return res.status(200).json({ ok: true, total: 0, do_servidor: true });
 
       case 'cobranca.negativacao.listar': {
         const itens = await sb(e, 'atend_cobranca_negativacao?select=*&order=criado_em.desc&limit=500');

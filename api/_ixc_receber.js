@@ -106,6 +106,15 @@ const itemDaVenda = io => async ({ id, saida }) => {
   return { id, item: l.length ? idNum(l[0].id_produto) : 0 };
 };
 
+/* Faturas pagas que venceram ANTES do período do espelho. O score do cliente
+   (api/_score.js) olha 24 meses e o espelho começa em 2026. Vão para uma tabela
+   à parte (ixc_areceber_antigo), fora do contas a receber. Só lê. */
+export async function lerAntigos(io, { emissaoDesde, antesDe, paginas = 12 }) {
+  const { linhas, inteira } = await lerTitulos(io, { qtype: 'fn_areceber.data_emissao', query: emissaoDesde, oper: '>=' }, paginas);
+  return { inteira, lidos: linhas.length, linhas: linhas.filter(t => t.status === 'R' && t.cliente && t.vencimento && t.vencimento < antesDe)
+    .map(t => ({ id: t.id, ixc_cliente_id: t.cliente, ixc_contrato_id: t.contrato, emissao: t.emissao, vencimento: t.vencimento, pago_em: t.pago_em, valor: t.valor, recebido: t.recebido, lido_em: new Date().toISOString() })) };
+}
+
 /* Uma leitura. `io` = { ixcListar, sbRpc }. Volta só contagens. */
 export async function sincronizarReceber(io, { cfg = {}, agora = new Date(), completa = false, ate = Date.now() + 40e3 } = {}) {
   const ini = Date.now(), desde = String(cfg.receber_desde || '2026-01-01').slice(0, 10);
