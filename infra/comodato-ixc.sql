@@ -61,7 +61,8 @@ alter table public.ixc_sync_config add column if not exists comodato_ixc_patrimo
 alter table public.ixc_sync_config add column if not exists comodato_ixc_pela_os text not null default 'nao'
   constraint ixc_sync_config_comodato_pela_os_ck check (comodato_ixc_pela_os in ('nao', 'um', 'sim'));
 -- cada forma de item (simples, com patrimônio, tipo P sem patrimônio) é conferida no primeiro que vai:
--- 'ok' = entrou igual, os outros seguem; 'diferente' = entrou diferente, nenhum outro é mandado
+-- 'ok' = entrou igual, os outros seguem; 'diferente' = entrou diferente, os outros são pela tela do IXC;
+-- 'conferir' = a linha entrou certa, mas o patrimônio não ficou como "em comodato": os outros esperam
 alter table public.ixc_sync_config add column if not exists comodato_ixc_formas jsonb not null default '{"simples":"ok"}'::jsonb;
 
 create or replace function public._comodato_ixc_ligado()
@@ -73,6 +74,7 @@ revoke all on function public._comodato_ixc_ligado() from public, anon, authenti
 create or replace function public.trg_comodato_para_ixc()
 returns trigger language plpgsql security definer set search_path to 'public'
 as $function$
+declare v_mov text;
 begin
   -- nunca trava a OS nem o escritório: um problema aqui só vira aviso
   begin
@@ -83,12 +85,19 @@ begin
         values ('comodato', NEW.os_id, (select ixc_os_id from campo_os where id = NEW.os_id), (select ixc_id from clientes where id = NEW.cliente_id),
                 jsonb_build_object('comodato_id', NEW.id), 'gatilho');
     elsif OLD.status = 'ativo' and NEW.status = 'devolvido' then
-      -- ainda não tinha ido para o IXC: não vai mais
-      update ixc_acoes set status = 'feita', feita_em = now(), erro = null, resposta = jsonb_build_object('cancelada', 'devolvido antes de ir para o IXC')
-        where acao = 'comodato' and status in ('pendente', 'falhou') and dados->>'comodato_id' = NEW.id::text;
-      if NEW.ixc_mov_id is not null and _comodato_ixc_ligado() then
+      -- foi mandado e o IXC não respondeu: o envio descobre se entrou (liga, e a devolução segue) ou cancela
+      update ixc_acoes set status = 'pendente', tentativas = 0, erro = null
+        where acao = 'comodato' and status in ('pendente', 'falhou') and dados->>'comodato_id' = NEW.id::text and dados ? 'tentou'
+          and coalesce(dados->'tentou'->>'nao_foi', '') <> 'true' and coalesce(resposta->>'recusado', '') <> 'true' and resposta->>'id' is null;
+      -- não foi, foi recusado ou entrou diferente: sai da fila; se o IXC deu um número, ele também é devolvido
+      select max(resposta->>'id') into v_mov from ixc_acoes where acao = 'comodato' and status in ('pendente', 'falhou') and dados->>'comodato_id' = NEW.id::text;
+      update ixc_acoes set status = 'feita', feita_em = now(), erro = null, resposta = coalesce(resposta, '{}'::jsonb) || jsonb_build_object('cancelada', 'devolvido antes de ir para o IXC')
+        where acao = 'comodato' and status in ('pendente', 'falhou') and dados->>'comodato_id' = NEW.id::text
+          and not (dados ? 'tentou' and coalesce(dados->'tentou'->>'nao_foi', '') <> 'true' and coalesce(resposta->>'recusado', '') <> 'true' and resposta->>'id' is null);
+      v_mov := coalesce(NEW.ixc_mov_id, v_mov);
+      if v_mov is not null and _comodato_ixc_ligado() then
         insert into ixc_acoes (acao, os_id, ixc_cliente_id, dados, origem)
-          values ('comodato_devolver', NEW.os_id, (select ixc_id from clientes where id = NEW.cliente_id), jsonb_build_object('comodato_id', NEW.id, 'mov', NEW.ixc_mov_id), 'gatilho');
+          values ('comodato_devolver', NEW.os_id, (select ixc_id from clientes where id = NEW.cliente_id), jsonb_build_object('comodato_id', NEW.id, 'mov', v_mov), 'gatilho');
       end if;
     elsif OLD.ixc_mov_id is null and NEW.ixc_mov_id is not null and NEW.status = 'devolvido' and NEW.ixc_contrato_id is null and _comodato_ixc_ligado() then
       -- devolvido enquanto o empréstimo estava sendo enviado
@@ -178,8 +187,9 @@ begin
                       (select case when trim(coalesce(cliente_id, '')) ~ '^[1-9][0-9]{0,17}$' then trim(cliente_id)::bigint end from campo_os where id = a.os_id));
     if not exists (select 1 from clientes_contratos where cliente_id = v_cli and ixc_id = p_contrato and status_contrato = 'A') then raise exception 'Este contrato não é deste cliente ou não está ativo.'; end if;
   end if;
+  -- revisto: antes de mandar outra vez, o envio procura o que alguém lançou à mão no IXC
   update ixc_acoes set status = 'pendente', tentativas = 0, erro = null,
-         dados = (dados - 'verificar_apos' - 'dispensado') || case when p_contrato is not null then jsonb_build_object('contrato', p_contrato) else '{}'::jsonb end
+         dados = (dados - 'verificar_apos' - 'dispensado') || jsonb_build_object('revisto', true) || case when p_contrato is not null then jsonb_build_object('contrato', p_contrato) else '{}'::jsonb end
    where id = p_id;
   return jsonb_build_object('ok', true);
 end;$function$;
@@ -197,7 +207,7 @@ begin
   if found then raise exception 'Este produto do IXC já é do item "%" do estoque.', v_dono; end if;
   update campo_estoque set ixc_produto_id = p_produto where id = p_peca_id;
   if not found then raise exception 'Item não encontrado no estoque.'; end if;
-  update ixc_acoes a set status = 'pendente', tentativas = 0, erro = null
+  update ixc_acoes a set status = 'pendente', tentativas = 0, erro = null, dados = a.dados || jsonb_build_object('revisto', true)
    where a.acao = 'comodato' and a.status = 'falhou' and a.erro ilike '%não está ligado a um produto%' and coalesce(a.dados->>'dispensado', '') <> 'true'
      and (exists (select 1 from campo_comodato c where c.id = nullif(a.dados->>'comodato_id', '')::bigint and c.peca_id = p_peca_id)
        or exists (select 1 from campo_os_pecas p where p.id = nullif(a.dados->>'os_peca_id', '')::bigint and p.peca_id = p_peca_id));

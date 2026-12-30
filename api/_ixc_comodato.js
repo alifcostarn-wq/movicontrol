@@ -31,10 +31,14 @@
 //     se o IXC demorar, na volta tudo o que for mais novo que ele é nosso;
 //   · se o IXC já deu um número (ou respondeu que incluiu), nunca mais se inclui aquele
 //     item: "tentar de novo" só relê e confere;
-//   · só vale o que aparecer na releitura, igual ao que foi mandado.
+//   · só vale o que aparecer na releitura, igual ao que foi mandado;
+//   · quando o escritório manda tentar de novo (dados.revisto), antes de tudo se procura o
+//     que ele lançou à mão na tela do IXC: achou, só liga.
 // Formas (comodato_ixc_formas): item simples foi conferido. Item de tipo P (com ou sem
 // patrimônio) ainda não: o primeiro vai sozinho; entrou certo, a forma fica 'ok' e os
-// outros seguem; entrou diferente, a forma fica 'diferente' e nenhum outro é mandado.
+// outros seguem; entrou diferente, fica 'diferente' e os outros são pela tela do IXC;
+// entrou certo, mas o patrimônio não ficou como "em comodato", fica 'conferir' e os
+// outros esperam. Só quem cuida do sistema tira de 'diferente' ou 'conferir'.
 // Devolver só funciona em lançamento que o MoviOne criou ou já tem ligado.
 // Na fila e no resultado ficam só códigos, quantidades e valores: nada de nome,
 // telefone, endereço ou CPF.
@@ -52,6 +56,8 @@ const ALMOX = '1', FILIAL = '1', CLASSIFICACAO = '1';
 const TENTATIVAS = 3;
 const VERIFICAR_CADA_MS = 30 * 60e3;             // devolução que espera a tela do IXC: olha de novo depois disso
 const PRODUTO_VALE_MS = 3 * 24 * 3600e3;         // cópia do cadastro do produto mais velha que isso: lê no IXC
+const PATRIMONIO_EMPRESTADO = '4';               // situação do patrimônio em comodato (os 85 ligados estavam assim em 30/12); 1 = disponível
+const PELA_TELA = 'lance pela tela do IXC (contrato, aba Comodato)';
 const ESPERA_TELA = 'devolva pela tela do IXC (contrato, aba Comodato): este aparelho tem patrimônio';
 const TRANSITORIO = /demorou|HTTP 5\d\d|ECONNRESET|fetch failed|socket|sem tempo|não dá para ler/i;
 
@@ -139,7 +145,7 @@ async function gravar(io, metodo, caminho, corpo) {
   const x = respostaDe(r);
   if (r.status >= 500) throw new Error(`IXC HTTP ${r.status}`);
   if (r.status < 400 && !r.d) throw new Error('o IXC deu uma resposta que não dá para ler');      // pode ter gravado: na volta, procura antes
-  if (r.status >= 400 || !r.d || String(r.d.type || '').toLowerCase() === 'error') throw recusa(x.mensagem || `IXC HTTP ${r.status}`, x);
+  if (r.status >= 400 || !r.d || String(r.d.type || '').toLowerCase() === 'error') throw recusa(x.mensagem || `IXC HTTP ${r.status}`, { ...x, recusado: true });
   return { ...x, id: idValido(r.d.id ?? r.d.ret ?? r.d.registro) };
 }
 // o que o IXC gravou é o que foi mandado? devolve os nomes do que mudou
@@ -178,15 +184,28 @@ async function procurar(io, item, { usados, cache }) {
 
 /* A tentativa anterior ficou sem resposta: um lançamento deste produto, mais novo que o
    último que existia antes dela e que não é de outra linha do MoviOne, é o dela. Se a forma
-   do item já foi conferida, só vale o igual; se não, o novo é o nosso mesmo se entrou diferente. */
+   do item já foi conferida, só vale o igual; se não, vale também o que entrou diferente (mas
+   com outro patrimônio não: esse alguém lançou à mão). */
 async function daTentativa(io, item, tentou, { usados, cache }) {
   const [doContrato, daOs] = [await guardada(cache, 'ct' + item.contrato, () => movsDoContrato(io, item.contrato)), item.os ? await guardada(cache, 'os' + item.os, () => movsDaOs(io, item.os)) : []];
   const novos = [...new Map([...doContrato, ...daOs].map(m => [String(m.id), m])).values()]
     .filter(m => Number(m.id) > Number(tentou.ultimo) && texto(m.tipo).toUpperCase() === 'S' && String(m.id_produto) === String(item.produto));
   if (!novos.length) return null;
   const ligados = await usados(novos.map(m => String(m.id))), livres = novos.filter(m => !ligados.has(String(m.id)));
-  const m = livres.find(x => mesmoItem(x, item)) || (item.conferida ? null : livres[0]);
+  const m = livres.find(x => mesmoItem(x, item)) || (item.conferida ? null : livres.find(x => !idValido(x.id_patrimonio) || idValido(x.id_patrimonio) === idValido(item.patrimonio)));
   return m ? String(m.id) : null;
+}
+/* O escritório lançou pela tela do IXC? Um empréstimo em aberto deste produto e desta
+   quantidade, sem ligação e mais novo que `ultimo` (ou, se nunca foi mandado, com data do
+   dia da OS em diante). O patrimônio pode ser outro (à mão se escolhe da lista do IXC); o
+   número do lançamento é o que vale daí em diante. */
+async function feitoAMao(io, item, ultimo, { usados, cache }) {
+  const dia = item.data.split('/').reverse().join('-');
+  const l = (await guardada(cache, 'ct' + item.contrato, () => movsDoContrato(io, item.contrato)))
+    .filter(m => (ultimo != null ? Number(m.id) > Number(ultimo) : texto(m.data).slice(0, 10) >= dia) && emAberto(m) && String(m.id_produto) === String(item.produto) && num(m.qtde_saida) === Number(item.qtd));
+  if (!l.length) return null;
+  const ligados = await usados(l.map(m => String(m.id))), m = l.find(x => !ligados.has(String(x.id)));
+  return m ? { id: String(m.id), ja_estava: true, a_mao: true, mov: resumoMov(m) } : null;
 }
 const ultimoMov = l => l.reduce((x, m) => Math.max(x, Number(m.id) || 0), 0);
 
@@ -279,20 +298,22 @@ async function itemDaFila(io, a) {
   const l = await primeiro(io, `${tabela}?id=eq.${idValido(d.comodato_id) || idValido(d.os_peca_id)}&select=*&limit=1`);
   if (!l) return { cancelada: 'o item não existe mais no MoviOne' };
   if (idValido(l.ixc_mov_id)) return { cancelada: 'já estava no IXC', id: String(l.ixc_mov_id) };
-  if (tabela === 'campo_comodato' && l.status !== 'ativo') return { cancelada: 'devolvido antes de ir para o IXC' };
+  const devolvido = tabela === 'campo_comodato' && l.status !== 'ativo';
+  if (devolvido && !(d.tentou && !d.tentou.nao_foi)) return { cancelada: 'devolvido antes de ir para o IXC' };
   const e = await primeiro(io, `campo_estoque?id=eq.${Number(l.peca_id)}&select=ixc_produto_id,sku&limit=1`);
   const produto = idValido(e && e.ixc_produto_id) || idValido((texto(e && e.sku).match(/^IXC-(\d+)$/) || [])[1]);
   if (!produto) throw recusa('o item não está ligado a um produto do IXC');
-  return { tabela, linha: Number(l.id), produto, qtd: Number(l.qtd), patrimonio: idValido(l.ixc_patrimonio_id), serial: l.serial, mac: l.mac, osId: l.os_id || a.os_id || null, cliente: l.cliente_id || null, quando: Date.parse(l.created_at || '') || null };
+  return { tabela, devolvido, linha: Number(l.id), produto, qtd: Number(l.qtd), patrimonio: idValido(l.ixc_patrimonio_id), serial: l.serial, mac: l.mac, osId: l.os_id || a.os_id || null, cliente: l.cliente_id || null, quando: Date.parse(l.created_at || '') || null };
 }
-/* Quais destes lançamentos do IXC já estão ligados a alguma linha do MoviOne. */
+/* Quais destes lançamentos do IXC já têm dono no MoviOne (uma linha, ou um item da fila,
+   mesmo o que entrou diferente e ainda espera alguém). */
 async function jaLigados(io, ids) {
   const q = ids.map(x => idValido(x)).filter(Boolean).slice(0, 100).join(',');
   if (!q) return new Set();
   const [a, b, c] = await Promise.all([
     io.sb(`campo_comodato?ixc_mov_id=in.(${q})&select=ixc_mov_id`),
     io.sb(`campo_os_pecas?ixc_mov_id=in.(${q})&select=ixc_mov_id`),
-    io.sb(`ixc_acoes?acao=eq.comodato&status=eq.feita&resposta->>id=in.(${q})&select=id,resposta`),
+    io.sb(`ixc_acoes?acao=eq.comodato&resposta->>id=in.(${q})&select=id,resposta`),
   ]);
   return new Set([...(a || []).map(x => String(x.ixc_mov_id)), ...(b || []).map(x => String(x.ixc_mov_id)), ...(c || []).map(x => String(x.resposta && x.resposta.id))]);
 }
@@ -300,7 +321,7 @@ async function jaLigados(io, ids) {
 /* A fila. `ate`: hora-limite. No modo de teste só anda a OS de teste. `comPatrimonio`:
    devolver pela API aparelho com patrimônio (enquanto não for conferido, a volta deles
    é pela tela do IXC, e aqui só se confere se já voltou). `caminhoOs`: 'nao', 'um' ou 'sim'.
-   `formas`: o que já foi conferido ({ simples: 'ok', patrimonio: 'ok' | 'diferente' | ausente }). */
+   `formas`: o que já foi conferido ({ simples: 'ok', patrimonio: 'ok' | 'diferente' | 'conferir' | ausente }). */
 export async function processarComodatos(io, { agora = new Date(), modo = 'desligado', osTeste = null, comPatrimonio = false, caminhoOs = 'nao', formas = {}, max = 12, ate = Infinity } = {}) {
   const r = { modo, feitas: 0, falhas: 0, adiadas: 0, esperando: 0 };
   if (!['teste', 'ativo'].includes(modo)) return r;
@@ -316,7 +337,7 @@ export async function processarComodatos(io, { agora = new Date(), modo = 'desli
   const guardar = body => io.sb('ixc_sync_config?id=eq.1', { method: 'PATCH', prefer: 'return=minimal', body });
   const guardarCaminho = async v => { await guardar({ comodato_ixc_pela_os: v }); porOs = v; };
   const conferidas = { simples: 'ok', ...(formas || {}) }, emDuvida = new Set();
-  const guardarForma = async (forma, v) => { if (conferidas[forma] === 'ok' || conferidas[forma] === v) return; conferidas[forma] = v; await guardar({ comodato_ixc_formas: conferidas }); };
+  const guardarForma = async (forma, v) => { if (conferidas[forma]) return; conferidas[forma] = v; await guardar({ comodato_ixc_formas: conferidas }); };
   for (const a of fila) {
     if (Date.now() > ate - 9e3) break;                   // pouco tempo: fica para a próxima rodada
     const tentativas = (a.tentativas || 0) + 1, d = a.dados || {};
@@ -333,29 +354,64 @@ export async function processarComodatos(io, { agora = new Date(), modo = 'desli
         if (para.erro) throw recusa(para.erro);
         const cadastro = await ctx.produtoDe(it.produto);
         if (!cadastro) throw recusa('o produto não existe no IXC');
+        const antes = a.resposta || {}, numero = idValido(antes.id), incluiu = numero || String(antes.tipo || '').toLowerCase() === 'success';
         const tentou = d.tentou && String(d.tentou.contrato) === String(para.contrato) ? d.tentou : null;
-        const item = { ...it, ...para, cadastro, tentou, data: (tentou && tentou.data) || dataBr(para.fim || it.quando || agora.getTime()) };
-        const antes = a.resposta || {}, nova = formaDe(item, cadastro), certa = item.conferida = conferidas[nova] === 'ok';
-        if (idValido(antes.id) || String(antes.tipo || '').toLowerCase() === 'success') {
+        // a última tentativa não criou nada: o IXC recusou, ou o item nem chegou a ser mandado
+        const naoFoi = !incluiu && (antes.recusado === true || String(antes.tipo || '').toLowerCase() === 'error' || !!(tentou && tentou.nao_foi));
+        const item = { ...it, ...para, cadastro, tentou: naoFoi ? null : tentou, data: (tentou && !naoFoi && tentou.data) || dataBr(para.fim || it.quando || agora.getTime()) };
+        const nova = formaDe(item, cadastro), certa = item.conferida = conferidas[nova] === 'ok';
+        // o escritório mandou tentar de novo: vale até a procura terminar sem achar nada
+        const aMao = async ultimo => {
+          if (!d.revisto) return null;
+          const h = await feitoAMao(io, item, ultimo, ctx);
+          if (!h) { delete d.revisto; await marcar({ dados: d }); }
+          return h;
+        };
+        if (incluiu) {
           // o IXC já deu o número deste item (ou disse que incluiu): nunca inclui de novo, só relê e confere
-          const id = idValido(antes.id) || (tentou && await daTentativa(io, item, tentou, ctx));
-          if (!id) throw recusa('o IXC respondeu que incluiu, mas o comodato não apareceu no contrato: confira lá', antes);
-          resposta = (await conferir(io, id, item, { ...antes, ja_estava: true })).r;
-        } else {
-          if (conferidas[nova] === 'diferente') throw recusa('o IXC ainda não grava este tipo de item direito pela integração: lance pela tela do IXC (contrato, aba Comodato)');
-          if (!certa && emDuvida.has(nova)) { r.esperando++; continue; }      // o primeiro desta forma ainda não teve resposta
-          forma = nova;
-          const umaVez = porOs === 'um' && certa && !!item.os && it.via !== 'contrato', medir = d.medir || umaVez || !certa;
-          if ((porOs === 'nao' || !certa) && it.via !== 'os') item.via = 'contrato';
-          if (umaVez) await guardarCaminho('nao');
-          const saldoAntes = medir ? await saldoNoIxc(io, it.produto).catch(() => null) : undefined;
-          resposta = await incluirNoIxc(io, item, { ...ctx, anotar: t => { d.tentou = t; return marcar({ dados: d }); } });
-          if (umaVez && (resposta.pela_os || resposta.ja_estava)) await guardarCaminho('um');
-          if (medir) Object.assign(resposta, { saldo_antes: saldoAntes, saldo_depois: await saldoNoIxc(io, it.produto).catch(() => null), na_os: item.os ? await movsDaOs(io, item.os).then(l => l.some(m => String(m.id) === resposta.id), () => null) : null });
-          if (!resposta.ja_estava) await guardarForma(nova, 'ok').catch(() => null);
+          const id = numero || (tentou && await daTentativa(io, item, tentou, ctx));
+          try {
+            if (!id) throw recusa('o IXC respondeu que incluiu, mas o comodato não apareceu no contrato: confira lá', antes);
+            resposta = (await conferir(io, id, item, { ...antes, ja_estava: true })).r;
+          } catch (err) {
+            resposta = err.recusou && await aMao(id || (tentou && tentou.ultimo));      // alguém refez à mão: vale o novo
+            if (!resposta) throw err;
+          }
+        } else if (it.devolvido) {
+          // devolvido no MoviOne com a tentativa sem resposta: se entrou, liga (o gatilho pede a devolução); se não, acabou
+          const id = item.tentou && await daTentativa(io, item, item.tentou, ctx);
+          if (!id) { await marcar({ status: 'feita', tentativas, erro: null, resposta: { cancelada: 'devolvido antes de ir para o IXC' }, feita_em: agora.toISOString() }); r.feitas++; continue; }
+          resposta = { id, ja_estava: true, mov: resumoMov(await lerMov(io, id)) };
+        } else resposta = await aMao(tentou && tentou.ultimo);
+        if (!resposta) {
+          if (conferidas[nova] === 'diferente' || (item.patrimonio && it.qtd > 1)) {
+            // não manda; mas o que já estiver lá (o mesmo item, lançado à mão) serve
+            const id = await procurar(io, { ...item, via: 'contrato' }, ctx);
+            if (!id) {
+              if (!tentou) { d.tentou = { data: item.data, contrato: String(item.contrato), ultimo: ultimoMov(await guardada(ctx.cache, 'ct' + item.contrato, () => movsDoContrato(io, item.contrato))), nao_foi: true }; await marcar({ dados: d }); }
+              throw recusa(conferidas[nova] === 'diferente' ? `o IXC ainda não grava este tipo de item direito pela integração: ${PELA_TELA}` : `são ${it.qtd} aparelhos com patrimônio num comodato só: ${PELA_TELA}, um por vez`);
+            }
+            resposta = (await conferir(io, id, item, { ja_estava: true })).r;
+          } else if (conferidas[nova] === 'conferir' || (!certa && emDuvida.has(nova))) {
+            r.esperando++; continue;                         // o primeiro desta forma ainda está sendo conferido
+          } else {
+            forma = nova;
+            const umaVez = porOs === 'um' && certa && !!item.os && it.via !== 'contrato', medir = d.medir || umaVez || !certa;
+            if ((porOs === 'nao' || !certa) && it.via !== 'os') item.via = 'contrato';
+            if (umaVez) await guardarCaminho('nao');
+            const saldoAntes = medir ? await saldoNoIxc(io, it.produto).catch(() => null) : undefined;
+            resposta = await incluirNoIxc(io, item, { ...ctx, anotar: t => { d.tentou = t; return marcar({ dados: d, resposta: null }); } });
+            if (umaVez && (resposta.pela_os || resposta.ja_estava)) await guardarCaminho('um');
+            if (medir) Object.assign(resposta, { saldo_antes: saldoAntes, saldo_depois: await saldoNoIxc(io, it.produto).catch(() => null), na_os: item.os ? await movsDaOs(io, item.os).then(l => l.some(m => String(m.id) === resposta.id), () => null) : null });
+          }
         }
-        // como o IXC deixou o patrimônio (a tela dele muda para "comodato"; pela API ainda está sendo conferido)
-        if (item.patrimonio) resposta.patrimonio = await patrimonioNoIxc(io, item.patrimonio).catch(() => undefined);
+        // como o IXC deixou o patrimônio: a tela dele muda para "em comodato"; pela API, é o primeiro que diz
+        if (item.patrimonio && !resposta.a_mao) resposta.patrimonio = await patrimonioNoIxc(io, item.patrimonio).catch(() => undefined);
+        if (forma && !resposta.ja_estava) {
+          const s = resposta.patrimonio && resposta.patrimonio.situacao;
+          if (nova !== 'patrimonio') await guardarForma(nova, 'ok').catch(() => null);
+          else if (s) await guardarForma(nova, s === PATRIMONIO_EMPRESTADO ? 'ok' : 'conferir').catch(() => null);
+        }
         // a linha do MoviOne passa a saber o número dela no IXC (a fila também guarda: sem isto não repete)
         if (it.tabela) await io.sb(`${it.tabela}?id=eq.${it.linha}&ixc_mov_id=is.null`, { method: 'PATCH', prefer: 'return=minimal', body: { ixc_mov_id: resposta.id } })
           .catch(err => { resposta.sem_ligacao = true; console.error('[comodato] ligar', it.tabela, it.linha, msg(err).slice(0, 120)); });
