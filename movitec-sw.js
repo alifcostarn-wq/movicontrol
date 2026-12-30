@@ -21,20 +21,19 @@
 
    Notificações: o servidor só manda o que o técnico precisa saber (e só o
    número da OS); aqui SEMPRE aparece uma notificação para cada envio. */
-const VERSAO = 'movitec-v4';
+const VERSAO = 'movitec-v5';
 const PAGINA = '/campo.html';
-const LOCAIS = ['/campo.html', '/inatividade.js', '/ponto-nucleo.js', '/movitec-favicon.svg', '/movitec-icon.svg', '/movitec-icon-32.png', '/movitec-icon-180.png',
+const LOCAIS = ['/campo.html', '/inatividade.js', '/ponto-nucleo.js', '/leitor-codigo.js', '/movitec-favicon.svg', '/movitec-icon.svg', '/movitec-icon-32.png', '/movitec-icon-180.png',
   '/movitec.webmanifest', '/movitec-icon-192.png', '/movitec-icon-512.png', '/movitec-icon-maskable-512.png', '/movitec-badge-96.png'];
 const FONTES_CSS = 'https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap';
 const EXTERNOS = [
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2',
-  'https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js',
   'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css',
   'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js',
   FONTES_CSS,
 ];
 // só estes caminhos do jsDelivr (as bibliotecas que o moviTec carrega)
-const CDN_OK = ['/npm/@supabase/supabase-js@2', '/npm/@zxing/library@0.21.3/', '/npm/leaflet@1.9.4/dist/'];
+const CDN_OK = ['/npm/@supabase/supabase-js@2', '/npm/leaflet@1.9.4/dist/'];
 
 self.addEventListener('install', e => {
   e.waitUntil((async () => {

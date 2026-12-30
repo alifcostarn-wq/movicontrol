@@ -20,7 +20,6 @@
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="/inatividade.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
@@ -626,7 +625,52 @@ body.dk .dav-laudo.err{background:rgba(226,75,74,.15);color:#F7C1C1}
 .chip .mac{font-family:monospace;font-weight:700;color:var(--ac)}
 .chip .orig{display:block;font-size:11px;color:var(--tx3);margin-top:2px}
 .chip .orig.est{color:var(--ac);font-weight:600}
-.eq-dica{font-size:12px;font-weight:600;margin-top:6px;padding:7px 10px;border-radius:9px;background:var(--ac2);color:var(--ac)}
+/* etapa Equipamento: perguntas de um toque */
+.feq-perg{display:flex;flex-direction:column;gap:8px;margin:8px 0 4px}
+.feq-p{display:flex;align-items:center;gap:12px;min-height:58px;padding:9px 14px;border-radius:16px;border:1.5px solid var(--bd);background:var(--sf);color:var(--tx);font-family:inherit;text-align:left;cursor:pointer}
+.feq-p>i{width:36px;height:36px;border-radius:12px;background:var(--sf2);display:grid;place-items:center;font-style:normal;font-size:18px;flex-shrink:0}
+.feq-p b{display:block;font-size:14.5px;font-weight:700}
+.feq-p small{display:block;font-size:12px;font-weight:500;color:var(--tx3);margin-top:1px;overflow-wrap:anywhere}
+.feq-p.sel{border-color:var(--ac);background:var(--ac2)}
+.feq-p.sel>i{background:var(--ac);color:#fff}
+.feq-p:disabled{opacity:.45}
+.feq-card{border:1.5px solid var(--bd);background:var(--sf);border-radius:18px;padding:12px 13px 13px;margin-top:10px}
+.feq-card.ok{border-color:var(--ac)}
+.feq-topo{display:flex;align-items:center;gap:11px}
+.feq-topo>i{width:40px;height:40px;border-radius:13px;background:var(--ac2);display:grid;place-items:center;font-style:normal;font-size:19px;flex-shrink:0}
+.feq-topo>div{flex:1;min-width:0}
+.feq-topo b{display:block;font-size:15px;font-weight:700;color:var(--tx);overflow-wrap:anywhere}
+.feq-topo small{display:block;font-size:12px;color:var(--tx3);font-weight:500;margin-top:1px;overflow-wrap:anywhere}
+.feq-topo .mono{font-weight:700;color:var(--tx2)}
+.feq-auto{display:inline-block;margin-top:4px;padding:2px 8px;border-radius:99px;background:var(--ac2);color:var(--ac);font-size:11.5px;font-weight:700}
+.feq-x{width:34px;height:34px;border-radius:11px;border:0;background:var(--sf2);color:var(--tx3);font-weight:700;font-size:14px;cursor:pointer;flex-shrink:0}
+.feq-rot{display:block;margin:12px 0 6px;font-size:12.5px;font-weight:700;color:var(--tx2)}
+.feq-ors{display:flex;flex-direction:column;gap:6px}
+.feq-or{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;padding:7px 13px;border-radius:13px;border:1.5px solid var(--bd);background:var(--sf);color:var(--tx);font-family:inherit;font-size:13.5px;font-weight:600;text-align:left;cursor:pointer}
+.feq-or small{font-size:12px;font-weight:600;color:var(--tx3);white-space:nowrap}
+.feq-or.sel{background:var(--ac);border-color:var(--ac);color:#fff}
+.feq-or.sel small{color:#fff}
+.feq-num{display:flex;gap:7px;margin-top:8px}
+.feq-num .finput{flex:1;min-width:0}
+.feq-num button{flex-shrink:0;min-height:44px;padding:0 13px;border-radius:12px;border:1.5px solid var(--ac);background:var(--ac2);color:var(--ac);font-family:inherit;font-weight:700;font-size:13px;cursor:pointer}
+.feq-num-dica{font-size:12px;font-weight:600;color:var(--amb);margin-top:5px}
+.feq-mais{margin-top:14px}
+.feq-mais .fin-chips{margin-top:6px}
+.feq-trz{display:flex;flex-direction:column;gap:7px;margin-top:8px}
+.feq-trz .fin-ck{text-align:left}
+.feq-trz .fin-ck span{min-width:0}
+.feq-trz .fin-ck small{display:block;font-size:12px;font-weight:500;color:var(--tx3);overflow-wrap:anywhere}
+/* material: a quantidade na própria linha */
+.fmt{display:flex;align-items:center;gap:10px;min-height:60px;padding:8px 10px 8px 13px;border-radius:16px;border:1.5px solid var(--bd);background:var(--sf)}
+.fmt.sel{border-color:var(--ac);background:var(--ac2)}
+.fmt-n{flex:1;min-width:0}
+.fmt-n b{display:block;font-size:14px;font-weight:700;color:var(--tx);line-height:1.2;overflow-wrap:anywhere}
+.fmt-n small{display:block;font-size:12px;font-weight:600;color:var(--tx3);margin-top:2px}
+.fmt-q{display:flex;align-items:center;gap:5px;flex-shrink:0}
+.fmt-q button{width:38px;height:42px;border-radius:12px;border:1px solid var(--bd);background:var(--sf);color:var(--tx);font-family:inherit;font-weight:700;font-size:19px;cursor:pointer}
+.fmt-q button:disabled{opacity:.35}
+.fmt-q input{width:58px;height:42px;border-radius:12px;border:1.5px solid var(--bd);background:var(--sf);color:var(--tx);font-family:'JetBrains Mono',monospace;font-size:16px;font-weight:700;text-align:center;-webkit-appearance:none;appearance:none}
+.fmt-q input:focus{outline:none;border-color:var(--ac)}
 .est-grupo{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--tx3);margin:6px 2px 0}
 .est-sn{font-size:11px;color:var(--tx3);margin-top:3px;font-family:monospace;word-break:break-all}
 
@@ -682,17 +726,8 @@ body.dk .btn-red{background:#C42B27}  /* o vermelho do tema escuro é claro dema
 .bx-rec-it{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--bd);border-radius:11px;background:var(--sf);margin-top:8px;font-size:12.5px;line-height:1.4}
 .bx-rec-it .q{font-family:'JetBrains Mono',monospace;font-weight:700;color:var(--red);flex-shrink:0;min-width:34px}
 .bx-rec-it small{display:block;color:var(--tx3);margin-top:2px}
-.scan-btn{width:100%;padding:13px;border-radius:11px;border:1px dashed var(--ac);background:var(--ac2);color:var(--ac);font-weight:700;font-size:14px;cursor:pointer;font-family:inherit;margin-top:8px}
 
 /* ---- SCANNER FULLSCREEN ---- */
-#ov-scan{position:fixed;inset:0;background:#000;z-index:300;display:none;flex-direction:column}
-#ov-scan.open{display:flex}
-#scan-video{flex:1;width:100%;object-fit:cover;background:#000}
-.scan-frame{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:74%;max-width:320px;aspect-ratio:1.3;border:3px solid rgba(255,255,255,.9);border-radius:16px;box-shadow:0 0 0 9999px rgba(0,0,0,.45);pointer-events:none}
-.scan-top{position:absolute;top:0;left:0;right:0;padding:calc(var(--safe-top) + 12px) 16px 12px;display:flex;justify-content:space-between;align-items:center;color:#fff;z-index:2}
-.scan-top .t{font-weight:700;font-size:15px}
-.scan-ico{width:40px;height:40px;border-radius:11px;border:none;background:rgba(255,255,255,.18);color:#fff;font-size:18px;cursor:pointer}
-.scan-hint{position:absolute;bottom:calc(var(--safe-bot) + 26px);left:0;right:0;text-align:center;color:#fff;font-size:13px;padding:0 24px;z-index:2;text-shadow:0 1px 3px rgba(0,0,0,.6)}
 
 /* ---- GEOLOCALIZAÇÃO ---- */
 .geo-box{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--sf2);border:1px solid var(--bd);border-radius:10px;padding:11px 13px;margin-top:6px}
@@ -1744,32 +1779,17 @@ body:has(#pt-ov.open) .toast{top:calc(var(--safe-top) + 74px);bottom:auto}
       </section>
       <section class="fin-et" data-et="material">
         <h3 class="fin-h">Material usado</h3>
-        <p class="fin-p">Toque numa sugestão para lançar. A baixa sai do seu estoque quando a OS for finalizada.</p>
+        <p class="fin-p">Digite a quantidade ou toque em +. Sai do seu estoque quando a OS for finalizada.</p>
         <div class="fin-sug" id="fin-sug"></div>
-        <!-- PEÇAS UTILIZADAS -->
-      <label class="flabel">📦 Peças utilizadas (baixa do seu estoque)</label>
-      <div class="mini-add">
-        <select class="finput" id="fin-peca-sel"><option value="">— Selecione a peça —</option></select>
-        <input class="finput qtd" type="number" id="fin-peca-qtd" min="1" placeholder="Qtd" inputmode="numeric">
-        <button class="mini-btn" type="button" onclick="addPecaFin()">+</button>
-      </div>
-      <div class="chip-list" id="fin-pecas-list"></div>
+        <div class="chip-list" id="fin-pecas-list"></div>
+        <label class="flabel" for="fin-peca-sel">Outro material do seu estoque</label>
+        <select class="finput" id="fin-peca-sel" onchange="addPecaFin()"><option value="">— Escolher na lista —</option></select>
       </section>
       <section class="fin-et" data-et="equip">
-        <h3 class="fin-h">Equipamento</h3>
-        <!-- EQUIPAMENTOS -->
-      <label class="flabel">📡 Equipamentos instalados <span id="fin-eq-obrig" style="color:var(--red)">*</span></label>
-      <div id="fin-eq-dica" style="font-size:11px;color:var(--tx3);margin-bottom:2px">Registre ao menos 1 (MAC ou nº de série) e diga de onde ele veio. Se veio do seu estoque, a baixa sai sozinha.</div>
-      <button class="scan-btn" type="button" onclick="abrirScanner()">📷 Escanear MAC / Nº de Série</button>
-      <div class="frow2" style="margin-top:8px">
-        <input class="finput" id="eq-mac" placeholder="MAC" autocapitalize="characters" oninput="_casarSerial()">
-        <input class="finput" id="eq-serial" placeholder="Nº de Série" oninput="_casarSerial()">
-      </div>
-      <input class="finput" id="eq-modelo" placeholder="Modelo (opcional, ex.: ONU Huawei EG8145)" style="margin-top:8px">
-      <select class="finput" id="eq-origem" style="margin-top:8px" aria-label="De onde veio o equipamento"><option value="">— De onde veio este equipamento? —</option></select>
-      <div class="eq-dica" id="eq-dica" hidden></div>
-      <button class="btn-full btn-ghost" type="button" onclick="addEquipFin()" style="margin-top:8px">➕ Adicionar equipamento</button>
-      <div class="chip-list" id="fin-equip-list"></div>
+        <h3 class="fin-h" id="fin-eq-tit">Equipamento</h3>
+        <p class="fin-p" id="fin-eq-dica"></p>
+        <!-- montado por renderFinEquip: nada para digitar; o número de série é opcional -->
+        <div id="fin-equip-list"></div>
       </section>
       <section class="fin-et" data-et="fotos">
         <h3 class="fin-h">Fotos</h3>
@@ -1842,20 +1862,6 @@ body:has(#pt-ov.open) .toast{top:calc(var(--safe-top) + 74px);bottom:auto}
     <h2 id="fin-ok-tit">OS concluída</h2><p id="fin-ok-os"></p><ul id="fin-ok-lista"></ul><button type="button" class="fin-ok-bt">Ver a próxima</button></div>
 </div>
 
-<!-- SCANNER FULLSCREEN -->
-<div id="ov-scan">
-  <div class="scan-top">
-    <div class="t">📷 Aponte para a etiqueta</div>
-    <div style="display:flex;gap:8px">
-      <button class="scan-ico" id="btn-flash" onclick="toggleLanterna()" title="Lanterna">🔦</button>
-      <button class="scan-ico" onclick="fecharScanner()" title="Fechar">✕</button>
-    </div>
-  </div>
-  <video id="scan-video" playsinline muted></video>
-  <div class="scan-frame"></div>
-  <div class="scan-hint">Detecta MAC e nº de série automaticamente. O campo certo é preenchido sozinho.</div>
-</div>
-
 <!-- PONTO: tela cheia da batida (câmera da frente + GPS) -->
 <div class="pt-ov" id="pt-ov" role="dialog" aria-modal="true" aria-labelledby="pt-titulo">
   <div class="pt-topo"><b id="pt-titulo">Bater ponto</b><button type="button" class="pt-fechar" onclick="pontoFechar()" aria-label="Fechar">✕</button></div>
@@ -1880,7 +1886,7 @@ const SB_KEY = 'sb_publishable_sJbQFk74Yhxw9Mnt6r3Piw_ahaydtFQ';
 const sb = window.supabase.createClient(SB_URL, SB_KEY);
 
 let _tec = null, _os = [], _fil = '', _aberta = null, _proxyUrl = '', _ixcUrl = '', _ixcToken = '', _ixcUser = '';
-let _subEstoqueId = null, _meuEstoque = [], _meusSeriais = [], _finPecas = [], _finEquip = [], _zx = null, _track = null, _view = 'os', _finGeo = null, _finSemGps = null, _finSemCliente = false;
+let _subEstoqueId = null, _meuEstoque = [], _meusSeriais = [], _finPecas = [], _finEquip = [], _view = 'os', _finGeo = null, _finSemGps = null, _finSemCliente = false;
 
 /* ---- UTILS ---- */
 const $  = id => document.getElementById(id);
@@ -1962,7 +1968,7 @@ async function login(){
     if(outros.length && !confirm(`Este aparelho tem ${outros.length} ${outros.length === 1 ? 'envio' : 'envios'} de outro técnico que ainda não ${outros.length === 1 ? 'subiu' : 'subiram'}${outros.some(i => i.tipo === 'final') ? ' (com finalização de OS)' : ''}. Se você entrar, isso se perde. Entrar mesmo assim?`)){
       await sb.auth.signOut({ scope:'local' }); return;
     }
-    await MTDB.limpar(); _mapaApagar();
+    await MTDB.limpar(); _mapaApagar(); _eqApagar();
     await _notifDesligar(false);                 // os avisos do anterior não chegam mais aqui
   }
   _tec = tec;
@@ -1983,7 +1989,7 @@ async function logout(){
   if(window.MoviInatividade) MoviInatividade.parar();
   await _notifDesligar(true);                    // este aparelho para de receber avisos
   await sb.auth.signOut({ scope:'local' }); _tec=null; _os=[]; pontoZerar();
-  await MTDB.limpar(); _fila = []; _mapaApagar(); // as OS, as etapas e o mapa guardados no aparelho saem junto
+  await MTDB.limpar(); _fila = []; _mapaApagar(); _eqApagar(); // as OS, as etapas e o mapa guardados no aparelho saem junto
   _offFalhou = false; _offAviso();
   $('ls').classList.remove('hide');
 }
@@ -2048,7 +2054,7 @@ async function _encerrarSessao(limpeza){
   try{ pararTempoReal(); }catch(e){}
   _tec = null; pontoZerar();                           // sem técnico, nada volta a ser guardado no aparelho
   try{ await MTDB.limpar(limpeza); _fila = []; }catch(e){}
-  _mapaApagar();
+  _mapaApagar(); _eqApagar();
   await _notifDesligar(true);
   try{ await sb.auth.signOut({ scope:'local' }); }catch(e){}
 }
@@ -2314,7 +2320,7 @@ function _filaUsado(){
   // conta enquanto a baixa não subiu, ou subiu depois que o estoque mostrado foi lido
   for(const it of _filaDoTec()) if(it.tipo === 'final' && (!(it.feito && it.feito.estoque) || (it.feito.estoqueEm || 0) > _estBaseEm)){
     for(const p of (it.est && it.est.pecas) || []) qtd.set(p.peca_id, (qtd.get(p.peca_id) || 0) + p.qtd);
-    for(const e of (it.est && it.est.equip) || []) if(e.peca_id){
+    for(const e of (it.est && it.est.equip) || []) if(e.peca_id && e.acao !== 'retirado'){
       qtd.set(e.peca_id, (qtd.get(e.peca_id) || 0) + 1);
       if(e.serial) seriais.add('s:' + String(e.serial).trim().toUpperCase());
       if(e.mac) seriais.add('m:' + normMac(e.mac).toUpperCase());
@@ -4920,6 +4926,7 @@ async function onuCaixa(id, manterPorta){
 }
 function onuPintarAndamento(extra){
   const o = _onu, a = o.aut, troca = a.tipo==='desautorizar';
+  if(a.status==='concluida' && !a.simulacao && !a.sem_onu) _eqOperacao(o.osId, troca ? 'desautorizar' : 'autorizar', a.serial);
   // cada etapa: ✅ feita, ⏳ rodando, ❌ a que falhou, ⚠️ a que ficou sem resposta, ○ ainda não
   const passos = (a.passos||[]).map((p,k) => `<div class="onu-passo${p.feito?' feito':''}"><i>${_onuIconePasso(a,k)}</i><span>${_oe(p.texto)}</span></div>`).join('');
   const fechar = `<button class="btn-full btn-ghost" onclick="_onu.rodando=false;fecharOnu()" style="margin-top:6px">Fechar</button>`;
@@ -5393,20 +5400,21 @@ async function _carregarEquipDet(osId){
   if(!alvo) return;
   try {
     const { data, error } = await sb.from('campo_os_equipamentos')
-      .select('mac,serial,modelo,peca_id,created_at')
+      .select('mac,serial,modelo,peca_id,acao,created_at')
       .eq('os_id', osId)
       .order('id');
     if(error || !data || !data.length){ alvo.innerHTML=''; return; }
-    const linhas = data.map(e=>`
+    const linha = e => `
       <div class="drow">
-        <span class="dlab">📡 ${_escR(e.modelo||'Equipamento')}<br><span style="color:var(--tx3);font-size:10.5px">${e.peca_id?'📦 Saiu do seu estoque':'🏠 Do cliente'}</span></span>
+        <span class="dlab">${FEQ[_feqTipoDe(e.modelo)][0]} ${_escR(e.modelo||'Equipamento')}<br><span style="color:var(--tx3);font-size:10.5px">${e.acao==='retirado'?'↩️ Você trouxe':e.peca_id?'📦 Saiu do seu estoque':'🏠 Fora do seu estoque'}</span></span>
         <span class="dval" style="font-size:11.5px;text-align:right">
           ${e.mac?`<span class="mono" style="font-size:11px">${_escR(e.mac)}</span>`:''}
           ${e.serial?`<br><span style="color:var(--tx3);font-size:10.5px">SN: ${_escR(e.serial)}</span>`:''}
         </span>
-      </div>`).join('');
-    alvo.innerHTML = `<div class="dt-tit" style="margin-top:12px">${_ic('caixa')}Equipamentos instalados (${data.length})</div>
-      <div class="dt-kv">${linhas}</div>`;
+      </div>`;
+    const bloco = (tit, l) => l.length ? `<div class="dt-tit" style="margin-top:12px">${_ic('caixa')}${tit} (${l.length})</div>
+      <div class="dt-kv">${l.map(linha).join('')}</div>` : '';
+    alvo.innerHTML = bloco('Equipamentos instalados', data.filter(e => e.acao !== 'retirado')) + bloco('Equipamentos retirados', data.filter(e => e.acao === 'retirado'));
   } catch(e){ alvo.innerHTML=''; }
 }
 
@@ -6719,19 +6727,14 @@ function abrirFin(evt, id){
   $('fin-sol').value=''; $('fin-sinal').value=''; $('fin-down').value=''; $('fin-up').value=''; $('fin-obs').value='';
   // reset peças e equipamentos
   _finPecas = []; _finEquip = [];
-  $('fin-peca-qtd').value=''; $('eq-mac').value=''; $('eq-serial').value=''; $('eq-modelo').value=''; $('eq-origem').value='';
-  $('eq-dica').hidden=true;
   _finFotos = [];            // as fotos são desta OS (antes passavam de uma OS para a outra)
   _finNova(os);
   }
-  popularPecaSelect(); popularOrigemEquip(); renderFinPecas(); renderFinEquip(); _renderFotosThumbs();
   // OS de estrutura (sem cliente): não há assinatura de cliente nem equipamento obrigatório
   _finSemCliente = osDeEstrutura(os);
-  const eqOb = $('fin-eq-obrig'), eqDica = $('fin-eq-dica'), assBox = $('fin-assina-box');
-  if(eqOb) eqOb.style.display = _finSemCliente ? 'none' : '';
-  if(eqDica) eqDica.textContent = _finSemCliente
-    ? 'OS de estrutura: registre o equipamento de rede que instalou ou trocou, se houver (opcional).'
-    : 'Registre ao menos 1 (MAC ou nº de série) e diga de onde ele veio. Se veio do seu estoque, a baixa sai sozinha.';
+  const assBox = $('fin-assina-box');
+  _feqAuto(); popularPecaSelect(); renderFinPecas(); renderFinEquip(); _renderFotosThumbs();
+  _eqBuscar(os.id);                       // a ONU autorizada nesta OS, a do login e o comodato (chega depois)
   if(assBox) assBox.style.display = _finSemCliente ? 'none' : '';
   if(!mesma){ _assinaTem = false; _finAssinaPronta = false; }
   $('ov-fin').classList.add('open');
@@ -6816,7 +6819,7 @@ function _finRegras(){
 function _finNova(os){
   const opMed = $('fin-sinal').querySelector('option[data-medido]'); if(opMed) opMed.remove();   // a medição era da outra OS
   _finTipo = _tipoOS(os);                       // o tipo fica congelado na abertura
-  _finR = { dbm1:null, dbm2:null, semMed:false, luzes:'', causa:'', feitos:[], solManual:false, pular:'' };
+  _finR = { dbm1:null, dbm2:null, semMed:false, luzes:'', causa:'', feitos:[], solManual:false, pular:'', eqMexeu:null, eqNada:'', eqTirou:[] };
   _finEt = 0;
   _finRestaurar(os.id);
   _finMontar();
@@ -6845,7 +6848,7 @@ function _finRestaurar(id){
   // peças: só o que ainda cabe no estoque de agora
   _finPecas = [];
   (d.pecas || []).forEach(p => { const e = _meuEstoque.find(x => x.peca_id === p.peca_id); if(e){ const q = Math.min(p.qtd|0, _estQtd(e)); if(q > 0) _finPecas.push({ ...p, qtd: q }); } });
-  _finEquip = (d.equip || []).filter(e => !e.peca_id || _meuEstoque.some(x => x.peca_id === e.peca_id));
+  _finEquip = _feqDoRascunho(d.equip);
   if(_finEt > 0) toast('📝 Atendimento retomado de onde parou. As fotos e a assinatura precisam ser feitas de novo.', 4500);
   return true;
 }
@@ -6855,7 +6858,7 @@ function _finLimparVelhos(){
   try{
     for(let i = localStorage.length - 1; i >= 0; i--){
       const k = localStorage.key(i);
-      if(k && k.startsWith('mtec_diag_')){ try{ const v = JSON.parse(localStorage.getItem(k) || '{}'); if(Date.now() - (v.em || 0) > 86400000) localStorage.removeItem(k); }catch(e){ localStorage.removeItem(k); } continue; }
+      if(k && (k.startsWith('mtec_diag_') || k.startsWith('mtec_eq_'))){ try{ const v = JSON.parse(localStorage.getItem(k) || '{}'); if(Date.now() - (v.em || 0) > 86400000) localStorage.removeItem(k); }catch(e){ localStorage.removeItem(k); } continue; }
       if(k && k.startsWith('fin_chave_')){ const em = +(String(localStorage.getItem(k) || '').split('|')[1] || 0); if(!em || Date.now() - em > 7 * 86400000) localStorage.removeItem(k); continue; }
       if(!k || !k.startsWith('mtec_fin_')) continue;
       const os = (_os || []).find(o => String(o.id) === k.slice(9));
@@ -6968,28 +6971,39 @@ function finCausa(b){
 }
 function finFeito(b){ const v = b.dataset.v, i = _finR.feitos.indexOf(v); if(i >= 0) _finR.feitos.splice(i, 1); else _finR.feitos.push(v); b.classList.toggle('sel', i < 0); _finRecompor(); }
 /* ---- material: sugestões e quantidade ---- */
+const _ehMetro = p => /^(m|mts?|metros?|mc|rl)$/i.test(String(p.unidade || '').trim());
+const _unid = p => _ehMetro(p) ? 'm' : p.unidade;
+function _finSugLista(){
+  const k = (_finTipo && _finTipo.chave) || 'outro';
+  const regs = FIN_SUG[k + ':' + (_finR ? _finR.causa : '')] || FIN_SUG[k] || [];
+  return _meuEstoque.filter(p => !p.equip && regs.some(r => r.test(p.nome)));
+}
+// cada material na sua linha, com a quantidade ali mesmo (cabo em metros: digita ou soma de 10 em 10)
+function _finLinhaMat(p){
+  const ja = _finPecas.find(x => x.peca_id === p.peca_id), q = ja ? ja.qtd : 0, passo = _ehMetro(p) ? 10 : 1, tem = _dispFin(p.peca_id) + q;
+  return `<div class="fmt ${q ? 'sel' : ''}"><div class="fmt-n"><b>${_escR(p.nome)}</b><small>${tem} ${_escR(_unid(p))} com você</small></div>
+    <div class="fmt-q"><button type="button" onclick="finQtd(${p.peca_id},${Math.max(0, q - passo)})" ${q ? '' : 'disabled'} aria-label="Menos">−</button>
+      <input type="number" inputmode="numeric" min="0" max="${tem}" value="${q || ''}" placeholder="0" onchange="finQtd(${p.peca_id},this.value)" aria-label="Quantidade de ${_escR(p.nome)} em ${_escR(_unid(p))}">
+      <button type="button" onclick="finQtd(${p.peca_id},${q + passo})" ${tem > q ? '' : 'disabled'} aria-label="Mais">+</button></div></div>`;
+}
 function _finSugestoes(){
   const el = $('fin-sug'); if(!el || !_finR) return;
-  const k = (_finTipo && _finTipo.chave) || 'outro';
-  const regs = FIN_SUG[k + ':' + _finR.causa] || FIN_SUG[k] || [];
-  const itens = _meuEstoque.filter(p => !p.equip && regs.some(r => r.test(p.nome)));
-  el.innerHTML = itens.length ? itens.map(p => { const ja = _finPecas.find(x => x.peca_id === p.peca_id), d = _dispFin(p.peca_id);
-      return `<button type="button" class="fin-sg ${ja ? 'sel' : ''}" onclick="finSugerida(${p.peca_id})" ${d > 0 ? '' : 'disabled'}><b>＋</b>${_escR(p.nome)}<small>${ja ? ja.qtd + ' lançado' + (ja.qtd > 1 ? 's' : '') + ' · ' : ''}${d} ${_escR(p.unidade)} no estoque</small></button>`; }).join('')
-    : `<p class="fin-p">Sem sugestão para este tipo. Use a lista abaixo.</p>`;
+  const itens = _finSugLista();
+  el.innerHTML = itens.length ? itens.map(_finLinhaMat).join('')
+    : !_meuEstoque.length ? `<p class="fin-p">Seu estoque está vazio. Peça ao escritório para passar o material para o seu nome. Pode seguir sem lançar.</p>`
+    : `<p class="fin-p">Usou algum material? Escolha na lista abaixo. Se não usou, pode seguir.</p>`;
 }
-function finSugerida(id){
+function finQtd(id, v){
   const p = _meuEstoque.find(x => x.peca_id === id); if(!p) return;
-  if(_dispFin(id) < 1){ toast(`⚠️ Você não tem mais ${p.nome} no seu estoque.`); return; }
-  const ja = _finPecas.find(x => x.peca_id === id);
-  if(ja) ja.qtd += 1; else _finPecas.push({ peca_id:id, qtd:1, nome:p.nome, unidade:p.unidade });
-  popularPecaSelect(); popularOrigemEquip(); renderFinPecas();
+  const i = _finPecas.findIndex(x => x.peca_id === id), ja = i >= 0 ? _finPecas[i].qtd : 0, tem = _dispFin(id) + ja;
+  let q = parseInt(v, 10); if(!(q > 0)) q = 0;
+  if(q > tem){ toast(`⚠️ Você só tem ${tem} ${_unid(p)} de ${p.nome}.`); q = tem; }
+  if(!q){ if(i >= 0) _finPecas.splice(i, 1); }
+  else if(i >= 0) _finPecas[i].qtd = q;
+  else _finPecas.push({ peca_id:id, qtd:q, nome:p.nome, unidade:p.unidade });
+  popularPecaSelect(); renderFinPecas(); _finSalvarLogo();
 }
-function finPecaPasso(i, d){
-  const p = _finPecas[i]; if(!p) return;
-  if(d > 0 && _dispFin(p.peca_id) < 1){ toast(`⚠️ Você só tem ${p.qtd} ${p.unidade} de ${p.nome}.`); return; }
-  p.qtd += d; if(p.qtd <= 0) _finPecas.splice(i, 1);
-  popularPecaSelect(); popularOrigemEquip(); renderFinPecas();
-}
+function finSugerida(id){ const ja = _finPecas.find(x => x.peca_id === id); finQtd(id, (ja ? ja.qtd : 0) + 1); }
 /* ---- fotos com nome ---- */
 function _finSlotsRender(){
   const el = $('fin-slots'); if(!el || !_finR) return;
@@ -7023,7 +7037,7 @@ function _finFalta(k){
     if(!$('fin-sol').value.trim()) return 'Descreva o que foi feito';
     if(reg.exigeDepois && reg.medidor && _finR.dbm1 != null && _potCls(_finR.dbm1) !== 'ok' && _finR.dbm2 == null) return 'Falta a medição depois do reparo';
   }
-  if(k === 'equip' && _finEquip.length === 0 && !_finSemCliente) return 'Registre ao menos 1 equipamento';
+  if(k === 'equip') return _feqFalta();
   if(k === 'fotos' && reg.fotos.length){
     const faltam = reg.fotos.filter(n => !_finFotos.some(f => f.slot === n)).length;
     if(faltam && (_finR.pular || '').length < 10) return faltam === 1 ? 'Falta 1 foto' : `Faltam ${faltam} fotos`;
@@ -7044,6 +7058,7 @@ function finIrEtapa(i){
     if(!_finSemCliente && !_finAssinaPronta){ _finAssinaPronta = true; requestAnimationFrame(() => requestAnimationFrame(_assinaInit)); }
   }
   if(k === 'material') _finSugestoes();
+  if(k === 'equip'){ _feqAuto(); renderFinEquip(); }
   finAtualizarRodape(); _finSalvarLogo();
 }
 function finAtualizarRodape(){
@@ -7070,7 +7085,7 @@ function _finResumo(){
   const fotos = _finFotos.length + (_finRegras().fotos.length && _finR.pular ? ' (com justificativa)' : '');
   const linha = (a, b) => `<div class="fr-l"><span>${a}</span><b>${_escR(String(b))}</b></div>`;
   $('fin-resumo').innerHTML = linha('Feito', $('fin-sol').value.trim() || '—') + linha('Sinal', sinal) + linha('Material', pecas)
-    + linha('Equipamentos', _finEquip.length || 'nenhum') + linha('Fotos', fotos) + (_finTempoTexto() ? linha('No cliente', _finTempoTexto()) : '');
+    + linha('Equipamento', _feqResumo()) + linha('Fotos', fotos) + (_finTempoTexto() ? linha('No cliente', _finTempoTexto()) : '');
 }
 // a justificativa das fotos vai nas observações (mesma coluna de sempre), na mesma gravação
 /* o que o diagnóstico mediu nesta visita: a velocidade preenche os campos vazios (à vista) e o laudo entra
@@ -7106,8 +7121,8 @@ async function finConfirmar(){
   if(_filaParadaNa(_finOs.id)){ _finSalvar(); return; }        // envio parado desta OS: o técnico decide antes
   _aberta = _os.find(o => o.id === _finOs.id) || _finOs;    // a ficha aberta no meio do caminho zera _aberta
   for(const [k] of FIN_ETAPAS){ const f = _finFalta(k); if(f){ finPularPara(FIN_ETAPAS.findIndex(e => e[0] === k)); return; } }
-  _finObsComJustificativa();
-  const id = _finOs.id, numero = _finOs.numero, baixa = _finPecas.length + _finEquip.filter(e => e.peca_id).length, nFotos = _finFotos.length;
+  _finObsComJustificativa(); _feqObs();
+  const id = _finOs.id, numero = _finOs.numero, baixa = _finPecas.length + _finEquip.filter(_feqDoEstoque).length, nFotos = _finFotos.length;
   const fim = await confirmarFin();
   if(fim){
     _finLimparRascunho(id); _finOs = null; _finR = null;
@@ -7185,142 +7200,286 @@ function fecharFin(){ $('ov-fin').classList.remove('open'); _finSalvar(); _finTe
 function _dispFin(id){
   const p = _meuEstoque.find(x=>x.peca_id===id); if(!p) return 0;
   const emPecas = _finPecas.filter(x=>x.peca_id===id).reduce((s,x)=>s+x.qtd,0);
-  const emEquip = _finEquip.filter(x=>x.peca_id===id).length;
+  const emEquip = _finEquip.filter(x=>_feqDoEstoque(x) && x.peca_id===id).length;
   return _estQtd(p) - emPecas - emEquip;
 }
+// na lista ficam os outros materiais (os sugeridos já têm linha; aparelho é na etapa Equipamento)
 function popularPecaSelect(){
-  const sel = $('fin-peca-sel');
-  const usadas = _finPecas.map(p=>p.peca_id);
-  const disp = _meuEstoque.filter(p=>_dispFin(p.peca_id)>0 && !usadas.includes(p.peca_id));
-  sel.innerHTML = `<option value="">— Selecione a peça —</option>` +
-    disp.map(p=>`<option value="${p.peca_id}">${_escR(p.nome)} (${_dispFin(p.peca_id)} ${_escR(p.unidade)})</option>`).join('');
+  const sel = $('fin-peca-sel'), sug = new Set(_finSugLista().map(p => p.peca_id));
+  const disp = _meuEstoque.filter(p => !p.equip && !sug.has(p.peca_id) && _dispFin(p.peca_id) > 0 && !_finPecas.some(x => x.peca_id === p.peca_id));
+  sel.innerHTML = `<option value="">${disp.length ? '— Escolher na lista —' : 'Nenhum outro material no seu estoque'}</option>` +
+    disp.map(p=>`<option value="${p.peca_id}">${_escR(p.nome)} (${_dispFin(p.peca_id)} ${_escR(_unid(p))})</option>`).join('');
+  sel.disabled = !disp.length;
 }
-function addPecaFin(){
-  const id = parseInt($('fin-peca-sel').value);
-  const qtd = parseInt($('fin-peca-qtd').value);
-  if(!id){ toast('⚠️ Selecione a peça.'); return; }
-  if(!qtd || qtd<=0){ toast('⚠️ Informe a quantidade.'); return; }
-  const p = _meuEstoque.find(x=>x.peca_id===id);
-  if(!p) return;
-  const disp = _dispFin(id);
-  if(qtd>disp){ toast(`⚠️ Você só tem ${disp} ${p.unidade} de ${p.nome}.`); return; }
-  _finPecas.push({ peca_id:id, qtd, nome:p.nome, unidade:p.unidade });
-  $('fin-peca-qtd').value='';
-  popularPecaSelect(); popularOrigemEquip(); renderFinPecas();
-}
-function removePecaFin(i){ _finPecas.splice(i,1); popularPecaSelect(); popularOrigemEquip(); renderFinPecas(); }
+function addPecaFin(){ const id = parseInt($('fin-peca-sel').value); if(id) finQtd(id, 1); }
+function removePecaFin(i){ const p = _finPecas[i]; if(p) finQtd(p.peca_id, 0); }
 function renderFinPecas(){
-  const el = $('fin-pecas-list');
-  el.innerHTML = _finPecas.map((p,i)=>`<div class="chip fin-peca">
-    <span>📦 <b>${p.qtd}</b> ${_escR(p.unidade)} — ${_escR(p.nome)}</span>
-    <span class="fin-qtd"><button type="button" onclick="finPecaPasso(${i},-1)" aria-label="Uma a menos">−</button><button type="button" onclick="finPecaPasso(${i},1)" aria-label="Uma a mais">+</button></span>
-    <button class="x" type="button" onclick="removePecaFin(${i})" aria-label="Tirar">✕</button>
-  </div>`).join('');
-  if(typeof _finSugestoes === 'function') _finSugestoes();
+  const sug = new Set(_finSugLista().map(p => p.peca_id));
+  $('fin-pecas-list').innerHTML = _finPecas.filter(x => !sug.has(x.peca_id)).map(x => _meuEstoque.find(p => p.peca_id === x.peca_id)).filter(Boolean).map(_finLinhaMat).join('');
+  _finSugestoes();
 }
 
-/* ---- EQUIPAMENTOS ---- */
+/* ---- EQUIPAMENTOS ----
+   O técnico não digita nada para fechar a OS. A ONU autorizada nesta OS aparece sozinha; o resto é um
+   toque: o que foi (ONU, roteador…) e de onde veio. O número de série é opcional. No reparo basta
+   "Não mexi"; na retirada ele marca o que trouxe, e o escritório dá entrada no estoque.
+   Cada item: { acao:'instalado'|'retirado', tipo, serial, mac, modelo, origem:'estoque'|'cliente'|'fora',
+   peca_id, peca_nome, comodato_id, antigo:'trouxe'|'ficou'|'nao', auto, chave } */
+const FEQ = { onu: ['📶', 'ONU', 'a ONU', 'nova'], roteador: ['📡', 'Roteador', 'o roteador', 'novo'], radio: ['🛰️', 'Antena ou rádio', 'a antena', 'nova'], outro: ['🔌', 'Outro equipamento', 'o equipamento', 'novo'] };
+// os 4 primeiros caracteres da série da ONU dizem o fabricante
+const FEQ_MARCA = { DGST:'Digistar', ITBS:'Intelbras', TPLG:'TP-Link', SHLN:'Shoreline', FHTT:'Fiberhome', HWTC:'Huawei', ZTEG:'ZTE', TDTC:'Tenda' };
+const FEQ_NADA = ['Cliente não estava', 'Cliente não devolveu', 'O equipamento é do cliente', 'Perdido ou queimado'];
 function ehMac(t){ return /^([0-9a-f]{2}[:\-]?){5}[0-9a-f]{2}$/i.test((t||'').trim()); }
 function normMac(t){ const h=(t||'').replace(/[^0-9a-f]/ig,''); return h.length===12 ? h.match(/.{2}/g).join(':').toUpperCase() : (t||'').trim(); }
-// "De onde veio?": itens do estoque do técnico (equipamentos primeiro) ou do cliente
-function popularOrigemEquip(){
-  const sel = $('eq-origem'); if(!sel) return;
-  const atual = sel.value;
-  const itens = _meuEstoque.filter(p=>_dispFin(p.peca_id)>0);
-  const op = p=>`<option value="${p.peca_id}">${_escR(p.nome)} — ${_dispFin(p.peca_id)} no seu estoque</option>`;
-  const eq = itens.filter(p=>p.equip), outros = itens.filter(p=>!p.equip);
-  sel.innerHTML = `<option value="">— De onde veio este equipamento? —</option>`
-    + (eq.length ? `<optgroup label="Do seu estoque (a baixa sai sozinha)">${eq.map(op).join('')}</optgroup>` : '')
-    + (outros.length ? `<optgroup label="Outros itens do seu estoque">${outros.map(op).join('')}</optgroup>` : '')
-    + `<option value="cliente">Do cliente / já estava instalado (sem baixa)</option>`;
-  if([...sel.options].some(o=>o.value===atual)) sel.value = atual;
+const _eqNorm = t => String(t||'').replace(/[^0-9a-z]/ig, '').toUpperCase();
+// mesma regra do banco (_equip_codigo): "0", "000000" e "123456" não identificam aparelho
+function _eqCodigo(t){ const x = _eqNorm(t); return x.length < 5 || /^(.)\1+$/.test(x) || /^0?12345(67?8?9?0?)?$/.test(x) ? null : String(t).trim().toUpperCase(); }
+const _feqDoEstoque = e => e.acao !== 'retirado' && e.origem === 'estoque' && !!e.peca_id;
+const _feqMarca = cod => FEQ_MARCA[_eqNorm(cod).slice(0, 4)] || '';
+function _feqTipoDe(nome, categoria){
+  const n = `${nome || ''} ${categoria || ''}`;
+  if(/(^|[^a-z])(onu|ont)([^a-z]|$)/i.test(n)) return 'onu';
+  if(/roteador|router|wi-?fi|mesh/i.test(n)) return 'roteador';
+  if(/antena|r[aá]dio|sxt|cpe|nano|beam|equipamento de rede/i.test(n)) return 'radio';
+  return 'outro';
 }
-// MAC ou nº de série cadastrado no estoque do técnico: já escolhe a peça certa
-function _casarSerial(){
-  const dica = $('eq-dica'); if(!dica) return;
-  const mac = normMac($('eq-mac').value).toUpperCase();
-  const sn = $('eq-serial').value.trim().toUpperCase();
-  const s = (mac||sn) ? _meusSeriais.find(x=> _serialLivre(x) && (
-      (sn && String(x.serial||'').trim().toUpperCase()===sn) ||
-      (mac && x.mac && normMac(x.mac).toUpperCase()===mac))) : null;
-  if(s && _dispFin(s.peca_id)>0){
-    const p = _meuEstoque.find(x=>x.peca_id===s.peca_id);
-    $('eq-origem').value = String(s.peca_id);
-    dica.textContent = '✅ Está no seu estoque: '+(p?p.nome:'peça')+'. A baixa sai sozinha.';
-    dica.hidden = false;
-  } else dica.hidden = true;
-}
-function addEquipFin(){
-  const mac = $('eq-mac').value.trim();
-  const serial = $('eq-serial').value.trim();
-  const modelo = $('eq-modelo').value.trim();
-  const origem = $('eq-origem').value;
-  if(!mac && !serial){ toast('⚠️ Informe MAC ou nº de série.'); return; }
-  if(!origem){ toast('⚠️ Diga de onde veio o equipamento: do seu estoque ou do cliente.'); $('eq-origem').focus(); return; }
-  let peca_id = null, peca_nome = null;
-  if(origem!=='cliente'){
-    peca_id = parseInt(origem);
-    const p = _meuEstoque.find(x=>x.peca_id===peca_id);
-    if(!p){ toast('⚠️ Item não encontrado no seu estoque.'); return; }
-    if(_dispFin(peca_id)<1){ toast(`⚠️ Você não tem mais ${p.nome} no seu estoque.`); return; }
-    peca_nome = p.nome;
-  }
-  _finEquip.push({ mac: mac?normMac(mac):null, serial: serial||null, modelo: modelo||peca_nome||null, peca_id, peca_nome });
-  $('eq-mac').value=''; $('eq-serial').value=''; $('eq-modelo').value=''; $('eq-origem').value='';
-  $('eq-dica').hidden=true;
-  popularOrigemEquip(); popularPecaSelect(); renderFinEquip();
-}
-function removeEquipFin(i){ _finEquip.splice(i,1); popularOrigemEquip(); popularPecaSelect(); renderFinEquip(); }
-function renderFinEquip(){
-  const el = $('fin-equip-list');
-  el.innerHTML = _finEquip.map((e,i)=>`<div class="chip">
-    <span>📡 ${e.mac?`<span class="mac">${_escR(e.mac)}</span>`:''}${e.mac&&e.serial?' · ':''}${e.serial?`SN: ${_escR(e.serial)}`:''}${e.modelo&&e.modelo!==e.peca_nome?`<br><small style="color:var(--tx3)">${_escR(e.modelo)}</small>`:''}
-      ${e.peca_id?`<small class="orig est">📦 Do seu estoque: ${_escR(e.peca_nome)}</small>`:`<small class="orig">🏠 Do cliente (sem baixa)</small>`}</span>
-    <button class="x" type="button" onclick="removeEquipFin(${i})">✕</button>
-  </div>`).join('');
+const _feqNome = e => e.modelo || (e.serial && _feqMarca(e.serial) ? `${FEQ[e.tipo][1]} ${_feqMarca(e.serial)}` : FEQ[e.tipo][1]);
+// quem instala diz o que instalou; quem retira, o que trouxe; no resto, a pergunta é se mexeu
+function _feqModo(){
+  if(_finSemCliente) return 'livre';
+  const k = _finTipo && _finTipo.chave;
+  return k === 'retirada' ? 'retira' : ['instalacao', 'instalacao_radio', 'transferencia', 'roteador'].includes(k) ? 'instala' : 'mexeu';
 }
 
-/* ---- SCANNER (ZXing) ---- */
-async function abrirScanner(){
-  if(!window.ZXing){ toast('Leitor indisponível. Digite manualmente.'); return; }
-  $('ov-scan').classList.add('open');
-  $('btn-flash').dataset.on='0';
-  const video = $('scan-video');
+/* o que o sistema já sabe desta OS (sem senha nem dado do cliente): as ONUs autorizadas e desautorizadas
+   nela, a ONU do login, o MAC que conecta e o comodato. Fica no aparelho até a OS fechar (funciona sem sinal). */
+const _eqInfo = {};
+const _eqChave = id => 'mtec_eq_' + id;
+function _eqLer(id){
+  if(_eqInfo[id]) return _eqInfo[id];
+  let d = null;
+  try{ const v = JSON.parse(localStorage.getItem(_eqChave(id)) || 'null'); if(v && Date.now() - (v.em || 0) < 86400000) d = v.d; }catch(e){}
+  return (_eqInfo[id] = { ...(d || {}), operacoes: (d && d.operacoes) || [], comodatos: (d && d.comodatos) || [] });
+}
+// os códigos de aparelho saem do celular junto com os outros dados (Sair, inatividade, acesso encerrado)
+function _eqApagar(){
+  for(const id in _eqInfo) delete _eqInfo[id];
+  try{ for(let i = localStorage.length - 1; i >= 0; i--){ const k = localStorage.key(i); if(k && k.startsWith('mtec_eq_')) localStorage.removeItem(k); } }catch(e){}
+}
+function _eqGuardar(id){ try{ localStorage.setItem(_eqChave(id), JSON.stringify({ em: Date.now(), d: _eqInfo[id] })); }catch(e){} }
+async function _eqBuscar(id){
+  if(navigator.onLine === false) return;
   try{
-    _zx = new ZXing.BrowserMultiFormatReader();
-    await _zx.decodeFromConstraints({ video:{ facingMode:'environment' } }, video, (result)=>{
-      if(result) onLeitura(result.getText());
-    });
-    _track = video.srcObject?.getVideoTracks?.()[0] || null;
-  }catch(e){
-    fecharScanner();
-    toast('Não foi possível abrir a câmera. Digite manualmente.');
+    const { data, error } = await sb.rpc('campo_equip_da_os', { p_os_id: id });
+    if(error || !data) return;
+    // a operação que acabou de terminar neste aparelho pode ainda não ter chegado na resposta
+    const ops = [...(data.operacoes || [])];
+    _eqLer(id).operacoes.forEach(o => { if(!ops.some(x => x.tipo === o.tipo && _eqNorm(x.serial) === _eqNorm(o.serial))) ops.push(o); });
+    _eqInfo[id] = { ...data, operacoes: ops, comodatos: data.comodatos || [] }; _eqGuardar(id);
+  }catch(e){ return; }
+  if(_finOs && _finOs.id === id && $('ov-fin').classList.contains('open')){ _feqAuto(); renderFinEquip(); finAtualizarRodape(); }
+}
+// chamada quando a autorização ou a troca da ONU termina no próprio app
+function _eqOperacao(id, tipo, serial){
+  const d = _eqLer(id); if(!serial || d.operacoes.some(o => o.tipo === tipo && _eqNorm(o.serial) === _eqNorm(serial))) return;
+  d.operacoes.push({ tipo, serial }); _eqGuardar(id);
+}
+function _eqFicaram(d, tipo){            // a última operação de cada ONU é a que vale
+  const ult = new Map(); d.operacoes.forEach(o => { ult.delete(_eqNorm(o.serial)); ult.set(_eqNorm(o.serial), o); });
+  return [...ult.values()].filter(o => o.tipo === tipo).map(o => o.serial);
+}
+// a ONU autorizada nesta OS já entra na lista
+function _feqAuto(){
+  if(!_finOs || !_finR || _feqModo() === 'retira') return;
+  const d = _eqLer(_finOs.id), novas = _eqFicaram(d, 'autorizar');
+  novas.forEach(sn => {
+    const n = _eqNorm(sn);
+    if((_finR.eqTirou || []).includes(n) || _finEquip.some(e => e.acao !== 'retirado' && _eqNorm(e.serial) === n)) return;
+    let e = _finEquip.find(x => x.acao !== 'retirado' && x.tipo === 'onu' && !x.serial && !x.mac);
+    if(!e){ e = { acao:'instalado', tipo:'onu', mac:null, modelo:null, origem:null, peca_id:null, peca_nome:null }; _finEquip.unshift(e); }
+    e.serial = sn; e.auto = true; _feqSugerir(e);
+  });
+  if(_feqModo() === 'mexeu' && _finEquip.some(e => e.auto) && (!_finR.eqMexeu || _finR.eqMexeu === 'nao')) _finR.eqMexeu = 'troquei';
+}
+const _feqItens = (tipo, manter) => _meuEstoque.filter(p => p.equip && _feqTipoDe(p.nome, p.categoria) === tipo && (_dispFin(p.peca_id) > 0 || p.peca_id === manter));
+// número já lido no estoque dele, ou um só item da mesma marca: a origem vem marcada (ele pode mudar)
+function _feqSugerir(e){
+  if(e.origem) return;
+  const itens = _feqItens(e.tipo), cods = [_eqNorm(e.serial), _eqNorm(e.mac)].filter(Boolean), marca = _eqNorm(_feqMarca(e.serial));
+  const s = cods.length ? _meusSeriais.find(x => _serialLivre(x) && [x.serial, x.serial_fabrica, x.mac].some(t => t && cods.includes(_eqNorm(t)))) : null;
+  const daMarca = marca ? itens.filter(p => _eqNorm(p.nome).includes(marca)) : [];
+  const p = s ? itens.find(x => x.peca_id === s.peca_id) : daMarca.length === 1 ? daMarca[0] : null;
+  if(p){ e.origem = 'estoque'; e.peca_id = p.peca_id; e.peca_nome = p.nome; }
+}
+function _feqDoRascunho(lista){
+  return (lista || []).filter(e => e && (e.tipo || _eqCodigo(e.serial) || _eqCodigo(e.mac) || e.peca_id)).map(e => {
+    const x = { acao:'instalado', ...e, tipo: FEQ[e.tipo] ? e.tipo : _feqTipoDe(e.peca_nome || e.modelo) };
+    if(!x.origem && x.acao !== 'retirado') x.origem = x.peca_id ? 'estoque' : 'cliente';                    // rascunho da versão anterior
+    if(x.origem === 'estoque' && !_meuEstoque.some(p => p.peca_id === x.peca_id && _estQtd(p) > 0)){ x.origem = null; x.peca_id = null; x.peca_nome = null; }
+    return x;
+  });
+}
+
+/* ---- respostas ---- */
+function _feqMudou(){ popularPecaSelect(); renderFinPecas(); renderFinEquip(); finAtualizarRodape(); _finSalvarLogo(); }
+function feqMexeu(v){
+  if(v === 'nao' && _finEquip.some(e => e.auto)){ toast('Você autorizou uma ONU nesta OS: diga de onde ela veio.', 3500); return; }
+  _finR.eqMexeu = v; if(v === 'nao') _finEquip = [];
+  _feqMudou();
+}
+function feqNovo(tipo, acao){
+  const e = { acao: acao || 'instalado', tipo, serial:null, mac:null, modelo:null, origem:null, peca_id:null, peca_nome:null };
+  if(acao === 'retirado') _finR.eqNada = '';
+  _finEquip.push(e); _feqMudou();
+}
+function feqOrigem(i, origem, pecaId){
+  const e = _finEquip[i]; if(!e) return;
+  const p = origem === 'estoque' ? _meuEstoque.find(x => x.peca_id === pecaId) : null;
+  e.origem = origem; e.peca_id = p ? p.peca_id : null; e.peca_nome = p ? p.nome : null;
+  _feqMudou();
+}
+function feqAntigo(i, v){ const e = _finEquip[i]; if(e){ e.antigo = v; _feqMudou(); } }
+function feqAbrirNum(i){ const e = _finEquip[i]; if(!e) return; e.num = true; renderFinEquip(); const el = $('feq-n' + i); if(el) el.focus(); }
+function feqNumero(i, txt){
+  const e = _finEquip[i]; if(!e) return;
+  const cod = _eqCodigo(txt); e.ruim = !!String(txt || '').trim() && !cod;
+  e.mac = cod && ehMac(cod) ? normMac(cod) : null; e.serial = cod && !e.mac ? cod : null;
+  if(cod && e.acao !== 'retirado') _feqSugerir(e);
+  _feqMudou();
+}
+function removeEquipFin(i){
+  const e = _finEquip[i]; if(!e) return;
+  if(e.auto) (_finR.eqTirou = _finR.eqTirou || []).push(_eqNorm(e.serial));
+  _finEquip.splice(i, 1); _feqMudou();
+}
+function feqTrouxe(chave){
+  const i = _finEquip.findIndex(e => e.chave === chave);
+  if(i >= 0) _finEquip.splice(i, 1);
+  else { const c = _feqConhecidos().find(x => x.chave === chave); if(c) _finEquip.push({ acao:'retirado', ...c }); }
+  _finR.eqNada = ''; _feqMudou();
+}
+function feqNada(v){ _finR.eqNada = _finR.eqNada === v ? '' : v; if(_finR.eqNada) _finEquip = []; _feqMudou(); }
+
+/* ---- leitor da etiqueta (opcional): o mesmo do MoviOne, baixado só quando a câmera abre ---- */
+let _leitorProm = null;
+function _leitorCarregar(){
+  if(window.LeitorCodigo) return Promise.resolve();
+  return _leitorProm || (_leitorProm = new Promise((ok, falha) => {
+    const sc = document.createElement('script'); sc.src = '/leitor-codigo.js'; sc.async = true;
+    sc.onload = () => window.LeitorCodigo ? ok() : falha(new Error('leitor')); sc.onerror = () => falha(new Error('leitor'));
+    document.head.appendChild(sc);
+  }).catch(e => { _leitorProm = null; throw e; }));
+}
+async function feqLer(i){
+  const e = _finEquip[i]; if(!e) return;
+  try{ await _leitorCarregar(); }catch(err){ toast('Não deu para abrir o leitor. Pode digitar ou seguir sem o número.', 3500); return; }
+  LeitorCodigo.abrir({ titulo: '📷 Etiqueta ' + (e.tipo === 'onu' ? 'da ONU' : 'do aparelho'), dica: 'Mire no código de barras do número de série ou do MAC.',
+    aoLer: vs => { const v = (vs || []).map(_eqCodigo).find(Boolean); if(!v) return { ok: null }; feqNumero(i, v); setTimeout(() => LeitorCodigo.fechar && LeitorCodigo.fechar(), 500); return { ok: true, msg: 'Lido: ' + v, usados: vs }; } });
+}
+
+/* ---- tela ---- */
+function _feqCartao(e, i){
+  const [ic, nome, art] = FEQ[e.tipo], cod = e.serial || e.mac, ret = e.acao === 'retirado', troca = _feqModo() === 'mexeu' && _finR.eqMexeu === 'troquei' && !ret;
+  const op = (sel, fn, txt, dir) => `<button type="button" class="feq-or ${sel ? 'sel' : ''}" onclick="${fn}" aria-pressed="${!!sel}"><span>${txt}</span>${dir ? `<small>${dir}</small>` : ''}</button>`;
+  const itens = ret ? [] : _feqItens(e.tipo, e.peca_id);
+  const pronto = ret || (e.origem && (!troca || e.antigo));
+  return `<div class="feq-card ${pronto ? 'ok' : ''}">
+    <div class="feq-topo"><i aria-hidden="true">${ic}</i><div><b>${_escR(_feqNome(e))}</b>${cod ? `<small class="mono">${_escR(cod)}</small>` : ''}${e.auto ? '<span class="feq-auto">✓ autorizada nesta OS</span>' : ''}</div>
+      <button type="button" class="feq-x" onclick="removeEquipFin(${i})" aria-label="Tirar ${_escR(nome)}">✕</button></div>
+    ${ret ? '' : `<span class="feq-rot">De onde veio ${art}?</span><div class="feq-ors">
+      ${itens.map(p => op(e.origem === 'estoque' && e.peca_id === p.peca_id, `feqOrigem(${i},'estoque',${p.peca_id})`, `📦 ${_escR(p.nome)}`, `${_dispFin(p.peca_id) + (_feqDoEstoque(e) && e.peca_id === p.peca_id ? 1 : 0)} com você`)).join('')}
+      ${_finSemCliente ? '' : op(e.origem === 'cliente', `feqOrigem(${i},'cliente')`, '🏠 Já era do cliente')}
+      ${op(e.origem === 'fora', `feqOrigem(${i},'fora')`, '🏢 Não está no meu estoque')}</div>`}
+    ${troca ? `<span class="feq-rot">E ${e.tipo === 'onu' || e.tipo === 'radio' ? 'a antiga' : 'o antigo'}?</span><div class="fin-chips">
+      ${[['trouxe', 'Trouxe comigo'], ['ficou', 'Ficou com o cliente'], ['nao', 'Não tinha']].map(([v, t]) => `<button type="button" class="fin-op ${e.antigo === v ? 'sel' : ''}" onclick="feqAntigo(${i},'${v}')">${t}</button>`).join('')}</div>` : ''}
+    ${e.auto ? '' : (e.num || cod || e.ruim) ? `<div class="feq-num"><input class="finput" id="feq-n${i}" value="${_escR(cod || '')}" placeholder="Número de série ou MAC" autocapitalize="characters" autocomplete="off" onchange="feqNumero(${i},this.value)" aria-label="Número de série ou MAC (opcional)"><button type="button" onclick="feqLer(${i})">📷 Ler</button></div>
+      ${e.ruim ? '<div class="feq-num-dica">Esse número não identifica o aparelho. Pode deixar em branco.</div>' : ''}`
+      : `<button type="button" class="fin-link" onclick="feqAbrirNum(${i})">Anotar o número de série (opcional)</button>`}
+  </div>`;
+}
+const _feqMais = (rot, acao) => `<div class="feq-mais"><span class="feq-rot">${rot}</span><div class="fin-chips">${Object.keys(FEQ).map(t => `<button type="button" class="fin-op" onclick="feqNovo('${t}'${acao ? `,'${acao}'` : ''})">＋ ${FEQ[t][1].replace(/ (equipamento|ou rádio)$/, '')}</button>`).join('')}</div></div>`;
+// retirada: o que o sistema sabe que está na casa do cliente
+function _feqConhecidos(){
+  const d = _finOs ? _eqLer(_finOs.id) : { comodatos: [] }, l = [];
+  d.comodatos.forEach(c => { const tipo = _feqTipoDe(c.nome); l.push({ chave:'c' + c.id, tipo, comodato_id:c.id, peca_id:c.peca_id, peca_nome:c.nome, modelo:c.nome, serial:c.serial || null, mac:c.mac || null, cod: c.serial || c.mac || (c.codigo ? 'código ' + c.codigo + ' no IXC' : '') }); });
+  if(d.onu){
+    // um comodato de ONU sem a série de fábrica: é a ONU que está no login
+    const on = l.filter(x => x.tipo === 'onu');
+    if(!on.some(x => _eqNorm(x.serial) === _eqNorm(d.onu))){
+      if(on.length === 1 && !on[0].serial) Object.assign(on[0], { serial:d.onu, cod:d.onu });
+      else l.push({ chave:'onu', tipo:'onu', serial:d.onu, mac:null, modelo: _feqMarca(d.onu) ? 'ONU ' + _feqMarca(d.onu) : 'ONU', cod:d.onu });
+    }
   }
+  if(d.roteador && !l.some(x => x.tipo === 'roteador' || _eqNorm(x.mac) === _eqNorm(d.roteador)) && _eqNorm(d.roteador) !== _eqNorm(d.onu))
+    l.push({ chave:'mac', tipo:'roteador', serial:null, mac:d.roteador, modelo:'Roteador', cod:'MAC ' + d.roteador });
+  return l;
 }
-function fecharScanner(){
-  try{ _zx?.reset(); }catch(_){}
-  const v = $('scan-video');
-  v.srcObject?.getTracks?.().forEach(t=>t.stop());
-  v.srcObject = null;
-  $('ov-scan').classList.remove('open');
-  _zx=null; _track=null;
+function renderFinEquip(){
+  const el = $('fin-equip-list'); if(!el || !_finR) return;
+  const modo = _feqModo(), tit = $('fin-eq-tit'), dica = $('fin-eq-dica'), cartoes = f => _finEquip.map((e, i) => f(e) ? _feqCartao(e, i) : '').join('');
+  if(modo === 'retira'){
+    tit.textContent = 'O que você trouxe?'; dica.textContent = 'Marque o que voltou com você. O escritório confere e dá entrada no estoque.';
+    const con = _feqConhecidos();
+    el.innerHTML = (con.length ? `<div class="feq-trz">${con.map(c => { const sel = _finEquip.some(e => e.chave === c.chave);
+        return `<button type="button" class="fin-ck ${sel ? 'sel' : ''}" onclick="feqTrouxe('${c.chave}')" aria-pressed="${sel}"><i aria-hidden="true">✓</i><span>${FEQ[c.tipo][0]} ${_escR(c.modelo)}${c.cod ? `<small>${_escR(c.cod)}</small>` : ''}</span></button>`; }).join('')}</div>` : '')
+      + cartoes(e => !e.chave) + _feqMais(con.length ? 'Trouxe mais alguma coisa?' : 'Toque no que você trouxe', 'retirado')
+      + (_finEquip.length ? '' : `<div class="feq-mais"><span class="feq-rot">Não trouxe nada?</span><div class="fin-chips">${FEQ_NADA.map(m => `<button type="button" class="fin-op ${_finR.eqNada === m ? 'sel' : ''}" onclick="feqNada('${m}')">${m}</button>`).join('')}</div></div>`);
+    return;
+  }
+  if(modo === 'mexeu'){
+    const v = _finR.eqMexeu, auto = _finEquip.some(e => e.auto);
+    const p = (k, ic, b, sm) => `<button type="button" class="feq-p ${v === k ? 'sel' : ''}" onclick="feqMexeu('${k}')" aria-pressed="${v === k}" ${auto && k === 'nao' ? 'disabled' : ''}><i aria-hidden="true">${ic}</i><span><b>${b}</b><small>${sm}</small></span></button>`;
+    tit.textContent = 'Mexeu em algum equipamento?'; dica.textContent = 'ONU, roteador ou antena do cliente.';
+    el.innerHTML = `<div class="feq-perg">${p('nao', '👍', 'Não mexi', 'Ficou tudo o que já estava lá')}${p('troquei', '🔁', 'Troquei', 'Saiu um, entrou outro')}${p('instalei', '➕', 'Instalei a mais', 'Coloquei um que não tinha')}</div>`
+      + (v && v !== 'nao' ? cartoes(() => true) + _feqMais(_finEquip.length ? 'Mais algum?' : v === 'troquei' ? 'O que você trocou?' : 'O que você instalou?') : '');
+    return;
+  }
+  tit.textContent = modo === 'livre' ? 'Equipamento de rede' : 'O que você instalou?';
+  dica.textContent = modo === 'livre' ? 'Instalou ou trocou algum equipamento da rede? Se não, pode seguir.' : 'Toque no aparelho e diga de onde ele veio. A baixa sai sozinha.';
+  el.innerHTML = cartoes(() => true) + _feqMais(_finEquip.length ? 'Instalou mais algum?' : 'Toque no que você instalou');
 }
-let _lastScan=0;
-function onLeitura(texto){
-  const now = Date.now();
-  if(now-_lastScan < 1200) return;   // evita leituras repetidas em rajada
-  _lastScan = now;
-  navigator.vibrate?.(60);
-  texto = (texto||'').trim();
-  if(ehMac(texto)){ $('eq-mac').value = normMac(texto); toast('✅ MAC: '+normMac(texto)); }
-  else            { $('eq-serial').value = texto; toast('✅ Nº de série: '+texto); }
-  _casarSerial();
+function _feqFalta(){
+  const modo = _feqModo(), sem = _finEquip.find(e => e.acao !== 'retirado' && !e.origem);
+  if(modo === 'mexeu' && !_finR.eqMexeu) return 'Responda a pergunta';
+  if(modo === 'mexeu' && _finR.eqMexeu === 'nao') return null;
+  if(sem) return `Diga de onde veio ${FEQ[sem.tipo][2]}`;
+  if(modo === 'livre') return null;
+  if(modo === 'retira') return _finEquip.length || _finR.eqNada ? null : 'Marque o que você trouxe';
+  if(!_finEquip.length) return modo === 'instala' ? 'Diga o que você instalou' : _finR.eqMexeu === 'troquei' ? 'Diga o que você trocou' : 'Diga o que você instalou';
+  const velho = modo === 'mexeu' && _finR.eqMexeu === 'troquei' && _finEquip.find(e => !e.antigo);
+  return velho ? `Diga o que fez com ${velho.tipo === 'onu' ? 'a ONU antiga' : velho.tipo === 'radio' ? 'a antena antiga' : velho.tipo === 'roteador' ? 'o roteador antigo' : 'o antigo'}` : null;
 }
-async function toggleLanterna(){
-  if(!_track){ toast('Lanterna indisponível neste aparelho.'); return; }
-  const on = $('btn-flash').dataset.on!=='1';
-  try{ await _track.applyConstraints({ advanced:[{ torch:on }] }); $('btn-flash').dataset.on = on?'1':'0'; }
-  catch(_){ toast('Lanterna não suportada.'); }
+// o aparelho que saiu numa troca: a ONU desautorizada nesta OS, a que estava no login ou o comodato do cliente
+function _feqVelho(e){
+  const d = _eqLer(_finOs.id), v = { acao:'retirado', tipo:e.tipo, serial:null, mac:null, modelo:null, peca_id:null, comodato_id:null };
+  const com = d.comodatos.filter(c => _feqTipoDe(c.nome) === e.tipo);
+  if(com.length === 1){ v.comodato_id = com[0].id; v.peca_id = com[0].peca_id; v.modelo = com[0].nome; v.serial = com[0].serial || null; v.mac = com[0].mac || null; }
+  if(e.tipo === 'onu'){ const sn = _eqFicaram(d, 'desautorizar').pop() || (d.onu && _eqNorm(d.onu) !== _eqNorm(e.serial) ? d.onu : null); if(sn) v.serial = sn; }
+  if(!v.modelo) v.modelo = _feqNome(v);
+  return v;
+}
+// o que vai para o banco: os instalados e os que ele trouxe
+function _feqLinhas(){
+  const l = [];
+  if(_feqModo() === 'mexeu' && _finR.eqMexeu === 'nao') return l;
+  _finEquip.forEach(e => {
+    const est = _feqDoEstoque(e);
+    l.push({ acao: e.acao === 'retirado' ? 'retirado' : 'instalado', origem: e.origem || null, mac: e.mac || null, serial: e.serial || null, modelo: est ? (e.peca_nome || _feqNome(e)) : _feqNome(e),
+      peca_id: e.acao === 'retirado' ? (e.peca_id || null) : est ? e.peca_id : null, comodato_id: e.comodato_id || null });
+    if(e.antigo === 'trouxe' && _finR.eqMexeu === 'troquei'){ const v = _feqVelho(e); l.push({ acao:'retirado', origem:null, mac:v.mac, serial:v.serial, modelo:v.modelo, peca_id:v.peca_id, comodato_id:v.comodato_id }); }
+  });
+  return l;
+}
+function _feqResumo(){
+  const l = _feqLinhas(), nomes = a => l.filter(x => x.acao === a).map(x => x.modelo).join(', '), ins = nomes('instalado'), ret = nomes('retirado');
+  if(!l.length) return _feqModo() === 'retira' ? (_finR.eqNada ? `Não trouxe: ${_finR.eqNada.toLowerCase()}` : '—') : 'Não mexeu';
+  return [ins && `Instalou ${ins}`, ret && `Trouxe ${ret}`].filter(Boolean).join(' · ');
+}
+// retirada sem equipamento: o motivo vai nas observações, para o escritório cobrar
+function _feqObs(){
+  if(_feqModo() !== 'retira' || _finEquip.length || !_finR.eqNada) return;
+  const txt = `Equipamento não retirado: ${_finR.eqNada.toLowerCase()}`, o = $('fin-obs');
+  if(!o.value.includes(txt)) o.value = (o.value.trim() ? o.value.trim() + '\n' : '') + txt;
 }
 
 /* ---- ASSINATURA DO CLIENTE (canvas) ---- */
@@ -7734,7 +7893,7 @@ async function confirmarFin(){
   if(!_aberta) return null;
   const sol = $('fin-sol').value.trim();
   if(!sol){ toast('⚠️ Descreva o que foi feito.'); return null; }
-  if(_finEquip.length===0 && !_finSemCliente){ toast('⚠️ Registre ao menos 1 equipamento (MAC ou nº de série).'); return null; }
+  const _eqF = _feqFalta(); if(_eqF){ toast('⚠️ ' + _eqF); return null; }
   if(!_assinaTem && !_finSemCliente){ toast('✍️ Colete a assinatura do cliente para finalizar.'); return null; }
   // GPS obrigatório ao finalizar: usa a leitura feita ao abrir a tela; sem ela, pede agora
   _finSemGps = null;
@@ -7765,7 +7924,7 @@ async function confirmarFin(){
     const _usados = new Map();   // na ordem em que o técnico lançou
     const _somar = (id, nome, q)=>{ if(!_usados.has(id)) _usados.set(id, { nome, qtd:0 }); _usados.get(id).qtd += q; };
     _finPecas.forEach(p=>_somar(p.peca_id, p.nome, p.qtd));
-    _finEquip.filter(e=>e.peca_id).forEach(e=>_somar(e.peca_id, e.peca_nome, 1));
+    _finEquip.filter(_feqDoEstoque).forEach(e=>_somar(e.peca_id, e.peca_nome, 1));
     const resumoPecas = [..._usados.values()].map(u=>`${u.qtd}x ${u.nome}`).join(', ') || null;
 
     // 1) tudo o que a finalização grava, montado agora (com a hora de agora) e guardado no aparelho
@@ -7777,7 +7936,7 @@ async function confirmarFin(){
       os: _offSo(os, ['id','numero','cliente','cliente_id','telefone','sem_aviso','ixc_os_id','tecnico_nome']),
       chave: _chave, assin: assinPath,
       est: { pecas: _finPecas.map(p=>({ peca_id:p.peca_id, qtd:p.qtd })),
-             equip: _finEquip.map(e=>({ mac:e.mac, serial:e.serial, modelo:e.modelo, peca_id:e.peca_id||null })) },
+             equip: _feqLinhas() },
       campos: {
         status: 'finalizada',
         solucao: sol,
@@ -7804,7 +7963,7 @@ async function confirmarFin(){
     try{ job.id = await MTDB.porFinal(job, blobs); }
     catch(e){ toast('⚠️ Não consegui guardar o atendimento no aparelho. Tente de novo.', 4500); return null; }
     _pedirPersistencia();
-    try{ localStorage.removeItem('mtec_diag_' + os.id); }catch(e){}   // o diagnóstico desta visita já foi para o relatório
+    try{ localStorage.removeItem('mtec_diag_' + os.id); localStorage.removeItem(_eqChave(os.id)); }catch(e){}   // o que era desta visita já foi para o relatório
 
     // 2) sobe agora (depois das etapas guardadas desta OS); a tela espera só até a OS gravar
     await _filaRecarregar();

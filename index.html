@@ -2962,6 +2962,28 @@ body.dark-mode .cp-st-andamento{background:rgba(155,95,235,0.15);color:var(--inf
 .khe-item .n{font-size:17px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1}
 .khe-item .l{font-size:10.5px;color:var(--text3);font-weight:600}
 
+.eqc-faixa{display:flex;align-items:center;gap:10px;flex-wrap:wrap;width:100%;text-align:left;border-radius:12px;padding:11px 15px;margin-bottom:16px;font-size:13px;font-family:inherit;border:1px solid rgba(138,98,0,.25);background:var(--warn-bg);color:var(--text);cursor:pointer}
+.eqc-faixa b{color:var(--warn);font-size:15px}
+.eqc-faixa .ir{margin-left:auto;font-weight:700;color:var(--warn);white-space:nowrap}
+.eqc-item{border:1px solid var(--border);border-radius:13px;background:var(--surface2);padding:12px 14px;margin-bottom:10px}
+.eqc-topo{display:flex;gap:10px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;margin-bottom:9px}
+.eqc-topo b{display:block;font-size:14px}
+.eqc-topo small{display:block;font-size:11.5px;color:var(--text3);margin-top:2px;overflow-wrap:anywhere}
+.eqc-topo .q{text-align:right}
+.eqc-acoes{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}
+.eqc-acoes label{flex:1 1 170px;min-width:0;font-size:11px;font-weight:600;color:var(--text3)}
+.eqc-acoes select{margin-top:3px}
+.tr-add{display:flex;gap:8px;margin:10px 0 10px;flex-wrap:wrap}
+.tr-add select{flex:1 1 220px;min-width:0}
+.tr-lin{display:flex;align-items:center;gap:10px;padding:9px 12px;border:1px solid var(--border);border-radius:11px;background:var(--surface2);margin-bottom:7px;flex-wrap:wrap}
+.tr-lin .n{flex:1 1 110px;min-width:0}
+.tr-lin .n b{display:block;font-size:13px;overflow-wrap:anywhere}
+.tr-lin .n small{font-size:11.5px;color:var(--text3)}
+.tr-lin input[type=number]{width:80px;text-align:center;font-weight:700}
+.tr-lin .un{font-size:11.5px;color:var(--text3);width:34px}
+@media (max-width:560px){.tr-lin{gap:7px;padding:9px 10px}.tr-lin input[type=number]{width:68px}.eqc-faixa .sep{display:none}.eqc-topo .q{text-align:left}}
+.tr-lin.erro{border-color:var(--danger)}
+.tr-lin .ser{flex-basis:100%;max-height:120px;overflow-y:auto}
 .est4-strip{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-radius:12px;padding:9px 15px;margin-bottom:18px;font-size:12.5px;border:1px solid}
 .est4-strip.sc-cliente{background:var(--accent2);border-color:var(--accent3)}
 .est4-strip.sc-empresa{background:var(--info-bg);border-color:#22223B}
@@ -4474,6 +4496,7 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
         <button class="est-aba" type="button" onclick="estAbaIr('cp-movimentacoes')">🔄 Movimentações</button>
         <button class="est-aba" type="button" onclick="estAbaIr('cp-requisicoes')">📝 Requisições</button>
       </nav>
+      <div id="eqc-faixa"></div>
       <!-- Escopo: Cliente × Empresa -->
       <div class="est4-scope-row est4-anim">
         <div class="est4-scope" data-scope="cliente" id="est4-scope">
@@ -4911,24 +4934,30 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
 
     <!-- Modal: Transferência entre sub-estoques -->
     <div class="modal-overlay" id="modal-transfer">
-      <div class="modal sm">
+      <div class="modal md">
         <div class="modal-header">
-          <span class="modal-title">🔄 Transferir Estoque</span>
+          <span class="modal-title">🔄 Transferir estoque</span>
           <button class="modal-close" onclick="fecharModal('modal-transfer')">✕</button>
         </div>
         <div class="modal-body">
-          <div class="cp-info-box info">Move peças entre o Principal e o estoque dos técnicos, nos dois sentidos.</div>
-          <div class="form-grid full"><div class="form-group"><label class="form-label">Peça<span>*</span></label><select class="cp-form-select" id="etr-peca" onchange="trAtualizaSaldo()"></select></div></div>
-          <div class="form-grid"><div class="form-group"><label class="form-label">Origem<span>*</span></label><select class="cp-form-select" id="etr-origem" onchange="trAtualizaSaldo()"></select></div><div class="form-group"><label class="form-label">Destino<span>*</span></label><select class="cp-form-select" id="etr-destino"></select></div></div>
-          <div style="font-size:12px;color:var(--text3);margin:-4px 0 10px" id="etr-saldo">Saldo na origem: —</div>
-          <div id="etr-serial-box" style="display:none">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><label class="form-label" style="margin:0">Etiquetas lidas neste local (marque se souber quais vão)</label><span style="font-size:11.5px;font-weight:600;color:var(--text2)" id="etr-ser-cont">nenhum marcado</span></div>
-            <div id="etr-serial-lista" style="max-height:180px;overflow-y:auto;margin-bottom:12px"></div>
-          </div>
-          <div class="form-grid full" id="etr-qtd-group"><div class="form-group"><label class="form-label">Quantidade<span>*</span></label><input class="cp-form-input" type="number" id="etr-qtd" placeholder="0" min="1"></div></div>
-          <div class="form-grid full"><div class="form-group"><label class="form-label">Motivo</label><input class="cp-form-input" id="etr-motivo" placeholder="Ex: Abastecimento do técnico…"></div></div>
+          <div class="form-grid"><div class="form-group"><label class="form-label">Sai de<span>*</span></label><select class="cp-form-select" id="etr-origem" onchange="trMudouLocal()"></select></div><div class="form-group"><label class="form-label">Vai para<span>*</span></label><select class="cp-form-select" id="etr-destino" onchange="trRender()"></select></div></div>
+          <div class="tr-add"><select class="cp-form-select" id="etr-peca" onchange="trAdd(this.value)" aria-label="Adicionar item"></select><button type="button" class="btn" id="etr-kit" onclick="trKit()" title="Põe na lista os itens que o técnico de fibra costuma levar; os que ficarem sem quantidade não vão">＋ Itens de fibra</button></div>
+          <div id="etr-lista"></div>
+          <div class="form-grid full"><div class="form-group"><label class="form-label">Motivo</label><input class="cp-form-input" id="etr-motivo" maxlength="200" placeholder="Ex.: material da semana"></div></div>
         </div>
-        <div class="modal-footer"><button class="btn" onclick="fecharModal('modal-transfer')">Cancelar</button><button class="btn btn-primary" onclick="salvarTransfer()">Confirmar Transferência</button></div>
+        <div class="modal-footer"><button class="btn" onclick="fecharModal('modal-transfer')">Cancelar</button><button class="btn btn-primary" id="etr-ok" onclick="salvarTransfer()">Transferir</button></div>
+      </div>
+    </div>
+
+    <!-- Modal: equipamentos que os técnicos trouxeram ou instalaram fora do estoque -->
+    <div class="modal-overlay" id="modal-eqc">
+      <div class="modal md">
+        <div class="modal-header">
+          <span class="modal-title">📥 Conferir equipamentos</span>
+          <button class="modal-close" onclick="fecharModal('modal-eqc')">✕</button>
+        </div>
+        <div class="modal-body" id="eqc-corpo"></div>
+        <div class="modal-footer"><button class="btn" onclick="fecharModal('modal-eqc')">Fechar</button></div>
       </div>
     </div>
 
@@ -22211,6 +22240,7 @@ async function carregarCampo(){
     if(!_estSubSel){ const pr=_cpSubEstoques.find(s=>s.tipo==='principal'); _estSubSel = pr?pr.id:(_cpSubEstoques[0]?.id||null); }
     _movCarregado = false; // força recarregar o histórico na próxima visita à aba
     atualizarBadgesCampo();
+    eqcCarregar();         // equipamentos esperando conferência (não segura a tela)
   }catch(e){
     console.error('Erro ao carregar módulo campo:', e);
   }
@@ -23381,20 +23411,24 @@ function serMarcou(cls, qtdId, contId){
   if(c) c.textContent = n ? `${n} marcado${n>1?'s':''}` : 'nenhum marcado';
 }
 
-// ---------- TRANSFERÊNCIA ----------
+// ---------- TRANSFERÊNCIA (vários itens de uma vez) ----------
+let _tr = [];        // [{ peca, qtd, marcadas:Set }]
+const TR_KIT = /(^|\W)onu(\W|$)|roteador|cabo drop|conector|adaptador|cabo de rede|fecho|ancoragem|bucha|parafuso|fita/i;
+const trLocais = () => [parseInt(document.getElementById('etr-origem').value)||0, parseInt(document.getElementById('etr-destino').value)||0];
+const trNome = id => { const l = _cpSubEstoques.find(x=>x.id===id); return l ? (l.tipo==='principal' ? 'Principal' : estNomeCurtoLocal(l)) : '—'; };
 function abrirModalTransfer(pecaId){
-  popularPecaSelect('etr-peca');
   // a origem é o local que está aberto na tela (de um técnico, o padrão é devolver ao Principal)
   popularSubSelect('etr-origem', { def: (_estSubSel!=='all'&&_estSubSel) ? _estSubSel : subEstPrincipalId() });
   document.getElementById('etr-destino').innerHTML='';
-  if(pecaId) document.getElementById('etr-peca').value = pecaId;
-  document.getElementById('etr-qtd').value='';
   document.getElementById('etr-motivo').value='';
-  trAtualizaSaldo();
+  _tr = [];
+  trPopularDestino();
+  if(pecaId) _tr.push({ peca:+pecaId, qtd:'', marcadas:new Set() });
+  trRender();
   abrirModal('modal-transfer');
 }
 function trPopularDestino(){
-  const orig = parseInt(document.getElementById('etr-origem').value);
+  const orig = trLocais()[0];
   const sel = document.getElementById('etr-destino');
   const atual = parseInt(sel.value);
   const lista = _cpSubEstoques.filter(s=>s.id!==orig && s.ativo!==false);
@@ -23403,42 +23437,125 @@ function trPopularDestino(){
     : (origSub?.tipo==='principal' ? (lista.find(s=>s.tipo==='tecnico')?.id) : subEstPrincipalId());
   sel.innerHTML = lista.map(s=>`<option value="${s.id}" ${s.id===def?'selected':''}>${cpSubNome(s.id)}</option>`).join('');
 }
-function trAtualizaSaldo(){
-  trPopularDestino();
-  const peca = parseInt(document.getElementById('etr-peca').value);
-  const orig = parseInt(document.getElementById('etr-origem').value);
-  const p = _cpEstoque.find(x=>x.id==peca);
-  const el = document.getElementById('etr-saldo');
-  if(peca && orig){ el.textContent = `Saldo na origem: ${cpSaldo(peca,orig)} ${p?.unidade||''}`; }
-  else el.textContent = 'Saldo na origem: —';
-  // só a unidade com a etiqueta lida aparece para marcar; o resto vai pela quantidade
-  const lidas = (p && p.serializado && orig) ? serLidas(peca, orig) : [];
-  const box = document.getElementById('etr-serial-box');
-  box.style.display = lidas.length ? '' : 'none';
-  document.getElementById('etr-serial-lista').innerHTML = serListaMarcar(lidas, 'etr-ser-chk', 'trContaSeriais()');
-  trContaSeriais();
+function trMudouLocal(){ trPopularDestino(); _tr.forEach(l=>l.marcadas.clear()); trRender(); }
+function trAdd(id){ id = parseInt(id); if(id && !_tr.some(l=>l.peca===id)) _tr.push({ peca:id, qtd:'', marcadas:new Set() }); trRender(); const el = document.getElementById('tr-q-'+id); if(el) el.focus(); }
+function trKit(){
+  const [orig] = trLocais();
+  const ord = p => /(^|\W)onu(\W|$)/i.test(p.nome) ? 0 : /roteador/i.test(p.nome) ? 1 : /cabo drop/i.test(p.nome) ? 2 : /conector|adaptador/i.test(p.nome) ? 3 : 4;
+  _cpEstoque.filter(p=>p.ativo!==false && (p.escopo||'cliente')==='cliente' && TR_KIT.test(p.nome) && cpSaldo(p.id,orig)>0 && !_tr.some(l=>l.peca===p.id))
+    .sort((a,b)=>ord(a)-ord(b)||a.nome.localeCompare(b.nome)).forEach(p=>_tr.push({ peca:p.id, qtd:'', marcadas:new Set() }));
+  trRender();
 }
-function trContaSeriais(){ serMarcou('etr-ser-chk', 'etr-qtd', 'etr-ser-cont'); }
+function trTirar(id){ _tr = _tr.filter(l=>l.peca!==id); trRender(); }
+function trQtd(id, v){ const l = _tr.find(x=>x.peca===id); if(l){ l.qtd = v===''?'':Math.max(0, parseInt(v)||0); trRodape(); } }
+function trMarcar(id, serial, on){
+  const l = _tr.find(x=>x.peca===id); if(!l) return;
+  l.marcadas[on?'add':'delete'](serial);
+  if(l.marcadas.size > (+l.qtd||0)){ l.qtd = l.marcadas.size; const el = document.getElementById('tr-q-'+id); if(el) el.value = l.qtd; }
+  trRodape();
+}
+function trRender(){
+  const [orig, dest] = trLocais();
+  const comSaldo = _cpEstoque.filter(p=>p.ativo!==false && cpSaldo(p.id,orig)>0 && !_tr.some(l=>l.peca===p.id)).sort((a,b)=>a.nome.localeCompare(b.nome));
+  document.getElementById('etr-peca').innerHTML = `<option value="">${comSaldo.length?'＋ Adicionar item…':'Nenhum outro item com saldo na origem'}</option>` + comSaldo.map(p=>`<option value="${p.id}">${escHtml(p.nome)} — tem ${cpSaldo(p.id,orig)} ${escHtml(p.unidade||'')}</option>`).join('');
+  document.getElementById('etr-lista').innerHTML = _tr.map(l=>{
+    const p = _cpEstoque.find(x=>x.id===l.peca); if(!p) return '';
+    const lidas = p.serializado ? serLidas(p.id, orig) : [];
+    return `<div class="tr-lin" id="tr-l-${p.id}"><div class="n"><b>${escHtml(p.nome)}</b><small>${escHtml(trNome(orig))} tem ${cpSaldo(p.id,orig)} · ${escHtml(trNome(dest))} tem ${cpSaldo(p.id,dest)}</small></div>
+      <input class="cp-form-input" type="number" inputmode="numeric" min="0" max="${cpSaldo(p.id,orig)}" id="tr-q-${p.id}" value="${l.qtd}" placeholder="0" oninput="trQtd(${p.id},this.value)" aria-label="Quantidade de ${escHtml(p.nome).replace(/"/g,'&quot;')}"><span class="un">${escHtml(p.unidade||'')}</span>
+      <button type="button" class="action-btn del" onclick="trTirar(${p.id})" title="Tirar da lista">✕</button>
+      ${lidas.length?`<div class="ser"><div style="font-size:11.5px;color:var(--text3);margin:4px 0 6px">Etiquetas lidas (marque se souber quais vão)</div>${lidas.map(x=>`<label style="display:flex;align-items:center;gap:8px;font-size:12.5px;margin-bottom:5px;cursor:pointer"><input type="checkbox" class="etr-ser-chk" value="${escHtml(x.serial).replace(/"/g,'&quot;')}" ${l.marcadas.has(x.serial)?'checked':''} onchange="trMarcar(${p.id},this.value,this.checked)" style="accent-color:var(--accent)"> <span class="est4-ser-sn">${escHtml(serRotulo(x))}</span></label>`).join('')}</div>`:''}</div>`;
+  }).join('') || '<div style="font-size:12.5px;color:var(--text3);text-align:center;padding:14px 8px">Adicione os itens que vão. Os que ficarem sem quantidade não são transferidos.</div>';
+  trRodape();
+}
+function trRodape(){
+  const [orig] = trLocais(), n = _tr.filter(l=>+l.qtd>0).length;
+  _tr.forEach(l=>{ const el = document.getElementById('tr-l-'+l.peca); if(el) el.classList.toggle('erro', (+l.qtd||0) > cpSaldo(l.peca,orig)); });
+  const b = document.getElementById('etr-ok'); b.textContent = n ? `Transferir ${n} ${n===1?'item':'itens'}` : 'Transferir'; b.disabled = !n;
+}
 async function salvarTransfer(){
   if(soVerBarra()) return;
-  const peca = parseInt(document.getElementById('etr-peca').value);
-  const orig = parseInt(document.getElementById('etr-origem').value);
-  const dest = parseInt(document.getElementById('etr-destino').value);
-  if(!peca){ showToast('Selecione a peça.', true); return; }
+  const [orig, dest] = trLocais();
   if(!orig||!dest){ showToast('Selecione origem e destino.', true); return; }
   if(orig===dest){ showToast('Origem e destino não podem ser iguais.', true); return; }
-  const qtd = parseInt(document.getElementById('etr-qtd').value)||0;
-  if(qtd<=0){ showToast('Informe uma quantidade válida.', true); return; }
-  const marcadas = [...document.querySelectorAll('.etr-ser-chk:checked')].map(c=>c.value);
-  if(marcadas.length>qtd){ showToast(`Há ${marcadas.length} números de série marcados para ${qtd} unidade${qtd>1?'s':''}.`, true); return; }
-  const seriais = marcadas.length ? marcadas : null;
-  if(qtd>cpSaldo(peca,orig)){ showToast('Saldo insuficiente na origem.', true); return; }
-  const { error } = await sbClient.rpc('transferir_estoque_v2', { p_peca_id:peca, p_sub_origem:orig, p_sub_destino:dest, p_qtd:qtd, p_motivo:document.getElementById('etr-motivo').value.trim()||null, p_seriais:seriais });
-  if(error){ showToast('Erro: '+error.message, true); return; }
+  const itens = _tr.filter(l=>+l.qtd>0);
+  if(!itens.length){ showToast('Informe a quantidade de ao menos um item.', true); return; }
+  const falta = itens.find(l=>+l.qtd > cpSaldo(l.peca,orig));
+  if(falta){ const p = _cpEstoque.find(x=>x.id===falta.peca); showToast(`${p.nome}: a origem só tem ${cpSaldo(falta.peca,orig)}.`, true); return; }
+  const b = document.getElementById('etr-ok'); b.disabled = true;
+  const { error } = await sbClient.rpc('transferir_estoque_lote', { p_sub_origem:orig, p_sub_destino:dest, p_motivo:document.getElementById('etr-motivo').value.trim()||null,
+    p_itens: itens.map(l=>({ peca_id:l.peca, qtd:+l.qtd, ...(l.marcadas.size ? { seriais:[...l.marcadas] } : {}) })) });
+  b.disabled = false;
+  if(error){ showToast('Nada foi transferido. '+error.message, true); return; }
   fecharModal('modal-transfer');
   await carregarCampo();
   renderEstoque();
-  showToast(`${qtd} transferido para ${cpSubNome(dest)}!`);
+  showToast(`${itens.length} ${itens.length===1?'item transferido':'itens transferidos'} para ${cpSubNome(dest)}!`);
+}
+
+// ---------- CONFERIR EQUIPAMENTOS ----------
+// O que o técnico trouxe de uma retirada ou troca espera o escritório dar entrada; o que ele instalou
+// sem estar no estoque dele espera alguém dizer qual item é e de onde saiu.
+let _eqc = [];
+async function eqcCarregar(){
+  try{
+    const { data, error } = await sbClient.from('campo_os_equipamentos').select('id,os_id,acao,origem,serial,mac,modelo,peca_id,comodato_id,tecnico_id,created_at')
+      .is('recebido_em', null).or('acao.eq.retirado,origem.eq.fora').order('created_at', { ascending:false }).limit(200);
+    if(!error) _eqc = data || [];
+  }catch(e){}
+  eqcFaixa();
+}
+function eqcFaixa(){
+  const el = document.getElementById('eqc-faixa'); if(!el) return;
+  const ret = _eqc.filter(e=>e.acao==='retirado').length, fora = _eqc.length - ret;
+  el.innerHTML = !_eqc.length ? '' : `<button type="button" class="eqc-faixa" onclick="eqcAbrir()">
+    ${ret?`<span>📥 <b>${ret}</b> equipamento${ret>1?'s':''} retirado${ret>1?'s':''} esperando entrada</span>`:''}${ret&&fora?'<span class="sep">·</span>':''}
+    ${fora?`<span>🏷️ <b>${fora}</b> instalado${fora>1?'s':''} fora do estoque</span>`:''}<span class="ir">Conferir ›</span></button>`;
+}
+function eqcTipo(nome, cat){ const n = `${nome||''} ${cat||''}`; return /(^|[^a-z])(onu|ont)([^a-z]|$)/i.test(n) ? 'onu' : /roteador|router|wi-?fi|mesh/i.test(n) ? 'roteador' : /antena|r[aá]dio|sxt|cpe|nano|beam|equipamento de rede/i.test(n) ? 'radio' : 'outro'; }
+const EQC_IC = { onu:'📶', roteador:'📡', radio:'🛰️', outro:'🔌' };
+function eqcItens(e){
+  const t = eqcTipo(e.modelo), l = _cpEstoque.filter(p=>p.ativo!==false && (p.escopo||'cliente')==='cliente');
+  const op = p => `<option value="${p.id}" ${p.id===e.peca_id?'selected':''}>${escHtml(p.nome)}</option>`;
+  const do_ = l.filter(p=>eqcTipo(p.nome,p.categoria)===t).sort((a,b)=>a.nome.localeCompare(b.nome)), res = l.filter(p=>eqcTipo(p.nome,p.categoria)!==t).sort((a,b)=>a.nome.localeCompare(b.nome));
+  return `<option value="">— Escolher —</option>${do_.map(op).join('')}${res.length?`<optgroup label="Outros itens">${res.map(op).join('')}</optgroup>`:''}`;
+}
+function eqcAbrir(){ eqcRender(); abrirModal('modal-eqc'); }
+function eqcRender(){
+  const corpo = document.getElementById('eqc-corpo'); if(!corpo) return;
+  // o que volta costuma passar pela Análise antes de ficar disponível
+  const analise = _cpSubEstoques.find(s=>s.ativo!==false && /an[aá]lise/i.test(s.nome||'')), princ = subEstPrincipalId();
+  const locais = def => _cpSubEstoques.filter(s=>s.ativo!==false).map(s=>`<option value="${s.id}" ${s.id===def?'selected':''}>${escHtml(cpSubNome(s.id))}</option>`).join('');
+  const cartao = e => {
+    const o = _cpOS.find(x=>x.id===e.os_id), t = _cpTecnicos.find(x=>x.id===e.tecnico_id), ret = e.acao==='retirado', it = _cpEstoque.find(p=>p.id===e.peca_id);
+    const cod = e.serial || (e.mac ? 'MAC '+e.mac : '');
+    return `<div class="eqc-item"><div class="eqc-topo"><div><b>${EQC_IC[eqcTipo(e.modelo, it && it.categoria)]} ${escHtml(e.modelo||'Equipamento')}</b><small>${escHtml(cod||'sem número de série')}${e.comodato_id?' · estava em comodato':''}</small></div>
+      <div class="q"><small>OS #${String((o&&o.numero)||e.os_id).padStart(4,'0')}${o&&o.cliente?' · '+escHtml(o.cliente):''}</small><small>${escHtml(t?t.nome:'')} · ${new Date(e.created_at).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</small></div></div>
+      <div class="eqc-acoes">${ret && e.comodato_id ? '' : `<label>Qual item é<select class="cp-form-select" id="eqc-p-${e.id}">${eqcItens(e)}</select></label>`}
+        <label>${ret?'Vai para':'Saiu de'}<select class="cp-form-select" id="eqc-s-${e.id}">${locais(ret ? (analise?analise.id:princ) : princ)}</select></label>
+        <button type="button" class="btn btn-primary perm-edit" onclick="eqcResolver(${e.id},this)">${ret?'Dar entrada':'Dar baixa'}</button>${ret?'':`<button type="button" class="btn perm-edit" onclick="eqcResolver(${e.id},this,true)">Não é da empresa</button>`}</div></div>`;
+  };
+  const ret = _eqc.filter(e=>e.acao==='retirado'), fora = _eqc.filter(e=>e.acao!=='retirado');
+  corpo.innerHTML = !_eqc.length ? '<div class="cp-info-box info">Tudo conferido. Nada esperando.</div>'
+    : (ret.length ? `<div class="form-section">Retirados: dar entrada (${ret.length})</div>${ret.map(cartao).join('')}` : '')
+    + (fora.length ? `<div class="form-section">Instalados fora do estoque do técnico (${fora.length})</div>${fora.map(cartao).join('')}<div style="font-size:12px;color:var(--text3)">O item não está na lista? <a href="#" onclick="fecharModal('modal-eqc');abrirModalPeca();return false" style="color:var(--info);font-weight:600">Cadastrar item novo</a></div>` : '');
+}
+async function eqcResolver(id, bt, dispensar){
+  if(soVerBarra()) return;
+  const e = _eqc.find(x=>x.id===id); if(!e) return;
+  const v = p => { const el = document.getElementById(`eqc-${p}-${id}`); return el ? (parseInt(el.value)||null) : null; }, ret = e.acao==='retirado';
+  const peca = v('p'), sub = v('s');
+  if(dispensar && !confirm('Este equipamento não é da empresa? Ele sai desta lista sem mexer no estoque.')) return;
+  if(!dispensar && !peca && !(ret && e.comodato_id)){ showToast('Escolha qual item do estoque é este equipamento.', true); return; }
+  bt.disabled = true;
+  const { error } = ret ? await sbClient.rpc('equip_retirado_receber', { p_id:id, p_sub_destino:sub, p_peca_id:peca, p_motivo:null })
+    : await sbClient.rpc('equip_fora_resolver', dispensar ? { p_id:id } : { p_id:id, p_peca_id:peca, p_sub_origem:sub });
+  bt.disabled = false;
+  if(error){ showToast(error.message, true); return; }
+  _eqc = _eqc.filter(x=>x.id!==id);
+  await carregarCampo(); renderEstoque(); eqcFaixa(); eqcRender();
+  showToast(ret ? `Entrou em ${cpSubNome(sub)}.` : dispensar ? 'Tirado da lista.' : 'Baixa feita: já está no comodato do cliente.');
+  if(!_eqc.length) fecharModal('modal-eqc');
 }
 
 // ---------- SUB-ESTOQUES ----------
