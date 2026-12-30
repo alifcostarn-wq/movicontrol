@@ -29,6 +29,7 @@ import { previaOsDoIxc, importarOsDoIxc, linhaFuncionarioDoIxc, processarAcoesIx
 import { processarLocalizacoesIxc } from './_ixc_localizacao.js';
 import { sondarIxc } from './_ixc_sondagem.js';
 import { processarComodatos, rotaComodatoPermitida } from './_ixc_comodato.js';
+import { processarTiposDeProduto, rotaProdutoPermitida } from './_ixc_produtos.js';
 import { lerFaturasAbertas } from './_ixc_faturas.js';
 import { sincronizarPagar } from './_ixc_pagar.js';
 import { enviarUm, rodarEnvioPagar, diaFortaleza, OPERACOES_SOZINHAS } from './_ixc_pagar_envio.js';
@@ -364,6 +365,11 @@ async function ixcComodatoHttp(metodo, caminho, corpo, prazo) {
   if (!rotaComodatoPermitida(metodo, caminho)) throw new Error(`endereço do IXC não permitido: ${metodo} ${caminho}`);
   return ixcHttpCru(metodo, caminho, corpo, prazo);
 }
+// tipo do produto (_ixc_produtos.js): só a edição do cadastro de um produto
+async function ixcProdutoHttp(metodo, caminho, corpo, prazo) {
+  if (!rotaProdutoPermitida(metodo, caminho)) throw new Error('gravação fora do cadastro de produto');
+  return ixcHttpCru(metodo, caminho, corpo, prazo);
+}
 // nunca chamar direto: quem chama confere o endereço antes
 async function ixcHttpCru(metodo, caminho, corpo, prazo) {
   const auth = 'Basic ' + Buffer.from(`${process.env.IXC_USER || ''}:${process.env.IXC_TOKEN || ''}`).toString('base64');
@@ -501,7 +507,11 @@ async function rodarComodatos(cfg, prazo) {
   const io = { ixcListar: (t, f, o = {}) => ixcListar(t, f, { ...o, prazo }), ixcComodatoHttp: (m, c, corpo) => ixcComodatoHttp(m, c, corpo, prazo), sb };
   // a mesma trava da rodada das OS: dois ao mesmo tempo poderiam mandar o mesmo item duas vezes
   if (!(await pegarTravaOs(Date.now()))) return { ok: true, pulado: 'a rodada das OS está em andamento' };
-  try { return { ok: true, ...(await processarComodatos(io, { agora: new Date(), ...opcoesComodato(cfg), ate: prazo })) }; }
+  try {
+    const r = { ok: true, ...(await processarComodatos(io, { agora: new Date(), ...opcoesComodato(cfg), ate: prazo })) };
+    const tipos = await processarTiposDeProduto({ ...io, ixcProdutoHttp: (m, c, corpo) => ixcProdutoHttp(m, c, corpo, prazo) }, { agora: new Date(), ate: prazo });
+    return tipos.feitas || tipos.falhas ? { ...r, tipos } : r;
+  }
   catch (err) { return { ok: false, erro: semDadosDoCliente(err.message || err) }; }
   finally { await sb('ixc_sync_config?id=eq.1', { method: 'PATCH', prefer: 'return=minimal', body: { os_rodando_desde: null } }).catch(() => null); }
 }
