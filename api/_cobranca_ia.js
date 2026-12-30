@@ -36,9 +36,9 @@ const PASSO = d => (d < 0 ? `${-d} dia(s) ANTES do vencimento` : d === 0 ? 'NO D
 // cada aviso tem o seu assunto: sem isso todos saem iguais
 // ...e o seu começo, na ordem em que as mensagens chegam para a mesma pessoa
 const COMECO = {
-  antes: ['"Oi, {primeiro_nome}"', '"{primeiro_nome}, passando para"', '"Sua fatura de {valor}" (o nome vem depois)', '"Olá, {primeiro_nome}"'],
-  depois: ['"{primeiro_nome}, vi aqui que"', '"Oi, {primeiro_nome}. A fatura"', 'uma pergunta', '"{primeiro_nome}, preciso te avisar"', '"Sua fatura de {valor}" (o nome vem depois)', '"Olá, {primeiro_nome}. Ainda"', '"{primeiro_nome}, me diz uma coisa"', '"Oi, {primeiro_nome}, sou da MoviOn"'],
-  preso: ['"Oi, {primeiro_nome}. Sua internet"', '"{primeiro_nome}, para voltar a usar a internet"', '"A sua internet continua bloqueada, {primeiro_nome}"', '"Olá, {primeiro_nome}. A fatura"', 'uma pergunta', '"{primeiro_nome}, sua internet"'],
+  antes: ['"Oi, {primeiro_nome}"', '"{primeiro_nome}, passando para"', '"{primeiro_nome}, a sua fatura"', '"Olá, {primeiro_nome}"'],
+  depois: ['"{primeiro_nome}, vi aqui que"', '"Oi, {primeiro_nome}. A fatura"', '"Conseguiu ver a fatura de {valor}, {primeiro_nome}?"', '"{primeiro_nome}, preciso te avisar"', '"{primeiro_nome}, vamos conversar"', '"{primeiro_nome}, me diz uma coisa"', '"Olá, {primeiro_nome}. Ainda"', '"Oi, {primeiro_nome}, é da MoviOn"'],
+  preso: ['"Oi, {primeiro_nome}. Sua internet"', '"{primeiro_nome}, a internet está bloqueada"', '"A sua internet continua bloqueada, {primeiro_nome}"', '"Olá, {primeiro_nome}. Por causa da fatura"', '"Precisa de ajuda para pagar, {primeiro_nome}?"', '"{primeiro_nome}, sua internet"'],
 };
 function ideia(d) {
   if (d <= -5) return 'avisar cedo, com calma, para a pessoa se organizar';
@@ -90,7 +90,7 @@ REGRAS (valem para toda mensagem)
 9. NÃO use "bom dia", "boa tarde" nem "boa noite", nem "ontem": a mensagem pode sair em outra hora ou no dia seguinte. "Amanhã" só na mensagem de 1 dia antes.
 10. O QR Code e o código do Pix chegam sozinhos logo depois. Fale do Pix em no máximo metade das mensagens, cada vez de um jeito.
 11. NÃO assine e NÃO escreva "se já pagou, desconsidere": o sistema põe.
-12. NÃO use: prezado, identificamos, percebemos, consta, regularizar, débito, pendência, inadimplência, gentilmente, informamos, efetuar, realizar, encaminhar, quitar, alinhar, devido a, contratempos, posição, entre em contato.
+12. NÃO use: prezado, identificamos, percebemos, consta, regularizar, débito, pendência, inadimplência, gentilmente, informamos, efetuar, realizar, encaminhar, quitar, alinhar, devido a, contratempos, posição, proceder, aguardo, dificuldade, entre em contato.
 13. As mensagens chegam uma depois da outra para a mesma pessoa. Siga o começo e a ideia de cada momento, e não repita frases: varie entre "está com {atraso} de atraso", "venceu há {atraso}", "venceu em {vencimento}" e "ainda está aberta".
 
 Responda SOMENTE com JSON válido, sem comentário.` },
@@ -102,7 +102,7 @@ ${corrigir ? '\nEstas são as que faltaram. Leia por que a anterior foi recusada
 Escreva em "mensagens" uma para cada momento:
 ${normais.map(p => `- "dias": ${p.dias} → ${PASSO(p.dias)}.${comeco(p.dias <= 0 ? 'antes' : 'depois', p.dias)} Ideia: ${assunto(p.dias)}.${p.boleto ? ' (o boleto em PDF vai junto)' : ''}${antes(p.dias, 'normal')}`).join('\n')}
 ` : ''}${presos.length ? `
-Escreva em "bloqueado" uma para cada momento abaixo, para quem JÁ ESTÁ COM A INTERNET BLOQUEADA por causa desta fatura. Diga que a internet está bloqueada (use a palavra "bloqueada") por causa da fatura e peça o comprovante aqui depois de pagar. Não diga há quanto tempo está bloqueada (não sabemos), nem "para evitar o bloqueio", nem que volta na hora:
+Escreva em "bloqueado" uma para cada momento abaixo, para quem JÁ ESTÁ COM A INTERNET BLOQUEADA por causa desta fatura. Cada uma tem {primeiro_nome}, {valor}, {vencimento} ou {atraso}, a palavra "bloqueada" (a internet, por causa da fatura) e o pedido do comprovante aqui depois de pagar. Não diga há quanto tempo está bloqueada (não sabemos), nem "para evitar o bloqueio", nem que volta na hora:
 ${presos.map(p => `- "dias": ${p.dias} → ${PASSO(p.dias)}.${comeco('preso', p.dias)} Ideia: ${ideiaPreso(p.dias)}.${antes(p.dias, 'bloqueado')}`).join('\n')}
 ` : ''}${evitar.length ? `\nJá existem estes textos. Escreva outros, com ideias e começos diferentes:\n${evitar.slice(0, 14).map(t => '- ' + limpo(t)).join('\n')}\n` : ''}
 Formato: {"mensagens":[${normais.length ? `{"dias":${normais[0].dias},"texto":"..."}` : ''}],"bloqueado":[${presos.length ? `{"dias":${presos[0].dias},"texto":"..."}` : ''}]}` },
@@ -110,7 +110,7 @@ Formato: {"mensagens":[${normais.length ? `{"dias":${normais[0].dias},"texto":".
 }
 
 const PROIBIDAS = /\b(spc|serasa|negativa\w*|protest\w*|judicia\w*|justi[çc]a|advogad\w*|processo|cart[óo]rio|pol[íi]cia|calote\w*|devedor\w*|inadimpl\w*|juros|multa|cancela\w*|desconto\w*|gr[áa]tis|parcel\w*|promo[çc]\w*|garant\w*|pior\w*|complic\w*)\b/i;
-const DE_ROBO = /\b(prezad\w*|identificamos|percebemos|verificamos|constam?|regulariz\w*|d[ée]bitos?|pend[êe]nci\w*|gentil\w*|informamos|efetu\w*|realiz\w*|encaminh\w*|quitar|quita[çc]\w*|alinhar\w*|continuidade|contratempo\w*|sua posi[çc][ãa]o|devido (?=(?:a|à|ao|às|aos)\s)|entre em contato)/i;
+const DE_ROBO = /\b(prezad\w*|identificamos|percebemos|verificamos|constam?|regulariz\w*|d[ée]bitos?|pend[êe]nci\w*|gentil\w*|informamos|efetu\w*|realiz\w*|encaminh\w*|quitar|quita[çc]\w*|alinhar\w*|continuidade|contratempo\w*|sua posi[çc][ãa]o|procede\w*|aguard\w*|devido (?=(?:a|à|ao|às|aos)\s)|entre em contato)/i;
 const POR_EXTENSO = /\b(um|uma|dois|duas|tr[êe]s|quatro|cinco|seis|sete|oito|nove|dez|quinze|vinte|trinta)\s+(dias?|semanas?|m[êe]s|meses|horas?|reais)\b/i;
 /* O texto pode ir para um cliente? Devolve a lista do que está errado (vazia = pode). */
 export function conferirTexto(texto, { dias, situacao = 'normal' }) {
