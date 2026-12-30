@@ -69,7 +69,7 @@
      if(!window.iniciarRadar){
        await new Promise((resolve,reject)=>{
          const script=document.createElement('script');
-         script.src='/radar/tela.js?v=4.1';script.onload=resolve;script.onerror=reject;
+         script.src='/radar/tela.js?v=4.2';script.onload=resolve;script.onerror=reject;
          document.head.append(script);
        });
      }
@@ -77,7 +77,6 @@
      entrada.hidden=true;area.hidden=false;document.body.classList.remove('em-entrada');
      window.iniciarRadar(inicial,consulta,dono);
      ativo=true;monitor.iniciar(cfg);
-     document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ativo)window.atualizarRadar?.()});
      window.addEventListener('pageshow',e=>{if(e.persisted)reiniciar()});
    }catch(e){
      if(!encerrando&&e.message!=='permissao'){

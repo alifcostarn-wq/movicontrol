@@ -1,4 +1,4 @@
-// MoviRadar 4.1 · monitoramento externo
+// MoviRadar 4.2 · monitoramento externo
 // Limites territoriais do IBGE. Dados do IODA © 2021–2026 Georgia Tech Research Corporation.
 window.iniciarRadar=function(inicial,lerApi,dono){
 'use strict';
@@ -455,7 +455,13 @@ const dataFmt=new Intl.DateTimeFormat('pt-BR',{day:'2-digit',month:'short',timeZ
 const horario=t=>horaFmt.format(t),curto=t=>dataFmt.format(t).replace(' de ',' ').replace('.','');
 const sel=(v,l,atual)=>'<option value="'+esc(v)+'"'+(v===atual?' selected':'')+'>'+esc(l)+'</option>';
 const dots=(c='')=>'<i class="dot '+c+'"></i>';
-const logo=s=>'<span class="marca">'+(MARCAS[s.id]?'<img alt="" src="data:image/svg+xml;charset=UTF-8,'+encodeURIComponent(MARCAS[s.id]).replaceAll("'",'%27')+'">':'<span>'+esc(s.name.slice(0,2).toUpperCase())+'</span>')+'</span>';
+// Reutilizar a mesma imagem pequena no cartão, na busca e nos detalhes.
+const imagensMarca=new Map();
+function logo(s){
+ if(!MARCAS[s.id])return '<span class="marca"><span>'+esc(s.name.slice(0,2).toUpperCase())+'</span></span>';
+ if(!imagensMarca.has(s.id))imagensMarca.set(s.id,URL.createObjectURL(new Blob([MARCAS[s.id]],{type:'image/svg+xml'})));
+ return '<span class="marca"><img alt="" decoding="async" src="'+imagensMarca.get(s.id)+'"></span>';
+}
 const iconBtn=(ac,n,txt)=>'<button type="button" class="iconbutton" data-ac="'+ac+'" title="'+txt+'" aria-label="'+txt+'">'+ic(n)+'</button>';
 function notify(t){
   const el=$('#toast');el.textContent=t;el.classList.add('show');clearTimeout(temp);
@@ -508,12 +514,16 @@ function marca(o){
 const cartaoNome=(o,d)=>`<span class="marca-nome">${marca(o)}<span><b>${o.nome}</b><small>${d}</small></span></span>`;
 const janela=()=>Math.floor(Date.now()/600000)*600;
 const fimDados=()=>base['country-ping-slash24-latency-BR'].fim;
-const consulta=()=>Math.max(...Object.values(base).map(v=>v.consulta));
+const ultimaConsulta=()=>Math.max(...Object.values(base).map(v=>v.consulta));
+let instanteConsulta=ultimaConsulta();
+const consulta=()=>instanteConsulta;
 function statusOficial(b){
  const info=base[b.id],data=info.data;
  return !data||referencia()-data>48*3600||falhas.includes(b.id)||referencia()-info.consulta>7200?'old' :info.situacao==='none'&&info.avisos.some(a=>!a.fim)?'notice':info.situacao;
 }
-const ordemBoletins=()=>boletins.slice().sort((a,b)=>Number(favoritos.has(b.id))-Number(favoritos.has(a.id))||Number(brAtivo(b))-Number(brAtivo(a))||faixa(statusOficial(b))[1]-faixa(statusOficial(a))[1]||base[b.id].data-base[a.id].data);
+const ordemBoletins=()=>boletins.map(b=>({...dadosBoletim(b),favorito:favoritos.has(b.id)}))
+ .sort((a,b)=>RadarRapido.comparar(a,b)||base[b.id].data-base[a.id].data);
+const ordemRedes=()=>redes.map(o=>({...dadosRede(o),favorito:favoritos.has(o.code)})).sort(RadarRapido.comparar);
 function rotulo(k){
  if(k==='BR')return 'Brasil';
  const uf=reg.find(e=>e.code===k);if(uf)return uf.nome;
@@ -581,7 +591,7 @@ function mapa(amplo=false){
 }
 function listaBoletins(lista){
  return `<div class="cards">${lista.map(b=>{
-   const s=base[b.id],estado=statusOficial(b);
+   const s=base[b.id],estado=b.status;
    const qtd=s.avisos.length;
    return `<div class="cartao4">${estrela(b.id,b.nome)}<button data-serv="${b.id}" class="panel boletim">
      <span class="row">${cartaoNome(b,alcanceBoletim(b)) }${badge(estado)}</span>
@@ -609,11 +619,11 @@ function listaRedes(lista){
 const vazio=()=>`<div class="empty panel">${ic('search',20)}<b>Nenhum resultado para estes filtros</b>${act('limpar','Limpar filtros')}</div>`;
 function listar(){
  if(tela==='servicos'){
-  const lista=ordemBoletins().filter(b=>atende(b.nome,b.host,...base[b.id].componentes.map(c=>c[0]))&&(!filtro||(filtro==='favoritos'?favoritos.has(b.id):filtro==='br'?brAtivo(b):filtro==='alerta'?faixa(statusOficial(b))[1]>0:statusOficial(b)===filtro)));
+  const lista=ordemBoletins().filter(b=>(!procura||atende(b.nome,b.host,...base[b.id].componentes.map(c=>c[0])))&&(!filtro||(filtro==='favoritos'?favoritos.has(b.id):filtro==='br'?brAtivo(b):filtro==='alerta'?b.nivel>0:b.status===filtro)));
   return lista.length?listaBoletins(lista):vazio();
  }
  if(tela==='operadoras'){
-  const lista=redes.filter(r=>atende(r.nome,'AS'+r.code)&&(!filtro||(filtro==='favoritos'?favoritos.has(r.code):['oscilacao','observacao'].includes(filtro)?diagnostico(r.code).estado===filtro:r.id===filtro)));
+  const lista=ordemRedes().filter(r=>atende(r.nome,'AS'+r.code)&&(!filtro||(filtro==='favoritos'?favoritos.has(r.code):['oscilacao','observacao'].includes(filtro)?diagnostico(r.code).estado===filtro:r.id===filtro)));
   return lista.length?listaRedes(lista):vazio();
  }
  return ocorrencias();
@@ -628,7 +638,7 @@ function paginaServicos(){
  const itens=[['','Todos os status'],['favoritos','Meus favoritos'],['br','Brasil citado'],['alerta','Com aviso'],['none','Normal'],['old','Histórico']];
  const buscaBar=`<div class="filters">${busca()}${seleciona(itens,'filtro',filtro,'Situação')}</div>`;
  return '<button class="r-social" data-ac="sociais">'+['facebook','meta','instagram','whatsapp','tiktok'].map(id=>marca({id,nome:sitios[id]})).join('')+'<span>Ver redes sociais</span>'+ic('right',17)+'</button><div class="import4 panel"><div>'+ic('globe',22)+'<span><b>Medições de terceiros</b><small>DNS, TLS, HTTPS e disponibilidade por região</small></span></div><div class="botRel">'+act('sondas','Importar sondas','upload','outline')+act('relatar','Relatar problema','report','outline')+'</div>' +'</div>'+secao('Boletins oficiais',legendaOficial(),buscaBar,'<div id="lista">'+listar()+'</div>')+
- secao('Tráfego por serviço','<p class="ginfo">Brasil · Índice relativo ao pico de cada serviço nas últimas 24h disponíveis · Google via IODA</p>',act('fontes','Metodologia','info'),`<div class="prod-cards">${produtos.map(o=>{
+ secao('Tráfego por serviço','<p class="ginfo">Brasil · Índice relativo ao pico de cada serviço nas últimas 24h disponíveis · Google via IODA</p>',act('fontes','Metodologia','info'),`<div class="prod-cards">${produtos.map(dadosProduto).sort(RadarRapido.comparar).map(o=>{
   const s=serie(o.code,'trafego'),u=obterUltimo(s);
   return `<button class="panel boletim" data-prod="${o.code}"><span class="row">${cartaoNome(o,'Tráfego relativo') }${ic('right',16)}</span>
     <span class="row metricas"><span><b>${num(u?.v)} <small>/ 100</small></b><small>${quando(u?.t)}</small></span>${spark(s.map(z=>z.v),'var(--mint)')}</span></button>`;
@@ -753,7 +763,7 @@ function curvas(){
 }
 function cabecalho(){
  const nav=navs.map(([id,n,i])=>`<button data-tela="${id}" ${(id===tela||tela==='inicio'&&id==='rapido')?'aria-current="page"':''}>${ic(i,17)}<span>${n}</span></button>`).join('');
- $('#bar').innerHTML=`<div class="wrap topo"><button class="brand" data-tela="rapido" aria-label="MoviRadar · Início">${symbol}<span>Movi<b>Radar</b></span><small>4.1</small></button>${tv?'<b class="tvdata">Painel de operações</b>':'<nav>'+nav+'</nav>'}<div class="radar-acoes"><a href="/" data-hub class="ir-hub" title="Voltar ao MoviOne" aria-label="Voltar ao MoviOne">${ic('grid',17)}<span>MoviOne</span></a><button type="button" class="iconbutton" data-sair title="Sair da conta MoviOne" aria-label="Sair da conta MoviOne"><svg class="ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M10 4H4v16h6M9 12h12m-5-5 5 5-5 5"/></svg></button></div><div class="tools">
+ $('#bar').innerHTML=`<div class="wrap topo"><button class="brand" data-tela="rapido" aria-label="MoviRadar · Início">${symbol}<span>Movi<b>Radar</b></span><small>4.2</small></button>${tv?'<b class="tvdata">Painel de operações</b>':'<nav>'+nav+'</nav>'}<div class="radar-acoes"><a href="/" data-hub class="ir-hub" title="Voltar ao MoviOne" aria-label="Voltar ao MoviOne">${ic('grid',17)}<span>MoviOne</span></a><button type="button" class="iconbutton" data-sair title="Sair da conta MoviOne" aria-label="Sair da conta MoviOne"><svg class="ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M10 4H4v16h6M9 12h12m-5-5 5 5-5 5"/></svg></button></div><div class="tools">
  ${act('fontes' ,'<span>Fontes</span>','server','source','aria-label="Fontes e atualização"')}${tv?act('tv','Sair da TV','close','outline'):`${iconBtn('tv','tv','Modo TV')}<span class="campainha">${iconBtn('alertas','bell','Central de alertas')}${novidades()?'<i></i>':''}</span>${iconBtn('tema',document.body.classList.contains('light')?'moon':'sun','Alternar tema')}`}</div></div>`;
  $('#mobile').innerHTML=nav;
 }
@@ -771,7 +781,7 @@ function titulo(){
 }
 function estat(){
  const s=sinal('BR'),f=tetoEventos(),ev=eventos('region',horas),r=Analise.resumo(ev,f-horas*3600,f);
- const n=boletins.filter(b=>faixa(statusOficial(b))[1]>0).length;
+ const n=boletins.filter(b=>dadosBoletim(b).nivel>0).length;
  const recentes=boletins.filter(b=>faixa(statusOficial(b))[1]>=0).length;
  const cobertura=new Set(ev.map(x=>x.code)).size;
  const msgs=boletins.filter(brAtivo).length;
@@ -808,10 +818,10 @@ function home(){
  <section class="panel atividade" id="ativ" data-ativa="${metrica}">${tituloGraf()}</section>
  <section class="panel mapa">${painelMapa()}</section>
  <section class="panel principais"><div class="row"><h2>Serviços digitais</h2>${rota('servicos','Ver todos')}</div>
- ${foco.map(b=>`<div class="line4">${estrela(b.id,b.nome)}<button data-serv="${b.id}">${cartaoNome(b,alcanceBoletim(b))}<span class="tempo4">${quando(base[b.id].data)}</span>${badge(statusOficial(b))}${ic('right',15)}</button></div>`).join('')}</section>
+ ${foco.map(b=>`<div class="line4">${estrela(b.id,b.nome)}<button data-serv="${b.id}">${cartaoNome(b,alcanceBoletim(b))}<span class="tempo4">${quando(base[b.id].data)}</span>${badge(b.status)}${ic('right',15)}</button></div>`).join('')}</section>
  <section class="panel recentes"><div class="row"><h2>Registros no Brasil</h2>${act('brasil','Ver todos '+ic('right',15))}</div>
  ${eventos4.map(e=>linhaEvento(e,true)).join('')||'<p class="empty">Sem registros no período</p>'}</section></div>`+
- secao('Operadoras e redes','<p class="ginfo">Sondas externas do IODA · Medições por sistema autônomo</p>',rota('operadoras','Ver redes'),listaRedes(redes.slice(0,4)));
+ secao('Operadoras e redes','<p class="ginfo">Sondas externas do IODA · Medições por sistema autônomo</p>',rota('operadoras','Ver redes'),listaRedes(ordemRedes().slice(0,4)));
 }
 
 // Visão rápida. Nenhuma solicitação do navegador aos serviços monitorados.
@@ -833,14 +843,14 @@ function dadosBoletim(b,filtroParte){
   trilha:filtroParte?null:central.trilhas?.[b.id]};
 }
 function dadosRede(o){
- const d=diagnostico(o.code);
+ const seq=serie(o.code,'ping',24),d=Analise.serie(seq,referencia(),600);
  const vencido=['atrasado','insuficiente','sem-dados'].includes(d.estado)||falhas.some(k=>k.startsWith('asn-ping-slash24-latency-')&&base[k]?.series.some(z=>z.code===o.code));
  const pico=d.estado==='oscilacao',olhar=d.estado==='observacao',desvio=filtroSinal(o.code,'ping'),sondas=filtroSinal(o.code,'semResposta');
  const nivel=vencido?-1:pico||olhar||desvio||sondas?1:0;
  const legenda=vencido?d.ultimo?'Leitura antiga':'Sem dados':pico?'Oscilação':olhar?'Em observação':desvio?'Ping alto':sondas?'Indício':'Ping estável';
  const resumo=nivel!==1?'':pico?'Ping alto em três medições':olhar?'Pico de ping na última leitura':desvio?'Ping acima do padrão semanal':'Mais sondas sem resposta';
  return {...o,codigo:o.code,nivel,legenda,resumo,local:'IODA · AS'+o.code,tipo:'rede',fonte:'IODA',instante:d.ultimo?.t,
-   nota:vencido?quando(d.ultimo?.t):'Ping · 24h',valor:ms(d.ultimo?.v),graf:serie(o.code,'ping',24).map(p=>p.v)};
+   nota:vencido?quando(d.ultimo?.t):'Ping · 24h',valor:ms(d.ultimo?.v),observacao:olhar&&!desvio&&!sondas,graf:seq.map(p=>p.v)};
 }
 function dadosProduto(o){
  const seq=serie(o.code,'trafego',24),v=obterUltimo(seq),desvio=filtroSinal(o.code,'trafego');
@@ -855,7 +865,7 @@ function dadosSite(id,nome){
  const erro=repetido&&u.estado==='erro',demora=repetido&&u.estado==='timeout';
  const nivel=erro||demora?1:atual&&['ok','redirecionado'].includes(u.estado)?0:-1;
  const graf=[];
- for(const [i,x] of amostras.entries()){
+ if(nivel===0)for(const [i,x] of amostras.entries()){
   if(i&&x.t-amostras[i-1].t>1350)graf.push(null);
   graf.push(['ok','redirecionado'].includes(x.estado)?x.ms:null);
  }
@@ -895,18 +905,17 @@ function montarFichas(){
   let c=ops.find(x=>x.id===o.id);
   if(!c){c={...o,redes:[]};ops.push(c)}
   c.redes.push(o);
-  if(o.nivel>c.nivel||o.nivel===c.nivel&&o.legenda==='Oscilação')Object.assign(c,o);
+  if(RadarRapido.comparar(o,c)<0||o.nivel===c.nivel&&o.legenda==='Oscilação')Object.assign(c,o);
  }
  const lista=[...prov,...ops,...produtos.map(dadosProduto),pix,...Object.entries(sitios).map(([id,n])=>dadosSite(id,n))];
  for(const f of lista){
   f.fav=f.redes?.find(o=>favoritos.has(o.codigo))?.codigo||f.codigo;
+  f.favorito=favoritos.has(f.fav);
   f.termos=limpar([f.nome,f.id,f.fonte,f.site?.host,f.legenda,f.resumo,f.local,
     f.id==='x'?'twitter':f.id==='openai'?'chatgpt':f.id==='caixa'?'caixa economica federal':f.id==='whatsapp'?'zap':'',
     f.redes?.map(o=>'AS'+o.code).join(' '),f.oficial?.nome,...(f.avisos||[]).map(a=>a.nome)].join(' '));
  }
- return lista.sort((a,b)=>Math.max(0,b.nivel)-Math.max(0,a.nivel)||
-  Number(b.nivel>0&&b.local==='Brasil citado')-Number(a.nivel>0&&a.local==='Brasil citado')||
-  Number(favoritos.has(b.fav))-Number(favoritos.has(a.fav))||ordemFicha(a)-ordemFicha(b)||a.nome.localeCompare(b.nome,'pt-BR'));
+ return lista.sort((a,b)=>RadarRapido.comparar(a,b)||ordemFicha(a)-ordemFicha(b)||a.nome.localeCompare(b.nome,'pt-BR'));
 }
 
 function trilhaOficial(t){
@@ -924,21 +933,121 @@ function graficoFicha(f){
  if(f.trilha?.some(Boolean))return trilhaOficial(f.trilha);
  return `<span class="r-origem">${ic(f.tipo==='site'&&f.fonte==='Sonda HTTPS'?'globe':'file',15)}${esc(f.fonte)}</span>`;
 }
+function faixaRapida(f){
+ return (f.nivel>0?ic('warn',15):f.nivel<0?ic('clock',14):'<i></i>')+esc(f.legenda);
+}
+function informacaoFicha(f){
+ if(f.nivel>0){
+  const outras=(f.avisos?.length||0)-1;
+  return `<strong>${esc(f.resumo)}</strong><small>${esc(f.local)}${outras>0?' · +'+outras:''}</small>`;
+ }
+ return `${graficoFicha(f)}<span class="r-valor">${esc(f.nota)}<b>${esc(f.valor)}</b></span>`;
+}
 function cartaoRapido(f){
  const alerta=f.nivel>0;
- const logo=MARCAS[f.id]?marca(f):`<strong class="r-letras">${esc(f.nome)}</strong>`;
- const n=(f.avisos?.length||0)-1;
- const info=alerta?`<span class="r-aviso"><strong>${esc(f.resumo)}</strong><small>${esc(f.local)}${n>0?' · +'+n:''}</small></span>`:
-  `<span class="r-serie">${graficoFicha(f)}<span class="r-valor">${esc(f.nota)}<b>${esc(f.valor)}</b></span></span>`;
- return `<article class="r-ficha r-n${f.nivel}" data-id="${f.id}">
-  <button class="r-abrir" data-rapido="${f.id}" aria-haspopup="dialog">
-   <span class="r-nome">${esc(f.nome)}</span>
-   <span class="r-figura">${logo}</span>
-   <span class="r-status">${alerta?ic('warn',15):f.nivel<0?ic('clock',14):'<i></i>'}${esc(f.legenda)}</span>
-   ${info}
-  </button>${estrela(f.fav,f.nome)}
- </article>`;
+ return `<article class="r-ficha r-n${f.nivel}" data-id="${f.id}"><button class="r-abrir" data-rapido="${f.id}" aria-haspopup="dialog"><span class="r-nome">${esc(f.nome)}</span><span class="r-figura"></span><span class="r-status">${faixaRapida(f)}</span><span class="${alerta?'r-aviso':'r-serie'}">${alerta?informacaoFicha(f):''}</span></button>${estrela(f.fav,f.nome)}</article>`;
 }
+// A grade mantém um único cartão por serviço. Fora da janela de leitura
+// descartamos os gráficos e imagens, preservando os avisos e o foco.
+const cartoes=new Map();
+function preencherCartao(el,f,ativo,atualizar=false){
+ const figura=el.querySelector('.r-figura'),rodape=el.firstElementChild.lastElementChild;
+ if(ativo){
+  if(!figura.firstChild)figura.innerHTML=MARCAS[f.id]?marca(f):`<strong class="r-letras">${esc(f.nome)}</strong>`;
+  if(f.nivel<=0&&(atualizar||!rodape.firstChild))rodape.innerHTML=informacaoFicha(f);
+ }else{
+  if(figura.firstChild)figura.replaceChildren();
+  if(f.nivel<=0&&rodape.firstChild)rodape.replaceChildren();
+ }
+}
+const vigia='IntersectionObserver' in window?new IntersectionObserver(lote=>{
+ for(const {target,isIntersecting} of lote){
+  const item=cartoes.get(target.dataset.id);
+  if(item?.el!==target)continue;
+  item.ativo=isIntersecting;
+  preencherCartao(target,item.f,isIntersecting);
+ }
+},{rootMargin:'300px 0px'}):null;
+function soltarGrade(){
+ vigia?.disconnect();
+ cartoes.clear();
+ fichas=[];
+}
+function iniciarGrade(){
+ const grade=$('#r-grade');
+ const porId=new Map(fichas.map(f=>[f.id,f]));
+ for(const el of grade.querySelectorAll('.r-ficha')){
+  const f=porId.get(el.dataset.id);
+  cartoes.set(f.id,{el,f,ativo:!vigia});
+  if(vigia)vigia.observe(el);else preencherCartao(el,f,true);
+ }
+ filtrarGrade();
+}
+function filtrarGrade(){
+ const busca=limpar(termoRapido);
+ let total=0;
+ for(const {f,el} of cartoes.values()){
+  const exibir=selecionarRapido(f,filtroRapido)&&(!busca||f.termos.includes(busca));
+  if(el.hidden===exibir)el.hidden=!exibir;
+  if(exibir)total++;
+ }
+ const vazio=$('#r-vazio');
+ vazio.hidden=total>0;
+ if(!total)vazio.firstElementChild.textContent=busca?'Nenhum serviço encontrado com essa busca.':filtroRapido==='favoritos'?'Toque na estrela de um serviço para adicioná-lo aos favoritos.':filtroRapido==='alertas'?'Nenhum alerta nas fontes com leitura válida.':'Nenhum serviço com esse filtro.';
+}
+function sincronizarGrade(){
+ const grade=$('#r-grade'),foco=document.activeElement;
+ fichas=montarFichas();
+ let pos=grade.firstElementChild;
+ for(const f of fichas){
+  const item=cartoes.get(f.id),{el,f:antes}=item;
+  item.f=f;
+  if(pos!==el)grade.insertBefore(el,pos);
+  pos=el.nextElementSibling;
+  if(f.nivel!==antes.nivel||f.legenda!==antes.legenda){
+   el.className='r-ficha r-n'+f.nivel;
+   el.querySelector('.r-status').innerHTML=faixaRapida(f);
+  }
+  const rodape=el.firstElementChild.lastElementChild;
+  if(f.nivel>0){
+   if(f.resumo!==antes.resumo||f.local!==antes.local||f.avisos?.length!==antes.avisos?.length||antes.nivel<=0){
+    rodape.className='r-aviso';
+    rodape.innerHTML=informacaoFicha(f);
+   }
+  }else if(antes.nivel>0||f.instante!==antes.instante||f.nivel!==antes.nivel||f.nota!==antes.nota||f.valor!==antes.valor||f.codigo!==antes.codigo){
+   rodape.className='r-serie';
+   preencherCartao(el,f,item.ativo,true);
+  }
+  if(f.fav!==antes.fav||f.favorito!==antes.favorito){
+   const botao=el.lastElementChild;
+   botao.dataset.fav=f.fav;
+   botao.setAttribute('aria-pressed',f.favorito);
+   botao.title=f.favorito?'Remover dos favoritos':'Adicionar aos favoritos';
+  }
+ }
+ for(const botao of document.querySelectorAll('[data-rf]')){
+  const k=botao.dataset.rf,contagem=botao.querySelector('b');
+  if(contagem){
+   const n=String(fichas.filter(f=>selecionarRapido(f,k)).length);
+   if(n!==contagem.textContent)contagem.textContent=n;
+  }
+ }
+ filtrarGrade();
+ if(grade.contains(foco)&&document.activeElement!==foco)foco.focus({preventScroll:true});
+}
+function relogioRapido(){
+ const parcial=erroCentral||manual||falhas.length||central.recorte?.length||!emDia(central.ultima,2100);
+ const horarioCiclo=central.ultima||consulta();
+ const resumo=parcial?(manual?'Recorte salvo':erroCentral||!emDia(central.ultima,2100)?'Coleta atrasada':'Coleta parcial'):'Atualizado';
+ const relogio=$('.r-relogio'),hora=horario(horarioCiclo*1000);
+ relogio.classList.toggle('r-parcial',!!parcial);
+ relogio.title='Atualizar o painel · '+dataToda(horarioCiclo);
+ relogio.setAttribute('aria-label','Atualizar painel. '+resumo+' às '+hora);
+ relogio.querySelector('span').textContent=resumo;
+ relogio.lastChild.nodeValue=' '+hora;
+ $('.r-fontes').hidden=!parcial;
+}
+
 function selecionarRapido(f,k){
  if(k==='alertas')return f.nivel>0;
  if(k==='favoritos')return favoritos.has(f.fav);
@@ -955,22 +1064,8 @@ function opcoesRapidas(){
   return `<button data-rf="${k}" aria-pressed="${k===filtroRapido}">${icon}${nome}${k===''||k==='alertas'||k==='antigos'?'<b>'+n+'</b>':''}</button>`;
  }).join('');
 }
-function gradeRapida(){
- const busca=limpar(termoRapido);
- const itens=fichas.filter(f=>selecionarRapido(f,filtroRapido)&&(!busca||f.termos.includes(busca)));
- if(!itens.length){
-  const texto=busca?'Nenhum serviço encontrado com essa busca.':filtroRapido==='favoritos'?'Toque na estrela de um serviço para adicioná-lo aos favoritos.':filtroRapido==='alertas'?'Nenhum alerta nas fontes com leitura válida.':'Nenhum serviço com esse filtro.';
-  return `<div class="r-vazio">${texto}${act('todos-rapido','Ver todos os serviços')}</div>`;
- }
- return itens.map(cartaoRapido).join('');
-}
-let minutoGrade;
 function paginaRapida(){
- minutoGrade=Math.floor(Date.now()/60000);
  fichas=montarFichas();
- const parcial=erroCentral||manual||falhas.length||central.recorte?.length||!emDia(central.ultima,2100);
- const horarioCiclo=central.ultima||consulta();
- const resumo=parcial?(manual?'Recorte salvo':erroCentral||!emDia(central.ultima,2100)?'Coleta atrasada':'Coleta parcial'):'Atualizado';
  return `<section class="r-topo">
   <svg class="r-pulso" viewBox="0 0 1280 165" preserveAspectRatio="none" aria-hidden="true">
    <path d="M0 94l25 -4 20 6 35 -8 16 4 14 -15 15 28 15 -49 16 55 14 -20 25 3 18 -6 27 6 25 -5 30 2 25 -6 17 4 13 -6 30 0 15 -4 24 7 30 0" />
@@ -980,10 +1075,11 @@ function paginaRapida(){
   <label class="r-busca">${ic('search',20)}<input id="busca" type="search" autocomplete="off" aria-label="Buscar serviço ou operadora" placeholder="Buscar serviço ou operadora" value="${esc(termoRapido)}"></label>
  </section>
  <div class="r-acoes"><div class="r-filtros" role="group" aria-label="Filtrar serviços">${opcoesRapidas()}</div>
- <div class="r-comandos"><button class="r-relogio ${parcial?'r-parcial':''}" data-ac="atualizar" title="Atualizar o painel · ${dataToda(horarioCiclo)}" aria-label="Atualizar painel. ${resumo} às ${horario(horarioCiclo*1000)}">${ic('refresh',15)}<span>${resumo}</span> ${horario(horarioCiclo*1000)}</button>
+ <div class="r-comandos"><button class="r-relogio" data-ac="atualizar">${ic('refresh',15)}<span></span> </button>
  <button class="r-tec" data-tela="inicio">${ic('trend',17)}Painel técnico</button></div></div>
- ${parcial?act('fontes','Confira os horários das últimas leituras.','info','obs'):''}
- <section id="r-grade" aria-label="Serviços por gravidade" aria-live="polite">${gradeRapida()}</section>
+ ${act('fontes','Confira os horários das últimas leituras.','info','obs r-fontes','hidden')}
+ <section id="r-grade" aria-label="Serviços por gravidade">
+ ${fichas.map(cartaoRapido).join('')}<div id="r-vazio" class="r-vazio" hidden><span></span>${act('todos-rapido','Ver todos os serviços')}</div></section>
  <p class="r-legenda">Fontes externas · Coleta a cada 15 minutos · Horário de Brasília. Os gráficos mostram até 24h de dados disponíveis. Cada barra de boletim representa uma hora. Cinza indica ausência de leitura.</p>`;
 }
 function informeRapido(f){
@@ -1029,9 +1125,11 @@ function abrirRapido(id){
 
 
 function render(){
+ if(cartoes.size)soltarGrade();
  cabecalho();
  const body=({rapido:paginaRapida,inicio:home,servicos:paginaServicos,operadoras:paginaRedes,incidentes:paginaEventos,historico:paginaHistorico})[tela]();
- $('#app').innerHTML=`<div class="wrap${tela==='rapido'?' r-wrap':''}">${tela==='rapido'?'':titulo()}${body}<footer><span>MoviRadar 4.1 <i>·</i> <a class="ir-hub" data-hub href="/">Voltar ao MoviOne</a> <i>·</i> Horário de Brasília</span><div>${act('importar','Relatórios externos','upload')}${act('fontes','Fontes e atualização','info')}</div></footer></div>`;
+ $('#app').innerHTML=`<div class="wrap${tela==='rapido'?' r-wrap':''}">${tela==='rapido'?'':titulo()}${body}<footer><span>MoviRadar 4.2 <i>·</i> <a class="ir-hub" data-hub href="/">Voltar ao MoviOne</a> <i>·</i> Horário de Brasília</span><div>${act('importar','Relatórios externos','upload')}${act('fontes','Fontes e atualização','info')}</div></footer></div>`;
+ if(tela==='rapido'){iniciarGrade();relogioRapido()}
  bindPlots();
 }
 
@@ -1187,40 +1285,124 @@ async function configurarNotificacoes(ativo){
  }
  if($('#permissao'))$('#permissao').textContent=ativo&&(!('Notification' in window)||Notification.permission!=='granted')?'Avisos apenas no painel.':'';
 }
-async function lerCentral(avisar=false){
- if(carregando)return;carregando=true;
- try{
-  const v=await lerApi('/api/painel');
-  if(!v.base||!Object.keys(base).every(k=>v.base[k])||!Array.isArray(v.falhas))throw Error();
-  const anterior=central?.alertas?.[0]?.id??0;
-  const mudou=(tela==='rapido'&&Math.floor(Date.now()/60000)!==minutoGrade)||!!v.erro!==erroCentral||!central||central.ultima!==v.ultima||central.coletando!==v.coletando||central.erro!==v.erro;
-  const primeira=!central;
-  central=v;erroCentral=!!v.erro;
-  if(mudou||avisar){
-   Object.assign(base,v.base);falhas=v.falhas;manual=v.recorte.length===Object.keys(v.base).length;
-   if(!primeira)avisosNovos(anterior);
-   renderPreservandoBusca();
-   if(tela==='historico')carregarHistorico();
-   if(avisar)notify(v.coletando?'Coleta em andamento. Última consulta exibida.':v.offline?'Coletor em modo offline.':v.falhas.length?'Atualização parcial. Consulte Fontes.':'Painel sincronizado com o coletor.');
+// Uma consulta por ciclo normal, com novas tentativas espaçadas quando
+// a coleta atrasa. O relógio local só invalida leituras vencidas.
+let proximaLeitura=0,repeticoes=0,temporizador=0,expiracao=Infinity,pendente=false;
+const avisosEmSegundoPlano=()=>notificar&&'Notification' in window&&Notification.permission==='granted';
+function calcularExpiracao(){
+ const agora=referencia();
+ let limite=Infinity;
+ function vence(t,seg){
+  if(t&&t+seg>=agora)limite=Math.min(limite,(t+seg+1)*1000);
+ }
+ vence(central.ultima,2100);
+ for(const b of boletins){
+  vence(base[b.id].data,48*3600);
+  vence(base[b.id].consulta,7200);
+ }
+ for(const d of central.desvios||[])vence(d.data,d.metrica==='trafego'?10800:3600);
+ for(const s of Object.values(central.web||{}))vence(s.amostras.at(-1)?.t,2100);
+ vence(central.meta?.consulta,2100);
+ for(const [chave,dado] of Object.entries(base)){
+  const trafego=chave.startsWith('country-gtr-');
+  if(!trafego&&!chave.includes('ping-slash24-latency'))continue;
+  for(const s of dado.series){
+   const i=s.values.findLastIndex((p,j)=>p!=null&&s.de+s.step*j<dado.fim);
+   if(i>=0)vence(s.de+s.step*i,trafego?10800:1800);
   }
+ }
+ return limite;
+}
+function prepararLeitura(falhou=false){
+ const agora=Date.now();
+ const segundos=falhou?[30,60,120,300][Math.min(repeticoes,3)]:RadarRapido.intervaloConsulta(central,agora/1000,repeticoes);
+ repeticoes=falhou||central.coletando||central.ultima<central.proxima-central.intervalo?Math.min(repeticoes+1,3):0;
+ proximaLeitura=agora+segundos*1000;
+}
+function agendarLeitura(){
+ clearTimeout(temporizador);
+ if(carregando||document.hidden&&!avisosEmSegundoPlano())return;
+ const ate=document.hidden?proximaLeitura:Math.min(proximaLeitura,expiracao);
+ temporizador=setTimeout(verificarLeitura,Math.max(100,ate-Date.now()));
+}
+function verificarLeitura(){
+ if(carregando||document.hidden&&!avisosEmSegundoPlano())return;
+ if(Date.now()>=proximaLeitura)return lerCentral();
+ if(!document.hidden&&(pendente||Date.now()>=expiracao)){
+  atualizarTela(pendente);
+ }
+ agendarLeitura();
+}
+function atualizarTela(novos){
+ if(document.hidden){pendente=true;return}
+ pendente=false;
+ expiracao=calcularExpiracao();
+ if(tela==='rapido'){
+  sincronizarGrade();
+  relogioRapido();
+  if(novos)cabecalho();
+ }else{
+  renderPreservandoBusca();
+  if(novos&&tela==='historico')carregarHistorico();
+ }
+}
+async function lerCentral(avisar=false){
+ if(carregando)return;
+ carregando=true;
+ clearTimeout(temporizador);
+ let falhou=false;
+ try{
+  const rev=central.revisao;
+  const v=await lerApi('/api/painel'+(Number.isSafeInteger(rev)?'?revisao='+rev:''));
+  const anterior=central.alertas?.[0]?.id??0;
+  const novo=!v.semMudanca;
+  const mudouErro=!!v.erro!==erroCentral;
+  if(novo){
+   if(!v.base||!Object.keys(base).every(k=>v.base[k])||!Array.isArray(v.falhas))throw Error();
+   Object.assign(base,v.base);
+   instanteConsulta=ultimaConsulta();
+   v.base=base;
+   central=v;
+   falhas=v.falhas;
+   manual=v.recorte.length===Object.keys(base).length;
+   avisosNovos(anterior);
+  }else{
+   if(!Number.isSafeInteger(rev)||rev!==v.revisao)throw Error();
+   central.proxima=v.proxima;
+   central.coletando=v.coletando;
+   central.erro=v.erro;
+  }
+  erroCentral=!!v.erro;
+  if(novo||mudouErro||pendente||Date.now()>=expiracao)atualizarTela(novo||pendente);
+  if(avisar)notify(v.coletando?'Coleta em andamento. Última consulta exibida.':v.erro?'Coleta atrasada. Confira as fontes.':!novo?'Painel já atualizado.':falhas.length?'Atualização parcial. Consulte Fontes.':'Painel sincronizado com o coletor.');
  }catch{
-  if(!erroCentral){erroCentral=true;renderPreservandoBusca()}
+  falhou=true;
+  const mudou=!erroCentral;
+  erroCentral=true;
+  if(mudou||pendente||Date.now()>=expiracao)atualizarTela(pendente);
   if(avisar)notify('Não foi possível ler o servidor. Dados anteriores preservados.');
- }finally{carregando=false}
+ }finally{
+  carregando=false;
+  prepararLeitura(falhou);
+  agendarLeitura();
+ }
+}
+function monitorarServidor(){
+ window.atualizarRadar=()=>lerCentral();
+ expiracao=calcularExpiracao();
+ prepararLeitura();
+ document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)return agendarLeitura();
+  verificarLeitura();
+ });
+ agendarLeitura();
 }
 
  function renderPreservandoBusca(){
    const campo=$('#busca:focus');
-   const item=document.activeElement;
-   const manter=tela==='rapido'&&item?.matches('.r-wrap button')?['rapido','rf','fav','ac','tela'].find(k=>item.hasAttribute('data-'+k)):null;
    const pos=campo?.selectionStart;
    render();
    if(campo&&$('#busca')){$('#busca').focus({preventScroll:true});$('#busca').setSelectionRange(pos,pos)}
-   if(manter)document.querySelector('.r-wrap [data-'+manter+'="'+CSS.escape(item.dataset[manter])+'"]')?.focus({preventScroll:true});
- }
- function monitorarServidor(){
-   window.atualizarRadar=()=>lerCentral();
-   setInterval(window.atualizarRadar,60000);
  }
 
 // relatos.js
@@ -1851,7 +2033,7 @@ document.addEventListener('click',e=>{
   if(ficha.hasAttribute('data-rapido'))return abrirRapido(ficha.dataset.rapido);
   filtroRapido=ficha.dataset.rf;
   for(const el of document.querySelectorAll('[data-rf]'))el.setAttribute('aria-pressed',el===ficha);
-  $('#r-grade').innerHTML=gradeRapida();return;
+  filtrarGrade();return;
  }
  const extra=e.target.closest('[data-fav],[data-fase],[data-cod],[data-hist]');
  if(extra){
@@ -1859,7 +2041,8 @@ document.addEventListener('click',e=>{
   if(d.fav!==undefined){
    const k=d.fav,ativar=!favoritos.has(k);
    if(ativar)favoritos.add(k);else favoritos.delete(k);
-   salvar('favoritos',[...favoritos]);render();
+   salvar('favoritos',[...favoritos]);
+   if(tela==='rapido')sincronizarGrade();else render();
    if(dialog.contains(extra)){extra.setAttribute('aria-pressed',ativar);extra.innerHTML=ic('star',16)+(ativar?'Nos favoritos':'Favoritar')}
    else notify(ativar?'Adicionado aos favoritos.':'Removido dos favoritos.');
    return;
@@ -1871,7 +2054,7 @@ document.addEventListener('click',e=>{
  const b=e.target.closest('[data-ac],[data-region],[data-serv],[data-rede],[data-prod],[data-tela],[data-metrica]');
  if(!b)return;
  const d=b.dataset;
- if(d.tela==='rapido'&&tela==='rapido'){termoRapido='';filtroRapido=''}
+ if(d.tela==='rapido'&&tela==='rapido'){termoRapido='';$('#busca').value='';$('[data-rf=""]').click();return window.scrollTo(0,0)}
  if(d.tela)return ir(d.tela);
  if(d.region||d.rede)return rede(d.region||d.rede);
  if(d.serv)return boletim(boletins.find(x=>x.id===d.serv));
@@ -1888,7 +2071,8 @@ document.addEventListener('click',e=>{
  }
  switch(d.ac){
   case 'sociais':termoRapido='';filtroRapido='redes';return ir('rapido');
-  case 'todos-rapido':filtroRapido='';termoRapido='';return render();
+  case 'todos-rapido':
+   termoRapido='';$('#busca').value='';$('[data-rf=""]').click();return $('#busca').focus();
   case 'brasil':return ir('incidentes','pais');
   case 'camada':camadaMapa=d.camada;$('.mapa').innerHTML=painelMapa();return;
   case 'atualizar':if(dialog.open)dialog.close();return renovar();
@@ -1920,7 +2104,7 @@ document.addEventListener('click',e=>{
   case 'destacar':return destacar(d.codigo);
   case 'ping':return destacar('BR');
   case 'sinais':return ir('incidentes','region');
-  case 'avisos':return ir('servicos',boletins.some(b=>faixa(statusOficial(b))[1]>0)?'alerta':'');
+  case 'avisos':return ir('servicos',boletins.some(b=>dadosBoletim(b).nivel>0)?'alerta':'');
   case 'limpar':procura='';filtro='';fase='';ufFiltro='';return render();
  }
 });
@@ -1940,7 +2124,7 @@ document.addEventListener('change',e=>{
 });
 document.addEventListener('input',e=>{
  if(e.target.id==='busca'&&tela==='rapido'){
-  termoRapido=e.target.value;$('#r-grade').innerHTML=gradeRapida();return;
+  termoRapido=e.target.value;filtrarGrade();return;
  }
  if(e.target.id==='busca'){procura=e.target.value;$('#lista').innerHTML=listar()}
 });

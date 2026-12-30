@@ -58,7 +58,31 @@
   }else if(nivel>0)resumo=status==='maintenance'?'Manutenção informada pelo provedor':'Provedor ainda não detalhou a falha';
   return {nivel,resumo,avisos,partes,status};
  }
- const api=Object.freeze({informar,sintoma});
+ // O favorito só desempata dentro da mesma faixa de impacto.
+ function prioridadeFicha(f){
+  if(f.nivel<0)return -1;
+  if(f.nivel===0)return 0;
+  if(f.nivel===2)return f.status==='critical'?6:5;
+  if(f.status==='maintenance'||f.status==='under_maintenance')return 1;
+  if(f.observacao||f.status==='notice')return 2;
+  return 3;
+ }
+ function comparar(a,b){
+  return prioridadeFicha(b)-prioridadeFicha(a)||
+   Number(b.nivel>0&&b.local==='Brasil citado')-Number(a.nivel>0&&a.local==='Brasil citado')||
+   Number(!!b.favorito)-Number(!!a.favorito);
+ }
+ // O coletor roda a cada quarto de hora. Aguardar a gravação da rodada,
+ // sem pedir o painel a cada minuto enquanto não há dados novos.
+ function intervaloConsulta(painel,agora,tentativas=0){
+  const ciclo=painel.intervalo||900;
+  const alvo=painel.proxima||((Math.floor(agora/ciclo)+1)*ciclo);
+  const atraso=painel.coletando||!painel.ultima||painel.ultima<alvo-ciclo;
+  // Um relógio adiantado no dispositivo não deve disparar consultas contínuas.
+  const espera=alvo<agora?ciclo:Math.min(ciclo+25,alvo+20-agora);
+  return atraso?Math.min(espera,[20,45,120,300][Math.min(3,tentativas)]):espera;
+ }
+ const api=Object.freeze({informar,sintoma,comparar,intervaloConsulta});
  if(typeof module==='object'&&module.exports)module.exports=api;
  else global.RadarRapido=api;
 })(globalThis);
