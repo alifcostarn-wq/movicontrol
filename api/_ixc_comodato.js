@@ -7,8 +7,9 @@
 //
 // Como o IXC guarda (tabela movimento_produtos, lido em 30/12/2026):
 //   · empréstimo = tipo S, quantidade em qtde_saida, situação E (emprestado);
-//     quando volta, a situação vira D e id_devolucao aponta a linha da volta;
-//   · devolução = outra linha, tipo E, quantidade em quantidade, situação B.
+//     quando volta pela tela do IXC, a situação vira D e id_devolucao aponta a
+//     linha da volta (tipo E, situação B). A API não aceita incluir essa linha:
+//     por aqui só a situação muda.
 //   · cliente_contrato_comodato é a aba "Comodato" do contrato (lê, inclui,
 //     altera e apaga); su_oss_mov_comodato_wiz é a mesma lista vista pela OS (só
 //     leitura); su_oss_mov_comodato_wiz_novo INCLUI na OS — não é lista, qualquer
@@ -73,6 +74,7 @@ export async function saldoNoIxc(io, produto, almox = ALMOX) {
   const r = ((v && v.registros) || []).find(x => String(x.id_almox) === String(almox));
   return r ? num(r.saldo) : null;
 }
+const patrimonioNoIxc = async (io, id) => { if (!idValido(id)) return undefined; const p = await um(io, 'patrimonio', 'patrimonio.id', id); return p ? { situacao: texto(p.situacao).slice(0, 4), id_almoxarifado: idValido(p.id_almoxarifado) } : null; };
 // produto e unidade não mudam no meio da rodada: uma leitura por rodada
 function leitorDeProduto(io) {
   const cache = new Map();
@@ -100,21 +102,11 @@ export function corpoInclusao({ os, contrato, login, produto, qtd, patrimonio, s
     tipo: 'S', estoque: 'S', fator_conversao: '1.000000000', tipo_produto: produto.tipo, status_comodato: 'E',
   };
 }
-/* A linha da volta: a mesma do empréstimo, com a quantidade na entrada. */
-export function corpoDevolucao(emp, { almox, data }) {
-  const c = {};
-  for (const k of ['id_contrato', 'id_login', 'id_patrimonio', 'id_produto', 'descricao', 'id_unidade', 'unidade_sigla', 'filial_id', 'fator_conversao', 'tipo_produto', 'mac', 'numero_serie']) {
-    c[k] = emp[k] == null || texto(emp[k]) === '0' ? '' : texto(emp[k]);
-  }
-  return { ...c, valor_unitario: decimalBr(emp.valor_unitario), valor_total: decimalBr(emp.valor_total), data, id_almox: String(almox || emp.id_almox || ALMOX),
-    qtde_saida: '0', quantidade: decimalBr(emp.qtde_saida), tipo: 'E', estoque: 'S', status_comodato: 'B',
-    id_classificacao_tributaria: CLASSIFICACAO, pdesconto: '', vdesconto: '', pcomissao: '0.00' };
-}
-/* O empréstimo como veio (a edição do IXC valida o registro inteiro), só com a situação e a ligação novas. */
-export function corpoBaixa(emp, idVolta) {
+/* O empréstimo como veio (a edição do IXC valida o registro inteiro), só com a situação nova. */
+export function corpoBaixa(emp) {
   const c = {};
   for (const [k, v] of Object.entries(emp)) if (k !== 'id') c[k] = CAMPOS_NUMERO.includes(k) ? decimalBr(v) : dataParaGravar(v == null ? '' : v);
-  return { ...c, status_comodato: 'D', id_devolucao: String(idVolta) };
+  return { ...c, status_comodato: 'D' };
 }
 
 // ---------- gravação ----------
@@ -171,33 +163,19 @@ export async function incluirNoIxc(io, item, { produtoDe, usados }) {
   return resposta;
 }
 
-/* Devolve um empréstimo: cria a linha da volta e marca o empréstimo. */
-export async function devolverNoIxc(io, { mov, almox, data, passo }) {
+/* Devolve um empréstimo: muda a situação para D (devolvido). A tela do IXC também
+   cria uma linha de entrada, mas a API recusa incluir devolução (conferido em
+   29/12: "a quantidade deve ser um valor acima de zero"). */
+export async function devolverNoIxc(io, { mov }) {
   const emp = await lerMov(io, mov);
   if (!emp) throw Object.assign(new Error('o lançamento não existe mais no IXC'), { recusou: true });
   if (texto(emp.tipo).toUpperCase() !== 'S') throw Object.assign(new Error('o lançamento não é um empréstimo'), { recusou: true });
   const resposta = { id: String(mov), antes: resumoMov(emp) };
-  if (texto(emp.status_comodato).toUpperCase() === 'D') return { ...resposta, ja_estava: true, id_entrada: idValido(emp.id_devolucao) };
-  // a volta pode ter entrado numa tentativa anterior que demorou
-  const doContrato = await movsDoContrato(io, emp.id_contrato);
-  const volta = doContrato.find(m => texto(m.tipo).toUpperCase() === 'E' && Number(m.id) > Number(mov) && String(m.id_produto) === String(emp.id_produto)
-    && num(m.quantidade) === num(emp.qtde_saida) && (idValido(m.id_patrimonio) || null) === (idValido(emp.id_patrimonio) || null)
-    && !doContrato.some(s => String(s.id_devolucao || '') === String(m.id)));
-  let entrada = volta ? String(volta.id) : null;
-  if (!entrada && passo !== 'marca') {
-    const r = await gravar(io, 'POST', 'cliente_contrato_comodato', corpoDevolucao(emp, { almox, data }));
-    entrada = r.id; resposta.inclusao = r;
-  }
-  if (entrada) { resposta.id_entrada = entrada; resposta.entrada = resumoMov(await lerMov(io, entrada)); }
-  if (passo === 'entrada') { resposta.depois = resumoMov(await lerMov(io, mov)); return resposta; }
-  if (!entrada) throw Object.assign(new Error('não achei a linha da devolução para ligar'), { recusou: true, resposta });
-  let depois = await lerMov(io, mov);
-  if (texto(depois && depois.status_comodato).toUpperCase() !== 'D') {
-    resposta.baixa = await gravar(io, 'PUT', `cliente_contrato_comodato/${mov}`, corpoBaixa(emp, entrada));
-    depois = await lerMov(io, mov);
-  }
+  if (texto(emp.status_comodato).toUpperCase() === 'D') return { ...resposta, ja_estava: true };
+  resposta.baixa = await gravar(io, 'PUT', `cliente_contrato_comodato/${mov}`, corpoBaixa(emp));
+  const depois = await lerMov(io, mov);
   resposta.depois = resumoMov(depois);
-  if (texto(depois && depois.status_comodato).toUpperCase() !== 'D') throw Object.assign(new Error('a volta entrou, mas o empréstimo continua em aberto no IXC'), { recusou: true, resposta });
+  if (texto(depois && depois.status_comodato).toUpperCase() !== 'D') throw Object.assign(new Error('o IXC respondeu, mas o comodato continua como emprestado'), { recusou: true, resposta });
   return resposta;
 }
 
@@ -269,18 +247,17 @@ export async function processarComodatos(io, { agora = new Date(), modo = 'desli
         const item = { ...ctx, produto, qtd, patrimonio: idValido(d.patrimonio), serial: d.serial, mac: d.mac, via: d.via, data: dataBr(ctx.fim || agora.getTime()) };
         const saldoAntes = d.medir ? await saldoNoIxc(io, produto) : undefined;
         resposta = await incluirNoIxc(io, item, { produtoDe, usados });
-        if (d.medir) Object.assign(resposta, { saldo_antes: saldoAntes, saldo_depois: await saldoNoIxc(io, produto), na_os: item.os ? (await movsDaOs(io, item.os)).some(m => String(m.id) === resposta.id) : null });
+        if (d.medir) Object.assign(resposta, { saldo_antes: saldoAntes, saldo_depois: await saldoNoIxc(io, produto), patrimonio: await patrimonioNoIxc(io, item.patrimonio), na_os: item.os ? (await movsDaOs(io, item.os)).some(m => String(m.id) === resposta.id) : null });
       } else {
         const mov = idValido(d.mov);
         if (!mov) throw Object.assign(new Error('falta o número do lançamento do IXC'), { recusou: true });
         // devolver e apagar: só o que o MoviOne criou ou já tem ligado
         const nosso = await jaLigados(io, [mov]);
-        const daVolta = a.acao === 'comodato_apagar' ? (await io.sb(`ixc_acoes?acao=eq.comodato_devolver&resposta->>id_entrada=eq.${mov}&select=id&limit=1`)) || [] : [];
-        if (!nosso.has(mov) && !daVolta.length) throw Object.assign(new Error('este lançamento não foi criado pelo MoviOne'), { recusou: true });
+        if (!nosso.has(mov)) throw Object.assign(new Error('este lançamento não foi criado pelo MoviOne'), { recusou: true });
         if (a.acao === 'comodato_apagar' && a.origem !== 'teste') throw Object.assign(new Error('apagar comodato no IXC só no teste'), { recusou: true });
         const p = d.medir ? await lerMov(io, mov) : null, saldoAntes = p ? await saldoNoIxc(io, p.id_produto) : undefined;
-        resposta = a.acao === 'comodato_devolver' ? await devolverNoIxc(io, { mov, almox: idValido(d.almox), data: dataBr(agora.getTime()), passo: d.passo }) : await apagarNoIxc(io, { mov });
-        if (p) Object.assign(resposta, { saldo_antes: saldoAntes, saldo_depois: await saldoNoIxc(io, p.id_produto) });
+        resposta = a.acao === 'comodato_devolver' ? await devolverNoIxc(io, { mov }) : await apagarNoIxc(io, { mov });
+        if (p) Object.assign(resposta, { saldo_antes: saldoAntes, saldo_depois: await saldoNoIxc(io, p.id_produto), patrimonio: await patrimonioNoIxc(io, p.id_patrimonio) });
       }
       await marcar({ status: 'feita', tentativas, erro: null, resposta, feita_em: agora.toISOString() });
       r.feitas++;
