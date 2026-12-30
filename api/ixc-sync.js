@@ -638,7 +638,7 @@ async function rodarOs(cfg, prazo) {
           // só o cadastro dos produtos continua sendo copiado (a cada 6 h): preço, unidade e produto
           // novo do IXC são o que o comodato usa. Saldo e patrimônio não: o oficial é o MoviOne.
           // (tem item esperando o escritório dizer qual produto é: toda vez, porque pode ser novo no IXC)
-          const antes = cfg.estoque_resultado || {}, esperaProduto = ((await sb('ixc_acoes?acao=eq.comodato&status=eq.falhou&erro=ilike.*ligado%20a%20um%20produto*&dados->>dispensado=is.null&select=id&limit=1').catch(() => null)) || []).length > 0;
+          const antes = cfg.estoque_resultado || {}, esperaProduto = ((await sb('ixc_acoes?acao=eq.comodato&status=eq.falhou&or=(erro.ilike.*criou%20o%20produto*,erro.ilike.*estoque%20normal*)&dados->>dispensado=is.null&select=id&limit=1').catch(() => null)) || []).length > 0;
           const venceu = esperaProduto || !antes.produtos_em || agora - Date.parse(antes.produtos_em) > 6 * 3600e3;
           let produtos_em = antes.produtos_em || null;
           if (venceu) { try { await copiarProdutosDoIxc(io, { agora: new Date(agora) }); produtos_em = new Date(agora).toISOString(); } catch (err) { console.error('[ixc-sync] produtos', String(err.message || err).slice(0, 120)); } }
