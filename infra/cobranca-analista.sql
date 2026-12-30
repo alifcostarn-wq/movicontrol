@@ -7,8 +7,8 @@ create table if not exists public.atend_cobranca_analises (
   cliente_ixc_id text primary key,
   pular          boolean  not null default false,   -- a decisão que vale: sem o lembrete antes
   ia             boolean,                            -- a IA disse que não precisa (antes da conferência)
-  leitura        text     not null default '',
-  da_ia          boolean  not null default false,    -- a frase é da IA (senão, é a da conta)
+  leitura        text     not null default '',       -- como costuma pagar, pelos números
+  da_ia          boolean  not null default false,    -- sem uso
   jeito          text,
   dias           smallint[] not null default '{}',   -- quando pagou: -3 = três dias antes
   vencida        smallint not null default 0,

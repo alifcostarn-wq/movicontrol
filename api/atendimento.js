@@ -8067,7 +8067,7 @@ async function analisarClientes(e, { dias = 9, desde = null } = {}) {
   if (!lote.length) return { ok: true, analisados: 0, faltam: 0 };
   const r = await analisar(lote, { chave: e.GROQ }), agora = new Date().toISOString();
   await sb(e, 'atend_cobranca_analises?on_conflict=cliente_ixc_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: r.map(({ cliente, ...x }) => ({ cliente_ixc_id: cliente, ...x, analisado_em: agora })) });
-  return { ok: true, analisados: r.length, sem_lembrete: r.filter(x => x.pular).length, ia_disse_sem: r.filter(x => x.ia === true).length, sem_resposta: r.filter(x => x.ia === null).length, frases_da_ia: r.filter(x => x.da_ia).length, faltam: fila.length - lote.length };
+  return { ok: true, analisados: r.length, sem_lembrete: r.filter(x => x.pular).length, ia_disse_sem: r.filter(x => x.ia === true).length, sem_resposta: r.filter(x => x.ia === null).length, faltam: fila.length - lote.length };
 }
 /* Só números: o score do espelho é o mesmo que sairia das faturas lidas agora do IXC? */
 async function conferirScoreComIxc(e) {
@@ -12293,7 +12293,7 @@ async function handler(req, res) {
           sb(e, 'atend_cobranca_perfis?faixa=not.is.null&select=ixc_id,nome,fone,grupo,score,faixa,chance_3,chance_7,chance_15,atraso_tipico,freq_atraso,seq_em_dia,n_pagas,tendencia,fatores,valor_medio,vencido,meses,atualizado_em&order=ixc_id.asc&limit=1000'),
           sbUm(e, 'atend_cobranca_config?id=eq.1&select=previsao,previsao_em'),
           sb(e, 'atend_cobranca_clientes?select=cliente_ixc_id,modo,combinado_ate,obs,atualizado_em&limit=1000'),
-          sb(e, 'atend_cobranca_analises?select=cliente_ixc_id,pular,ia,leitura,da_ia,dias,vencida,dia_sugerido,analisado_em&limit=1000').catch(() => [])]);
+          sb(e, 'atend_cobranca_analises?select=cliente_ixc_id,pular,ia,leitura,dias,vencida,dia_sugerido,analisado_em&limit=1000').catch(() => [])]);
         // retrato de quem não é mais cliente fica parado na data antiga: não aparece
         const ultimo = (clientes || []).reduce((m, x) => (x.atualizado_em > m ? x.atualizado_em : m), '');
         return res.status(200).json({ ok: true, clientes: (clientes || []).filter(x => Date.parse(ultimo) - Date.parse(x.atualizado_em) < 36e5), previsao: c && c.previsao, previsao_em: c && c.previsao_em, tratos: tratos || [], analises: analises || [], faixas: FAIXAS });

@@ -32129,7 +32129,7 @@ const cbiModo=c=>cbiTrato(c.ixc_id).modo??c.faixa;
 const cbiAnalise=id=>COB_state.intel?.analise?.get(String(id));
 function cbiAnaliseHtml(id){
   const a=cbiAnalise(id); if(!a) return '';
-  return `<div class="cba-tit"><h3>${a.da_ia?'🧠 Análise da IA':'Como costuma pagar'} <small>${new Date(a.analisado_em).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})}</small></h3></div>
+  return `<div class="cba-tit"><h3>${a.ia==null?'Como costuma pagar':'🧠 Análise da IA'} <small>${new Date(a.analisado_em).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})}</small></h3></div>
     <div class="cba-regras" style="margin:0"><b>${ifH(a.leitura)}</b> ${a.pular?(COB_cfg().ia_lembrete?'Por isso recebe só o aviso do dia.':'Não precisa do lembrete antes de vencer.'):'Continua com o lembrete antes de vencer.'}${a.dia_sugerido?` Costuma pagar perto do <b>dia ${a.dia_sugerido}</b>: vale oferecer esse vencimento.`:''}
       ${a.dias?.length?`<div class="cbi-pags">${a.dias.map(d=>`<span class="${d>0?'at':'ok'}">${d===0?'no dia':`${Math.abs(d)} ${d<0?'antes':'depois'}`}</span>`).join('')}</div>Dias antes ou depois do vencimento, da fatura mais antiga para a mais nova.`:''}</div>`;
 }
