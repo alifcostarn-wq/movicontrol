@@ -8093,7 +8093,7 @@ async function ensaioCobranca(e, { dias = 7, ajustes = {} } = {}) {
   return {
     hoje: agora.iso, hora: agora.hm, enviadas_hoje: (hojeEnv || []).length, faturas_de: d.origem, lido_em: d.lido_em, pausado: cfg.pausar_tudo === true,
     dias: r.dias.map(x => ({ ...x, enviar: x.enviar.map(y => ({ fatura: y.fatura, cliente: y.cliente, contrato: y.contrato || null, nome: y.nome, trilha: y.trilha,
-      dias: y.dias, etapa: y.etapa.etapa_id, etapa_nome: y.etapa.nome, faixa: y.faixa, valor: y.valor, vencimento: y.vencimento, bloqueado: y.bloqueado, texto: y.montar(y.valor) })) })),
+      dias: y.dias, etapa: y.etapa.etapa_id, etapa_nome: y.etapa.nome, faixa: y.faixa, boleto: y.etapa.anexar_boleto === true, pix: y.etapa.anexar_pix === true, valor: y.valor, vencimento: y.vencimento, bloqueado: y.bloqueado, texto: y.montar(y.valor) })) })),
     segurar: r.segurar.map(x => ({ ...x, motivo_texto: MOTIVOS_COBRANCA[x.motivo] || x.motivo })),
   };
 }
@@ -12052,7 +12052,9 @@ async function handler(req, res) {
       case 'cobranca.config.obter': {
         const cfg = await sbUm(e, 'atend_cobranca_config?id=eq.1&select=dados');
         const opt = await sb(e, 'atend_cobranca_optout?select=*&order=criado_em.desc&limit=500');
-        return res.status(200).json({ ok: true, config: (cfg && cfg.dados) || {}, optout: opt || [] });
+        // o combinado com cada cliente: a fila manual da tela também respeita
+        const tratos = await sb(e, 'atend_cobranca_clientes?or=(modo.not.is.null,combinado_ate.not.is.null)&select=cliente_ixc_id,modo,combinado_ate&limit=1000').catch(() => []);
+        return res.status(200).json({ ok: true, config: (cfg && cfg.dados) || {}, optout: opt || [], tratos: tratos || [] });
       }
 
       case 'cobranca.config.salvar': {
@@ -12144,7 +12146,7 @@ async function handler(req, res) {
             valor: body.valor, vencimento: body.vencimento, canal: body.canal,
             anexarBoleto: body.anexar_boleto === true, anexarPix: body.anexar_pix === true,
             somenteRegistrar: body.somente_registrar === true, userId: user.id,
-            forcar: body.forcar === true,
+            forcar: body.forcar === true, faixa: [1, 2, 3, 4].includes(Number(body.faixa)) ? Number(body.faixa) : null,
           });
           return res.status(200).json({
             ok: true, conversa_id: r.conversaId, anexos: r.anexos,

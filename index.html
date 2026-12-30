@@ -3561,7 +3561,7 @@ textarea.cp-form-input{resize:vertical}
 .cob-prog{background:var(--card,#fff);border:1.5px solid var(--line,#4DA3E8);border-radius:11px;padding:12px 14px;margin-bottom:14px}
 .cob-prog-bar{height:12px;background:var(--surface3);border-radius:6px;overflow:hidden}
 .cob-prog-bar div{height:100%;background:#004E98;transition:width .3s}
-@media (min-width:641px){#cob-conteudo .if-topo{flex-wrap:nowrap;align-items:flex-start}#cob-conteudo .if-topo-dir{flex:none}}
+@media (min-width:641px){#cob-conteudo .if-topo{flex-wrap:nowrap;align-items:flex-start}#cob-conteudo .if-topo-dir{flex:none}#cob-conteudo .if-abas{gap:6px}#cob-conteudo .if-aba{padding-inline:12px}}
 /* Cobrança › Automático: o que sai sozinho e o que vai sair */
 .cba-lendo{display:flex;align-items:center;justify-content:center;gap:10px;padding:46px 10px;color:var(--text3);font-size:13px}
 .cba-lendo i{width:18px;height:18px;border-radius:50%;border:2.5px solid var(--border);border-top-color:#5056E0;animation:au-girar .8s linear infinite}
@@ -3626,6 +3626,97 @@ body.dark-mode .cba-dia .cba-et.dia{background:rgba(60,157,35,.22);color:#9BE07F
   .cba-dia>summary,.cba-dia.vazio{padding:12px 13px}.cba-dia em{flex-basis:100%;order:4}
   .cba-seg{width:100%}.cba-seg button{flex:1;min-height:38px}
 }
+/* Cobrança inteligente: clientes com score, modos por score e textos da IA */
+.cbi-modos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.cbi-modo{display:block;width:100%;text-align:left;font-family:inherit;color:var(--text);padding:14px 15px;border:1px solid var(--border);border-radius:16px;background:var(--surface);cursor:pointer;min-width:0;transition:border-color .15s,box-shadow .15s}
+.cbi-modo:hover{border-color:color-mix(in srgb,var(--mc) 55%,var(--border))}
+.cbi-modo.on{border-color:var(--mc);box-shadow:0 0 0 1px var(--mc),0 8px 22px color-mix(in srgb,var(--mc) 16%,transparent)}
+.cbi-modo:focus-visible,.cbi-q:focus-visible,.cbi-lin:focus-visible,.cbi-dia:focus-visible{outline:3px solid color-mix(in srgb,#5056E0 55%,transparent);outline-offset:2px}
+.cbi-modo .t{display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:700}
+.cbi-p{display:inline-block;flex:none;width:10px;height:10px;border-radius:50%;background:var(--mc)}
+.cbi-modo .n{display:flex;align-items:baseline;gap:7px;margin:9px 0 3px}
+.cbi-modo .n b{font-family:'DM Mono',monospace;font-weight:500;font-size:27px;line-height:1}
+.cbi-modo .n span,.cbi-modo .s{font-size:12px;color:var(--text2)}
+.cbi-modo .s{line-height:1.45}
+.cbi-barra{display:block;height:6px;border-radius:4px;background:color-mix(in srgb,var(--text3) 18%,transparent);overflow:hidden;margin:9px 0 7px}
+.cbi-barra i{display:block;height:100%;border-radius:4px;background:var(--mc)}
+.cbi-duas{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px;margin-top:14px}
+.cbi-cx{padding:15px 16px;border:1px solid var(--border);border-radius:16px;background:var(--surface);min-width:0}
+.cbi-cx h4{margin:0 0 3px;font-size:14px;font-weight:700;color:var(--text)}
+.cbi-cx p.d{margin:0 0 11px;font-size:12.5px;line-height:1.45;color:var(--text2)}
+.cbi-num{font-family:'DM Mono',monospace;font-weight:500;color:var(--text)}
+.cbi-venc{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:6px 0;font-size:12.5px;color:var(--text2)}
+.cbi-venc+.cbi-venc{border-top:1px solid var(--border)}
+.cbi-venc .t{min-width:0}
+.cbi-venc .b{display:flex;height:12px;border-radius:4px;overflow:hidden;background:color-mix(in srgb,#2F9E44 32%,var(--surface2));min-width:0}
+.cbi-venc .b i{display:block;height:100%;background:#E8590C;margin-left:auto;border-left:2px solid var(--surface)}
+.cbi-leg{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:9px;font-size:12px;color:var(--text2)}
+.cbi-leg i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px;background:color-mix(in srgb,#2F9E44 32%,var(--surface2))}.cbi-leg i.at{background:#E8590C}
+.cbi-q{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;padding:7px 6px;border:0;border-radius:9px;background:none;font-family:inherit;text-align:left;color:var(--text);cursor:pointer}
+.cbi-q:hover{background:var(--surface2)}.cbi-q .cbi-pc{font-size:11.5px;color:var(--text3);white-space:nowrap}.cbi-q .cbi-pc b{display:inline;font-family:'DM Mono',monospace;font-weight:500;font-size:14px;color:var(--text)}.cbi-q b{display:block;font-size:12.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cbi-q small{display:block;font-size:11.5px;color:var(--text3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cba-linha b .cbi-p{width:8px;height:8px;margin-right:7px}
+.cbi-filtros{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:16px 0 10px}
+.cbi-filtros input[type=search]{flex:1 1 230px;min-width:0;height:38px;padding:0 13px;border:1px solid var(--border);border-radius:11px;background:var(--surface);color:var(--text);font-family:inherit;font-size:13px}
+.cbi-filtros select{height:38px;padding:0 10px;border:1px solid var(--border);border-radius:11px;background:var(--surface);color:var(--text);font-family:inherit;font-size:12.5px}
+.cbi-lista{border:1px solid var(--border);border-radius:16px;background:var(--surface);overflow:hidden}
+.cbi-lin,.cbi-cab{display:grid;grid-template-columns:minmax(0,1.6fr) 92px minmax(130px,.8fr) 108px 120px 104px;gap:12px;align-items:center;width:100%;padding:10px 16px;font-family:inherit;text-align:left}
+.cbi-cab{padding:9px 16px;font-size:11.5px;font-weight:600;color:var(--text3);border-bottom:1px solid var(--border)}
+.cbi-lin{border:0;background:none;color:var(--text);font-size:12.5px;cursor:pointer}
+.cbi-lin+.cbi-lin{border-top:1px solid var(--border)}
+.cbi-lin:hover{background:var(--surface2)}
+.cbi-lin .q{min-width:0}.cbi-lin .q b{display:block;font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cbi-lin .q small{display:block;font-size:11.5px;color:var(--text3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cbi-sc{display:flex;align-items:center;gap:8px}.cbi-sc b{font-family:'DM Mono',monospace;font-weight:500;font-size:15px;width:26px}
+.cbi-sc .cbi-barra{flex:1;margin:0}
+.cbi-chip{display:inline-flex;align-items:center;gap:7px;max-width:100%;padding:4px 10px;border-radius:99px;background:color-mix(in srgb,var(--mc) 13%,var(--surface));color:var(--text);font-size:12px;font-weight:600;white-space:nowrap}
+.cbi-chip.min{padding:2px 8px;font-size:11px;gap:5px}.cbi-chip.min .cbi-p{width:7px;height:7px}
+.cbi-dir{text-align:right}
+.cbi-aviso{font-size:12px;color:var(--text3);padding:12px 16px}
+.cbi-linha{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 2px}
+.cbi-dia{display:inline-flex;flex-direction:column;align-items:center;gap:3px;min-width:62px;padding:8px 9px;border:1px solid var(--border);border-radius:12px;background:var(--surface);color:var(--text);font-family:inherit;cursor:pointer}
+.cbi-dia b{font-size:12.5px;font-weight:700;white-space:nowrap}.cbi-dia small{font-size:10.5px;color:var(--text3);white-space:nowrap}
+.cbi-dia.antes{border-top:3px solid #3B82F6}.cbi-dia.hoje{border-top:3px solid #2F9E44}.cbi-dia.depois{border-top:3px solid #E8590C}
+.cbi-dia.on{box-shadow:0 0 0 2px #5056E0}.cbi-dia:disabled{cursor:default}
+.cbi-tx{padding:13px 0;border-top:1px solid var(--border)}
+.cbi-tx:first-of-type{border-top:0}
+.cbi-tx>header{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:7px;font-size:13px;font-weight:700;color:var(--text)}
+.cbi-tx>header small{font-weight:500;font-size:12px;color:var(--text3)}
+.cbi-bal{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;align-items:start;margin-top:7px;padding:10px 12px;border-radius:4px 14px 14px 14px;background:var(--surface2);font-size:13px;line-height:1.5;color:var(--text)}
+.cbi-bal.ras{background:color-mix(in srgb,#F08C00 9%,var(--surface));box-shadow:inset 0 0 0 1px color-mix(in srgb,#F08C00 38%,var(--border))}
+.cbi-bal u{text-decoration:none;background:color-mix(in srgb,#5056E0 14%,transparent);border-radius:5px;padding:0 4px}
+.cbi-bal .ac{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-end}
+#cob-conteudo .cbi-bal .ac .btn{padding:6px 12px;font-size:12px;line-height:1.3;min-height:0;border-radius:9px;box-shadow:none}
+.cbi-bal textarea{grid-column:1/-1;width:100%;min-height:84px;border:1px solid var(--border);border-radius:10px;padding:9px;background:var(--surface);color:var(--text);font-family:inherit;font-size:13px;line-height:1.5}
+.cbi-bal .cp{font-size:12px;color:var(--text3)}
+.cbi-st{font-size:11.5px;font-weight:600;padding:2px 8px;border-radius:99px;background:color-mix(in srgb,#F08C00 16%,var(--surface));color:var(--text)}
+.cbi-st.ok{background:color-mix(in srgb,#2F9E44 18%,var(--surface))}
+.cbi-aj{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-top:12px;font-size:12.5px;color:var(--text2)}
+.cbi-aj.sel{padding:9px 13px;border-radius:12px;background:var(--surface2)}
+.cbi-aj input[type=number]{width:62px;height:34px;padding:0 8px;border:1px solid var(--border);border-radius:9px;background:var(--surface);color:var(--text);font-family:'DM Mono',monospace;font-size:13px;text-align:center}
+.cbi-jan{max-width:760px}
+.cbi-jan .topo p{margin:9px 0 0;font-size:13px;line-height:1.5;color:var(--text2)}.cbi-jan .topo p b,.cbi-aj b{color:var(--text)}
+.cbi-jan .cba-dia p{margin:0;padding:0 15px 13px;font-size:12.5px;line-height:1.5;color:var(--text2)}
+.cbi-jan .topo{display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:center}
+.cbi-rosca{position:relative;width:92px;height:92px;border-radius:50%;background:conic-gradient(var(--mc) calc(var(--v)*1%),color-mix(in srgb,var(--text3) 18%,transparent) 0)}
+.cbi-rosca::after{content:"";position:absolute;inset:9px;border-radius:50%;background:var(--surface)}
+.cbi-rosca b{position:absolute;inset:0;z-index:1;display:grid;place-items:center;font-family:'DM Mono',monospace;font-weight:500;font-size:27px;color:var(--text)}
+.cbi-fatos{margin:12px 0 0;padding:0;list-style:none;font-size:12.5px;color:var(--text2)}
+.cbi-fatos li{display:flex;gap:10px;padding:5px 0}.cbi-fatos li b{flex:none;width:34px;text-align:right;font-family:'DM Mono',monospace;font-weight:500;color:var(--text)}
+.cbi-campos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.cbi-campos label{display:block;font-size:12px;font-weight:600;color:var(--text2)}
+.cbi-campos :is(select,input){display:block;width:100%;height:40px;margin-top:5px;padding:0 11px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text);font-family:inherit;font-size:13px}
+.cbi-campos .t2{grid-column:1/-1}
+@media (max-width:1100px){.cbi-modos{grid-template-columns:repeat(2,minmax(0,1fr))}.cbi-duas{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:760px){
+  .cbi-cab{display:none}
+  .cbi-lin{grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;padding:12px 14px}
+  .cbi-lin>:nth-child(2){grid-column:2;grid-row:1;justify-self:end}.cbi-lin>:nth-child(4){justify-self:end}.cbi-lin .cbi-sc .cbi-barra{display:none}.cbi-lin .cbi-sc b{width:auto;font-size:18px}
+  .cbi-lin>:nth-child(6){display:none}.cbi-lin>:nth-child(4),.cbi-lin>:nth-child(5){font-family:inherit;font-size:12px;color:var(--text2)}
+  .cbi-lin>:nth-child(4)::after{content:' ' attr(data-r)}.cbi-lin>:nth-child(5){grid-column:1/-1}.cbi-lin>:nth-child(5)::before{content:attr(data-r) ' '}
+  .cbi-filtros>*{flex:1 1 100%;width:100%}.cbi-tx>header small{flex-basis:100%;order:3}
+  .cbi-bal{grid-template-columns:minmax(0,1fr)}.cbi-bal .ac{justify-content:flex-start}
+}
+@media (max-width:520px){.cbi-modos{gap:9px}.cbi-modo{padding:12px}.cbi-modo .n b{font-size:23px}.cbi-campos{grid-template-columns:minmax(0,1fr)}.cbi-jan .topo{gap:12px}.cbi-dia{min-width:56px;padding:7px}}
 .cob-prog-txt{font-size:12px;font-weight:700;color:var(--text3,#004E98);margin-top:8px;display:flex;align-items:center}
 
 /* ── NEGATIVAÇÃO ─────────────────────────────────────────────────────── */
@@ -8646,7 +8737,7 @@ function popularFiltroContas(){
 // ============================================================
 const PAGE_META={
   roteadores:{title:'Roteadores',sub:'Equipamentos dos clientes pelo TR-069: status, sinal, Wi-Fi e testes'},
-  cobranca:{title:'Cobrança',sub:'Régua inteligente, fila do dia e recuperação de inadimplência'},
+  cobranca:{title:'Cobrança',sub:'Score de cada cliente, previsão de atraso e avisos automáticos'},
   painel:{title:'Painel de Controle',sub:'Visão geral financeira da empresa'},
   diario:{title:'Livro Diário',sub:'Lançamentos de entradas e saídas'},
   fluxo:{title:'Fluxo de Caixa — DRE',sub:'Demonstrativo de Resultados do Exercício'},
@@ -31010,8 +31101,23 @@ function cobFolgaHabito(pf,cfg){
   return Math.min(Number(cfg.habito_folga_teto??5), h+Number(cfg.habito_folga_dias??1));
 }
 
+/* Com um jeito para cada score ligado, a fila do dia é a do servidor (a mesma
+   que o automático manda): quem escolhe o aviso e o texto é o modo do cliente.
+   Sem isso a tela ofereceria de novo, com outro nome, o que já foi avisado. */
+function cobFilaPorScore(trilhaAlvo,cfg){
+  const e=COB_state.ensaioTudo||COB_state.ensaio, dia=e?.dias?.[0]; if(!dia||trilhaAlvo==='risco') return [];
+  const feitas=new Set(ifCobLog().map(x=>x.fatId+'|'+x.etapaId)), aberto=COB_janelaOk({},cfg,new Date()), ok=new Set(ifPerfisFiltrados().map(pf=>pf.ixcId));
+  const item=(x,bloqueio)=>{
+    const pf=IF_state.porId?.[String(x.cliente)], fat=pf&&pf.fats.find(f=>String(f.id)===String(x.fatura));
+    if(!fat||!ok.has(pf.ixcId)||!x.etapa||(trilhaAlvo&&x.trilha!==trilhaAlvo)||feitas.has(x.fatura+'|'+x.etapa)) return null;
+    return {pf,fat,dias:x.dias,trilha:x.trilha,faixa:x.faixa||null,msg:x.texto||'',bloqueio:cfg.pausar_tudo?'Cobrança pausada na configuração':bloqueio||(aberto?null:'Fora da janela de horário permitida'),
+      etapa:{id:x.etapa,nome:x.etapa_nome,dias:+String(x.etapa).replace(/^m/,'')||0,trilha:x.trilha,cor:x.dias>0?'#D00000':'#004E98',anexar_boleto:x.boleto===true,anexar_pix:x.pix===true}};
+  };
+  return [...dia.enviar.map(x=>item(x)),...(e.segurar||[]).map(x=>item(x,x.motivo_texto))].filter(Boolean);
+}
 function ifFilaCobranca(trilhaAlvo){
   const cfg=COB_cfg();
+  if(cfg.modo_score===true&&trilhaAlvo!=='negativacao') return cobFilaPorScore(trilhaAlvo,cfg);
   const regua=[...ifRegua()].filter(e=>e.ativo!==false).sort((a,b)=>a.dias-b.dias);
   const log=ifCobLog(); const hj=hoje();
   const feitas=new Set(log.map(x=>x.fatId+'|'+x.etapaId));
@@ -31063,8 +31169,11 @@ function ifFilaCobranca(trilhaAlvo){
       const chave=String(pf.ixcId||pf.fone||'')+'#'+(f.idContrato||'');
       const fone=ifFoneNorm(pf.fone||'');
       const preso=pf.grupo==='bloqueado'&&dias>0, tplPreso=preso?String(etapa.tpl_bloqueado||'').trim():'';
+      const trato=COB_state.tratos?.get(String(pf.ixcId))||{}, ate=String(trato.combinado_ate||'').slice(0,10);
       let bloqueio=null;
       if(cfg.pausar_tudo) bloqueio='Cobrança pausada na configuração';
+      else if(trato.modo===0) bloqueio='Avisos automáticos desligados para este cliente';
+      else if(dias>0&&ate&&ate>=hj) bloqueio='Combinou pagar até '+ate.split('-').reverse().join('/');
       else if(!fone) bloqueio='Cliente sem telefone';
       else if(cfg.respeitar_optout!==false && cobFormas(fone).some(x=>optout.has(x))) bloqueio='Está na lista "não perturbe"';
       else if(trilha==='recuperacao'&&cfg.recuperacao_desde&&f.venc<cfg.recuperacao_desde) bloqueio='Venceu antes da data de início ('+cfg.recuperacao_desde.split('-').reverse().join('/')+')';
@@ -31165,12 +31274,14 @@ function COB_janelaOk(etapa,cfg,agora){
 // ── ABA 5: PAINEL DE COBRANÇA ──
 async function ifRenderCobranca(trilha){
   ifDestruirCharts();
+  if(COB_cfg().modo_score&&trilha!=='negativacao'&&!COB_state.ensaio) return cbiEsperar(trilha,'Buscando a lista de hoje…',cobCarregarEnsaio,()=>ifRenderCobranca(trilha));
   // sem o histórico central não dá para saber o que já foi cobrado
   try{ await ifCobCarregar(); }
   catch(e){ showToast('Não carreguei o histórico de cobranças do servidor: '+e.message+'. Evite enviar agora para não duplicar.',true); }
   const tr=trilha||'recuperacao';
   const fila=ifFilaCobranca(tr);
-  const regua=[...ifRegua()].filter(e=>e.trilha===tr).sort((a,b)=>a.dias-b.dias);
+  const porScore=COB_cfg().modo_score===true&&tr!=='negativacao';
+  const regua=(porScore?[...new Map(fila.map(i=>[i.etapa.id,i.etapa])).values()]:[...ifRegua()].filter(e=>e.trilha===tr)).sort((a,b)=>a.dias-b.dias);
   const log=ifCobLog(); const hj=hoje();
   const hoje0=log.filter(x=>cobDiaDe(x.quando)===hj);
   const valorFila=fila.reduce((s,i)=>s+i.fat.valor,0);
@@ -31213,7 +31324,7 @@ async function ifRenderCobranca(trilha){
             const key=it.fat.id+'|'+it.etapa.id;
             const fone=ifFoneNorm(it.pf.fone);
             return`<tr id="if-cob-${e.id}-${i}">
-              <td><div class="if-cli-nome">${ifH(it.pf.nome)}</div><div class="if-cli-sub">${ifH(it.pf.bairro)}${fone?' · 📱 '+fone:' · <span style=\'color:'+IF_CORES.vermelho+'\'>sem telefone</span>'}</div></td>
+              <td><div class="if-cli-nome">${cbiPonto(it.faixa)}${ifH(it.pf.nome)}</div><div class="if-cli-sub">${ifH(it.pf.bairro)}${fone?' · 📱 '+fone:' · <span style=\'color:'+IF_CORES.vermelho+'\'>sem telefone</span>'}</div></td>
               <td class="td-mono" style="color:${IF_CORES.vermelho}">R$ ${it.fat.valor.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
               <td class="td-mono">${it.fat.venc.split('-').reverse().join('/').slice(0,5)}</td>
               <td class="td-mono">${it.dias>0?it.dias+'d':it.dias===0?'hoje':(-it.dias)+'d p/ vencer'}</td>
@@ -31236,12 +31347,12 @@ async function ifRenderCobranca(trilha){
       <button class="btn" style="margin-top:8px;font-size:10.5px" onclick="ifCobCarregar(true).then(()=>ifRenderCobranca('${tr}'))" title="O histórico agora fica no servidor e alimenta a efetividade da régua">🔄 Atualizar histórico</button>`:'<div class="if-cli-sub">Nenhuma cobrança registrada ainda.</div>'}
     </div>`;
   // guarda as mensagens da fila para copiar/enviar
-  window._ifFilaMsgs={}; fila.forEach(it=>{window._ifFilaMsgs[it.fat.id+'|'+it.etapa.id]=it.msg;});
+  window._ifFilaMsgs={}; window._ifFilaEtapas={}; fila.forEach(it=>{ const k=it.fat.id+'|'+it.etapa.id; window._ifFilaMsgs[k]=it.msg; window._ifFilaEtapas[k]={...it.etapa,faixa:it.faixa||null}; });
 }
 
 async function ifCobRegistrar(key, ixcId, fatId, etapaId, canal){
   if(soVerBarra('cobranca')) return;
-  const pf=IF_state.porId[ixcId]; const etapa=ifRegua().find(e=>e.id===etapaId);
+  const pf=IF_state.porId[ixcId]; const etapa=(window._ifFilaEtapas||{})[key]||ifRegua().find(e=>e.id===etapaId);
   // o operador já mandou pelo wa.me: somente_registrar evita que o MoviTalk
   // dispare a mesma cobrança de novo e o cliente receba duas vezes
   try{
@@ -31250,7 +31361,7 @@ async function ifCobRegistrar(key, ixcId, fatId, etapaId, canal){
       fatura_id:String(fatId), etapa_id:String(etapaId), etapa_nome:etapa?.nome,
       cliente_ixc_id:String(ixcId), cliente_nome:pf?.nome, canal:canal||'manual',
       contrato_ixc_id:((pf?.fats||[]).find(f=>String(f.id)===String(fatId))||{}).idContrato??null,
-      somente_registrar:true});
+      faixa:etapa?.faixa||null, somente_registrar:true});
   }catch(e){ console.error('[cobrança] registro:',e.message); showToast('Registrado só nesta tela: '+e.message,true); }
   ifCobLogAdd({fatId, etapaId, etapaNome:etapa?.nome, cliente:pf?.nome||ixcId, ixcId:String(ixcId), canal, quando:new Date().toISOString(),
     contrato:((pf?.fats||[]).find(f=>String(f.id)===String(fatId))||{}).idContrato??null});
@@ -31263,7 +31374,7 @@ async function ifCobEnviar(key, ixcId, fatId, etapaId, btn){
   if(!confirm(`Enviar WhatsApp para ${pf.nome} (${fone})?\n\n"${msg.slice(0,140)}${msg.length>140?'…':''}"`))return;
   btn.disabled=true; btn.textContent='Enviando…';
   try{
-    const etapa=ifRegua().find(e=>e.id===etapaId);
+    const etapa=(window._ifFilaEtapas||{})[key]||ifRegua().find(e=>e.id===etapaId);
     const fat=(pf.fats||[]).find(f=>String(f.id)===String(fatId));
     // vai pelo MoviTalk: entra na conversa do cliente, com confirmação de
     // entrega e leitura, e a resposta dele chega ao atendente com contexto
@@ -31272,7 +31383,7 @@ async function ifCobEnviar(key, ixcId, fatId, etapaId, btn){
       fatura_id:String(fatId), etapa_id:String(etapaId), etapa_nome:etapa?.nome,
       cliente_ixc_id:String(ixcId), cliente_nome:pf.nome, contrato_ixc_id:fat?fat.idContrato:null,
       valor:fat?.valor??null, vencimento:fat?.venc??null, canal:'whatsapp',
-      anexar_boleto:etapa?.anexar_boleto===true, anexar_pix:etapa?.anexar_pix===true});
+      anexar_boleto:etapa?.anexar_boleto===true, anexar_pix:etapa?.anexar_pix===true, faixa:etapa?.faixa||null});
     ifCobLogAdd({fatId, etapaId, etapaNome:etapa?.nome, cliente:pf.nome, ixcId:String(ixcId), contrato:fat?fat.idContrato:null, canal:'whatsapp',
       quando:new Date().toISOString(), boleto:r.boleto, pix:r.pix, anexoErro:r.anexo_erro});
     const linha=btn.closest('tr,.hb-item'); if(linha) linha.style.opacity='.35';
@@ -31616,6 +31727,8 @@ const COB_TRILHAS={
 const COB_ORDEM=['faturamento','risco','recuperacao','negativacao'];
 const COB_state = { tab:'auto', config:null, optout:[], prontas:false, baseOk:false };
 
+// o que veio do servidor e deixa de valer depois de uma mudança
+function cobZerar(tudo){ COB_state.ensaio=COB_state.ensaioTudo=COB_state.ensaioModo=COB_state.ensaioVem=null; if(tudo) COB_state.intel=COB_state.modos=null; }
 /* alvo do conteúdo: funciona tanto no módulo novo quanto dentro da IF antiga */
 function cobCorpo(){ return document.getElementById('cob-corpo') || document.getElementById('if-corpo'); }
 
@@ -31623,6 +31736,7 @@ async function cobCarregarConfig(){
   const j = await ifCobAPI('cobranca.config.obter');
   COB_state.config = j.config || {};
   COB_state.optout = j.optout || [];
+  COB_state.tratos = new Map((j.tratos||[]).map(t=>[String(t.cliente_ixc_id),t]));   // o que a equipe combinou com cada um
 }
 async function cobSalvarConfig(patch){
   if(soVerBarra('cobranca')) return;
@@ -31694,22 +31808,25 @@ function cobRenderTudo(){
   const cont={};
   COB_ORDEM.forEach(k=>{ try{ cont[k]=ifFilaCobranca(k).filter(x=>!x.bloqueio).length; }catch(e){ cont[k]=0; } });
   const abas = [
-    ['auto','🤖 Automático'],['painel','📊 Painel'],
-    ...COB_ORDEM.map(k=>[k, `${COB_TRILHAS[k].ico} ${COB_TRILHAS[k].lbl}${cont[k]?` <b class="cob-cnt">${cont[k]}</b>`:''}`]),
-    ['regua','📏 Régua'],['naoperturbe','🔕 Não perturbe'],['desempenho','📈 Desempenho'],['historico','🗂 Histórico']];
+    ['auto','🤖 Automático'],['clientes','👥 Clientes'],['regua','📏 Régua'],['painel','📊 Painel'],
+    // a fila de risco só existe quando a régua única tem etapa para ela
+    ...COB_ORDEM.filter(k=>k!=='risco'||t==='risco'||ifRegua().some(e=>e.trilha==='risco'&&e.ativo!==false)).map(k=>[k, `${COB_TRILHAS[k].ico} ${COB_TRILHAS[k].lbl}${cont[k]?` <b class="cob-cnt">${cont[k]}</b>`:''}`]),
+    ['naoperturbe','🔕 Não perturbe'],['desempenho','📈 Desempenho'],['historico','🗂 Histórico']];
   el.innerHTML = `
     <div class="if-topo">
       <div class="if-abas">
-        ${abas.map(([k,l])=>`<div class="if-aba ${t===k?'ativa':''}" onclick="cobTab('${k}')">${l}</div>`).join('')}
+        ${abas.map(([k,l])=>`<div class="if-aba ${t===k?'ativa':''}" data-t="${k}" onclick="cobTab('${k}')">${l}</div>`).join('')}
       </div>
       <div class="if-topo-dir">
         ${cfg.pausar_tudo?'<span class="cob-pausado">⏸ Cobrança pausada</span>':''}
-        <button class="btn" onclick="COB_state.baseOk=false;COB_state.ensaio=COB_state.ensaioTudo=null;IF_state.geradoEm=null;window.IF_COB.carregado=false;renderCobrancaModulo()">↻ Atualizar</button>
+        <button class="btn" onclick="COB_state.baseOk=false;cobZerar(1);IF_state.geradoEm=null;window.IF_COB.carregado=false;renderCobrancaModulo()">↻ Atualizar</button>
       </div>
     </div>
     <div id="cob-corpo"></div>`;
+  if(cfg.modo_score&&!COB_state.ensaio) cobCarregarEnsaio().then(()=>{ if(COB_state.ensaio) COB_ORDEM.forEach(k=>{ const a=el.querySelector(`.if-aba[data-t="${k}"]`); if(a){ const n=ifFilaCobranca(k).filter(x=>!x.bloqueio).length; a.querySelector('.cob-cnt')?.remove(); if(n) a.insertAdjacentHTML('beforeend',` <b class="cob-cnt">${n}</b>`); } }); }).catch(()=>{});
   const ab=el.querySelector('.if-abas'), at=ab.querySelector('.ativa'); if(at) ab.scrollLeft=at.offsetLeft-ab.offsetLeft-(ab.clientWidth-at.offsetWidth)/2;
   if(t==='auto') cobRenderAuto();
+  else if(t==='clientes') cbiRenderClientes();
   else if(t==='painel') cobRenderDashboard();
   else if(t==='negativacao') cobRenderNegativacao();
   else if(COB_TRILHAS[t]) ifRenderCobranca(t);
@@ -31738,12 +31855,19 @@ function cbaPrazos(antes){
   if(antes) return l.map(d=>d<0?`${-d} dia${d===-1?'':'s'} antes`:d===0?'no dia':`${d} dias depois`).join(' e ');
   return l.map(String).join(', ').replace(/, (\d+)$/,' e $1')+' dias depois';
 }
-async function cobCarregarEnsaio(){
-  const cfg=COB_cfg(), falta=!cfg.auto_faturamento||!cfg.auto_recuperacao||!cfg.lembrete_todos;
-  // "com tudo ligado": responde "e se eu ligar?" sem mexer em nada
+function cobCarregarEnsaio(){
+  if(COB_state.ensaioVem) return COB_state.ensaioVem;
+  const vem=COB_state.ensaioVem=cobLerEnsaio(()=>COB_state.ensaioVem===vem).finally(()=>{ if(COB_state.ensaioVem===vem) COB_state.ensaioVem=null; });
+  return vem;
+}
+async function cobLerEnsaio(vale){
+  const cfg=COB_cfg(), falta=!cfg.auto_faturamento||!cfg.auto_recuperacao||!(cfg.lembrete_todos||cfg.modo_score);
+  // "com tudo ligado" e "com um jeito por score": respondem "e se eu ligar?" sem mexer em nada
   const tudo={auto_faturamento:true,auto_recuperacao:true,lembrete_todos:true,ajustar_por_habito:false,recuperacao_desde:cfg.recuperacao_desde||hoje()};
-  const [atual,completo]=await Promise.all([ifCobAPI('cobranca.ensaio',{dias:7}), falta?ifCobAPI('cobranca.ensaio',{dias:7,ajustes:tudo}):null]);
-  COB_state.ensaio=atual; COB_state.ensaioTudo=completo||atual;
+  const [atual,completo,comModo]=await Promise.all([ifCobAPI('cobranca.ensaio',{dias:7}), falta?ifCobAPI('cobranca.ensaio',{dias:7,ajustes:tudo}):null,
+    cfg.modo_score?null:ifCobAPI('cobranca.ensaio',{dias:7,ajustes:{modo_score:true}}), COB_state.modos?null:cbiLerModos().catch(()=>{})]);
+  if(!vale()) return;   // algo mudou enquanto a lista vinha: quem mudou já pediu outra
+  COB_state.ensaio=atual; COB_state.ensaioTudo=completo||atual; COB_state.ensaioModo=comModo||atual;
   COB_state.feriado={dia:atual.hoje,nome:atual.dias?.[0]?.feriado||null};
 }
 async function cobRenderAuto(){
@@ -31753,9 +31877,10 @@ async function cobRenderAuto(){
     try{ await cobCarregarEnsaio(); }
     catch(e){ if(COB_state.tab==='auto') el.innerHTML=`<div class="ms-erro">Não consegui montar a lista: ${ifH(e.message)} <button class="btn" onclick="cobRenderAuto()">Tentar de novo</button></div>`; return; }
     if(COB_state.tab!=='auto'||!document.body.contains(el)) return;
+    if(!COB_state.ensaio) return cobRenderAuto();
   }
-  const cfg=COB_cfg(), a=COB_state.ensaio, t=COB_state.ensaioTudo||a, adm=window._usuario?.perfil==='admin'&&podeEditarTela('cobranca');
-  const temFalta=t!==a, ver=temFalta&&COB_state.verTudo?t:a, ja=new Set(cbaLista(a).map(cbaChave));
+  const cfg=COB_cfg(), a=COB_state.ensaio, t=COB_state.ensaioTudo||a, mo=COB_state.ensaioModo||a, adm=cbiAdm();
+  const temFalta=t!==a, ver=mo!==a&&COB_state.verModo?mo:temFalta&&COB_state.verTudo?t:a, ja=new Set(cbaLista(a).map(cbaChave));
   const nAntes=(cfg.auto_faturamento?cbaLista(a):cbaLista(t)).filter(x=>x.trilha!=='recuperacao').length;
   const nDepois=(cfg.auto_recuperacao?cbaLista(a):cbaLista(t)).filter(x=>x.trilha==='recuperacao').length;
   const semLembrete=cfg.lembrete_todos?0:cbaLista(t).filter(x=>x.dias<0&&!ja.has(cbaChave(x))).length;
@@ -31772,19 +31897,23 @@ async function cobRenderAuto(){
     <div class="cba-cartoes">
       ${cartao('auto_faturamento','📨','Antes de vencer e no dia',`${cbaPrazos(true)}, para não esquecer.`,
         `<b>${nAntes}</b> ${cbaSai(nAntes,cfg.auto_faturamento)}`)}
-      ${cartao('lembrete_todos','⏰','Lembrete também para quem costuma atrasar',
-        cfg.lembrete_todos?'Todo cliente recebe o lembrete antes de vencer.':'Desligado, quem costuma atrasar só recebe no dia do vencimento.',
-        cfg.lembrete_todos?'<b>✓</b> ninguém fica sem lembrete':`<b>${semLembrete}</b> ${semLembrete===1?'cliente ficaria':'clientes ficariam'} sem lembrete nos próximos 7 dias`)}
       ${cartao('auto_recuperacao','🎯','Depois de vencer',`${cbaPrazos(false)}. Para quando o cliente paga.`,
         `<b>${nDepois}</b> ${cbaSai(nDepois,cfg.auto_recuperacao)}`,
         `<label class="cba-desde">Só faturas que vencem a partir de <input type="date" id="cba-desde" value="${ifH(cfg.recuperacao_desde||hoje())}" ${adm?'':'disabled'} ${cfg.auto_recuperacao?'onchange="cobMudarInicio(this.value)"':''}></label>`)}
+      ${cfg.modo_score?'':cartao('lembrete_todos','⏰','Lembrete também para quem costuma atrasar',
+        cfg.lembrete_todos?'Todo cliente recebe o lembrete antes de vencer.':'Desligado, quem costuma atrasar só recebe no dia do vencimento.',
+        cfg.lembrete_todos?'<b>✓</b> ninguém fica sem lembrete':`<b>${semLembrete}</b> ${semLembrete===1?'cliente ficaria':'clientes ficariam'} sem lembrete nos próximos 7 dias`)}
+      ${cartao('modo_score','🎚️','Um jeito para cada score',
+        cfg.modo_score?'Quem tem score baixo recebe mais avisos, e cada grupo tem os textos dele.':'Desligado, todos recebem os mesmos avisos. Ligado, score baixo recebe mais avisos e outros textos.',
+        cfg.modo_score?`<b>✓</b> ${cbaN((COB_state.modos?.textos||[]).filter(x=>x.status==='aprovado').length,'texto','textos')} em uso`:`<b>${cbaLista(mo).length}</b> mensagens em 7 dias, em vez de ${cbaLista(a).length}`,
+        '<button type="button" class="cba-link" style="align-self:flex-start;margin:0" onclick="cbiVerRegua(\'score\')">ver os avisos e os textos de cada grupo</button>')}
     </div>
     <div class="cba-regras">Envia das <b>${ifH(cfg.hora_inicio)}</b> às <b>${ifH(cfg.hora_fim)}</b>, ${semana}${cfg.feriados_pausa===false?'':', menos feriados'}
-      · até <b>${+cfg.limite_diario||0}</b> por dia · <b>${+cfg.cooldown_dias||0} dias</b> entre mensagens ao mesmo contrato · confere no IXC se já foi paga antes de cada envio
+      · até <b>${+cfg.limite_diario||0}</b> por dia · ${cfg.modo_score?'intervalo entre mensagens conforme o score':`<b>${+cfg.cooldown_dias||0} dias</b> entre mensagens ao mesmo contrato`} · confere no IXC se já foi paga antes de cada envio
       <button type="button" class="cba-link" onclick="cobTab('regua')">mudar textos e prazos</button></div>
 
     <div class="cba-tit"><h3>O que vai sair <small>${cbaN(total,'mensagem','mensagens')} em 7 dias, se ninguém pagar até lá</small></h3>
-      ${temFalta?`<div class="cba-seg" role="group" aria-label="Qual lista mostrar"><button type="button" class="${ver===a?'on':''}" onclick="COB_state.verTudo=false;cobRenderAuto()">Como está hoje</button><button type="button" class="${ver===t?'on':''}" onclick="COB_state.verTudo=true;cobRenderAuto()">Com tudo ligado</button></div>`:''}</div>
+      ${temFalta||mo!==a?`<div class="cba-seg" role="group" aria-label="Qual lista mostrar">${[['Como está hoje',a,''],temFalta?['Com tudo ligado',t,'verTudo']:0,mo!==a?['Com um jeito por score',mo,'verModo']:0].filter(Boolean).map(([n,l,k])=>`<button type="button" class="${ver===l?'on':''}" onclick="COB_state.verTudo=COB_state.verModo=false;${k?`COB_state.${k}=true;`:''}cobRenderAuto()">${n}</button>`).join('')}</div>`:''}</div>
     <div class="cba-dias">${ver.dias.map((d,i)=>{
       const nome=`${i===0?'Hoje':i===1?'Amanhã':CBA_SEMANA[d.semana].replace(/^./,c=>c.toUpperCase())} <small>${cbaDia(d.dia)}</small>`;
       const vazio=d.feriado?`feriado: ${ifH(d.feriado)}`:d.sem_expediente?'sem envio neste dia':d.encerrado?'o horário de hoje já terminou':'nada para enviar';
@@ -31792,7 +31921,7 @@ async function cobRenderAuto(){
       const por={}; d.enviar.forEach(x=>{ por[x.etapa_nome]=(por[x.etapa_nome]||0)+1; });
       return `<details class="cba-dia"${i===0?' open':''}><summary><b>${nome}</b><span>${cbaN(d.enviar.length,'mensagem','mensagens')}</span>
         <em>${Object.entries(por).map(([n,q])=>`${ifH(n)} ${q}`).join(' · ')}${d.passam_do_limite?` · ${d.passam_do_limite} ficam para o dia seguinte (limite do dia)`:''}</em></summary>
-        <div class="cba-linhas">${d.enviar.map(x=>`<details class="cba-linha"><summary><b>${ifH(x.nome)}</b><span class="cba-et ${x.dias>0?'dep':x.dias===0?'dia':'ant'}">${ifH(x.etapa_nome)}</span><span>vence${x.dias>0?'u':''} ${cbaDia(x.vencimento)}</span><span class="cba-v">${brlTxt(x.valor)}</span></summary><p>${ifH(x.texto).replace(/\n/g,'<br>')}</p></details>`).join('')}</div></details>`; }).join('')}</div>
+        <div class="cba-linhas">${d.enviar.map(x=>`<details class="cba-linha"><summary><b>${cbiPonto(x.faixa)}${ifH(x.nome)}</b><span class="cba-et ${x.dias>0?'dep':x.dias===0?'dia':'ant'}">${ifH(x.etapa_nome)}</span><span>vence${x.dias>0?'u':''} ${cbaDia(x.vencimento)}</span><span class="cba-v">${brlTxt(x.valor)}</span></summary><p>${ifH(x.texto).replace(/\n/g,'<br>')}<br><button type="button" class="cba-link" style="margin:5px 0 0" onclick="cbiAbrir(${ifArg(x.cliente)})">ver o cliente</button></p></details>`).join('')}</div></details>`; }).join('')}</div>
     ${cbaForaHtml(ver)}`;
 }
 function cbaForaHtml(e){
@@ -31806,34 +31935,264 @@ const CBA_CONFIRMA={
   auto_faturamento:[n=>`Ligar o envio automático antes de vencer e no dia?\n\nNos próximos 7 dias sairiam ${n} mensagens.`,()=>'Desligar os lembretes?\n\nOs clientes deixam de receber o aviso antes de vencer e no dia do vencimento.'],
   lembrete_todos:[n=>`Mandar o lembrete antes de vencer também para quem costuma atrasar?\n\nNos próximos 7 dias seriam mais ${n} mensagens.`,()=>'Deixar de lembrar quem costuma atrasar?\n\nEsses clientes voltam a receber só no dia do vencimento.'],
   auto_recuperacao:[n=>`Ligar a cobrança automática depois do vencimento?\n\nNos próximos 7 dias sairiam ${n} mensagens. Veja a lista em "Com tudo ligado" antes de confirmar.`,()=>'Desligar a cobrança automática depois do vencimento?'],
+  modo_score:[n=>`Ligar um jeito para cada score?\n\nQuem tem score baixo passa a receber mais avisos, com os textos do grupo dele. Nos próximos 7 dias sairiam ${n} mensagens (como está hoje, ${cbaLista(COB_state.ensaio).length}).${cobSemTexto()}`,()=>'Voltar à régua única?\n\nTodos os clientes voltam a receber os mesmos avisos.'],
   pausar_tudo:[()=>'Pausar toda a cobrança?\n\nNenhuma mensagem sai até você voltar.',()=>'Voltar a enviar?'],
 };
+// quantos avisos dos quatro grupos ainda não têm texto próprio em uso
+function cobSemTexto(){
+  const M=COB_state.modos; if(!M) return '';
+  const n=M.modos.reduce((s,m)=>s+m.passos.filter(p=>!M.textos.some(t=>t.status==='aprovado'&&t.faixa===m.faixa&&t.dias===p.dias&&t.situacao==='normal')).length,0);
+  return n?`\n\nAtenção: ${n===1?'1 aviso ainda não tem texto aprovado. Nele vai':`${n} avisos ainda não têm texto aprovado. Neles vai`} o texto da régua única.`:'';
+}
 async function cobLigar(chave){
   if(soVerBarra('cobranca')) return;
   if(window._usuario?.perfil!=='admin'){ showToast('Só administradores ligam ou desligam o envio automático.',true); return; }
   const cfg=COB_cfg(), liga=!cfg[chave], ja=new Set(cbaLista(COB_state.ensaio).map(cbaChave));
-  const mais=cbaLista(COB_state.ensaioTudo).filter(x=>chave==='auto_recuperacao'?x.trilha==='recuperacao':chave==='lembrete_todos'?x.dias<0&&!ja.has(cbaChave(x)):x.trilha!=='recuperacao').length;
+  const mais=chave==='modo_score'?cbaLista(COB_state.ensaioModo).length:cbaLista(COB_state.ensaioTudo).filter(x=>chave==='auto_recuperacao'?x.trilha==='recuperacao':chave==='lembrete_todos'?x.dias<0&&!ja.has(cbaChave(x)):x.trilha!=='recuperacao').length;
   if(!confirm(CBA_CONFIRMA[chave][liga?0:1](mais))) return;
-  const patch={[chave]:liga};
+  const patch={[chave]:liga}; COB_state.verTudo=COB_state.verModo=false;
   // todos no mesmo prazo: a folga para quem paga sempre com atraso empurraria o aviso para depois do bloqueio
   if(chave==='auto_recuperacao'&&liga) Object.assign(patch,{recuperacao_desde:document.getElementById('cba-desde')?.value||hoje(),ajustar_por_habito:false});
-  try{ await cobSalvarConfig(patch); COB_state.ensaio=COB_state.ensaioTudo=null; showToast(liga?'Ligado.':'Desligado.'); }
+  try{ await cobSalvarConfig(patch); cobZerar(); showToast(liga?'Ligado.':'Desligado.'); }
   catch(e){ showToast('Não consegui salvar: '+e.message,true); }
   cobRenderTudo();
 }
 async function cobMudarInicio(v){
   if(!/^\d{4}-\d{2}-\d{2}$/.test(v)) return;
-  try{ await cobSalvarConfig({recuperacao_desde:v}); COB_state.ensaio=COB_state.ensaioTudo=null; showToast('Início salvo.'); }
+  try{ await cobSalvarConfig({recuperacao_desde:v}); cobZerar(); showToast('Início salvo.'); }
   catch(e){ showToast('Não consegui salvar: '+e.message,true); }
   cobRenderTudo();
 }
 
+/* ── COBRANÇA INTELIGENTE ──────────────────────────────────────────────────
+   O score, a chance de atrasar e o modo de cada cliente vêm do servidor
+   (api/_score.js e api/_cobranca.js), refeitos todo dia: o que a tela mostra é o
+   que o envio automático usa. O score é o mesmo da Inteligência Financeira. */
+const CBI_COR={0:'#868E96',1:'#2F9E44',2:'#3B82F6',3:'#F08C00',4:'#E03131'};
+const CBI_NOME={0:'Sem aviso automático',1:'Paga em dia',2:'Às vezes esquece',3:'Costuma atrasar',4:'Risco alto'};
+const CBI_FAIXA={1:'score de 85 a 100',2:'score de 70 a 84',3:'score de 50 a 69',4:'score abaixo de 50'};
+const cbiChip=(f,min)=>`<span class="cbi-chip${min?' min':''}" style="--mc:${CBI_COR[f]}"><i class="cbi-p"></i>${CBI_NOME[f]}</span>`;
+const cbiPonto=f=>f?`<i class="cbi-p" style="--mc:${CBI_COR[f]}" role="img" aria-label="${CBI_NOME[f]}" title="${CBI_NOME[f]}"></i>`:'';
+const cbiRotulo=d=>d===0?'No dia':`${Math.abs(d)} dia${Math.abs(d)===1?'':'s'} ${d<0?'antes':'depois'}`;
+const cbiPct=v=>v==null?'—':v+'%';
+const cbiAdm=()=>window._usuario?.perfil==='admin'&&podeEditarTela('cobranca');
+const cbiCli=()=>COB_state.cli=COB_state.cli||{busca:'',modo:'',ver:'',ordem:'chance',ate:60};
+async function cbiCarregar(){
+  if(COB_state.intel) return COB_state.intel;
+  const r=await ifCobAPI('cobranca.clientes');
+  r.trato=new Map((r.tratos||[]).map(t=>[String(t.cliente_ixc_id),t]));
+  r.por=new Map((r.clientes||[]).map(c=>[String(c.ixc_id),c])); COB_state.tratos=r.trato;
+  return COB_state.intel=r;
+}
+const cbiTrato=id=>COB_state.intel?.trato.get(String(id))||{};
+const cbiModo=c=>cbiTrato(c.ixc_id).modo??c.faixa;
+const cbiCombinou=id=>{ const d=String(cbiTrato(id).combinado_ate||'').slice(0,10); return d&&d>=hoje()?d:null; };
+const cbiCostuma=c=>!c.n_pagas?'cliente novo':c.freq_atraso<.1?'em dia':`uns ${c.atraso_tipico} dia${c.atraso_tipico===1?'':'s'} depois`;
+// lê do servidor com o "buscando…" na tela; não desenha se a pessoa já trocou de aba
+async function cbiEsperar(aba, frase, ler, desenhar){
+  const el=cobCorpo(); el.innerHTML=`<div class="cba-lendo"><i></i>${frase}</div>`;
+  try{ await ler(); }
+  catch(e){ if(COB_state.tab===aba) el.innerHTML=`<div class="ms-erro">Não consegui ler: ${ifH(e.message)} <button class="btn" onclick="cobTab('${aba}')">Tentar de novo</button></div>`; return; }
+  if(COB_state.tab===aba&&document.body.contains(el)) desenhar();
+}
+
+/* ---- aba Clientes: score, previsão e a lista ---- */
+const CBI_VER={'':'Todos os clientes',preve:'Devem atrasar nos próximos 15 dias',piora:'Pioraram nos últimos meses',vencido:'Com fatura vencida',bloqueado:'Bloqueados',combinado:'Combinaram pagar',sem:'Sem aviso automático'};
+const cbiPassa={piora:c=>c.tendencia==='piora',vencido:c=>c.vencido>0,bloqueado:c=>c.grupo==='bloqueado',combinado:c=>!!cbiCombinou(c.ixc_id),sem:c=>cbiModo(c)===0,preve:c=>c.chance_3>=50&&cbiVence().has(String(c.ixc_id))};
+// cliente → quanto vence nos próximos 15 dias
+function cbiVence(){
+  if(COB_state.vence?.de===IF_state.faturas) return COB_state.vence.por;
+  const hj=hoje(), fim=isoLocal(new Date(Date.now()+15*864e5)), por=new Map();
+  (IF_state.faturas||[]).forEach(f=>{ if(f.tipo==='aberta'&&f.venc>=hj&&f.venc<=fim) por.set(String(f.idCliente),(por.get(String(f.idCliente))||[]).concat(f)); });
+  COB_state.vence={de:IF_state.faturas,por}; return por;
+}
+// o que vence × a chance que o score do cliente dá de passar de 3 e de 15 dias
+function cbiPrevisao(){
+  const dias=new Map(), r={total:0,r3:0,r15:0,n:0,n3:0,quem:[]};
+  cbiVence().forEach((fs,id)=>{
+    const c=COB_state.intel.por.get(id); if(!c) return;
+    const p3=(c.chance_3||0)/100, p15=(c.chance_15||0)/100; let v=0;
+    fs.forEach(f=>{ const d=dias.get(f.venc)||{venc:f.venc,t:0,r:0,n:0}; d.t+=f.valor; d.r+=f.valor*p3; d.n++; dias.set(f.venc,d); v+=f.valor; r.n++; r.n3+=p3; });
+    r.total+=v; r.r3+=v*p3; r.r15+=v*p15; r.quem.push({c,v});
+  });
+  r.quem.sort((a,b)=>b.c.chance_15-a.c.chance_15||b.v-a.v);
+  return {...r,dias:[...dias.values()].sort((a,b)=>a.venc<b.venc?-1:1)};
+}
+function cbiRenderClientes(){
+  if(!COB_state.intel) return cbiEsperar('clientes','Buscando o score de cada cliente…',cbiCarregar,cbiRenderClientes);
+  const I=COB_state.intel, L=I.clientes||[], F=I.previsao?.faixas||[], v=cbiCli();
+  if(!L.length){ cobCorpo().innerHTML='<div class="cbi-cx"><h4>O score ainda não foi calculado</h4><p class="d" style="margin:0">Ele é feito uma vez por dia, de manhã. Volte mais tarde.</p></div>'; return; }
+  const cartao=f=>{ const n=L.filter(c=>cbiModo(c)===f).length, p=F.find(x=>x.faixa===f)||{}, on=v.modo===f;
+    return `<button type="button" class="cbi-modo${on?' on':''}" style="--mc:${CBI_COR[f]}" aria-pressed="${on}" onclick="cbiFiltro('modo',${on?"''":f})">
+      <span class="t"><i class="cbi-p"></i>${CBI_NOME[f]}</span><span class="n"><b>${n}</b><span>cliente${n===1?'':'s'}</span></span>
+      <span class="cbi-barra"><i style="width:${Math.round(n/L.length*100)}%"></i></span>
+      <span class="s">${CBI_FAIXA[f]}${p.d3!=null?`<br><b>${p.d3}%</b> das faturas passam de 3 dias de atraso`:''}</span></button>`; };
+  const P=cbiPrevisao(), max=Math.max(1,...P.dias.map(d=>d.t)), risco=P.quem.filter(x=>x.c.chance_3>=50), pior=L.filter(cbiPassa.piora).length;
+  cobCorpo().innerHTML=`
+    <div class="cbi-modos">${[1,2,3,4].map(cartao).join('')}</div>
+    <div class="cbi-duas">
+      <section class="cbi-cx"><h4>Previsão dos próximos 15 dias</h4>
+        ${P.n?`<p class="d">Vencem <b class="cbi-num">${brlTxt(P.total)}</b> em ${cbaN(P.n,'fatura','faturas')}. Pelo score, <b class="cbi-num">${brlTxt(P.r3)}</b> devem passar de 3 dias de atraso e <b class="cbi-num">${brlTxt(P.r15)}</b> de 15 dias.</p>
+        <div class="cbi-vencs">${P.dias.map(d=>`<div class="cbi-venc" title="Vence ${cbaDia(d.venc)}: ${brlTxt(d.t)} em ${cbaN(d.n,'fatura','faturas')}. Deve atrasar: ${brlTxt(d.r)}"><span class="cbi-num">${cbaDia(d.venc)}</span><span class="t"><span class="b" style="width:${Math.max(4,Math.round(d.t/max*100))}%"><i style="width:${Math.round(d.r/d.t*100)}%"></i></span></span><span class="cbi-num">${brlTxt(d.r)}</span></div>`).join('')}</div>
+        <div class="cbi-leg"><span><i class="ok"></i>deve pagar em dia</span><span><i class="at"></i>deve atrasar (valor ao lado)</span></div>`
+        :'<p class="d">Nenhuma fatura vence nos próximos 15 dias.</p>'}
+      </section>
+      <section class="cbi-cx"><h4>Quem pode ficar inadimplente</h4>
+        ${risco.length?`<p class="d">Têm fatura vencendo nestes 15 dias e a maior chance de passar de 15 dias sem pagar.</p>
+        <div class="cbi-quem">${risco.slice(0,6).map(({c,v})=>`<button type="button" class="cbi-q" onclick="cbiAbrir(${ifArg(c.ixc_id)})">${cbiPonto(cbiModo(c)||c.faixa)}<span><b>${ifH(c.nome)}</b><small>${brlTxt(v)} · costuma pagar ${cbiCostuma(c)}</small></span><span class="cbi-pc"><b>${cbiPct(c.chance_15)}</b> de chance</span></button>`).join('')}</div>
+        ${risco.length>6?`<button type="button" class="cba-link" style="margin:9px 0 0" onclick="cbiFiltro('ver','preve')">ver os ${risco.length} que devem atrasar</button>`:''}`:'<p class="d">Ninguém com fatura vencendo nestes dias tem chance alta de atrasar.</p>'}
+        ${pior?`<p class="d" style="margin:11px 0 0;padding-top:11px;border-top:1px solid var(--border)"><b class="cbi-num">${pior}</b> ${pior===1?'cliente pagava melhor e piorou':'clientes pagavam melhor e pioraram'} nos últimos meses. <button type="button" class="cba-link" style="margin:0" onclick="cbiFiltro('ver','piora')">ver quem</button></p>`:''}
+      </section>
+    </div>
+    <div class="cbi-filtros"><input type="search" placeholder="Buscar cliente" aria-label="Buscar cliente" value="${ifH(v.busca)}" oninput="cbiCli().busca=this.value;cbiCli().ate=60;cbiListar()">
+      <select aria-label="Quais clientes mostrar" onchange="cbiFiltro('ver',this.value)">${Object.entries(CBI_VER).map(([k,t])=>`<option value="${k}" ${v.ver===k?'selected':''}>${t}</option>`).join('')}</select>
+      <select aria-label="Ordem da lista" onchange="cbiFiltro('ordem',this.value)">${[['chance','Maior chance de atrasar'],['vencido','Maior valor vencido'],['melhor','Melhores pagadores'],['nome','Nome']].map(([k,t])=>`<option value="${k}" ${v.ordem===k?'selected':''}>${t}</option>`).join('')}</select></div>
+    <div id="cbi-lista"></div>
+    <div class="cbi-aviso">Score e chance são refeitos todo dia${I.previsao_em?` (último: ${new Date(I.previsao_em).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})})`:''}${I.previsao?.faturas?`. A chance foi conferida com ${I.previsao.faturas.toLocaleString('pt-BR')} faturas dos últimos 12 meses`:''}.</div>`;
+  cbiListar();
+}
+function cbiFiltro(k,val){
+  const v=cbiCli(); v[k]=val; v.ate=60; if(COB_state.tab!=='clientes') return cobTab('clientes');
+  cbiRenderClientes(); if(k==='ver'||k==='modo') document.querySelector('.cbi-filtros')?.scrollIntoView({block:'nearest'});
+}
+function cbiListar(){
+  const v=cbiCli(), el=document.getElementById('cbi-lista'); if(!el) return;
+  const sem=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(), b=sem(v.busca).trim();
+  const l=(COB_state.intel.clientes||[]).filter(c=>(!v.modo||cbiModo(c)===v.modo)&&(!v.ver||cbiPassa[v.ver](c))&&(!b||sem(c.nome).includes(b)))
+    .sort({chance:(a,c)=>c.chance_3-a.chance_3||a.score-c.score,vencido:(a,c)=>c.vencido-a.vencido||a.score-c.score,melhor:(a,c)=>c.score-a.score,nome:(a,c)=>String(a.nome).localeCompare(String(c.nome),'pt-BR')}[v.ordem]);
+  const filtro=v.modo||v.ver||b;
+  el.innerHTML=`<div class="cbi-lista"><div class="cbi-cab"><span>${cbaN(l.length,'cliente','clientes')}${filtro?` <button type="button" class="cba-link" onclick="COB_state.cli=null;cbiRenderClientes()">limpar filtros</button>`:''}</span><span>Score</span><span>Modo</span><span>Passa de 3 dias</span><span>Costuma pagar</span><span class="cbi-dir">Mensalidade</span></div>
+    ${l.slice(0,v.ate).map(c=>{ const pf=IF_state.porId?.[c.ixc_id], cb=cbiCombinou(c.ixc_id);
+      return `<button type="button" class="cbi-lin" onclick="cbiAbrir(${ifArg(c.ixc_id)})"><span class="q"><b>${ifH(c.nome)}</b><small>${cb?`combinou pagar até ${cbaDia(cb)}`:ifH([c.grupo==='bloqueado'?'bloqueado':'',c.vencido>0?`${brlTxt(c.vencido)} vencidos`:'',pf?.bairro&&pf.bairro!=='—'?pf.bairro:''].filter(Boolean).join(' · ')||'nada vencido')}</small></span>
+        <span class="cbi-sc" style="--mc:${CBI_COR[c.faixa]}"><b>${c.score}</b><span class="cbi-barra"><i style="width:${c.score}%"></i></span></span>
+        <span>${cbiChip(cbiModo(c),1)}</span><span class="cbi-num" data-r="passa de 3 dias">${cbiPct(c.chance_3)}</span><span data-r="costuma pagar">${cbiCostuma(c)}</span><span class="cbi-num cbi-dir">${brlTxt(c.valor_medio)}</span></button>`; }).join('')||'<div class="cbi-aviso">Nenhum cliente com esse filtro.</div>'}
+    ${l.length>v.ate?`<div class="cbi-aviso"><button type="button" class="btn" onclick="cbiCli().ate+=120;cbiListar()">Mostrar mais ${Math.min(120,l.length-v.ate)}</button></div>`:''}</div>`;
+}
+
+/* ---- a ficha do cliente na cobrança ---- */
+async function cbiAbrir(id){
+  id=String(id); const de=document.activeElement;
+  try{ await cbiCarregar(); }catch(e){ showToast('Não consegui abrir: '+e.message,true); return; }
+  const c=COB_state.intel.por.get(id); if(!c){ if(IF_state.porId?.[id]) ifAbrirPerfil(id); else showToast('Este cliente ainda não tem score.',true); return; }
+  const t=cbiTrato(id), m=cbiModo(c), pode=podeEditarTela('cobranca'), log=ifCobLog().filter(x=>String(x.ixcId)===id).slice(0,5);
+  document.getElementById('cbi-jan')?.remove();
+  document.body.insertAdjacentHTML('beforeend',`<div class="modal-overlay" id="cbi-jan" role="dialog" aria-modal="true" aria-labelledby="cbi-jan-t" style="display:flex;z-index:2900" onclick="if(event.target===this)cbiFechar()">
+    <div class="modal cbi-jan"><div class="modal-header"><div class="modal-title" id="cbi-jan-t">${ifH(c.nome)}</div><button type="button" class="modal-close" aria-label="Fechar" onclick="cbiFechar()">✕</button></div>
+    <div class="modal-body">
+      <div class="topo"><div class="cbi-rosca" style="--mc:${CBI_COR[c.faixa]};--v:${c.score}" role="img" aria-label="Score ${c.score} de 100"><b>${c.score}</b></div>
+        <div>${cbiChip(m)}${t.modo!=null&&t.modo!==c.faixa?' <span class="cbi-st">escolhido pela equipe</span>':''}
+          <p>${c.chance_3==null?'':`De cada 100 faturas de clientes com este score, <b>${c.chance_3}</b> passam de 3 dias de atraso e <b>${c.chance_15}</b> passam de 15. `}${c.n_pagas?`Este cliente costuma pagar <b>${cbiCostuma(c)}</b>.`:'Cliente novo, ainda sem pagamentos para analisar.'}</p></div></div>
+      <ul class="cbi-fatos" aria-label="Por que este score">${(c.fatores||[]).map(([d,x])=>`<li><b>${d>0?'+':''}${d}</b><span>${ifH(x)}</span></li>`).join('')||'<li><b>✓</b><span>Nenhum ponto perdido: histórico sem atraso.</span></li>'}</ul>
+      <div class="cba-tit"><h3>Como cobrar este cliente</h3></div>
+      <div class="cbi-campos">
+        <label>Modo de cobrança<select id="cbi-modo" ${pode?'':'disabled'}><option value="">Pelo score (${CBI_NOME[c.faixa]})</option>${[1,2,3,4].map(f=>`<option value="${f}" ${t.modo===f?'selected':''}>Sempre "${CBI_NOME[f]}"</option>`).join('')}<option value="0" ${t.modo===0?'selected':''}>Sem aviso automático</option></select></label>
+        <label>Combinou pagar até<input type="date" id="cbi-ate" min="${hoje()}" value="${ifH(cbiCombinou(id)||'')}" ${pode?'':'disabled'}></label>
+        <label class="t2">Anotação da equipe (o cliente não vê)<input type="text" id="cbi-obs" maxlength="300" value="${ifH(t.obs||'')}" ${pode?'':'disabled'}></label></div>
+      <p class="cbi-aviso" style="padding:8px 0 0">Até a data combinada, nenhuma cobrança automática sai para ele.</p>
+      ${pode?`<button type="button" class="btn if-btn-primario" style="margin-top:10px" onclick="cbiSalvarCliente(${ifArg(id)},this)">Salvar</button>`:''}
+      <div class="cba-tit"><h3>Próximos avisos <small>em 7 dias, se não pagar até lá</small></h3></div>
+      <div id="cbi-prox"><div class="cba-lendo" style="padding:14px"><i></i>Vendo…</div></div>
+      ${log.length?`<div class="cba-tit"><h3>Últimas mensagens</h3></div>${log.map(x=>`<div class="cbi-venc" style="grid-template-columns:104px minmax(0,1fr) auto"><span class="cbi-num">${new Date(x.quando).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</span><span>${ifH(x.etapaNome||x.etapaId)}</span><span>${x.canal==='automatico'?'automática':ifH(x.canal||'')}</span></div>`).join('')}`:''}
+      ${IF_state.porId?.[id]?`<button type="button" class="btn" style="margin-top:16px" onclick="ifAbrirPerfil(${ifArg(id)})">Ver análise completa</button>`:''}
+    </div></div></div>`);
+  document.addEventListener('keydown',cbiEsc); const jan=document.getElementById('cbi-jan'); jan._de=de; jan.querySelector('.modal-close').focus();
+  try{ if(!COB_state.ensaio) await cobCarregarEnsaio(); }catch(e){ const p=jan.querySelector('#cbi-prox'); if(p) p.innerHTML=`<p class="cbi-aviso" style="padding:0">Não consegui ver: ${ifH(e.message)}</p>`; return; }
+  if(!COB_state.ensaio) return;
+  const prox=COB_state.ensaio.dias.flatMap(d=>d.enviar.filter(x=>String(x.cliente)===id).map(x=>({...x,dia:d.dia}))), fora=(COB_state.ensaio.segurar||[]).find(x=>String(x.cliente)===id), p=jan.querySelector('#cbi-prox');
+  if(p) p.innerHTML=prox.length?`<div class="cba-dias">${prox.map(x=>`<details class="cba-dia"><summary><b>${cbaDia(x.dia)}</b><span>${ifH(x.etapa_nome)}</span><em>${brlTxt(x.valor)}, vence${x.dias>0?'u':''} ${cbaDia(x.vencimento)}</em></summary><p>${ifH(x.texto).replace(/\n/g,'<br>')}</p></details>`).join('')}</div>`
+    :`<p class="cbi-aviso" style="padding:0">Nenhum${t.modo===0?': os avisos automáticos estão desligados para ele':cbiCombinou(id)?`: combinou pagar até ${cbaDia(cbiCombinou(id))}`:fora?': '+ifH(fora.motivo_texto.replace(/^./,x=>x.toLowerCase())):' nos próximos 7 dias'}.</p>`;
+}
+function cbiEsc(e){ if(e.key==='Escape'&&!document.getElementById('if-modal-perfil')) cbiFechar(); }
+function cbiFechar(){ const j=document.getElementById('cbi-jan'), de=j?._de; j?.remove(); document.removeEventListener('keydown',cbiEsc); if(de&&document.body.contains(de)) de.focus({preventScroll:true}); }
+async function cbiSalvarCliente(id,btn){
+  if(soVerBarra('cobranca')) return;
+  const g=x=>document.getElementById(x).value; btn.disabled=true;
+  try{
+    await ifCobAPI('cobranca.cliente.salvar',{cliente_ixc_id:id,modo:g('cbi-modo'),combinado_ate:g('cbi-ate'),obs:g('cbi-obs')});
+    cobZerar(); COB_state.intel=null; await cbiCarregar(); cbiFechar(); showToast('Salvo.');
+    if(COB_state.tab==='clientes') cbiRenderClientes(); else if(COB_state.tab==='auto') cobRenderAuto();
+  }catch(e){ btn.disabled=false; showToast('Não consegui salvar: '+e.message,true); }
+}
+
+/* ---- aba Régua: um modo para cada score ---- */
+const cbiExemplo=(t,d)=>ifH(t).replace(/\{(\w+)\}/g,(_,k)=>`<u>${({primeiro_nome:'Maria',nome:'Maria Souza',valor:'R$ 89,90',vencimento:'05/01/2027',dias:String(Math.abs(d)),atraso:`${Math.abs(d)} dia${Math.abs(d)===1?'':'s'}`,contrato:'nº 100'})[k]||'{'+k+'}'}</u>`);
+async function cbiLerModos(){ COB_state.modos=await ifCobAPI('cobranca.modos'); COB_state.modoEdit=null; }
+function cbiEmEdicao(){
+  const f=COB_state.modoSel=COB_state.modoSel||4;
+  if(COB_state.modoEdit?.faixa!==f){ const m=COB_state.modos.modos.find(x=>x.faixa===f); COB_state.modoEdit={faixa:f,passos:m.passos.map(p=>({...p})),intervalo:m.intervalo_dias,max:m.max_mes,mudou:false}; }
+  return COB_state.modoEdit;
+}
+const cbiReguaTopo=v=>`<div class="cba-tit" style="margin-top:0"><h3>${v==='score'?'Um jeito para cada score':'Régua única e ajustes gerais'}</h3><div class="cba-seg" role="group" aria-label="Qual régua mostrar"><button type="button" class="${v==='score'?'on':''}" onclick="cbiVerRegua('score')">Por score</button><button type="button" class="${v==='unica'?'on':''}" onclick="cbiVerRegua('unica')">Régua única e ajustes</button></div></div>`;
+function cbiVerRegua(v){ COB_state.reguaVer=v; COB_state.tab==='regua'?cobRenderRegua():cobTab('regua'); }
+function cbiRenderModos(){
+  if(!COB_state.modos) return cbiEsperar('regua','Buscando os modos e os textos…',cbiLerModos,cbiRenderModos);
+  const M=COB_state.modos, ed=cbiEmEdicao(), f=ed.faixa, adm=cbiAdm(), cfg=COB_cfg(), sit=COB_state.modoSit||'normal', sel=COB_state.passoSel;
+  const nTx=(x,s)=>M.textos.filter(t=>t.faixa===x&&t.status===s).length;
+  const cartao=x=>{ const m=M.modos.find(y=>y.faixa===x), p=(M.previsao?.faixas||[]).find(y=>y.faixa===x)||{}, on=x===f, ras=nTx(x,'rascunho'), uso=nTx(x,'aprovado');
+    return `<button type="button" class="cbi-modo${on?' on':''}" style="--mc:${CBI_COR[x]}" aria-pressed="${on}" onclick="cbiEscolher(${x})"><span class="t"><i class="cbi-p"></i>${CBI_NOME[x]}</span>
+      <span class="n"><b>${m.passos.length}</b><span>avisos por fatura</span></span><span class="s">${CBI_FAIXA[x]}${p.d3!=null?`<br><b>${p.d3}%</b> passam de 3 dias de atraso`:''}<br>${ras?`<b>${ras} ${ras===1?'texto novo':'textos novos'}</b> para aprovar`:`${cbaN(uso,'texto','textos')} em uso`}</span></button>`; };
+  const passos=[...ed.passos].sort((a,b)=>a.dias-b.dias), p=passos.find(x=>x.dias===sel), daSit=passos.filter(x=>sit==='normal'||x.dias>0), rasc=M.textos.filter(t=>t.faixa===f&&t.status==='rascunho');
+  cobCorpo().innerHTML=`${cbiReguaTopo('score')}
+    <div class="cba-regras" style="margin:0 0 14px">${cfg.modo_score?'<b>Ligado.</b> Cada cliente recebe os avisos do modo dele: quanto menor o score, mais avisos.':'<b>Desligado.</b> Hoje todos recebem a régua única. Ligado, cada cliente recebe os avisos do modo dele: quanto menor o score, mais avisos.'} <button type="button" class="cba-link" onclick="cobTab('auto')">${cfg.modo_score?'desligar':'ligar'} em Automático</button></div>
+    <div class="cbi-modos">${[1,2,3,4].map(cartao).join('')}</div>
+    <section class="cbi-cx" style="margin-top:14px"><h4>Quando avisar quem ${({1:'paga em dia',2:'às vezes esquece',3:'costuma atrasar',4:'tem risco alto'})[f]}</h4>
+      <p class="d">${ifH(M.modos.find(y=>y.faixa===f).tom||'')}${adm?' Clique em um dia para mudar.':''}</p>
+      <div class="cbi-linha">${passos.map(x=>`<button type="button" class="cbi-dia ${x.dias<0?'antes':x.dias===0?'hoje':'depois'}${x.dias===sel?' on':''}" ${adm?`aria-pressed="${x.dias===sel}" onclick="COB_state.passoSel=${x.dias===sel?'null':x.dias};cbiRenderModos()"`:'disabled'}><b>${cbiRotulo(x.dias)}</b><small>${x.boleto?'boleto e Pix':x.pix?'só Pix':'só texto'}</small></button>`).join('')}</div>
+      ${adm?`${p?`<div class="cbi-aj sel"><b>${cbiRotulo(p.dias)}:</b><label class="cob-check" style="margin:0"><input type="checkbox" ${p.boleto?'checked':''} onchange="cbiMudarPasso(${p.dias},'boleto',this.checked)"> boleto em PDF</label><label class="cob-check" style="margin:0"><input type="checkbox" ${p.pix?'checked':''} onchange="cbiMudarPasso(${p.dias},'pix',this.checked)"> Pix</label><button type="button" class="btn" onclick="cbiTirarPasso(${p.dias})">Tirar este aviso</button></div>`:''}
+      <div class="cbi-aj"><label>Novo aviso <input type="number" id="cbi-novo" min="-15" max="90" aria-describedby="cbi-novo-d"> dias</label><button type="button" class="btn" onclick="cbiPorPasso()">Incluir</button><span id="cbi-novo-d">use menos para antes de vencer: -2 é 2 dias antes</span></div>
+      <div class="cbi-aj"><label>Entre uma mensagem e outra, pelo menos <input type="number" min="1" max="15" value="${ed.intervalo}" onchange="cbiAjuste('intervalo',this.value)"> dia${ed.intervalo===1?'':'s'}</label><label>No máximo <input type="number" min="1" max="20" value="${ed.max}" onchange="cbiAjuste('max',this.value)"> mensagens em 30 dias</label>
+        ${ed.mudou?'<button type="button" class="btn if-btn-primario" onclick="cbiSalvarModo(this)">Salvar mudanças</button><button type="button" class="btn" onclick="COB_state.modoEdit=null;cbiRenderModos()">Desfazer</button>':''}</div>`
+      :`<div class="cbi-aj"><span>Pelo menos <b>${ed.intervalo}</b> dia${ed.intervalo===1?'':'s'} entre mensagens, no máximo <b>${ed.max}</b> em 30 dias.</span></div>`}
+    </section>
+    <section class="cbi-cx" style="margin-top:14px"><div class="cba-tit" style="margin:0 0 4px"><h3>Textos</h3><div class="cba-seg" role="group" aria-label="Situação do cliente"><button type="button" class="${sit==='normal'?'on':''}" onclick="cbiSituacao('normal')">Internet funcionando</button><button type="button" class="${sit==='bloqueado'?'on':''}" onclick="cbiSituacao('bloqueado')">Já bloqueado</button></div></div>
+      ${adm?`<div class="cbi-aj" style="margin:6px 0 8px"><button type="button" class="btn if-btn-primario" id="cbi-ia" onclick="cbiCriarTextos()">✨ Criar textos com a IA</button>${rasc.length?`<button type="button" class="btn" onclick="cbiAprovarTodos()">Aprovar ${rasc.length===1?'o texto novo':`os ${rasc.length} novos`}</button>`:''}<label>A internet é bloqueada com <input type="number" min="1" max="60" value="${cfg.bloqueia_em||''}" placeholder="?" onchange="cbiBloqueiaEm(this.value)"> dias de atraso</label></div>`:''}
+      ${daSit.map(x=>{ const l=M.textos.filter(t=>t.faixa===f&&t.dias===x.dias&&t.situacao===sit).sort((a,b)=>(a.status==='aprovado'?0:1)-(b.status==='aprovado'?0:1)||a.id-b.id), usa=l.some(t=>t.status==='aprovado');
+        return `<div class="cbi-tx"><header>${cbiRotulo(x.dias)} ${usa?'':`<small>${sit==='normal'?'sem texto em uso: vai o da régua única':'sem texto em uso: vai o de quem está funcionando, se ele não falar em bloqueio'}</small>`}${adm?`<button type="button" class="cba-link" style="margin-left:auto" onclick="cbiEditar(null,${x.dias})">escrever um</button>`:''}</header>
+          ${l.map(t=>cbiBalao(t,adm)).join('')}${COB_state.txEdit&&COB_state.txEdit.id==null&&COB_state.txEdit.dias===x.dias?cbiCaixa({texto:''}):''}</div>`; }).join('')}
+    </section>`;
+}
+const cbiBalao=(t,adm)=>COB_state.txEdit?.id===t.id?cbiCaixa(t):`<div class="cbi-bal${t.status==='rascunho'?' ras':''}"><div>${cbiExemplo(t.texto,t.dias)}</div><div class="ac"><span class="cbi-st${t.status==='aprovado'?' ok':''}">${t.status==='aprovado'?'em uso':t.origem==='ia'?'novo, da IA':'novo'}</span>${adm?`${t.status==='rascunho'?`<button type="button" class="btn if-btn-primario" onclick="cbiDecidir([${t.id}],'aprovado')">Aprovar</button>`:''}<button type="button" class="btn" onclick="cbiEditar(${t.id},${t.dias})">Mudar</button><button type="button" class="btn" onclick="cbiDecidir([${t.id}],'recusado')">${t.status==='aprovado'?'Tirar':'Recusar'}</button>`:''}</div></div>`;
+const cbiCaixa=t=>`<div class="cbi-bal"><textarea id="cbi-txt" aria-label="Texto da mensagem">${ifH(t.texto)}</textarea><div class="cp">Campos: {primeiro_nome}, {valor}, {vencimento} e {atraso}</div><div class="ac"><button type="button" class="btn if-btn-primario" onclick="cbiGuardarTexto(this)">Salvar e usar</button><button type="button" class="btn" onclick="COB_state.txEdit=null;cbiRenderModos()">Cancelar</button></div></div>`;
+function cbiSituacao(s){ COB_state.modoSit=s; COB_state.txEdit=null; cbiRenderModos(); }
+function cbiEscolher(f){ if(COB_state.modoEdit?.mudou&&f!==COB_state.modoSel&&!confirm('Sair sem salvar as mudanças deste modo?')) return; COB_state.modoSel=f; COB_state.modoEdit=COB_state.passoSel=COB_state.txEdit=null; cbiRenderModos(); }
+function cbiMudarPasso(d,k,v){ const e=cbiEmEdicao(); e.passos.find(x=>x.dias===d)[k]=v; e.mudou=true; cbiRenderModos(); }
+function cbiTirarPasso(d){ const e=cbiEmEdicao(); if(e.passos.length<2){ showToast('Deixe pelo menos um aviso.',true); return; } e.passos=e.passos.filter(x=>x.dias!==d); e.mudou=true; COB_state.passoSel=null; cbiRenderModos(); }
+function cbiPorPasso(){ const e=cbiEmEdicao(), v=document.getElementById('cbi-novo').value, d=Number(v); if(v===''||!Number.isInteger(d)||d<-15||d>90){ showToast('Digite um número de -15 a 90.',true); return; } if(e.passos.some(x=>x.dias===d)){ showToast('Já existe aviso nesse dia.',true); return; } e.passos.push({dias:d,boleto:false,pix:true}); e.mudou=true; COB_state.passoSel=d; cbiRenderModos(); }
+function cbiAjuste(k,v){ const e=cbiEmEdicao(), n=Math.round(+v); if(n>=1&&n<=(k==='max'?20:15)){ e[k]=n; e.mudou=true; } cbiRenderModos(); }
+async function cbiSalvarModo(btn){
+  if(soVerBarra('cobranca')) return; const e=cbiEmEdicao(); btn.disabled=true;
+  try{ await ifCobAPI('cobranca.modo.salvar',{faixa:e.faixa,passos:e.passos,intervalo_dias:e.intervalo,max_mes:e.max}); cobZerar(); await cbiLerModos(); showToast('Modo salvo.'); cbiRenderModos(); }
+  catch(er){ btn.disabled=false; showToast('Não consegui salvar: '+er.message,true); }
+}
+async function cbiCriarTextos(){
+  if(soVerBarra('cobranca')) return; const b=document.getElementById('cbi-ia'), e=cbiEmEdicao(), f=e.faixa; if(e.mudou){ showToast('Salve as mudanças dos dias antes de criar os textos.',true); return; }
+  b.disabled=true; b.textContent='✨ Escrevendo… até 1 minuto';
+  try{ const r=await ifCobAPI('cobranca.textos.criar',{faixa:f}); await cbiLerModos(); showToast(!r.criados.length?'A IA não acertou nenhum texto agora. Tente de novo.':`${cbaN(r.criados.length,'texto novo','textos novos')} para você aprovar.${r.recusados.length?` ${r.recusados.length===1?'Faltou 1':`Faltaram ${r.recusados.length}`}: clique de novo daqui a 1 minuto para a IA completar.`:''}`,!r.criados.length); }
+  catch(er){ showToast(er.message,true); }
+  if(COB_state.tab==='regua'&&COB_state.modoSel===f&&document.getElementById('cbi-ia')) cbiRenderModos();
+}
+async function cbiDecidir(ids,status){
+  if(soVerBarra('cobranca')) return;
+  try{ await ifCobAPI('cobranca.textos.salvar',{ids,status}); const M=COB_state.modos; M.textos.forEach(t=>{ if(ids.includes(t.id)) t.status=status; }); M.textos=M.textos.filter(t=>t.status!=='recusado'); cobZerar(); showToast(status==='aprovado'?(ids.length>1?`${ids.length} textos aprovados.`:'Texto aprovado.'):'Texto tirado.'); cbiRenderModos(); }
+  catch(e){ showToast('Não consegui salvar: '+e.message,true); }
+}
+function cbiAprovarTodos(){ const f=cbiEmEdicao().faixa, ids=COB_state.modos.textos.filter(t=>t.faixa===f&&t.status==='rascunho').map(t=>t.id); if(ids.length&&confirm(`Aprovar ${ids.length===1?'o texto novo':`os ${ids.length} textos novos`} de "${CBI_NOME[f]}"?\n\nEles passam a valer para os clientes desse modo.`)) cbiDecidir(ids,'aprovado'); }
+function cbiEditar(id,dias){ COB_state.txEdit={id,dias}; cbiRenderModos(); document.getElementById('cbi-txt')?.focus(); }
+async function cbiGuardarTexto(btn){
+  if(soVerBarra('cobranca')) return; const e=COB_state.txEdit, texto=document.getElementById('cbi-txt').value.trim(); btn.disabled=true;
+  try{ await ifCobAPI('cobranca.textos.salvar',{id:e.id,faixa:cbiEmEdicao().faixa,dias:e.dias,situacao:COB_state.modoSit||'normal',texto}); COB_state.txEdit=null; cobZerar(); const ed=COB_state.modoEdit; await cbiLerModos(); if(ed?.mudou) COB_state.modoEdit=ed; showToast('Texto salvo e em uso.'); cbiRenderModos(); }
+  catch(er){ btn.disabled=false; showToast(er.message,true); }
+}
+async function cbiBloqueiaEm(v){ const n=Math.round(+v); if(v!==''&&!(n>=1&&n<=60)) return; try{ await cobSalvarConfig({bloqueia_em:v===''?null:n}); showToast('Salvo. Vale para os próximos textos da IA.'); }catch(e){ showToast('Não consegui salvar: '+e.message,true); } }
+
 /* ── ABA RÉGUA ─────────────────────────────────────────────────────────── */
-function cobRenderRegua(){
+function cobRenderRegua(){ (COB_state.reguaVer||(COB_cfg().modo_score?'score':'unica'))==='score'?cbiRenderModos():cobRenderReguaUnica(); }
+function cobRenderReguaUnica(){
   const regua = [...ifRegua()].sort((a,b)=>a.dias-b.dias);
   const cfg = COB_cfg();
   const DIAS = [['0','D'],['1','S'],['2','T'],['3','Q'],['4','Q'],['5','S'],['6','S']];
-  cobCorpo().innerHTML = `
+  cobCorpo().innerHTML = `${cbiReguaTopo('unica')}
+    ${cfg.modo_score?'<div class="cba-regras" style="margin:0 0 14px">Com um jeito para cada score ligado, os textos abaixo só saem nos avisos que ainda não têm texto próprio. Horário, feriados, valor mínimo e limite por dia valem para os dois.</div>':''}
     <div class="cob-grid2">
       <div>
         <div class="if-painel-tit">📏 Etapas da régua</div>
@@ -32040,7 +32399,7 @@ async function cobSalvarRegua(){
     if(new Set(d).size!==d.length){ showToast(`Há duas etapas no mesmo dia na trilha ${COB_TRILHAS[k].lbl}.`,true); return; }
   }
   try{
-    await ifSalvarRegua(regua); COB_state.ensaio=COB_state.ensaioTudo=null;
+    await ifSalvarRegua(regua); cobZerar();
     showToast('Régua salva!');
     cobRenderRegua();
   }catch(e){ showToast('Falha ao salvar: '+e.message,true); }
@@ -32062,7 +32421,7 @@ async function cobSalvarConfigUI(){
       neg_dias_min:+g('cf-nd').value, neg_valor_min:+g('cf-nv').value,
       neg_min_cobrancas:+g('cf-nc').value, neg_aviso_dias:+g('cf-na').value,
     });
-    COB_state.ensaio=COB_state.ensaioTudo=null;
+    cobZerar();
     showToast('Configuração salva!');
     cobRenderTudo();
   }catch(e){ showToast('Falha ao salvar: '+e.message,true); }
@@ -32131,6 +32490,7 @@ function cobBoasPraticas(){
 async function cobEnviarLote(trilha){
   if(soVerBarra('cobranca')) return;
   const cfg=COB_cfg();
+  if(cfg.modo_score){ cobZerar(); try{ await cobCarregarEnsaio(); }catch(e){ showToast('Não consegui atualizar a lista: '+e.message,true); return; } }
   // uma mensagem por contrato a cada lote, da fatura mais antiga (como no automático):
   // quem deve dois meses não recebe duas cobranças seguidas
   const doCtr=new Map(), chCtr=x=>x.pf.ixcId+'#'+(x.fat.idContrato||'');
@@ -32171,7 +32531,7 @@ async function cobEnviarLote(trilha){
         fatura_id:String(it.fat.id), etapa_id:String(it.etapa.id), etapa_nome:it.etapa.nome,
         cliente_ixc_id:String(it.pf.ixcId), cliente_nome:it.pf.nome, contrato_ixc_id:it.fat.idContrato??null,
         valor:fat?.valor??null, vencimento:fat?.venc??null, canal:'lote',
-        anexar_boleto:it.etapa.anexar_boleto===true, anexar_pix:it.etapa.anexar_pix===true});
+        anexar_boleto:it.etapa.anexar_boleto===true, anexar_pix:it.etapa.anexar_pix===true, faixa:it.faixa||null});
       if(r.duplicado) dup++; else ok++;
       ifCobLogAdd({fatId:it.fat.id,etapaId:it.etapa.id,etapaNome:it.etapa.nome,
         cliente:it.pf.nome,ixcId:String(it.pf.ixcId),contrato:it.fat.idContrato??null,canal:'lote',quando:new Date().toISOString()});
@@ -32189,7 +32549,7 @@ async function cobEnviarLote(trilha){
     if(i<lote.length-1 && !window._cobParar) await new Promise(r=>setTimeout(r,seg*1000));
   }
   if(seguidas<2) showToast(`${parar?'Interrompido':'Concluído'}: ${ok} enviada(s)${pagas?`, ${pagas} já paga(s)`:''}${err?`, ${err} falha(s)`:''}.`, err>0);
-  await ifCobCarregar(true); COB_state.ensaio=COB_state.ensaioTudo=null;
+  await ifCobCarregar(true); cobZerar();
   await cobCarregarConfig().catch(()=>{});   // número sem WhatsApp entrou na lista "não perturbe"
   cobRenderTudo();
 }
@@ -32200,6 +32560,7 @@ async function cobEnviarLote(trilha){
    foi feito, e por último onde concentrar esforço.
    ──────────────────────────────────────────────────────────────────────── */
 function cobRenderDashboard(){
+  if(COB_cfg().modo_score&&!COB_state.ensaio) return cbiEsperar('painel','Buscando a lista de hoje…',cobCarregarEnsaio,cobRenderDashboard);
   const brl=v=>'R$ '+(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const brlC=v=>v>=1000?'R$ '+(v/1000).toFixed(1).replace('.',',')+'k':brl(v);
   const hj=hoje();

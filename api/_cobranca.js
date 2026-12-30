@@ -236,7 +236,8 @@ export function escolherCobrancas({ faturas, contratos, cadastros, perfis, envio
     const cli = abertas[0].cliente, ctr = abertas[0].contrato || '';
     const p = perfis.get(cli) || null, cad = cadastros.get(cli) || {}, sit = situacaoDoCliente(ctrs.get(cli), ctr);
     const nome = (p && p.nome) || cad.nome || 'cliente', fone = cad.fone || (p && p.fone) || '', trato = (tratos && tratos.get(cli)) || {};
-    const fora = (f, etapa, dias, trilha, motivo) => segurar.push({ fatura: String(f.id), cliente: cli, contrato: ctr || null, nome, etapa: etapa ? etapa.etapa_id : null, etapa_nome: etapa ? etapa.nome : null, trilha, dias, valor: f.aberto, vencimento: f.vencimento, motivo });
+    let daVez = null;                        // o modo que vale para a fatura em análise
+    const fora = (f, etapa, dias, trilha, motivo) => segurar.push({ faixa: daVez ? daVez.faixa : null, fatura: String(f.id), cliente: cli, contrato: ctr || null, nome, etapa: etapa ? etapa.etapa_id : null, etapa_nome: etapa ? etapa.nome : null, trilha, dias, valor: f.aberto, vencimento: f.vencimento, motivo });
 
     for (const f of abertas) {
       const dias = diasEntre(f.vencimento, hoje);
@@ -247,7 +248,7 @@ export function escolherCobrancas({ faturas, contratos, cadastros, perfis, envio
       const ultima = daFatura.get(String(f.id)) || null;
       /* o modo do cliente. A fatura fica no modo em que começou: o score cai no dia
          em que ela vence sem pagar, e trocar no meio misturaria duas sequências */
-      const modo = porModo && (porModo.get(Number(trato.modo) || Number(ultima && ultima.faixa) || Number(p && p.faixa) || faixaDoScore(p && p.score)) || porModo.get(2)) || null;
+      const modo = porModo && (porModo.get(Number(trato.modo) || Number(ultima && ultima.faixa) || Number(p && p.faixa) || faixaDoScore(p && p.score)) || porModo.get(2)) || null; daVez = modo;
       const trilha = trilhaDaFatura({ dias, situacao: sit, perfil: modo ? null : p, cfg, riscoAtivo, elegivelNegativar });
 
       // a etapa que cabe hoje: a mais avançada já alcançada (sem as da frente)
