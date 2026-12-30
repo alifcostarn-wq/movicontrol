@@ -2419,6 +2419,8 @@ body.dark-mode{--meter-ok:#4ade80;--meter-ok-track:#12382a;--meter-warn:#fbbf24;
 .pill.warn{background:var(--orange-soft);color:var(--amber-txt);}
 .pill.bad{background:var(--red-soft);color:var(--red);}
 .pill.sc{background:var(--blue-soft);color:var(--blue-txt);}
+.pills.quatro{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));}
+.pills.quatro .pl,.pills.quatro .pv{overflow:hidden;text-overflow:ellipsis;padding:0 4px;}
 .pill{border-radius:14px;padding:10px 4px;}
 .igrid{display:grid;grid-template-columns:1fr 1fr;gap:7px;}
 .icell{background:var(--card-2);border:1px solid var(--line);border-radius:9px;padding:8px 10px;}
@@ -13226,7 +13228,7 @@ function openModal(id){
         </div>
       `}
     </div>
-    <div class="ms-sec"><div class="pills">${pillCont}${pillFin}${pillBloq}${cl.lead?'':pillScore(c)}</div></div>
+    <div class="ms-sec"><div class="pills${!cl.lead&&scoreDaFicha(c)?' quatro':''}">${pillCont}${pillFin}${pillBloq}${cl.lead?'':pillScore(c)}</div></div>
     ${cl.lead?'':`
     <div class="ms-sec">
       <h3>O que precisa de atenção</h3>
