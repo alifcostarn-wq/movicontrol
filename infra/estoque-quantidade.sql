@@ -512,3 +512,215 @@ begin
 end;$function$;
 revoke all on function public.equip_retirado_receber(bigint, bigint, bigint, text) from public, anon;
 grant execute on function public.equip_retirado_receber(bigint, bigint, bigint, text) to authenticated, service_role;
+
+
+-- ═════════════════════════════════════════════════════════════════════════════════════
+-- EQUIPAMENTO DA OS, TRANSFERÊNCIA DE VÁRIOS ITENS E CONFERÊNCIA DO ESCRITÓRIO (30/12/2026)
+-- As funções repetidas abaixo (finalizar_os_estoque e equip_retirado_receber) valem sobre as de cima.
+-- ═════════════════════════════════════════════════════════════════════════════════════
+-- de onde veio o aparelho instalado: estoque do técnico, já era do cliente, ou fora do estoque dele
+alter table public.campo_os_equipamentos add column if not exists origem text;
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'campo_os_equipamentos_origem_check') then
+    alter table public.campo_os_equipamentos add constraint campo_os_equipamentos_origem_check check (origem is null or origem in ('estoque', 'cliente', 'fora'));
+  end if;
+end $$;
+
+-- O que o sistema já sabe sobre os aparelhos desta OS, para o técnico não digitar: as ONUs autorizadas e
+-- desautorizadas nela, a ONU que está no login, o MAC que conecta e o comodato do cliente. Só código de
+-- aparelho: nada de senha, telefone ou endereço. Vale para a OS do próprio técnico ou para o escritório.
+create or replace function public.campo_equip_da_os(p_os_id bigint)
+returns jsonb language plpgsql stable security definer set search_path to 'public'
+as $function$
+declare v_os record; v_login record;
+begin
+  perform public.exigir_equipe();
+  select o.id, trim(coalesce(o.cliente_id, '')) as cliente_id, o.login_cliente into v_os from campo_os o
+   where o.id = p_os_id
+     and (coalesce(meu_perfil(), '') in ('admin', 'operador') or o.tecnico_id in (select t.id from campo_tecnicos t where t.user_id = auth.uid()));
+  if not found then return null; end if;
+  select l.ixc_id, l.mac into v_login from clientes_logins l
+   where (nullif(trim(coalesce(v_os.login_cliente, '')), '') is not null and l.login = v_os.login_cliente)
+      or (v_os.cliente_id ~ '^[0-9]+$' and l.cliente_id::text = v_os.cliente_id)
+   order by (l.login is not distinct from v_os.login_cliente) desc, l.ativo desc nulls last, l.id desc limit 1;
+  return jsonb_build_object(
+    'onu', (select f.serial from ixc_fibras f where f.id_login = v_login.ixc_id and nullif(trim(coalesce(f.serial, '')), '') is not null
+             order by nullif(regexp_replace(f.id, '\D', '', 'g'), '')::bigint desc nulls last limit 1),
+    'roteador', _equip_codigo(v_login.mac),
+    'operacoes', coalesce((select jsonb_agg(jsonb_build_object('tipo', a.tipo, 'serial', a.serial) order by a.id) from ixc_onu_autorizacoes a
+                            where a.os_id = v_os.id and a.status = 'concluida' and not coalesce(a.simulacao, false) and nullif(trim(coalesce(a.serial, '')), '') is not null), '[]'::jsonb),
+    'comodatos', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'peca_id', c.peca_id, 'nome', e.nome,
+                              -- "codigo" é o do IXC (não está na etiqueta); "serial" é a de fábrica, quando se sabe
+                              'serial', coalesce(s.serial_fabrica, case when c.ixc_patrimonio_id is null then c.serial end),
+                              'codigo', case when c.ixc_patrimonio_id is not null then coalesce(s.serial, c.serial) end, 'mac', c.mac) order by c.data_entrega desc)
+                            from campo_comodato c join campo_estoque e on e.id = c.peca_id
+                            left join campo_estoque_serial s on s.comodato_id = c.id
+                            where c.status = 'ativo' and c.cliente_id::text = v_os.cliente_id), '[]'::jsonb));
+end $function$;
+revoke all on function public.campo_equip_da_os(bigint) from public, anon;
+grant execute on function public.campo_equip_da_os(bigint) to authenticated, service_role;
+
+-- a finalização guarda a origem
+create or replace function public.finalizar_os_estoque(p_os_id bigint, p_pecas jsonb default '[]'::jsonb, p_equip jsonb default '[]'::jsonb, p_chave text default null::text)
+returns jsonb language plpgsql security definer set search_path to 'public'
+as $function$
+declare
+  v_tec_id bigint; v_sub_id bigint; v_e jsonb; v_it record; v_saldo integer; v_nome text; v_chave text; v_cli text;
+  v_mac text; v_sn text; v_mod text; v_peca bigint; v_acao text; v_com bigint; v_com_peca bigint;
+  v_n_eq integer := 0; v_n_baixa integer := 0;
+begin perform public.exigir_equipe();
+  select id into v_tec_id from campo_tecnicos where user_id = auth.uid();
+  if v_tec_id is null then raise exception 'Usuário não é um técnico.'; end if;
+  -- trava a OS: dois toques seguidos no botão esperam um pelo outro
+  select fin_chave, cliente_id into v_chave, v_cli from campo_os where id = p_os_id and tecnico_id = v_tec_id for update;
+  if not found then raise exception 'OS não pertence a este técnico.'; end if;
+  if p_chave is not null then
+    if v_chave = p_chave then return jsonb_build_object('ja_registrado', true); end if;
+  elsif exists (select 1 from campo_os_equipamentos where os_id = p_os_id)
+     or exists (select 1 from campo_estoque_mov where os_id = p_os_id and tipo = 'consumo_os') then
+    return jsonb_build_object('ja_registrado', true);
+  end if;
+  select id into v_sub_id from campo_sub_estoques
+    where tipo = 'tecnico' and tecnico_id = v_tec_id and ativo = true limit 1;
+
+  -- 1) equipamentos primeiro: o comodato automático pega o MAC/série deles
+  for v_e in select * from jsonb_array_elements(coalesce(p_equip, '[]'::jsonb)) loop
+    v_acao := case when v_e->>'acao' = 'retirado' then 'retirado' else 'instalado' end;
+    v_mac := _equip_codigo(v_e->>'mac');
+    v_sn := _equip_codigo(v_e->>'serial');
+    v_mod := nullif(trim(coalesce(v_e->>'modelo','')),'');
+    v_peca := nullif(v_e->>'peca_id','')::bigint;
+    v_com := null;
+    if v_acao = 'retirado' and coalesce(v_e->>'comodato_id','') ~ '^[0-9]+$' then
+      select c.id, c.peca_id into v_com, v_com_peca from campo_comodato c
+       where c.id = (v_e->>'comodato_id')::bigint and c.status = 'ativo' and c.cliente_id::text = trim(coalesce(v_cli,''));
+      if v_com is not null then v_peca := v_com_peca; end if;
+    end if;
+    -- "0" no MAC, sem mais nada, não é equipamento
+    if v_mac is null and v_sn is null and v_peca is null and v_mod is null then continue; end if;
+    insert into campo_os_equipamentos (os_id, mac, serial, modelo, peca_id, tecnico_id, acao, comodato_id, origem)
+      values (p_os_id, v_mac, v_sn, v_mod, v_peca, v_tec_id, v_acao, v_com,
+              case when v_acao = 'instalado' and v_e->>'origem' in ('estoque', 'cliente', 'fora') then v_e->>'origem' end);
+    v_n_eq := v_n_eq + 1;
+  end loop;
+
+  -- 2) baixa: peças avulsas + uma unidade por equipamento instalado ligado a uma peça
+  for v_it in
+    select peca_id, sum(qtd)::int qtd from (
+      select nullif(x->>'peca_id','')::bigint peca_id, (x->>'qtd')::int qtd from jsonb_array_elements(coalesce(p_pecas,'[]'::jsonb)) x
+      union all
+      select nullif(x->>'peca_id','')::bigint, 1 from jsonb_array_elements(coalesce(p_equip,'[]'::jsonb)) x where coalesce(x->>'acao','') <> 'retirado'
+    ) t where peca_id is not null and coalesce(qtd,0) > 0
+    group by peca_id order by peca_id
+  loop
+    if v_sub_id is null then raise exception 'Você não tem estoque atribuído. Fale com o escritório.'; end if;
+    select qtd into v_saldo from campo_estoque_saldo
+      where peca_id = v_it.peca_id and sub_estoque_id = v_sub_id for update;
+    select nome into v_nome from campo_estoque where id = v_it.peca_id;
+    if v_saldo is null or v_saldo < v_it.qtd then
+      raise exception 'Saldo insuficiente de % no seu estoque (tem %, usou %).', coalesce(v_nome,'peça'), coalesce(v_saldo,0), v_it.qtd;
+    end if;
+    update campo_estoque_saldo set qtd = qtd - v_it.qtd, updated_at = now()
+      where peca_id = v_it.peca_id and sub_estoque_id = v_sub_id;
+    insert into campo_estoque_mov (peca_id, tipo, qtd, sub_origem_id, os_id, tecnico_id, motivo, custo_unitario)
+      values (v_it.peca_id, 'consumo_os', v_it.qtd, v_sub_id, p_os_id, v_tec_id, 'Consumo na OS #'||p_os_id, _custo_peca(v_it.peca_id));
+    insert into campo_os_pecas (os_id, peca_id, peca_nome, qtd, sub_estoque_id)
+      values (p_os_id, v_it.peca_id, v_nome, v_it.qtd, v_sub_id);
+    v_n_baixa := v_n_baixa + v_it.qtd;
+  end loop;
+  if p_chave is not null then update campo_os set fin_chave = p_chave where id = p_os_id; end if;
+  return jsonb_build_object('equipamentos', v_n_eq, 'baixas', v_n_baixa);
+end;$function$;
+
+-- cabos em metro (vieram do IXC como "RL" e "MC", mas a conta sempre foi em metros)
+update public.campo_estoque set unidade = 'metro' where ixc_produto_id in ('180', '21', '34') and unidade in ('RL', 'MC');
+update public.campo_estoque set nome = 'ROTEADOR MULTILASER AC FAST' where ixc_produto_id = '169' and nome = 'RROTEADOR MULTILASER AC FAST';
+
+-- vários itens numa transferência só: ou vai tudo, ou não vai nada
+create or replace function public.transferir_estoque_lote(p_sub_origem bigint, p_sub_destino bigint, p_itens jsonb, p_motivo text default null)
+returns jsonb language plpgsql security definer set search_path to 'public'
+as $function$
+declare v_i jsonb; v_n integer := 0; v_un integer := 0; v_nome text; v_peca bigint; v_qtd integer;
+begin
+  perform public.exigir_escritorio();
+  if jsonb_typeof(p_itens) is distinct from 'array' or jsonb_array_length(p_itens) = 0 then raise exception 'Informe ao menos um item.'; end if;
+  if jsonb_array_length(p_itens) > 100 then raise exception 'No máximo 100 itens por vez.'; end if;
+  for v_i in select * from jsonb_array_elements(p_itens) loop
+    v_peca := nullif(v_i->>'peca_id', '')::bigint; v_qtd := nullif(v_i->>'qtd', '')::int;
+    begin
+      perform transferir_estoque_v2(v_peca, p_sub_origem, p_sub_destino, v_qtd, p_motivo,
+        case when jsonb_typeof(v_i->'seriais') = 'array' and jsonb_array_length(v_i->'seriais') > 0 then array(select jsonb_array_elements_text(v_i->'seriais')) end);
+    exception when others then
+      select nome into v_nome from campo_estoque where id = v_peca;
+      raise exception '%: %', coalesce(v_nome, 'Item'), sqlerrm;
+    end;
+    v_n := v_n + 1; v_un := v_un + v_qtd;
+  end loop;
+  return jsonb_build_object('itens', v_n, 'unidades', v_un);
+end $function$;
+revoke all on function public.transferir_estoque_lote(bigint, bigint, jsonb, text) from public, anon;
+grant execute on function public.transferir_estoque_lote(bigint, bigint, jsonb, text) to authenticated, service_role;
+
+-- retirada: a unidade que volta guarda a série de fábrica que o sistema já sabia
+create or replace function public.equip_retirado_receber(p_id bigint, p_sub_destino bigint, p_peca_id bigint default null, p_motivo text default null)
+returns jsonb language plpgsql security definer set search_path to 'public'
+as $function$
+declare v_r record; v_peca bigint; v_mot text; v_cod text; v_num text; v_serie bigint;
+begin
+  perform public.exigir_escritorio();
+  select e.*, o.numero into v_r from campo_os_equipamentos e join campo_os o on o.id = e.os_id where e.id = p_id for update of e;
+  if not found then raise exception 'Equipamento não encontrado.'; end if;
+  if v_r.acao <> 'retirado' then raise exception 'Este equipamento não foi retirado.'; end if;
+  if v_r.recebido_em is not null then raise exception 'Este equipamento já entrou no estoque.'; end if;
+  if not exists (select 1 from campo_sub_estoques where id = p_sub_destino and ativo is not false) then raise exception 'Escolha o local.'; end if;
+  v_num := lpad(coalesce(v_r.numero, v_r.os_id)::text, 4, '0');
+  v_mot := 'Retirada na OS #' || v_num || coalesce(' · ' || nullif(trim(left(coalesce(p_motivo,''), 200)), ''), '');
+  if v_r.comodato_id is not null and exists (select 1 from campo_comodato where id = v_r.comodato_id and status = 'ativo') then
+    v_peca := (select peca_id from campo_comodato where id = v_r.comodato_id);
+    select id into v_serie from campo_estoque_serial where comodato_id = v_r.comodato_id order by id limit 1;
+    perform devolver_comodato(v_r.comodato_id, p_sub_destino, v_mot);
+    update campo_estoque_serial set serial_fabrica = coalesce(serial_fabrica, nullif(_equip_codigo(v_r.serial), upper(serial))), mac = coalesce(mac, _equip_codigo(v_r.mac)) where id = v_serie;
+  else
+    v_peca := coalesce(p_peca_id, v_r.peca_id);
+    if v_peca is null or not exists (select 1 from campo_estoque where id = v_peca) then raise exception 'Escolha qual item do estoque é este aparelho.'; end if;
+    insert into campo_estoque_saldo (peca_id, sub_estoque_id, qtd) values (v_peca, p_sub_destino, 1)
+      on conflict (peca_id, sub_estoque_id) do update set qtd = campo_estoque_saldo.qtd + 1, updated_at = now();
+    v_cod := coalesce(_equip_codigo(v_r.serial), _equip_codigo(v_r.mac));
+    if v_cod is not null and coalesce((select serializado from campo_estoque where id = v_peca), false) then
+      insert into campo_estoque_serial (peca_id, serial, mac, sub_estoque_id, status)
+        values (v_peca, v_cod, _equip_codigo(v_r.mac), p_sub_destino, 'disponivel') on conflict (serial) do nothing;
+    end if;
+    insert into campo_estoque_mov (peca_id, tipo, qtd, sub_destino_id, os_id, motivo, custo_unitario)
+      values (v_peca, 'ajuste', 1, p_sub_destino, v_r.os_id, '[+1] ' || v_mot, _custo_peca(v_peca));
+  end if;
+  update campo_os_equipamentos set recebido_em = now(), recebido_por = auth.uid(), recebido_sub_id = p_sub_destino, peca_id = coalesce(v_peca, peca_id) where id = p_id;
+  return jsonb_build_object('ok', true, 'peca_id', v_peca, 'sub', p_sub_destino);
+end;$function$;
+
+-- instalado sem estar no estoque do técnico: o escritório diz qual item é e de onde saiu (vira comodato),
+-- ou dispensa (não é da empresa / já foi acertado de outro jeito)
+create or replace function public.equip_fora_resolver(p_id bigint, p_peca_id bigint default null, p_sub_origem bigint default null)
+returns jsonb language plpgsql security definer set search_path to 'public'
+as $function$
+declare v_r record; v_com bigint; v_num text;
+begin
+  perform public.exigir_escritorio();
+  select e.*, o.numero, trim(coalesce(o.cliente_id, '')) as cli into v_r from campo_os_equipamentos e join campo_os o on o.id = e.os_id where e.id = p_id for update of e;
+  if not found then raise exception 'Equipamento não encontrado.'; end if;
+  if v_r.acao <> 'instalado' or v_r.origem is distinct from 'fora' then raise exception 'Este equipamento não precisa de acerto.'; end if;
+  if v_r.recebido_em is not null then raise exception 'Este equipamento já foi acertado.'; end if;
+  if p_peca_id is not null then
+    if p_sub_origem is null then raise exception 'Escolha de qual estoque saiu.'; end if;
+    v_num := lpad(coalesce(v_r.numero, v_r.os_id)::text, 4, '0');
+    if v_r.cli ~ '^[0-9]+$' and exists (select 1 from clientes where id::text = v_r.cli) then
+      v_com := adicionar_comodato_manual(v_r.cli::bigint, p_peca_id, p_sub_origem, 1, v_r.serial, v_r.mac, v_r.modelo, v_r.tecnico_id);
+      update campo_comodato set os_id = v_r.os_id where id = v_com;
+    else
+      perform saida_estoque(p_peca_id, p_sub_origem, 1, 'uso_infra', 'Instalado na OS #' || v_num);
+    end if;
+  end if;
+  update campo_os_equipamentos set recebido_em = now(), recebido_por = auth.uid(), recebido_sub_id = p_sub_origem, peca_id = coalesce(p_peca_id, peca_id), comodato_id = coalesce(v_com, comodato_id) where id = p_id;
+  return jsonb_build_object('ok', true, 'comodato_id', v_com);
+end;$function$;
+revoke all on function public.equip_fora_resolver(bigint, bigint, bigint) from public, anon;
+grant execute on function public.equip_fora_resolver(bigint, bigint, bigint) to authenticated, service_role;
