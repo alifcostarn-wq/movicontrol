@@ -10199,6 +10199,8 @@ async function handler(req, res) {
     if (acao === 'cobranca.rodada') {
       if (!(await tokenDoMonitorConfere(e, req))) return res.status(401).json({ ok: false });
       const r = await cobrancaAutomatica(e);      // só números na resposta: o banco guarda por algumas horas
+      // feriado ou limite do dia: perguntar de novo em 2 minutos não muda nada
+      if (r.auto === 'feriado' || r.auto === 'limite diário atingido') await definirTrava(e, 'cobranca', COB_OCIOSA_S);
       return res.status(200).json({ ok: true, auto: r.auto, enviados: r.enviados || 0, duplicados: r.duplicados || 0, sem_ixc: r.sem_ixc || 0, continua: r.continua === true });
     }
 
