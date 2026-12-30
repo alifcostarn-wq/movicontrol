@@ -84,11 +84,13 @@ export function leituraServe(t, h) {
   return !/pr[ée].{0,2}vencimento|recorrente|refor[çc]ar comunica/i.test(s);
 }
 
+// a conta das três últimas vai pronta: com ela a frase não diz que atrasa quem acertou o passo
+const ultimas = d => (d.length < 4 ? '' : ` últimas três: ${['todas em dia', 'uma atrasada', 'duas atrasadas', 'todas atrasadas'][d.slice(-3).filter(x => x > 0).length]}`);
 export function pedido(linhas) {
   return [
     { role: 'system', content: `Você analisa como os clientes de um provedor de internet pagam a fatura. Todos já recebem um aviso no dia do vencimento. Decida quem precisa de MAIS UM lembrete, uns dias antes.
 
-Cada linha tem um número e, entre colchetes, quando a pessoa pagou cada fatura, da mais antiga para a mais nova: -3 é três dias antes do vencimento, 0 é no dia, 5 é cinco dias depois. "vencida 12" quer dizer que hoje ela tem uma fatura vencida há 12 dias.
+Cada linha tem um número e, entre colchetes, quando a pessoa pagou cada fatura, da mais antiga para a mais nova: -3 é três dias antes do vencimento, 0 é no dia, 5 é cinco dias depois. Do lado vai como foram as três últimas. "vencida 12" quer dizer que hoje ela tem uma fatura vencida há 12 dias.
 
 "lembrete": false para quem paga sozinho, antes ou no dia, de forma constante. Para essa pessoa o lembrete a mais só incomoda.
 "lembrete": true para quem esquece, atrasa, mudou de jeito nas últimas faturas, tem pouco histórico ou tem fatura vencida. Na dúvida, true.
@@ -102,7 +104,7 @@ EXEMPLOS DO JEITO DE ESCREVER (não copie, só siga o jeito):
 - Cada mês paga de um jeito. O lembrete ajuda.
 
 Responda SOMENTE com JSON válido, um item para cada linha: {"r":[{"n":1,"lembrete":false,"leitura":"..."}]}` },
-    { role: 'user', content: linhas.map((h, i) => `${i + 1} [${h.dias.join(',')}]${h.vencida ? ` vencida ${Math.min(h.vencida, 99)}` : ''}`).join('\n') },
+    { role: 'user', content: linhas.map((h, i) => `${i + 1} [${h.dias.join(',')}]${ultimas(h.dias)}${h.vencida ? ` vencida ${Math.min(h.vencida, 99)}` : ''}`).join('\n') },
   ];
 }
 /* Lê a resposta; se o JSON veio cortado, aproveita os itens que chegaram inteiros. */
@@ -118,7 +120,7 @@ export function lerResposta(bruto) {
    (null = não respondeu); `pular`: o que vale, depois da conta. */
 export async function analisar(clientes, { chave, pedir = groqChat } = {}) {
   if (!clientes.length) return [];
-  const r = await pedir({ messages: pedido(clientes.map(c => c.h)), chave, origem: 'cobranca', temperature: 0.4, raciocinio: 'medium', maxTokens: Math.min(2600, 300 + clientes.length * 75), prazoMs: 40000, esperaMs: 12000 });
+  const r = await pedir({ messages: pedido(clientes.map(c => c.h)), chave, origem: 'cobranca', temperature: 0.4, raciocinio: 'low', maxTokens: Math.min(2600, 300 + clientes.length * 75), prazoMs: 40000, esperaMs: 12000 });
   const respostas = new Map(); for (const x of lerResposta(r && r.texto)) if (x.n >= 1 && x.n <= clientes.length && !respostas.has(x.n)) respostas.set(x.n, x);
   if (!respostas.size) throw new Error('a IA não devolveu a análise no formato certo');
   return clientes.map(({ id, h }, i) => {
