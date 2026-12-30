@@ -8970,11 +8970,11 @@ async function tratarCron(e) {
   catch (err) { console.error('[campanhas]', err.message); campanhas = { erro: err.message }; }
   etapa('campanhas');
 
-  // ---- chat interno: mensagens programadas e prazos de tarefa ----
+  // ---- chat interno: arquivos com mais de 90 dias (programadas e lembretes saem pelo banco) ----
   let interno = null;
-  try { interno = await entregarChatAgendado(e); }
-  catch (err) { console.error('[chat interno]', err.message); interno = { erro: err.message }; }
-  etapa('chat_agendado');
+  try { interno = await limparArquivosDoChat(e); }
+  catch (err) { console.error('[chat interno] arquivos:', err.message); interno = { erro: err.message }; }
+  etapa('chat_arquivos');
 
   // ---- chat interno: cliente esperando demais na fila ----
   let filaChat = null;
@@ -9038,69 +9038,35 @@ async function tratarCron(e) {
 }
 
 // ============================================================================
-// CHAT INTERNO — mensagens programadas e lembrete de prazo de tarefa
+// CHAT INTERNO — arquivos antigos
 // ----------------------------------------------------------------------------
-// Reivindica antes de postar, como o resto do ciclo: o mesmo gatilho roda em
-// vários containers ao mesmo tempo, e mensagem repetida no chat da equipe é
-// tão ruim quanto no do cliente.
+// As mensagens programadas, os lembretes e o prazo das tarefas são entregues
+// pelo próprio banco, a cada minuto (atend_chat_entregar, em
+// infra/chat-interno-2.sql). Aqui só fica o que o banco não faz: apagar do
+// armazenamento os arquivos com mais de 90 dias e os que subiram e não viraram
+// mensagem. A mensagem continua, dizendo que o arquivo saiu.
 // ============================================================================
-async function entregarChatAgendado(e) {
-  const agora = new Date().toISOString();
-  let postadas = 0, lembretes = 0;
-
-  const pend = await sb(e,
-    `atend_chat_agendado?enviado_em=is.null&quando=lte.${agora}&select=*&order=quando.asc&limit=50`);
-  for (const ag of (pend || [])) {
-    // carimba primeiro: quem conseguir marcar é quem posta
-    const meu = await sb(e, `atend_chat_agendado?id=eq.${ag.id}&enviado_em=is.null`, {
-      method: 'PATCH', prefer: 'return=representation',
-      body: { enviado_em: new Date().toISOString() },
-    });
-    if (!meu || !meu.length) continue;
-    try {
-      await sb(e, 'atend_chat_interno', {
-        method: 'POST', prefer: 'return=minimal',
-        // grupo_id só existe depois de infra/chat-equipe.sql; sem ele fica
-        // undefined e some do JSON, e o envio segue como antes
-        body: { canal: ag.canal, dm_para: ag.dm_para, grupo_id: ag.grupo_id || undefined, autor_id: ag.autor_id, texto: ag.texto },
-      });
-      postadas++;
-    } catch (err) {
-      await sb(e, `atend_chat_agendado?id=eq.${ag.id}`, {
-        method: 'PATCH', prefer: 'return=minimal',
-        body: { erro: String(err.message).slice(0, 250) },
-      }).catch(() => {});
-    }
-  }
-
-  // prazo vencido e tarefa ainda pendente: um lembrete, uma vez só
-  const vencidas = await sb(e,
-    `atend_tarefas?status=eq.pendente&avisado_em=is.null&prazo=not.is.null&prazo=lte.${agora}` +
-    `&select=id,titulo,responsavel_id,criado_por&limit=50`);
-  for (const t of (vencidas || [])) {
-    const meu = await sb(e, `atend_tarefas?id=eq.${t.id}&avisado_em=is.null`, {
-      method: 'PATCH', prefer: 'return=representation',
-      body: { avisado_em: new Date().toISOString() },
-    });
-    if (!meu || !meu.length) continue;
-    await sb(e, 'atend_chat_interno', {
-      method: 'POST', prefer: 'return=minimal',
-      body: {
-        canal: null, dm_para: t.responsavel_id, autor_id: t.criado_por || t.responsavel_id,
-        texto: `⏰ O prazo da tarefa "${t.titulo}" chegou e ela ainda está pendente.`,
-      },
-    }).catch(err => console.error('[tarefas] lembrete:', err.message));
-    lembretes++;
-  }
-
-  return { postadas, lembretes };
+const CHAT_ARQUIVO_DIAS = 90;
+async function limparArquivosDoChat(e) {
+  if (!(await pegarTrava(e, 'chat_arquivos', 6 * 3600, false))) return null;     // 4 vezes por dia, contando todas as instâncias
+  const velhos = (await sb(e, 'rpc/chat_anexos_velhos', { method: 'POST', body: { p_dias: CHAT_ARQUIVO_DIAS } })) || [];
+  const nomes = velhos.map(String).filter(Boolean);
+  if (!nomes.length) return { apagados: 0 };
+  const r = await fetch(`${e.SUPA_URL}/storage/v1/object/chat-interno`, {
+    method: 'DELETE', headers: { apikey: e.SRV, Authorization: `Bearer ${e.SRV}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prefixes: nomes }),
+  });
+  if (!r.ok) throw new Error(`Storage ${r.status} ao apagar`);
+  await sb(e, 'rpc/chat_anexos_apagados', { method: 'POST', body: { p_paths: nomes } });
+  return { apagados: nomes.length };
 }
 
 // ============================================================================
 // CHAT INTERNO — destino de uma mensagem
 // ----------------------------------------------------------------------------
-// O painel fala em "chave": 'canal:<nome>', 'dm:<id do colega>' ou
-// 'grupo:<id>'. Abas abertas antes desta versão ainda mandam canal/dm_para
+// O painel fala em "chave": 'canal:<nome>', 'dm:<id do colega>', 'grupo:<id>'
+// ou 'os:<id da OS>'. A conversa consigo mesmo ('dm:<meu id>') são as anotações
+// e os lembretes. Abas abertas antes desta versão ainda mandam canal/dm_para
 // soltos, e continuam valendo.
 // ============================================================================
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -9110,6 +9076,7 @@ function destinoDoChat(body) {
   if (ch.startsWith('canal:')) return { canal: ch.slice(6) };
   if (ch.startsWith('dm:')) return { dm_para: ch.slice(3) };
   if (ch.startsWith('grupo:')) return { grupo_id: Number(ch.slice(6)) };
+  if (ch.startsWith('os:')) return { os_id: Number(ch.slice(3)) };       // conversa da OS com o técnico (moviTec)
   if (body.grupo_id) return { grupo_id: Number(body.grupo_id) };
   if (body.canal) return { canal: String(body.canal) };
   if (body.dm_para) return { dm_para: String(body.dm_para) };
@@ -9120,6 +9087,8 @@ function destinoDoChat(body) {
 // (sem isto daria para "citar" a mensagem de uma conversa que a pessoa nem vê)
 export function mesmaConversaDoChat(o, d, eu) {
   if (!o || !d) return false;
+  if (d.os_id != null) return o.os_id != null && Number(o.os_id) === Number(d.os_id);
+  if (o.os_id != null) return false;
   if (d.canal != null) return o.canal === d.canal && o.grupo_id == null;
   if (d.grupo_id != null) return o.grupo_id != null && Number(o.grupo_id) === Number(d.grupo_id);
   if (d.dm_para != null) return !o.canal && o.grupo_id == null &&
@@ -9136,7 +9105,7 @@ async function destinoRecusado(e, user, d) {
   }
   if (d.dm_para != null) {
     if (!UUID_RE.test(d.dm_para)) return 'Colega inválido.';
-    if (d.dm_para === user.id) return 'Escolha um colega.';
+    if (d.dm_para === user.id) return null;                              // anotações e lembretes
     const p = await sbUm(e, `perfis?id=eq.${d.dm_para}&atendimento=is.true&select=id`);
     return p ? null : 'Esse colega não está mais na equipe do atendimento.';
   }
@@ -9146,8 +9115,19 @@ async function destinoRecusado(e, user, d) {
       .catch(() => null);
     return m ? null : 'Você não participa deste grupo.';
   }
+  if (d.os_id != null) {
+    if (!Number.isInteger(d.os_id) || d.os_id <= 0) return 'OS inválida.';
+    const o = await sbUm(e, `campo_os?id=eq.${d.os_id}&select=id,tecnico_id`);
+    return !o ? 'Esta OS não existe mais.' : o.tecnico_id ? null : 'Esta OS está sem técnico: escolha um técnico antes de conversar.';
+  }
   return 'Escolha para quem vai a mensagem.';
 }
+// as colunas de destino de uma linha de atend_chat_interno
+const colunasDoDestino = d => ({
+  canal: d.canal ?? null, dm_para: d.dm_para ?? null,
+  ...(d.grupo_id != null ? { grupo_id: d.grupo_id } : {}),
+  ...(d.os_id != null ? { os_id: d.os_id } : {}),
+});
 
 // aviso de grupo (criou, entrou, saiu): mensagem do tipo "sistema", que o
 // painel mostra no meio da conversa e não conta como não lida
@@ -10356,7 +10336,7 @@ async function handler(req, res) {
         for (const l of (linhas || []).reverse()) {
           // mensagem de grupo: esta lista antiga não sabe quem participa, e a
           // chave de serviço enxerga tudo. O painel novo lê os grupos pela RLS.
-          if (l.grupo_id) continue;
+          if (l.grupo_id || l.os_id) continue;
           const item = {
             // sem autor = mensagem do sistema (aviso de fila)
             de: l.autor_id ? (nomeDe[l.autor_id] || 'Usuário') : 'MoviTalk',
@@ -10387,7 +10367,8 @@ async function handler(req, res) {
           ? `canal=eq.${encodeURIComponent(dz.canal)}`
           : dz.grupo_id != null
             ? `grupo_id=eq.${dz.grupo_id}`
-            : `dm_para=eq.${encodeURIComponent(String(dz.dm_para))}`;
+            : dz.os_id != null ? `os_id=eq.${dz.os_id}`
+              : `dm_para=eq.${encodeURIComponent(String(dz.dm_para))}`;
         const ultimo = await sbUm(e,
           `atend_chat_interno?autor_id=eq.${user.id}&tipo=eq.zumbido&${destino}` +
           `&select=created_at&order=created_at.desc&limit=1`);
@@ -10403,11 +10384,7 @@ async function handler(req, res) {
         }
         await sb(e, 'atend_chat_interno', {
           method: 'POST', prefer: 'return=minimal',
-          body: {
-            canal: dz.canal ?? null, dm_para: dz.dm_para ?? null,
-            ...(dz.grupo_id != null ? { grupo_id: dz.grupo_id } : {}),
-            autor_id: user.id, tipo: 'zumbido', texto: 'chamou sua atenção',
-          },
+          body: { ...colunasDoDestino(dz), autor_id: user.id, tipo: 'zumbido', texto: 'chamou sua atenção' },
         });
         return res.status(200).json({ ok: true });
       }
@@ -10418,7 +10395,7 @@ async function handler(req, res) {
         const quando = String(body.quando || '').trim();
         if (!texto) return res.status(400).json({ ok: false, error: 'texto obrigatório' });
         const da = destinoDoChat(body);
-        const recusaA = await destinoRecusado(e, user, da);
+        const recusaA = da && da.os_id != null ? 'Na conversa da OS não dá para programar mensagem.' : await destinoRecusado(e, user, da);
         if (recusaA) return res.status(400).json({ ok: false, error: recusaA });
         const dt = new Date(quando);
         if (isNaN(dt.getTime())) return res.status(400).json({ ok: false, error: 'Data e hora inválidas.' });
@@ -10527,17 +10504,24 @@ async function handler(req, res) {
 
       case 'chat.enviar': {
         const texto = String(body.texto || '').trim();
-        if (!texto) return res.status(400).json({ ok: false, error: 'texto obrigatório' });
+        if (!texto && !body.anexo) return res.status(400).json({ ok: false, error: 'texto obrigatório' });
         if (texto.length > 4000) return res.status(400).json({ ok: false, error: 'Mensagem longa demais (máximo 4.000 caracteres).' });
         const d = destinoDoChat(body);
         const recusa = await destinoRecusado(e, user, d);
         if (recusa) return res.status(400).json({ ok: false, error: recusa });
+        // o arquivo já subiu pelo navegador (bucket privado chat-interno): o banco confere se é
+        // mesmo de quem envia e devolve só os dados conhecidos
+        let anexo = null;
+        if (body.anexo) {
+          anexo = await sb(e, 'rpc/chat_anexo_limpar', { method: 'POST', body: { p_uid: user.id, p: body.anexo } });
+          if (!anexo || !anexo.path) return res.status(400).json({ ok: false, error: 'O arquivo não chegou inteiro. Envie de novo.' });
+        }
         // responder citando: só vale uma mensagem desta mesma conversa; se não
         // for (ou não der para conferir), a resposta vai sem a citação
         let respondeA = null;
         const rid = Number(body.responde_a);
         if (Number.isInteger(rid) && rid > 0) {
-          const o = await sbUm(e, `atend_chat_interno?id=eq.${rid}&select=id,canal,dm_para,autor_id,grupo_id`).catch(() => null);
+          const o = await sbUm(e, `atend_chat_interno?id=eq.${rid}&select=id,canal,dm_para,autor_id,grupo_id,os_id`).catch(() => null);
           if (mesmaConversaDoChat(o, d, user.id)) respondeA = rid;
         }
         // volta a linha gravada: o painel troca a bolha "enviando" pela de
@@ -10545,9 +10529,8 @@ async function handler(req, res) {
         const msg = await sbUm(e, 'atend_chat_interno', {
           method: 'POST',
           body: {
-            canal: d.canal ?? null, dm_para: d.dm_para ?? null,
-            ...(d.grupo_id != null ? { grupo_id: d.grupo_id } : {}),
-            autor_id: user.id, texto,
+            ...colunasDoDestino(d), autor_id: user.id, texto,
+            ...(anexo ? { anexo } : {}),
             ...(respondeA ? { responde_a: respondeA } : {}),
           },
         });

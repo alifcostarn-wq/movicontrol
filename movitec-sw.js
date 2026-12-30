@@ -21,7 +21,7 @@
 
    Notificações: o servidor só manda o que o técnico precisa saber (e só o
    número da OS); aqui SEMPRE aparece uma notificação para cada envio. */
-const VERSAO = 'movitec-v5';
+const VERSAO = 'movitec-v6';
 const PAGINA = '/campo.html';
 const LOCAIS = ['/campo.html', '/inatividade.js', '/ponto-nucleo.js', '/leitor-codigo.js', '/movitec-favicon.svg', '/movitec-icon.svg', '/movitec-icon-32.png', '/movitec-icon-180.png',
   '/movitec.webmanifest', '/movitec-icon-192.png', '/movitec-icon-512.png', '/movitec-icon-maskable-512.png', '/movitec-badge-96.png'];
@@ -179,7 +179,7 @@ self.addEventListener('push', e => {
     body: String(d.texto || 'Há novidades nas suas OS. Toque para abrir.').slice(0, 300),
     icon: '/movitec-icon-192.png', badge: '/movitec-badge-96.png',
     tag: String(d.tag || 'movitec').slice(0, 64), renotify: true, vibrate: [180, 80, 180],
-    data: { url: PAGINA },
+    data: { url: PAGINA, conversa: Number(d.conversa) || null },           // mensagem da central: abre a conversa da OS
   };
   e.waitUntil((async () => {
     await self.registration.showNotification(titulo, opcoes);
@@ -189,11 +189,12 @@ self.addEventListener('push', e => {
 });
 // tocou na notificação: abre o moviTec (ou traz para a frente o que já está aberto)
 self.addEventListener('notificationclick', e => {
+  const conversa = (e.notification.data && Number(e.notification.data.conversa)) || null;
   e.notification.close();
   e.waitUntil((async () => {
     const cs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const aberto = cs.find(x => new URL(x.url).pathname === PAGINA);
-    if (aberto) { try { await aberto.focus(); } catch (err) {} aberto.postMessage({ tipo: 'movitec-push' }); return; }
-    await self.clients.openWindow(PAGINA);
+    if (aberto) { try { await aberto.focus(); } catch (err) {} aberto.postMessage({ tipo: 'movitec-push', conversa }); return; }
+    await self.clients.openWindow(PAGINA + (conversa ? '?conversa=' + conversa : ''));
   })());
 });

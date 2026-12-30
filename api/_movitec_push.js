@@ -36,6 +36,7 @@ function aindaVale(ev, os, hoje) {
     case 'adiada': return doTec && aberta && !!os.data && os.data > hoje;
     case 'urgente': return doTec && aberta && hojeOuAntes && os.prioridade === 'alta';
     case 'lembrete': return doTec && ['executando', 'andamento'].includes(os.status);
+    case 'mensagem': return !!doTec;                    // recado da central (lido no app, o banco já tira da fila)
     default: return false;
   }
 }
@@ -87,6 +88,14 @@ function mensagem(itens, horasLembrete) {
     partes.push(`${d.length} ${ROTULO[tipo][d.length === 1 ? 0 : 1]} (${nums})`);
   }
   return { titulo: `${reais.length} mudanças nas suas OS`, texto: partes.join(' · '), tag: `movitec-lote-${Date.now()}` };
+}
+
+// recados da central: uma notificação só deles (o texto do recado não sai na tela bloqueada)
+function recado(itens) {
+  const oss = [...new Map(itens.map(i => [String(i.os_id), i.os])).values()].filter(Boolean);
+  if (!oss.length) return null;
+  if (oss.length === 1) return { titulo: 'Mensagem da central', texto: `Tem mensagem para você na OS ${num(oss[0])}. Toque para ler.`, tag: `movitec-msg-${oss[0].id}`, conversa: oss[0].id };
+  return { titulo: 'Mensagens da central', texto: `Tem mensagem para você nas OS ${oss.slice(0, 4).map(num).join(', ')}${oss.length > 4 ? '…' : ''}.`, tag: 'movitec-msg', conversa: null };
 }
 
 // a chave privada de envio é mesmo o par da pública? (só sim/não; nada da chave sai daqui)
@@ -154,23 +163,27 @@ module.exports = async function movitecPush(req, res, { action, SUPA_URL, srvH, 
     const deles = pegos.filter(a => String(a.tecnico_id) === String(tec));
     if (inativos.has(String(tec))) { marcar(deles, 'técnico inativo'); return; }
     const vale = a => aindaVale(a, a.os_id != null ? osPor.get(String(a.os_id)) : null, hoje);
-    const escolhidos = porOs(deles.filter(a => a.tipo !== 'teste'), vale).concat(deles.filter(a => a.tipo === 'teste').slice(0, 1));
-    const itens = escolhidos.map(a => ({ ...a, os: osPor.get(String(a.os_id)) }));
-    const msg = mensagem(itens, horas);
-    if (!msg) { marcar(deles, 'nada a avisar'); return; }
+    const comOs = a => ({ ...a, os: osPor.get(String(a.os_id)) });
+    const mudancas = deles.filter(a => a.tipo !== 'teste' && a.tipo !== 'mensagem');
+    const escolhidos = porOs(mudancas, vale).concat(deles.filter(a => a.tipo === 'teste').slice(0, 1));
+    const recados = deles.filter(a => a.tipo === 'mensagem' && vale(a));
+    const lotes = [[escolhidos, mensagem(escolhidos.map(comOs), horas)], [recados, recado(recados.map(comOs))]].filter(([, m]) => m);
+    if (!lotes.length) { marcar(deles, 'nada a avisar'); return; }
     const aparelhos = (subs || []).filter(s => String(s.tecnico_id) === String(tec));
     if (!aparelhos.length) { marcar(deles, 'sem aparelho'); return; }
-    const dados = { titulo: msg.titulo, texto: msg.texto, tag: msg.tag, url: '/campo.html' };
-    const st = await Promise.all(aparelhos.map(s => wp.enviar(s, dados, { pub: VAPID_PUB, priv: VAPID_PRIV, contato: VAPID_MAIL, ttl: 6 * 3600, prazoMs: 6000 }).catch(() => -1)));
-    st.forEach((s, i) => { if (s === 404 || s === 410) mortos.push(aparelhos[i].id); });
-    const okN = st.filter(s => s >= 200 && s < 300).length;
-    enviados += okN;
-    marcar(deles.filter(a => !escolhidos.includes(a)), 'mudou antes do envio ou repetido');
-    marcar(escolhidos, okN ? `enviado ${okN}/${aparelhos.length}` : `falhou (${[...new Set(st)].join(',')})`);
+    marcar(deles, 'mudou antes do envio ou repetido');
+    for (const [avisos, msg] of lotes) {
+      const dados = { titulo: msg.titulo, texto: msg.texto, tag: msg.tag, url: '/campo.html', ...(msg.conversa ? { conversa: msg.conversa } : {}) };
+      const st = await Promise.all(aparelhos.map(s => wp.enviar(s, dados, { pub: VAPID_PUB, priv: VAPID_PRIV, contato: VAPID_MAIL, ttl: 6 * 3600, prazoMs: 6000 }).catch(() => -1)));
+      st.forEach((s, i) => { if ((s === 404 || s === 410) && !mortos.includes(aparelhos[i].id)) mortos.push(aparelhos[i].id); });
+      const okN = st.filter(s => s >= 200 && s < 300).length;
+      enviados += okN;
+      marcar(avisos, okN ? `enviado ${okN}/${aparelhos.length}` : `falhou (${[...new Set(st)].join(',')})`);
+    }
   }));
   if (mortos.length) await sb(`campo_push_tec?id=in.(${mortos.join(',')})`, { method: 'DELETE', prefer: 'return=minimal' }).catch(() => {});
   await fim();
   return res.status(200).json({ ok: true, avisos: pegos.length, enviados, aparelhos_removidos: mortos.length });
 };
 
-module.exports._teste = { aindaVale, porOs, mensagem, tokenConfere, chavesCombinam };
+module.exports._teste = { aindaVale, porOs, mensagem, recado, tokenConfere, chavesCombinam };

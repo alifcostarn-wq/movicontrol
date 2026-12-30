@@ -1261,6 +1261,93 @@ body:has(#pt-ov.open) .toast{top:calc(var(--safe-top) + 74px);bottom:auto}
 .pr-quadro span{position:absolute;inset:0;display:grid;place-items:center;color:#8A938E;font-size:14px;pointer-events:none}
 .pr-quadro.tem span{display:none}
 .pr-limpar{margin-top:8px;min-height:36px;padding:6px 14px;border-radius:10px;border:1px solid var(--bd);background:var(--sf2);color:var(--tx);font-family:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
+/* ---- CONVERSA COM A CENTRAL (uma por OS) ---- */
+.cv-aviso{display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--blu-bg);color:var(--blu);border-bottom:1px solid var(--bd);font-size:12.5px;line-height:1.35;flex-shrink:0}
+.cv-aviso[hidden]{display:none}
+.cv-aviso span{flex:1;min-width:0}
+.cv-aviso b{font-weight:800}
+.cv-aviso button{border:0;border-radius:999px;padding:7px 15px;background:var(--blu);color:#fff;font:inherit;font-weight:800;cursor:pointer}
+body.dk .cv-aviso button{color:#0B0F12}
+.cv-bt{display:flex;align-items:center;gap:11px;width:100%;min-height:54px;margin-top:10px;padding:8px 13px;border-radius:16px;border:1px solid var(--bd);background:var(--sf2);color:var(--tx);font-family:inherit;text-align:left;cursor:pointer}
+.cv-bt>svg.ic{width:21px;height:21px;color:var(--ac);flex-shrink:0}
+.cv-bt>svg.ic:last-child{width:17px;height:17px;color:var(--tx3)}
+.cv-bt-t{flex:1;min-width:0}
+.cv-bt-t b{display:block;font-size:14px;font-weight:800;letter-spacing:-.01em}
+.cv-bt-t small{display:block;font-size:12.5px;color:var(--tx2);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cv-bt.novas{border-color:var(--blu);background:var(--blu-bg)}
+.cv-bt.novas .cv-bt-t small{color:var(--tx);font-weight:700}
+.cv-n{min-width:24px;height:24px;padding:0 7px;border-radius:999px;background:var(--blu);color:#fff;font-style:normal;font-size:12.5px;font-weight:800;display:grid;place-items:center;flex-shrink:0}
+body.dk .cv-n{color:#0B0F12}
+#dt-central .cv-bt{margin:0 0 10px;background:var(--sf);border-radius:20px;min-height:60px}
+#dt-central .cv-bt.novas{background:var(--blu-bg)}
+#ov-cv{z-index:130}
+body:has(#ov-cv.open) .toast{top:calc(var(--safe-top) + 74px);bottom:auto}
+#ov-cv .cv-sheet{display:flex;flex-direction:column;height:100%;max-height:100%;max-width:640px;border-radius:0;padding:0;overflow:hidden;background:var(--bg)}
+@media (min-width:700px){ #ov-cv .cv-sheet:not(.teclado){height:calc(100% - 24px);max-height:calc(100% - 24px);border-radius:24px 24px 0 0} }
+.cv-cab{display:flex;align-items:center;gap:10px;padding:calc(var(--safe-top) + 10px) 12px 10px;background:var(--sf);border-bottom:1px solid var(--bd);flex-shrink:0}
+.cv-id{flex:1;min-width:0}
+.cv-id b#cv-tit{display:block;font-family:'Archivo',sans-serif;font-size:17px;font-weight:800;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cv-id span{display:block;font-size:12.5px;color:var(--tx2);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cv-id span .on{color:var(--ac);font-weight:700}
+.cv-sino{width:42px;height:42px;border-radius:13px;border:1px solid var(--bd);background:var(--amb-bg);color:var(--amb);display:grid;place-items:center;cursor:pointer;flex-shrink:0}
+.cv-sino svg.ic{width:21px;height:21px}
+.cv-sino:disabled{opacity:.45}
+.cv-lista{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:12px 12px 14px}
+.cv-dia{text-align:center;margin:10px 0}
+.cv-dia span{display:inline-block;padding:4px 12px;border-radius:999px;background:var(--sf2);color:var(--tx2);font-size:11.5px;font-weight:700}
+.cv-sis{text-align:center;font-size:12px;color:var(--tx2);margin:10px 14px;line-height:1.4}
+.cv-sis.zum{background:var(--amb-bg);color:var(--amb);border-radius:12px;padding:8px 12px;font-weight:700}
+.cv-m{display:flex;flex-direction:column;align-items:flex-start;margin-top:10px;max-width:100%}
+.cv-m.cont{margin-top:3px}
+.cv-m.eu{align-items:flex-end}
+.cv-de{font-size:11.5px;font-weight:700;color:var(--tx2);margin:0 0 3px 12px}
+.cv-b{max-width:min(84%,440px);padding:8px 11px 6px;border-radius:18px;border-bottom-left-radius:6px;background:var(--sf);border:1px solid var(--bd);font-size:15.5px;line-height:1.38;overflow-wrap:anywhere}
+.cv-m.eu .cv-b{background:var(--ac2);border-color:transparent;border-radius:18px;border-bottom-right-radius:6px}
+.cv-m.espera .cv-b{opacity:.75}
+.cv-m.erro .cv-b{border-color:var(--red)}
+.cv-t{white-space:pre-wrap}
+.cv-t a{color:var(--blu);font-weight:600}
+.cv-h{display:block;text-align:right;font-size:11px;color:var(--tx2);margin-top:3px}
+.cv-h i{font-style:normal;margin-left:4px;letter-spacing:-.12em;padding-right:.12em}
+.cv-h i.visto{color:var(--blu);font-weight:800}
+.cv-apag{color:var(--tx2);font-size:14px}
+.cv-cita{display:block;border-left:3px solid var(--ac);background:rgba(127,140,132,.14);border-radius:8px;padding:5px 9px;margin-bottom:6px;font-size:13px;color:var(--tx2)}
+.cv-cita span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.cv-cita b{display:block;font-size:12px;color:var(--ac)}
+.cv-img{display:block;width:min(260px,64vw);max-height:340px;padding:0;border:0;border-radius:12px;overflow:hidden;background:var(--sf2);margin-bottom:5px;cursor:zoom-in}
+.cv-img img{display:block;width:100%;height:100%;object-fit:cover}
+.cv-b audio{display:block;width:min(250px,64vw);height:42px;margin-bottom:4px}
+.cv-b video{display:block;width:min(260px,64vw);max-height:340px;border-radius:12px;margin-bottom:5px;background:#000}
+.cv-doc{display:flex;align-items:center;gap:7px;padding:9px 11px;border-radius:12px;background:var(--sf2);color:var(--tx);font-size:13.5px;font-weight:700;text-decoration:none;margin-bottom:5px}
+.cv-doc span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.cv-saiu{display:block;font-size:13px;color:var(--tx2);margin-bottom:3px}
+.cv-rea{display:flex;gap:4px;margin:-7px 10px 0;position:relative;z-index:1}
+.cv-rea span{background:var(--sf);border:1px solid var(--bd);border-radius:999px;padding:2px 7px;font-size:13px}
+.cv-err{max-width:min(84%,440px);margin-top:5px;font-size:12.5px;color:var(--red);font-weight:600;text-align:right;line-height:1.5}
+.cv-err button{margin-left:8px;border:1px solid currentColor;border-radius:9px;background:transparent;color:inherit;font:inherit;font-weight:800;padding:4px 10px;cursor:pointer}
+.cv-sem{background:var(--amb-bg);color:var(--amb);border-radius:14px;padding:9px 12px;font-size:12.5px;font-weight:600;line-height:1.4;margin-bottom:8px}
+.cv-mais{display:block;margin:0 auto 6px;border:1px solid var(--bd);border-radius:999px;background:var(--sf);color:var(--tx2);font:inherit;font-size:12.5px;font-weight:700;padding:8px 16px;cursor:pointer}
+.cv-vazio{padding:34px 22px;text-align:center;color:var(--tx2);font-size:14px;line-height:1.5}
+.cv-vazio b{display:block;font-size:16px;color:var(--tx);margin-bottom:4px}
+.cv-vz-ic{font-size:34px;margin-bottom:8px}
+.cv-rapidas{display:flex;gap:7px;overflow-x:auto;padding:8px 12px 0;background:var(--sf);border-top:1px solid var(--bd);flex-shrink:0;scrollbar-width:none}
+.cv-rapidas::-webkit-scrollbar{display:none}
+.cv-rapidas button{flex-shrink:0;border:1px solid var(--bd);border-radius:999px;background:var(--sf2);color:var(--tx);font:inherit;font-size:13px;font-weight:600;padding:8px 13px;cursor:pointer}
+.cv-foto{display:flex;align-items:center;gap:10px;padding:9px 12px 0;background:var(--sf);font-size:12.5px;color:var(--tx2);flex-shrink:0}
+.cv-foto[hidden]{display:none}
+.cv-foto img{width:52px;height:52px;border-radius:12px;object-fit:cover}
+.cv-foto span{flex:1}
+.cv-foto button{width:36px;height:36px;border-radius:11px;border:1px solid var(--bd);background:var(--sf2);color:var(--tx2);cursor:pointer}
+.cv-barra{display:flex;align-items:flex-end;gap:8px;padding:9px 12px calc(10px + var(--safe-bot));background:var(--sf);flex-shrink:0}
+.cv-sheet.teclado .cv-barra{padding-bottom:9px}
+.cv-barra textarea{flex:1;min-width:0;min-height:46px;max-height:120px;resize:none;border:1px solid var(--bd);border-radius:16px;background:var(--sf2);color:var(--tx);font-family:inherit;font-size:16px;line-height:1.35;padding:11px 13px;outline:none}
+.cv-barra textarea:focus{border-color:var(--ac)}
+.cv-ic,.cv-env{width:46px;height:46px;border-radius:15px;border:1px solid var(--bd);background:var(--sf2);color:var(--tx2);display:grid;place-items:center;cursor:pointer;flex-shrink:0}
+.cv-env{border:0;background:linear-gradient(180deg,#17AC69,#0E8A54);color:#fff}
+.cv-env:disabled{background:var(--sf2);color:var(--tx3)}
+.cv-ic svg.ic,.cv-env svg.ic{width:22px;height:22px}
+.cv-zoom{position:fixed;inset:0;z-index:300;background:rgba(0,0,0,.92);display:grid;place-items:center;cursor:zoom-out}
+.cv-zoom img{max-width:100vw;max-height:100dvh;object-fit:contain}
 </style>
 </head>
 <body>
@@ -1305,6 +1392,7 @@ body:has(#pt-ov.open) .toast{top:calc(var(--safe-top) + 74px);bottom:auto}
 </div>
 <div class="trj-aviso" id="trj-aviso" role="status" hidden></div>
 <div class="off-aviso" id="off-aviso" role="status" hidden></div>
+<div class="cv-aviso" id="cv-aviso" role="status" hidden></div>
 <div class="versao-aviso" id="versao-aviso" role="status" hidden><span>✨ Versão nova do moviTec pronta.</span><button type="button" onclick="atualizarApp()">Atualizar</button></div>
 
 <div id="main-scroll">
@@ -1474,6 +1562,8 @@ body:has(#pt-ov.open) .toast{top:calc(var(--safe-top) + 74px);bottom:auto}
   <symbol id="i-recarregar" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4.5V11h-6.5"/></symbol>
   <symbol id="i-sair" viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H4"/></symbol>
   <symbol id="i-fone" viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l1.6-2.5h6.8L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.4"/></symbol>
+  <symbol id="i-enviar" viewBox="0 0 24 24"><path d="M4 12l16-8-5.5 16-3-6.5z"/><path d="M20 4l-8.5 9.5"/></symbol>
   <symbol id="i-msg" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/></symbol>
   <symbol id="i-chave" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2L20 3M16 7l3 3M14 9l2 2"/></symbol>
   <symbol id="i-relogio" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
@@ -1856,6 +1946,26 @@ body:has(#pt-ov.open) .toast{top:calc(var(--safe-top) + 74px);bottom:auto}
   </div>
 </div>
 
+<!-- CONVERSA COM A CENTRAL: a mesma que a central vê no Chat Interno do MoviTalk -->
+<div class="ov" id="ov-cv" onclick="if(event.target===this)cvFechar()">
+  <div class="sheet cv-sheet" role="dialog" aria-modal="true" aria-labelledby="cv-tit">
+    <div class="cv-cab">
+      <button type="button" class="fin-x" onclick="cvFechar()" aria-label="Fechar a conversa">✕</button>
+      <div class="cv-id"><b id="cv-tit">Central</b><span id="cv-sub">&nbsp;</span></div>
+      <button type="button" class="cv-sino" id="cv-sino" onclick="cvChamar()" aria-label="Chamar a atenção da central" title="Chamar a atenção da central"><svg class="ic" aria-hidden="true"><use href="#i-sino"/></svg></button>
+    </div>
+    <div class="cv-lista" id="cv-lista" aria-live="polite"></div>
+    <div class="cv-rapidas" id="cv-rapidas" aria-label="Frases prontas"></div>
+    <div class="cv-foto" id="cv-foto" hidden></div>
+    <div class="cv-barra">
+      <button type="button" class="cv-ic" onclick="cvPegarFoto()" aria-label="Enviar uma foto" title="Enviar uma foto"><svg class="ic" aria-hidden="true"><use href="#i-camera"/></svg></button>
+      <textarea id="cv-txt" rows="1" maxlength="2000" placeholder="Mensagem para a central" aria-label="Mensagem para a central" oninput="_cvCrescer()"></textarea>
+      <button type="button" class="cv-env" id="cv-env" onclick="cvMandar()" aria-label="Enviar" disabled><svg class="ic" aria-hidden="true"><use href="#i-enviar"/></svg></button>
+      <input type="file" id="cv-arq" accept="image/*" onchange="cvFoto(this)" hidden>
+    </div>
+  </div>
+</div>
+
 <!-- OS CONCLUÍDA -->
 <div class="fin-ok" id="fin-ok" role="status" aria-live="polite" onclick="finOkFechar()">
   <div class="fin-ok-cx"><svg class="fin-ok-check" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="50"/><path d="M37 62l15 15 31-33"/></svg>
@@ -1980,7 +2090,9 @@ async function logout(){
   const meus = _filaDoTec(), finais = meus.filter(i => i.tipo === 'final').length;
   const oQue = finais ? `${finais} ${finais === 1 ? 'finalização de OS' : 'finalizações de OS'} (assinatura, fotos e material)` + (meus.length > finais ? ` e ${meus.length - finais} ${meus.length - finais === 1 ? 'etapa' : 'etapas'}` : '')
     : `${meus.length} ${meus.length === 1 ? 'envio' : 'envios'}`;
-  if(meus.length && !confirm(`O aparelho ainda tem ${oQue} sem subir. Se sair agora, isso se perde. Sair mesmo assim?`)) return;
+  if(_cvMinhas().length && navigator.onLine !== false) await Promise.race([_cvEnviar(), new Promise(ok => setTimeout(ok, 8000))]);
+  const rec = _cvMinhas().length, falta = [meus.length ? oQue : '', rec ? `${rec} ${rec === 1 ? 'mensagem' : 'mensagens'} para a central` : ''].filter(Boolean).join(' e ');
+  if(falta && !confirm(`O aparelho ainda tem ${falta} sem subir. Se sair agora, isso se perde. Sair mesmo assim?`)) return;
   if(!(await _ptAntesDeLogout())) return;          // batidas de ponto guardadas: tenta subir; as que sobrarem ficam para ele
   if(meus.length) await _filaLimparDoTec();
   await registrarAcesso('saida',true);
@@ -1988,7 +2100,7 @@ async function logout(){
   pararTempoReal();
   if(window.MoviInatividade) MoviInatividade.parar();
   await _notifDesligar(true);                    // este aparelho para de receber avisos
-  await sb.auth.signOut({ scope:'local' }); _tec=null; _os=[]; pontoZerar();
+  await sb.auth.signOut({ scope:'local' }); _tec=null; _os=[]; pontoZerar(); cvZerar();
   await MTDB.limpar(); _fila = []; _mapaApagar(); _eqApagar(); // as OS, as etapas e o mapa guardados no aparelho saem junto
   _offFalhou = false; _offAviso();
   $('ls').classList.remove('hide');
@@ -2005,6 +2117,7 @@ async function entrar(){
   await _carregarConfig();
   await _carregarAssuntos();
   await _filaRecarregar();
+  await _cvIniciar();
   await atualizar(false, false);
   pontoIniciar();                                  // ponto do dia e as batidas que ficaram guardadas sem internet
   iniciarTempoReal();
@@ -2013,6 +2126,9 @@ async function entrar(){
   if(window.MoviInatividade) MoviInatividade.iniciar(inatividadeTec());
   // Sempre abre na Rota
   trocarView('rota');
+  // tocou na notificação de uma mensagem da central: abre a conversa daquela OS
+  const cv = new URLSearchParams(location.search).get('conversa');
+  if(cv){ try{ history.replaceState(null, '', location.pathname); }catch(e){} cvAbrir(cv); }
 }
 
 /* Config do banco (IXC, proxy das fotos). Sem sinal, só o endereço do proxy vem
@@ -2052,7 +2168,7 @@ function inatividadeTec(){
 async function _encerrarSessao(limpeza){
   try{ trjParar(false); TRJ.os = null; }catch(e){}
   try{ pararTempoReal(); }catch(e){}
-  _tec = null; pontoZerar();                           // sem técnico, nada volta a ser guardado no aparelho
+  _tec = null; pontoZerar(); cvZerar();                // sem técnico, nada volta a ser guardado no aparelho
   try{ await MTDB.limpar(limpeza); _fila = []; }catch(e){}
   _mapaApagar(); _eqApagar();
   await _notifDesligar(true);
@@ -2161,7 +2277,8 @@ const MTDB = (() => {
         const c = kv.openCursor();
         c.onsuccess = () => { const cur = c.result; if(!cur) return;
           const m = /^fj:(\d+):/.exec(String(cur.key));
-          if(!m || !fica.has(+m[1])) cur.delete();
+          const recado = opcoes.manterFila && /^chat:(fila$|foto:)/.test(String(cur.key));       // mensagens para a central
+          if(!recado && (!m || !fica.has(+m[1]))) cur.delete();
           cur.continue(); };
       };
     }).catch(() => {}),
@@ -2236,7 +2353,7 @@ async function _offVoltou(){
 }
 function _offAviso(){
   const sem = !!_tec && (_offFalhou || navigator.onLine === false);
-  const pendL = _filaPendentes(), pend = pendL.length, aten = _filaAtencao().length;
+  const pendL = _filaPendentes(), pend = pendL.length, aten = _filaAtencao().length, rec = _cvMinhas().filter(f => !f.erro).length;
   const el = $('off-aviso');
   if(el){
     el.hidden = !sem && !pend && !aten;
@@ -2245,13 +2362,13 @@ function _offAviso(){
     if(aten) el.innerHTML = `<b>⚠️ ${aten} ${aten === 1 ? 'envio precisa' : 'envios precisam'} de atenção.</b> <button type="button" class="off-ver" onclick="filaAbrir()">Ver</button>`;
     else if(sem){
       const em = _offDados && _offDados.em ? new Date(_offDados.em).toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' }) : '';
-      el.innerHTML = `<b>📴 Sem sinal.</b> ${em ? `OS guardadas às ${em}.` : ''} A caminho, Cheguei, Finalizar, Reagendar e o ponto ficam guardados no aparelho e sobem sozinhos quando o sinal voltar, com o moviTec aberto.${esperando}`;
+      el.innerHTML = `<b>📴 Sem sinal.</b> ${em ? `OS guardadas às ${em}.` : ''} A caminho, Cheguei, Finalizar, Reagendar, o ponto e as mensagens para a central ficam guardados no aparelho e sobem sozinhos quando o sinal voltar, com o moviTec aberto.${esperando}${rec ? ` <b>💬 ${rec} ${rec === 1 ? 'mensagem' : 'mensagens'} para a central</b> esperando.` : ''}`;
     } else if(pend) el.innerHTML = `<b>⏳ Enviando ${_filaResumoTxt(pendL)} no aparelho…</b>`;
   }
   const mp = $('mp-off'); if(mp) mp.hidden = !sem;
   document.body.classList.toggle('sem-sinal', sem);
 }
-window.addEventListener('online', () => { _offAviso(); if(!_tec) return; _filaEnviar(); (_offFalhou ? _offVoltou() : atualizar(false, true)); });
+window.addEventListener('online', () => { _offAviso(); if(!_tec) return; _filaEnviar(); _cvEnviar(); (_offFalhou ? _offVoltou() : atualizar(false, true)); });
 window.addEventListener('offline', _offAviso);
 
 /* ============================================================
@@ -2605,7 +2722,8 @@ async function _filaReag(it){
 // antes da saída por inatividade: com sinal, sobe o que ficou guardado (até 30 s)
 async function _filaAntesDeSair(session){
   try{
-    if(navigator.onLine === false || !(await MTFILA.todos()).length) return;
+    const recados = ((await MTDB.ler('chat:fila')) || []).length;
+    if(navigator.onLine === false || (!recados && !(await MTFILA.todos()).length)) return;
     if(!_tec && session){
       const { data: tec } = await _comPrazo(sb.from('campo_tecnicos').select('*').eq('user_id', session.user.id).maybeSingle(), 8000);
       if(tec) _tec = tec;
@@ -2613,7 +2731,8 @@ async function _filaAntesDeSair(session){
     if(!_tec) return;
     toast('⏳ Enviando o que ficou guardado no aparelho…', 8000);
     if(!_proxyUrl) await _carregarConfig();
-    await Promise.race([_filaEnviar(), new Promise(ok => setTimeout(ok, 30e3))]);
+    if(recados && !CV.fila.length) await _cvIniciar();
+    await Promise.race([Promise.all([_filaEnviar(), _cvEnviar()]), new Promise(ok => setTimeout(ok, 30e3))]);
   }catch(e){}
 }
 function _filaAvisar(it){
@@ -2684,6 +2803,331 @@ function _precisaRede(nome){
   return true;
 }
 
+/* ============================================================
+   💬 CONVERSA COM A CENTRAL — uma por OS
+   É a mesma conversa que a central vê no Chat Interno do MoviTalk (aba OS).
+   O técnico só enxerga a das OS que estão com ele. Sem sinal, a mensagem e a
+   foto ficam guardadas no aparelho e sobem sozinhas, em ordem; cada uma leva
+   uma chave, então repetir o envio não duplica. A fila é separada da das
+   etapas: um recado nunca trava o andamento da OS.
+   ============================================================ */
+const CV = { resumo: new Map(), linhas: new Map(), leu: new Map(), lido: new Map(), rasc: new Map(), urls: new Map(), fotos: new Map(),
+  fila: [], os: null, foto: null, central: null, semRede: false, enviando: false, deNovo: false, tmr: null, rtT: null, guardarT: null, abrirDepois: null };
+const CV_RAPIDAS = ['Cliente não está em casa', 'Pode autorizar a ONU?', 'Qual a porta da CTO?', 'Sem sinal na fibra', 'Pode ligar para o cliente?', 'Serviço pronto, confere aí?'];
+const _cvNum = os => '#' + String((os && os.numero) || 0).padStart(4, '0');
+const _cvMinhas = () => CV.fila.filter(f => _tec && f.tec_id === _tec.id);
+const cvVisivel = () => $('ov-cv').classList.contains('open') && document.visibilityState === 'visible' ? CV.os : null;
+const cvNaoLidas = id => (CV.resumo.get(Number(id)) || {}).nao_lidas || 0;
+
+/* ---- o que fica guardado no aparelho ---- */
+const _cvFilaGravar = () => MTDB.fazer('kv', 'readwrite', st => st.put(CV.fila.map(({ chave, os_id, tec_id, texto, em, foto, erro, tent }) => ({ chave, os_id, tec_id, texto, em, foto, erro, tent })), 'chat:fila')).catch(() => {});
+async function _cvIniciar(){
+  CV.fila = (await MTDB.ler('chat:fila')) || [];
+  const g = await MTDB.ler('chat:linhas');
+  if(g && _tec && g.tec_id === _tec.id) Object.entries(g.os || {}).forEach(([id, l]) => { if(!CV.linhas.has(+id)) CV.linhas.set(+id, { l, todas: true }); });
+}
+// as últimas 30 mensagens das OS de agora, para reler sem sinal
+function _cvGuardar(){
+  clearTimeout(CV.guardarT);
+  CV.guardarT = setTimeout(() => {
+    if(!_tec) return;
+    const ativas = new Set((_os || []).filter(o => ST_ATIVAS.includes(o.status)).map(o => Number(o.id))), os = {};
+    CV.linhas.forEach((c, id) => { if(ativas.has(id) && c.l.length) os[id] = c.l.slice(-30); });
+    MTDB.gravar('chat:linhas', { tec_id: _tec.id, os });
+  }, 900);
+}
+async function _cvTirar(it){
+  CV.fila = CV.fila.filter(f => f.chave !== it.chave); CV.fotos.delete(it.chave);
+  await _cvFilaGravar();
+  if(it.foto) MTDB.fazer('kv', 'readwrite', st => st.delete('chat:foto:' + it.chave)).catch(() => {});
+}
+function cvZerar(){
+  clearInterval(CV.tmr); clearTimeout(CV.rtT); clearTimeout(CV.guardarT);
+  ['resumo', 'linhas', 'leu', 'lido', 'rasc', 'urls', 'fotos'].forEach(k => CV[k].clear());
+  Object.assign(CV, { fila: [], os: null, foto: null, central: null });
+  if($('ov-cv')) $('ov-cv').classList.remove('open');
+  cvPintarAvisos();
+}
+
+/* ---- quantas não li (aviso no alto, botão da OS) ---- */
+async function cvResumo(){
+  if(!_tec) return;
+  const { data, error } = await _comPrazo(sb.rpc('campo_chat_resumo'), 12000);
+  if(error || !_tec) return;                                    // sem sinal: ficam os números de antes
+  CV.resumo = new Map((data || []).map(r => [Number(r.os_id), r]));
+  (data || []).forEach(r => CV.leu.set(Number(r.os_id), Number(r.central_leu_ate || 0)));
+  const v = cvVisivel(); if(v && CV.resumo.get(v)) CV.resumo.get(v).nao_lidas = 0;
+  cvPintarAvisos();
+  if(v) cvPintar();
+}
+function _cvBotaoDentro(id){
+  const r = CV.resumo.get(Number(id)), n = cvNaoLidas(id), esp = _cvMinhas().filter(f => f.os_id === Number(id)).length;
+  const sub = esp ? `⏳ ${esp} ${esp === 1 ? 'esperando' : 'esperando'} internet` : r ? `${r.ultimo_meu ? 'Você' : r.ultimo_autor}: ${r.ultimo_texto}` : 'Dúvida, foto ou pedido sobre esta OS';
+  return `${_ic('msg')}<span class="cv-bt-t"><b>Falar com a central</b><small>${_escR(sub)}</small></span>${n ? `<i class="cv-n" aria-label="${n} não ${n === 1 ? 'lida' : 'lidas'}">${n > 99 ? '99+' : n}</i>` : _ic('seta')}`;
+}
+const cvBotao = os => `<button type="button" class="cv-bt${cvNaoLidas(os.id) ? ' novas' : ''}" data-cv="${os.id}" onclick="cvAbrir(${os.id})">${_cvBotaoDentro(os.id)}</button>`;
+function cvPintarAvisos(){
+  const el = $('cv-aviso'); if(!el) return;
+  const novas = [...CV.resumo.values()].filter(r => r.nao_lidas > 0 && (_os || []).some(o => Number(o.id) === Number(r.os_id))).sort((a, b) => Date.parse(b.ultimo_em) - Date.parse(a.ultimo_em));
+  const n = novas.reduce((t, r) => t + r.nao_lidas, 0);
+  el.hidden = !n;
+  if(n){
+    const os = _os.find(o => Number(o.id) === Number(novas[0].os_id));
+    el.innerHTML = `<span><b>💬 ${n} ${n === 1 ? 'mensagem nova' : 'mensagens novas'} da central</b> · OS ${_cvNum(os)}${novas.length > 1 ? ` e mais ${novas.length - 1}` : ''}</span><button type="button" onclick="cvAbrir(${os.id})">Ver</button>`;
+  }
+  document.querySelectorAll('[data-cv]').forEach(b => { const h = _cvBotaoDentro(b.dataset.cv); if(b._h !== h){ b._h = h; b.innerHTML = h; } b.classList.toggle('novas', cvNaoLidas(b.dataset.cv) > 0); });
+}
+
+/* ---- tempo real: chegou, mudou ou apagaram uma mensagem ---- */
+function _cvChegou(p){
+  const l = p && p.new; if(!l || !l.os_id || !_tec) return;
+  const id = Number(l.os_id), minha = l.autor_id === _tec.user_id, os = (_os || []).find(o => Number(o.id) === id);
+  if(p.eventType === 'INSERT' && !minha && l.tipo !== 'sistema'){
+    const chamou = l.tipo === 'zumbido';
+    if(chamou || cvVisivel() !== id){ try{ navigator.vibrate && navigator.vibrate(chamou ? [300, 120, 300, 120, 300] : [120, 60, 120]); }catch(e){} }
+    if(cvVisivel() !== id) toast(chamou ? `🔔 A central está chamando você na OS ${_cvNum(os)}` : `💬 Mensagem da central na OS ${_cvNum(os)}`, 4500);
+  }
+  if(minha && p.eventType === 'INSERT' && ((CV.linhas.get(id) || { l: [] }).l.some(m => m.id === l.id))) return;      // a que este aparelho acabou de mandar
+  clearTimeout(CV.rtT);
+  CV.rtT = setTimeout(() => { if(!_tec) return; if(CV.os === id && $('ov-cv').classList.contains('open')) cvCarregar(id); cvResumo(); }, 350);
+}
+
+/* ---- a tela da conversa ---- */
+function cvAbrir(id){
+  id = Number(id);
+  const os = (_os || []).find(o => Number(o.id) === id);
+  if(!os){ toast('Esta OS não está mais com você.', 3500); return; }
+  if(CV.os && CV.os !== id){ CV.rasc.set(CV.os, $('cv-txt').value); CV.foto = null; }
+  const ta = $('cv-txt');
+  if(CV.os !== id) ta.value = CV.rasc.get(id) || '';
+  CV.os = id; CV.semRede = false;
+  $('cv-tit').textContent = `Central · OS ${_cvNum(os)}`;
+  _cvSub(os);
+  $('cv-rapidas').innerHTML = CV_RAPIDAS.map(t => `<button type="button" onclick="cvRapida(this)">${_escR(t)}</button>`).join('');
+  $('ov-cv').classList.add('open'); $('toast').classList.remove('show');      // o aviso da mensagem não cobre a conversa
+  cvAjustar(); _cvFotoPintar(); _cvCrescer(); cvPintar(true);
+  cvCarregar(id); _cvCentral();
+  clearInterval(CV.tmr);
+  CV.tmr = setInterval(() => { if(cvVisivel() === id && navigator.onLine !== false){ cvCarregar(id); cvResumo(); _cvCentral(); } }, 30000);   // o "visto" e a rede de segurança do tempo real
+  if(_cvMinhas().length) _cvEnviar();
+}
+function cvFechar(){
+  if(CV.os) CV.rasc.set(CV.os, $('cv-txt').value);
+  $('ov-cv').classList.remove('open'); $('cv-txt').blur();
+  clearInterval(CV.tmr); CV.tmr = null; CV.os = null; CV.foto = null; _cvFotoPintar();
+  cvPintarAvisos();
+}
+function _cvSub(os){
+  const o = os || (_os || []).find(x => Number(x.id) === CV.os); if(!o) return;
+  const c = CV.central;
+  $('cv-sub').innerHTML = `${_escR(o.cliente || (osDeEstrutura(o) ? 'Estrutura' : 'Cliente'))}${c == null ? '' : c > 0 ? ` · <b class="on">central online</b>` : ' · ninguém na central agora'}`;
+}
+async function _cvCentral(){
+  const { data, error } = await _comPrazo(sb.rpc('campo_chat_central'), 8000);
+  if(!error && typeof data === 'number'){ CV.central = data; _cvSub(); }
+}
+// o teclado do celular cobre a parte de baixo: a janela acompanha a área que sobra
+function cvAjustar(){
+  const s = document.querySelector('#ov-cv .cv-sheet'), v = window.visualViewport;
+  if(!s || !$('ov-cv').classList.contains('open')) return;
+  const teclado = v && window.innerHeight - v.height > 90;
+  s.style.height = teclado ? v.height + 'px' : ''; s.style.maxHeight = teclado ? v.height + 'px' : '';
+  $('ov-cv').style.alignItems = teclado ? 'flex-start' : ''; s.style.marginTop = teclado ? Math.max(0, v.offsetTop) + 'px' : '';
+  s.classList.toggle('teclado', !!teclado);
+  if(teclado){ const l = $('cv-lista'); l.scrollTop = l.scrollHeight; }
+}
+if(window.visualViewport){ visualViewport.addEventListener('resize', cvAjustar); visualViewport.addEventListener('scroll', cvAjustar); }
+function _cvCrescer(){ const t = $('cv-txt'); t.style.height = 'auto'; if(t.value) t.style.height = Math.min(120, t.scrollHeight) + 'px'; $('cv-env').disabled = !t.value.trim() && !CV.foto; }
+function cvRapida(b){ const t = $('cv-txt'); t.value = (t.value.trim() ? t.value.trim() + ' ' : '') + b.textContent; _cvCrescer(); t.focus(); }
+
+async function cvCarregar(id, antes){
+  const r = await _comPrazo(sb.rpc('campo_chat_listar', antes ? { p_os_id: id, p_antes: antes } : { p_os_id: id }), 12000);
+  if(!_tec) return;
+  if(r.error){ CV.semRede = true; if(CV.os === id) cvPintar(); return; }
+  CV.semRede = false;
+  const vieram = (r.data || []).slice().reverse(), c = CV.linhas.get(id) || { l: [], todas: false }, primeira = !c.doServidor;
+  const por = new Map(primeira ? [] : c.l.map(m => [m.id, m])); vieram.forEach(m => por.set(m.id, m));      // a guardada no aparelho pode ter um buraco no meio
+  c.l = [...por.values()].sort((a, b) => a.id - b.id); c.doServidor = true;
+  if(antes || primeira) c.todas = vieram.length < 60;
+  CV.linhas.set(id, c);
+  // a resposta de um envio tinha se perdido: a mensagem já está lá, sai da fila
+  const chegou = new Set(vieram.map(m => m.chave_envio).filter(Boolean));
+  for(const f of CV.fila.filter(x => chegou.has(x.chave))) await _cvTirar(f);
+  _cvGuardar();
+  if(CV.os === id){ cvPintar(); if(cvVisivel() === id) _cvLido(id); }
+}
+async function cvAnteriores(){
+  const c = CV.linhas.get(CV.os), l = $('cv-lista'); if(!c || !c.l.length) return;
+  const alt = l.scrollHeight; await cvCarregar(CV.os, c.l[0].id); l.scrollTop = l.scrollHeight - alt;
+}
+async function _cvLido(id){
+  const c = CV.linhas.get(id), ult = c && c.l.length ? c.l[c.l.length - 1].id : 0, r = CV.resumo.get(id);
+  if(!ult || (CV.lido.get(id) || 0) >= ult){ if(!CV.lido.has(id)) CV.lido.set(id, 0); return; }
+  CV.lido.set(id, ult); if(r) r.nao_lidas = 0; cvPintarAvisos();
+  const { error } = await _comPrazo(sb.rpc('campo_chat_lido', { p_os_id: id, p_ate: ult }), 10000);
+  if(error) CV.lido.set(id, 0);
+}
+
+const _cvHora = d => new Date(d).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+function _cvDia(d){
+  const x = new Date(d), h = new Date(), o = new Date(); o.setDate(h.getDate() - 1);
+  return x.toDateString() === h.toDateString() ? 'Hoje' : x.toDateString() === o.toDateString() ? 'Ontem' : x.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' });
+}
+const _cvLinks = t => _escR(t).replace(/https?:\/\/[^\s<]+/g, u => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
+function _cvAnexoHtml(a, local){
+  if(!a) return '';
+  if(a.apagado_em) return `<span class="cv-saiu">📎 Arquivo apagado (mais de 90 dias)</span>`;
+  const p = _escR(a.path || ''), prop = a.w && a.h ? ` style="aspect-ratio:${a.w}/${a.h}"` : '';
+  if(a.k === 'imagem') return `<button type="button" class="cv-img" onclick="cvVer(this)"${prop}><img alt="Foto" ${local ? `src="${local}"` : `data-cvp="${p}"`}></button>`;
+  if(a.k === 'audio') return `<audio controls preload="none" data-cvp="${p}"></audio>`;
+  if(a.k === 'video') return `<video controls playsinline preload="none" data-cvp="${p}"${prop}></video>`;
+  return `<a class="cv-doc" data-cvp="${p}" target="_blank" rel="noopener">📎 <span>${_escR(a.nome || 'Arquivo')}</span></a>`;
+}
+function cvPintar(irAoFim){
+  const el = $('cv-lista'), id = CV.os; if(!el || !id) return;
+  const c = CV.linhas.get(id), esp = _cvMinhas().filter(f => f.os_id === id);
+  if(!c && !esp.length && !CV.semRede){ el._h = ''; el.innerHTML = '<div class="cv-vazio"><span class="hj-girando" aria-hidden="true"></span></div>'; return; }
+  const linhas = c ? c.l : [], porId = new Map(linhas.map(m => [m.id, m])), leu = CV.leu.get(id) || 0;
+  const perto = el.scrollHeight - el.scrollTop - el.clientHeight < 120, topo = el.scrollTop;
+  let h = CV.semRede ? `<div class="cv-sem">📴 Sem sinal. ${linhas.length ? 'Esta é a conversa guardada no aparelho.' : 'A conversa aparece quando o sinal voltar.'} Pode escrever: sobe sozinha depois.</div>` : '';
+  if(c && !c.todas && !CV.semRede) h += '<button type="button" class="cv-mais" onclick="cvAnteriores()">Ver mensagens anteriores</button>';
+  let dia = '', ant = '';
+  const sep = q => { const d = _cvDia(q); if(d !== dia){ dia = d; ant = ''; h += `<div class="cv-dia"><span>${d}</span></div>`; } };
+  for(const m of linhas){
+    sep(m.em);
+    if(m.tipo === 'sistema' || m.tipo === 'zumbido'){
+      h += `<div class="cv-sis${m.tipo === 'zumbido' ? ' zum' : ''}">${m.tipo === 'zumbido' ? `🔔 ${m.meu ? 'Você chamou a atenção da central' : _escR(m.autor) + ' está chamando você'}` : _escR(m.texto)} · ${_cvHora(m.em)}</div>`; ant = ''; continue;
+    }
+    const quem = m.meu ? 'eu' : m.autor, o = m.responde_a ? porId.get(m.responde_a) : null;
+    const cita = m.responde_a ? `<span class="cv-cita">${o ? `<b>${o.meu ? 'Você' : _escR(o.autor)}</b><span>${_escR(o.apagada ? 'Mensagem apagada' : String(o.texto || 'Foto ou arquivo').slice(0, 160))}</span>` : '<span>Resposta a uma mensagem mais antiga</span>'}</span>` : '';
+    const corpo = m.apagada ? '<i class="cv-apag">Mensagem apagada</i>' : `${cita}${_cvAnexoHtml(m.anexo)}${m.texto ? `<span class="cv-t">${_cvLinks(m.texto)}</span>` : ''}`;
+    const hora = m.escrita_em ? `escrita às ${_cvHora(m.escrita_em)} · chegou ${_cvHora(m.em)}` : _cvHora(m.em);
+    h += `<div class="cv-m${m.meu ? ' eu' : ''}${ant === quem ? ' cont' : ''}">${!m.meu && ant !== quem ? `<small class="cv-de">${_escR(m.autor)} · central</small>` : ''}
+      <div class="cv-b">${corpo}<span class="cv-h">${m.editada && !m.apagada ? 'editada · ' : ''}${hora}${m.meu ? `<i class="${m.id <= leu ? 'visto' : ''}" title="${m.id <= leu ? 'A central viu' : 'Enviada'}">${m.id <= leu ? '✓✓' : '✓'}</i>` : ''}</span></div>
+      ${m.reacoes && m.reacoes.length ? `<div class="cv-rea">${[...new Set(m.reacoes)].map(x => `<span>${_escR(x)}</span>`).join('')}</div>` : ''}</div>`;
+    ant = quem;
+  }
+  for(const f of esp){
+    sep(f.em);
+    const foto = f.foto ? CV.fotos.get(f.chave) : null;
+    h += `<div class="cv-m eu${f.erro ? ' erro' : ' espera'}"><div class="cv-b">${f.foto ? (foto ? _cvAnexoHtml({ k: 'imagem', w: f.foto.w, h: f.foto.h }, foto) : '<span class="cv-saiu">📷 Foto guardada no aparelho</span>') : ''}${f.texto ? `<span class="cv-t">${_cvLinks(f.texto)}</span>` : ''}
+      <span class="cv-h">${_cvHora(f.em)}<i>${f.erro ? '⚠️' : '⏳'}</i></span></div>
+      ${f.erro ? `<div class="cv-err">${_escR(f.erro)}<button type="button" onclick="cvDeNovo('${f.chave}')">Tentar de novo</button><button type="button" onclick="cvDescartar('${f.chave}')">Descartar</button></div>` : ''}</div>`;
+    ant = 'eu';
+  }
+  if(!linhas.length && !esp.length && !CV.semRede) h += `<div class="cv-vazio"><div class="cv-vz-ic">💬</div><b>Precisa de ajuda nesta OS?</b><p>Escreva ou mande uma foto. A central responde por aqui, e a conversa fica guardada na OS.</p></div>`;
+  if(el._h === h && !irAoFim) return;
+  el._h = h; el.innerHTML = h;
+  _cvUrls(el);
+  el.scrollTop = irAoFim || perto ? el.scrollHeight : topo;
+  if(irAoFim || perto) el.querySelectorAll('img').forEach(i => i.addEventListener('load', () => { if(el.scrollHeight - el.scrollTop - el.clientHeight < 400) el.scrollTop = el.scrollHeight; }, { once: true }));
+}
+// fotos e arquivos: links que valem 1 hora, pedidos de uma vez
+async function _cvUrls(raiz){
+  const poe = () => raiz.querySelectorAll('[data-cvp]').forEach(x => { const u = CV.urls.get(x.dataset.cvp); if(!u || u.ate < Date.now()) return;
+    if(x.tagName === 'A') x.href = u.url; else if(x.src !== u.url) x.src = u.url; });
+  poe();
+  const faltam = [...new Set([...raiz.querySelectorAll('[data-cvp]')].map(x => x.dataset.cvp).filter(p => p && !(CV.urls.get(p) && CV.urls.get(p).ate > Date.now())))];
+  if(!faltam.length || navigator.onLine === false) return;
+  const { data } = await _comPrazo(sb.storage.from('chat-interno').createSignedUrls(faltam, 3600), 12000);
+  (data || []).forEach(d => { if(d && d.signedUrl) CV.urls.set(d.path, { url: d.signedUrl, ate: Date.now() + 55 * 60e3 }); });
+  poe();
+}
+function cvVer(b){
+  const i = b.querySelector('img'); if(!i || !i.src) return;
+  const z = document.createElement('div'); z.className = 'cv-zoom'; z.setAttribute('role', 'dialog'); z.setAttribute('aria-label', 'Foto');
+  const g = document.createElement('img'); g.src = i.src; g.alt = 'Foto'; z.appendChild(g); z.onclick = () => z.remove(); document.body.appendChild(z);
+}
+
+/* ---- escrever, foto e enviar ---- */
+function cvPegarFoto(){ $('cv-arq').click(); }
+function cvTirarFoto(){ CV.foto = null; _cvFotoPintar(); _cvCrescer(); }
+function cvFoto(input){
+  const f = input.files && input.files[0]; input.value = ''; if(!f) return;
+  const r = new FileReader();
+  r.onload = async e => {
+    const dataUrl = await _comprimirFoto(e.target.result, 1280, 0.72);
+    if(!/^data:image\/jpeg/.test(dataUrl)){ toast('Não consegui abrir esta foto. Tente outra.', 3500); return; }
+    const im = new Image(); im.onload = () => { CV.foto = { dataUrl, w: im.width, h: im.height }; _cvFotoPintar(); _cvCrescer(); }; im.src = dataUrl;
+  };
+  r.readAsDataURL(f);
+}
+function _cvFotoPintar(){
+  const el = $('cv-foto'); if(!el) return;
+  el.hidden = !CV.foto; el.innerHTML = CV.foto ? `<img src="${CV.foto.dataUrl}" alt="Foto escolhida"><span>Foto pronta. Escreva algo, se quiser, e envie.</span><button type="button" onclick="cvTirarFoto()" aria-label="Tirar a foto">✕</button>` : '';
+}
+async function cvMandar(){
+  const id = CV.os, ta = $('cv-txt'), texto = ta.value.trim(), foto = CV.foto;
+  if(!id || !_tec || (!texto && !foto)) return;
+  const it = { chave: _abUuid(), os_id: id, tec_id: _tec.id, texto, em: Date.now(), foto: foto ? { w: foto.w, h: foto.h } : null, erro: null, tent: 0 };
+  if(foto){ CV.fotos.set(it.chave, foto.dataUrl); await MTDB.gravar('chat:foto:' + it.chave, foto.dataUrl); }
+  CV.fila.push(it); await _cvFilaGravar(); _pedirPersistencia();
+  ta.value = ''; CV.rasc.delete(id); CV.foto = null; _cvFotoPintar(); _cvCrescer(); cvPintar(true);
+  _cvEnviar();
+}
+async function cvChamar(){
+  const id = CV.os; if(!id) return;
+  if(navigator.onLine === false){ toast('📴 Sem sinal: chamar a atenção precisa de internet.', 3500); return; }
+  const bt = $('cv-sino'); bt.disabled = true; setTimeout(() => { bt.disabled = false; }, 30000);
+  const { data, error } = await _comPrazo(sb.rpc('campo_chat_enviar', { p_os_id: id, p_chave: _abUuid(), p_zumbido: true }), 12000);
+  if(error || !data || data.ok === false){ bt.disabled = false; toast('⚠️ ' + ((data && data.erro) || 'Não consegui chamar a central. Tente de novo.'), 3500); return; }
+  toast('🔔 A tela da central vai tocar.', 3000); cvCarregar(id);
+}
+function cvDeNovo(chave){ const f = CV.fila.find(x => x.chave === chave); if(!f) return; f.erro = null; f.tent = 0; _cvFilaGravar(); cvPintar(); _cvEnviar(); }
+async function cvDescartar(chave){ const f = CV.fila.find(x => x.chave === chave); if(!f || !confirm('Descartar esta mensagem? Ela não foi enviada.')) return; await _cvTirar(f); cvPintar(); cvPintarAvisos(); }
+// sobe o que está esperando, em ordem; uma aba por vez
+async function _cvEnviar(){
+  if(!_tec || !_cvMinhas().length) return;
+  if(CV.enviando){ CV.deNovo = true; return CV.rodando; }
+  CV.enviando = true;
+  const rodar = async () => {
+    do{
+      CV.deNovo = false;
+      for(const it of _cvMinhas().filter(f => !f.erro)){
+        const r = navigator.onLine === false ? 'rede' : await _cvSubir(it);
+        if(CV.os === it.os_id) cvPintar(r === 'ok');
+        if(r === 'rede') return;
+      }
+    } while(CV.deNovo && _tec);
+  };
+  CV.rodando = (async () => {
+    try{ if(navigator.locks && navigator.locks.request) await navigator.locks.request('movitec-chat', { ifAvailable: true }, l => l ? rodar() : null); else await rodar(); }
+    catch(e){} finally{ CV.enviando = false; CV.deNovo = false; cvPintarAvisos(); _offAviso(); }
+  })();
+  return CV.rodando;
+}
+async function _cvSubir(it){
+  const parou = async m => { it.erro = m; await _cvFilaGravar(); return 'erro'; };
+  const depois = async (m, max = 5) => { it.tent = (it.tent || 0) + 1; if(it.tent >= max) return parou(m); await _cvFilaGravar(); return 'rede'; };
+  let anexo = null;
+  if(it.foto){
+    if(!it.foto.path){
+      const dataUrl = CV.fotos.get(it.chave) || await MTDB.ler('chat:foto:' + it.chave);
+      if(!dataUrl) return parou('A foto se perdeu no aparelho. Envie de novo.');
+      CV.fotos.set(it.chave, dataUrl);
+      const path = `${_tec.user_id}/${new Date(it.em).toISOString().slice(0, 7)}/${it.chave}.jpg`;                 // caminho fixo: um reenvio encontra o arquivo já lá
+      const r = await _comPrazo(sb.storage.from('chat-interno').upload(path, _dataUrlBlob(dataUrl), { contentType: 'image/jpeg', upsert: false }), 45000), e = r.error;
+      if(e && !/already exists|duplicate|409/i.test(`${e.message || ''} ${e.error || ''} ${e.statusCode || ''}`)) return _ehErroDeRede(e) ? 'rede' : depois('O servidor recusou a foto.');
+      it.foto.path = path; await _cvFilaGravar();
+    }
+    anexo = { path: it.foto.path, w: it.foto.w, h: it.foto.h };
+  }
+  const r = await _comPrazo(sb.rpc('campo_chat_enviar', { p_os_id: it.os_id, p_chave: it.chave, p_texto: it.texto || null, p_escrita: new Date(it.em).toISOString(), p_anexo: anexo }), 15000);
+  if(r.error) return _ehErroDeRede(r.error) || r.status === 0 ? 'rede' : depois('O servidor não aceitou a mensagem. Tente de novo.');
+  const d = r.data || {};
+  if(!d.ok) return d.fim === false ? depois(d.erro || 'Não foi enviada.') : parou(d.erro || 'Não foi enviada.');
+  if(anexo && CV.fotos.get(it.chave)) CV.urls.set(anexo.path, { url: CV.fotos.get(it.chave), ate: Infinity });      // a foto que saiu daqui não precisa descer de novo
+  const c = CV.linhas.get(it.os_id) || { l: [], todas: true };
+  if(!c.l.some(m => m.id === d.id)) c.l.push({ id: d.id, meu: true, autor: 'Você', texto: it.texto, tipo: 'texto', em: new Date().toISOString(), escrita_em: Date.now() - it.em > 120e3 ? new Date(it.em).toISOString() : null, anexo: anexo ? { ...anexo, k: 'imagem' } : null, chave_envio: it.chave });
+  CV.linhas.set(it.os_id, c); _cvGuardar();
+  const rs = CV.resumo.get(it.os_id) || { os_id: it.os_id, nao_lidas: 0 };
+  CV.resumo.set(it.os_id, { ...rs, ultimo_id: d.id, ultimo_texto: (anexo ? '📷 ' : '') + (it.texto || 'Foto'), ultimo_meu: true, ultimo_em: new Date().toISOString() });
+  await _cvTirar(it);
+  return 'ok';
+}
+setInterval(() => { if(_tec && navigator.onLine !== false && _cvMinhas().some(f => !f.erro)) _cvEnviar(); }, 60e3);
+document.addEventListener('visibilitychange', () => { const v = _tec && cvVisivel(); if(v) cvCarregar(v); });
+
 /* ---- DADOS ---- */
 // as colunas da OS que o app usa: a senha do cliente (senha_cliente) não vem para o celular
 const OS_COLUNAS = 'id,numero,cliente,telefone,endereco,descricao,tecnico_id,tecnico_nome,prioridade,status,data,pecas,obs,created_at,chamado_id,'
@@ -2736,6 +3180,7 @@ async function atualizar(manual=false, smart=false){
   trjAvaliar();
   _offDados = { em: Date.now() }; _offGuardar(); _offAviso();
   if(_filaPendentes().length) _filaEnviar();
+  cvResumo(); _cvEnviar();
 }
 
 /* ---- ROTA QUE SE REFAZ SOZINHA ----
@@ -2798,6 +3243,8 @@ function iniciarTempoReal(){
     _rtCanal = sb.channel('movitec-os-' + _tec.id)
       .on('postgres_changes', { event:'*', schema:'public', table:'campo_os', filter:`tecnico_id=eq.${_tec.id}` }, _osMudouNoServidor)
       .on('postgres_changes', { event:'UPDATE', schema:'public', table:'campo_tecnicos', filter:`id=eq.${_tec.id}` }, _osMudouNoServidor)   // acesso bloqueado
+      .on('postgres_changes', { event:'INSERT', schema:'public', table:'atend_chat_interno' }, _cvChegou)     // conversa da OS (o banco só entrega as dele)
+      .on('postgres_changes', { event:'UPDATE', schema:'public', table:'atend_chat_interno' }, _cvChegou)
       .subscribe();
   }catch(e){ _rtCanal = null; }
   _rtRelogio = setInterval(() => { if(_tec && document.visibilityState === 'visible') atualizar(false, true); }, 3 * 60e3);
@@ -4140,6 +4587,7 @@ function _hjAgora(os, p, modo){
     <div class="ag-meta"><span>${meta}</span><span class="ag-est ${vivo?'vivo':''}">${estado}</span></div>
     ${guardada ? `<div class="ag-guardado">⏳ Guardado no aparelho, esperando internet</div>` : ''}
     ${raps}
+    ${cvBotao(os)}
     ${principal}
     <button class="ag-reag" onclick="abrirReagendar(${os.id})">📅 Reagendar</button>
   </article>`;
@@ -5212,6 +5660,7 @@ async function abrirDet(id){
     ${guardada ? `<div class="dt-guard">⏳ ${guardada.tipo === 'final' ? 'Finalização guardada' : 'Etapa guardada'} no aparelho, esperando internet</div>` : ''}
   </div>`;
   h += `<div class="dt-acts" id="dt-acts">${_detAtalhos(os, locRota, !locRota && !isNaN(cliId))}</div>`;
+  h += `<div id="dt-central">${cvBotao(os)}</div>`;
 
   // finalizada: o relatório vem primeiro
   if(['finalizada','concluida'].includes(st)){
@@ -8663,7 +9112,9 @@ function recarregarApp(){
 if('serviceWorker' in navigator){
   navigator.serviceWorker.addEventListener('message', e => {
     if(e.data && e.data.tipo === 'movitec-versao') _avisoVersaoNova();
-    if(e.data && e.data.tipo === 'movitec-push' && _tec) atualizar(false, true);    // chegou aviso: a lista já se atualiza
+    if(e.data && e.data.tipo === 'movitec-push' && _tec){                           // chegou aviso: a lista já se atualiza
+      const cv = e.data.conversa; atualizar(false, true).then(() => { if(cv && _tec) cvAbrir(cv); }).catch(() => {});
+    }
   });
   try{ navigator.serviceWorker.startMessages(); }catch(e){}
 }
