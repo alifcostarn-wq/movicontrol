@@ -3717,6 +3717,78 @@ body.dark-mode .cba-dia .cba-et.dia{background:rgba(60,157,35,.22);color:#9BE07F
   .cbi-bal{grid-template-columns:minmax(0,1fr)}.cbi-bal .ac{justify-content:flex-start}
 }
 @media (max-width:520px){.cbi-modos{gap:9px}.cbi-modo{padding:12px}.cbi-modo .n b{font-size:23px}.cbi-campos{grid-template-columns:minmax(0,1fr)}.cbi-jan .topo{gap:12px}.cbi-dia{min-width:56px;padding:7px}}
+/* Cobrança › Configuração (as regras do módulo) e › Processos (quem chegou ao prazo) */
+.cfr [hidden]{display:none!important}
+.cfr-tit{margin:22px 0 10px}.cfr-tit:first-child{margin-top:4px}
+.cfr-tit h3{margin:0;font-size:15px;font-weight:700;color:var(--text)}
+.cfr-tit p{margin:3px 0 0;font-size:12.5px;line-height:1.5;color:var(--text2)}
+.cfr-linha{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(104px,1fr);margin:0;padding:16px 10px 14px;list-style:none;border:1px solid var(--border);border-radius:16px;background:var(--surface);overflow-x:auto;scrollbar-width:thin}
+.cfr-linha li{position:relative;padding:0 6px;text-align:center;font-size:12px;line-height:1.35;color:var(--text2);min-width:0}
+.cfr-linha li::before{content:"";position:absolute;top:29px;left:0;right:0;height:2px;background:var(--border)}
+.cfr-linha li:first-child::before{left:50%}.cfr-linha li:last-child::before{right:50%}
+.cfr-linha b{display:block;font-family:'DM Mono',monospace;font-weight:500;font-size:12.5px;color:var(--text);margin-bottom:5px;white-space:nowrap}
+.cfr-linha i{position:relative;display:block;width:13px;height:13px;margin:0 auto 8px;border-radius:50%;background:var(--mc);box-shadow:0 0 0 4px var(--surface)}
+.cfr-procs,.cfr-blocos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,370px),1fr));gap:12px;container-type:inline-size}
+@container (min-width:752px){.cfr-proc.larga{grid-column:span 2}.larga .cfr-campos{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:9px 24px;align-content:start}.larga .cfr-campos label.t{grid-column:2;grid-row:1/span 5}.larga .cfr-campos textarea{flex:1}}
+.cfr-proc{display:flex;flex-direction:column;gap:11px;padding:15px 16px;border:1px solid var(--border);border-radius:16px;background:var(--surface);min-width:0}
+.cfr-proc.on{border-color:color-mix(in srgb,var(--mc) 50%,var(--border));background:linear-gradient(150deg,color-mix(in srgb,var(--mc) 9%,var(--surface)),var(--surface) 60%)}
+.cfr-proc header{display:flex;align-items:flex-start;gap:10px}.cfr-proc header>span{font-size:19px;line-height:1.2}
+.cfr-proc header>div{flex:1;min-width:0}.cfr-proc header b{display:block;font-size:14px;font-weight:700;color:var(--text)}
+.cfr-proc header small{display:block;margin-top:2px;font-size:12px;line-height:1.45;color:var(--text2)}
+.cfr-campos{display:flex;flex-direction:column;gap:9px;font-size:12.5px;color:var(--text2)}
+.cfr-campos label{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:34px}
+.cfr-campos label>span:last-child{display:flex;align-items:center;gap:7px;flex:none;color:var(--text2)}
+.cfr-campos label.t{flex-direction:column;align-items:stretch;gap:5px}.cfr-campos label.hora{flex-wrap:wrap}.cfr-campos label.hora>span:last-child{flex:0 1 auto;min-width:0}
+.cfr-campos label.chk{justify-content:flex-start;gap:9px;cursor:pointer}.cfr-campos label.chk>span{display:block;flex:1;min-width:0;line-height:1.45;color:var(--text2)}
+.cfr-campos input[type=checkbox]{width:17px;height:17px;margin:0;accent-color:var(--accent-fill);flex:none}
+.cfr-campos :is(input[type=number],input[type=time],input[type=text],select){height:36px;padding:0 10px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text);font-family:inherit;font-size:13px;min-width:0}
+.cfr-campos input[type=number]{width:74px;text-align:center;font-family:'DM Mono',monospace}.cfr-campos label.t input{width:100%}
+.cfr-campos :is(input,select,textarea):focus-visible,.cfr-dia:focus-within{outline:3px solid color-mix(in srgb,#5056E0 45%,transparent);outline-offset:1px}
+.cfr-campos textarea{width:100%;min-height:118px;padding:9px 10px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text);font-family:inherit;font-size:13px;line-height:1.5;resize:vertical}
+.cfr-campos small{font-size:12px;line-height:1.5;color:var(--text3)}
+.cfr-campos :disabled{opacity:.7}
+.cfr-off .cfr-campos{opacity:.72}
+.cfr-dias{display:flex;gap:6px;flex-wrap:wrap}
+.cfr-dia{position:relative;display:grid;place-items:center;min-width:42px;height:34px!important;min-height:34px;padding:0 8px;border:1px solid var(--border);border-radius:10px;font-weight:600;cursor:pointer}
+.cfr-dia input{position:absolute;opacity:0;width:100%!important;height:100%!important;inset:0;cursor:pointer}
+.cfr-dia.on{background:var(--accent-fill);border-color:transparent;color:#fff}
+.cfr-av{display:flex;gap:8px;margin:0;padding:9px 12px;border-radius:11px;font-size:12.5px;line-height:1.5;color:var(--text);background:color-mix(in srgb,var(--ac) 12%,var(--surface))}
+.cfr-av::before{content:var(--ai);flex:none}
+.cfr-av.ok{--ac:#2F9E44;--ai:"✓"}.cfr-av.atencao{--ac:#F08C00;--ai:"⚠"}.cfr-av.ruim{--ac:#E03131;--ai:"✕"}
+.cfr-empresa{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:11px 14px}.cfr-empresa>:is(.cfr-av,label:last-child){grid-column:1/-1}
+.cfr-lei{margin-top:auto;border-top:1px solid var(--border);padding-top:8px;font-size:12.5px;color:var(--text2)}
+.cfr-lei summary{cursor:pointer;font-weight:600;color:var(--text);padding:4px 0}
+.cfr-lei.solta{margin:0;border:0;padding:0;list-style:none}.cfr-lei.solta li:first-child{padding-top:0}.cfr-lei.solta li:last-child{padding-bottom:0}
+.cfr-lei ul{margin:4px 0 0;padding:0;list-style:none}.cfr-lei li{padding:8px 0;line-height:1.5}.cfr-lei li+li{border-top:1px dashed var(--border)}
+.cfr-lei a{display:block;margin-top:2px;font-size:11.5px;color:var(--info);text-decoration:underline;overflow-wrap:anywhere}
+.cfr-selo{display:inline-block;margin-right:6px;padding:1px 8px;border-radius:99px;font-size:11px;font-weight:700;color:var(--text);background:color-mix(in srgb,var(--sc) 20%,var(--surface))}
+.cfr-selo.sempre{--sc:#2F9E44}.cfr-selo.referencia{--sc:#3B82F6}.cfr-selo.cuidado{--sc:#F08C00}
+.cfr-col{display:flex;flex-direction:column;gap:12px;min-width:0}.cfr-col>:last-child{flex:1}
+.cfr-bloco{padding:15px 16px;border:1px solid var(--border);border-radius:16px;background:var(--surface);min-width:0}
+.cfr-bloco h4{margin:0 0 10px;font-size:13.5px;font-weight:700;color:var(--text)}
+.cfr-nota{margin:10px 0 0;font-size:12px;line-height:1.5;color:var(--text3)}
+.cfr-hist{margin:0;padding:0;list-style:none;font-size:12.5px;color:var(--text2)}.cfr-hist li{padding:9px 0;line-height:1.5}.cfr-hist li+li{border-top:1px solid var(--border)}
+.cfr-hist b{color:var(--text)}.cfr-hist time{color:var(--text3)}
+.cfr-salvar{position:sticky;bottom:10px;z-index:5;display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin-top:18px;padding:11px 14px;border:1px solid var(--border);border-radius:16px;background:var(--surface);box-shadow:0 10px 30px -12px rgba(0,0,0,.35);font-size:13px;color:var(--text)}
+.cfr-salvar span{flex:1;min-width:180px}.cfr-salvar[hidden]{display:none}
+.cpr-lista{border:1px solid var(--border);border-radius:16px;background:var(--surface);overflow:hidden}
+.cpr-l{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1.2fr) 108px auto;gap:4px 14px;align-items:center;padding:10px 15px;font-size:12.5px;color:var(--text2)}
+.cpr-l+.cpr-l{border-top:1px solid var(--border)}
+.cpr-l button.n{border:0;padding:0;background:none;font:inherit;font-weight:600;font-size:13px;color:var(--text);text-align:left;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.cpr-l button.n:hover{text-decoration:underline}.cpr-l small{display:block;color:var(--text3);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cpr-l .v{text-align:right;font-family:'DM Mono',monospace;color:var(--text)}.cpr-l .ac{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;min-width:92px}
+.cpr-l .sem{color:var(--danger)}.cpr-l.feito{opacity:.6}.cpr-l .ac span{font-size:12px}
+.cpr-n{display:inline-grid;place-items:center;min-width:24px;height:22px;margin-left:7px;padding:0 7px;border-radius:99px;background:color-mix(in srgb,var(--mc) 18%,var(--surface));font-family:'DM Mono',monospace;font-size:12px;font-weight:500;color:var(--text);vertical-align:1px}
+@media (max-width:640px){
+  .cfr-linha{grid-auto-flow:row;grid-auto-columns:auto;padding:12px 16px}
+  .cfr-linha li{display:grid;grid-template-columns:98px 13px minmax(0,1fr);gap:0 12px;align-items:center;text-align:left;padding:7px 0;font-size:12.5px}
+  .cfr-linha li::before{top:0;bottom:0;left:115px!important;right:auto!important;width:2px;height:auto}
+  .cfr-linha li:first-child::before{top:50%}.cfr-linha li:last-child::before{bottom:50%}
+  .cfr-linha b,.cfr-linha i{margin:0}
+  .cfr-campos label{min-height:40px}.cfr-campos :is(input[type=number],input[type=time],input[type=text],select){height:42px;font-size:16px}
+  .cfr-dia{min-width:40px;height:40px!important}.cfr-campos textarea{min-height:200px;font-size:16px}.cfr-empresa{grid-template-columns:minmax(0,1fr)}
+  .cpr-l{grid-template-columns:minmax(0,1fr) auto}.cpr-l>:nth-child(2){grid-column:1/-1;order:3}.cpr-l .ac{grid-column:1/-1;order:4;justify-content:flex-start}
+}
 .cob-prog-txt{font-size:12px;font-weight:700;color:var(--text3,#004E98);margin-top:8px;display:flex;align-items:center}
 
 /* ── NEGATIVAÇÃO ─────────────────────────────────────────────────────── */
@@ -31116,7 +31188,9 @@ function cobTrilhaDe(pf, dias, cfg){
 
 /* Elegível para negativação: dívida antiga, valor que justifique e régua já
    cumprida. Negativar sem ter cobrado antes é o que gera ação por dano moral. */
+const negLigada=()=>COB_cfg().processos?.negativacao?.ativo!==false;   // desligada na Configuração: ninguém novo entra
 function cobElegivelNegativacao(pf,dias,cfg){
+  if(!negLigada()) return false;
   if(dias < Number(cfg.neg_dias_min??60)) return false;
   const venc=(pf.fats||[]).filter(f=>f.tipo==='vencida').reduce((s,f)=>s+f.valor,0);
   if(venc < Number(cfg.neg_valor_min??50)) return false;
@@ -31312,8 +31386,8 @@ function COB_cfg(){
 }
 
 /* Horário de cobrança: a etapa pode ter janela própria; senão vale a global.
-   Cobrança fora de horário razoável é prática abusiva (CDC art. 42 e Lei
-   14.181/2021) além de queimar o número no WhatsApp. */
+   A lei não fixa horário, mas a cobrança não pode atrapalhar o trabalho, o
+   descanso ou o lazer (CDC art. 71), e fora de hora queima o número. */
 function COB_janelaOk(etapa,cfg,agora){
   const ini=etapa.hora_inicio||cfg.hora_inicio||'00:00';
   const fim=etapa.hora_fim||cfg.hora_fim||'23:59';
@@ -31780,7 +31854,7 @@ const COB_ORDEM=['faturamento','risco','recuperacao','negativacao'];
 const COB_state = { tab:'auto', config:null, optout:[], prontas:false, baseOk:false };
 
 // o que veio do servidor e deixa de valer depois de uma mudança
-function cobZerar(tudo){ COB_state.ensaio=COB_state.ensaioTudo=COB_state.ensaioModo=COB_state.ensaioVem=null; if(tudo) COB_state.intel=COB_state.modos=null; }
+function cobZerar(tudo){ COB_state.ensaio=COB_state.ensaioTudo=COB_state.ensaioModo=COB_state.ensaioVem=COB_state.processos=null; if(tudo||!COB_state.regrasEd?.mudou) COB_state.regras=null; if(tudo) COB_state.intel=COB_state.modos=null; }
 /* alvo do conteúdo: funciona tanto no módulo novo quanto dentro da IF antiga */
 function cobCorpo(){ return document.getElementById('cob-corpo') || document.getElementById('if-corpo'); }
 
@@ -31860,7 +31934,7 @@ function cobRenderTudo(){
   const cont={};
   COB_ORDEM.forEach(k=>{ try{ cont[k]=ifFilaCobranca(k).filter(x=>!x.bloqueio).length; }catch(e){ cont[k]=0; } });
   const abas = [
-    ['auto','🤖 Automático'],['clientes','👥 Clientes'],['regua','📏 Régua'],['painel','📊 Painel'],
+    ['auto','🤖 Automático'],['processos','📋 Processos'],['config','⚙️ Configuração'],['clientes','👥 Clientes'],['regua','📏 Régua'],['painel','📊 Painel'],
     // a fila de risco só existe quando a régua única tem etapa para ela
     ...COB_ORDEM.filter(k=>k!=='risco'||t==='risco'||ifRegua().some(e=>e.trilha==='risco'&&e.ativo!==false)).map(k=>[k, `${COB_TRILHAS[k].ico} ${COB_TRILHAS[k].lbl}${cont[k]?` <b class="cob-cnt">${cont[k]}</b>`:''}`]),
     ['naoperturbe','🔕 Não perturbe'],['desempenho','📈 Desempenho'],['historico','🗂 Histórico']];
@@ -31878,6 +31952,8 @@ function cobRenderTudo(){
   if(cfg.modo_score&&!COB_state.ensaio) cobCarregarEnsaio().then(()=>{ if(COB_state.ensaio) COB_ORDEM.forEach(k=>{ const a=el.querySelector(`.if-aba[data-t="${k}"]`); if(a){ const n=ifFilaCobranca(k).filter(x=>!x.bloqueio).length; a.querySelector('.cob-cnt')?.remove(); if(n) a.insertAdjacentHTML('beforeend',` <b class="cob-cnt">${n}</b>`); } }); }).catch(()=>{});
   const ab=el.querySelector('.if-abas'), at=ab.querySelector('.ativa'); if(at) ab.scrollLeft=at.offsetLeft-ab.offsetLeft-(ab.clientWidth-at.offsetWidth)/2;
   if(t==='auto') cobRenderAuto();
+  else if(t==='processos') cobRenderProcessos();
+  else if(t==='config') cobRenderConfig();
   else if(t==='clientes') cbiRenderClientes();
   else if(t==='painel') cobRenderDashboard();
   else if(t==='negativacao') cobRenderNegativacao();
@@ -31947,9 +32023,9 @@ async function cobRenderAuto(){
   el.innerHTML=`
     ${cfg.pausar_tudo?`<div class="cob-alertas"><div>⏸ <b>Tudo pausado.</b> Nenhuma mensagem sai enquanto a pausa estiver ligada. ${adm?'<button type="button" class="btn" onclick="cobLigar(\'pausar_tudo\')">Voltar a enviar</button>':''}</div></div>`:''}
     <div class="cba-cartoes">
-      ${cartao('auto_faturamento','📨','Antes de vencer e no dia',`${cbaPrazos(true)}, para não esquecer.`,
+      ${cartao('auto_faturamento','📨','Antes de vencer e no dia',`${cfg.modo_score?'Nos dias de cada grupo de score':cbaPrazos(true)}, para não esquecer.`,
         `<b>${nAntes}</b> ${cbaSai(nAntes,cfg.auto_faturamento)}`)}
-      ${cartao('auto_recuperacao','🎯','Depois de vencer',`${cbaPrazos(false)}. Para quando o cliente paga.`,
+      ${cartao('auto_recuperacao','🎯','Depois de vencer',`${cfg.modo_score?'Nos dias de cada grupo de score':cbaPrazos(false)}. Para quando o cliente paga.`,
         `<b>${nDepois}</b> ${cbaSai(nDepois,cfg.auto_recuperacao)}`,
         `<label class="cba-desde">Só faturas que vencem a partir de <input type="date" id="cba-desde" value="${ifH(cfg.recuperacao_desde||hoje())}" ${adm?'':'disabled'} ${cfg.auto_recuperacao?'onchange="cobMudarInicio(this.value)"':''}></label>`)}
       ${cfg.modo_score?'':cartao('lembrete_todos','⏰','Lembrete também para quem costuma atrasar',
@@ -31962,7 +32038,8 @@ async function cobRenderAuto(){
     </div>
     <div class="cba-regras">Envia das <b>${ifH(cfg.hora_inicio)}</b> às <b>${ifH(cfg.hora_fim)}</b>, ${semana}${cfg.feriados_pausa===false?'':', menos feriados'}
       · até <b>${+cfg.limite_diario||0}</b> por dia · ${cfg.modo_score?'intervalo entre mensagens conforme o score':`<b>${+cfg.cooldown_dias||0} dias</b> entre mensagens ao mesmo contrato`} · confere no IXC se já foi paga antes de cada envio
-      <button type="button" class="cba-link" onclick="cobTab('regua')">mudar textos e prazos</button></div>
+      <button type="button" class="cba-link" onclick="cobTab('config')">mudar regras e horários</button> <button type="button" class="cba-link" onclick="cobTab('regua')">mudar textos</button></div>
+    <div class="cba-regras" data-cpr hidden></div>
 
     <div class="cba-tit"><h3>O que vai sair <small>${cbaN(total,'mensagem','mensagens')} em 7 dias, se ninguém pagar até lá</small></h3>
       ${temFalta||mo!==a?`<div class="cba-seg" role="group" aria-label="Qual lista mostrar">${[['Como está hoje',a,''],temFalta?['Com tudo ligado',t,'verTudo']:0,mo!==a?['Com um jeito por score',mo,'verModo']:0].filter(Boolean).map(([n,l,k])=>`<button type="button" class="${ver===l?'on':''}" onclick="COB_state.verTudo=COB_state.verModo=false;${k?`COB_state.${k}=true;`:''}cobRenderAuto()">${n}</button>`).join('')}</div>`:''}</div>
@@ -31975,6 +32052,7 @@ async function cobRenderAuto(){
         <em>${Object.entries(por).map(([n,q])=>`${ifH(n)} ${q}`).join(' · ')}${d.passam_do_limite?` · ${d.passam_do_limite} ficam para o dia seguinte (limite do dia)`:''}</em></summary>
         <div class="cba-linhas">${d.enviar.map(x=>`<details class="cba-linha"><summary><b>${cbiPonto(x.faixa)}${ifH(x.nome)}</b><span class="cba-et ${x.dias>0?'dep':x.dias===0?'dia':'ant'}">${ifH(x.etapa_nome)}</span><span>vence${x.dias>0?'u':''} ${cbaDia(x.vencimento)}</span><span class="cba-v">${brlTxt(x.valor)}</span></summary><p>${ifH(x.texto).replace(/\n/g,'<br>')}<br><button type="button" class="cba-link" style="margin:5px 0 0" onclick="cbiAbrir(${ifArg(x.cliente)})">ver o cliente</button></p></details>`).join('')}</div></details>`; }).join('')}</div>
     ${cbaForaHtml(ver)}`;
+  cprResumo();
 }
 function cbaForaHtml(e){
   const por=new Map(); (e.segurar||[]).forEach(x=>{ if(!por.has(x.motivo)) por.set(x.motivo,[]); por.get(x.motivo).push(x); });
@@ -32174,7 +32252,7 @@ function cbiEmEdicao(){
   if(COB_state.modoEdit?.faixa!==f){ const m=COB_state.modos.modos.find(x=>x.faixa===f); COB_state.modoEdit={faixa:f,passos:m.passos.map(p=>({...p})),intervalo:m.intervalo_dias,max:m.max_mes,mudou:false}; }
   return COB_state.modoEdit;
 }
-const cbiReguaTopo=v=>`<div class="cba-tit" style="margin-top:0"><h3>${v==='score'?'Um jeito para cada score':'Régua única e ajustes gerais'}</h3><div class="cba-seg" role="group" aria-label="Qual régua mostrar"><button type="button" class="${v==='score'?'on':''}" onclick="cbiVerRegua('score')">Por score</button><button type="button" class="${v==='unica'?'on':''}" onclick="cbiVerRegua('unica')">Régua única e ajustes</button></div></div>`;
+const cbiReguaTopo=v=>`<div class="cba-tit" style="margin-top:0"><h3>${v==='score'?'Um jeito para cada score':'Régua única'}</h3><div class="cba-seg" role="group" aria-label="Qual régua mostrar"><button type="button" class="${v==='score'?'on':''}" onclick="cbiVerRegua('score')">Por score</button><button type="button" class="${v==='unica'?'on':''}" onclick="cbiVerRegua('unica')">Régua única</button></div></div>`;
 function cbiVerRegua(v){ COB_state.reguaVer=v; COB_state.tab==='regua'?cobRenderRegua():cobTab('regua'); }
 function cbiRenderModos(){
   if(!COB_state.modos) return cbiEsperar('regua','Buscando os modos e os textos…',cbiLerModos,cbiRenderModos);
@@ -32197,7 +32275,7 @@ function cbiRenderModos(){
       :`<div class="cbi-aj"><span>Pelo menos <b>${ed.intervalo}</b> dia${ed.intervalo===1?'':'s'} entre mensagens, no máximo <b>${ed.max}</b> em 30 dias.</span></div>`}
     </section>
     <section class="cbi-cx" style="margin-top:14px"><div class="cba-tit" style="margin:0 0 4px"><h3>Textos</h3><div class="cba-seg" role="group" aria-label="Situação do cliente"><button type="button" class="${sit==='normal'?'on':''}" onclick="cbiSituacao('normal')">Internet funcionando</button><button type="button" class="${sit==='bloqueado'?'on':''}" onclick="cbiSituacao('bloqueado')">Já bloqueado</button></div></div>
-      ${adm?`<div class="cbi-aj" style="margin:6px 0 8px"><button type="button" class="btn if-btn-primario" id="cbi-ia" onclick="cbiCriarTextos()">✨ Criar textos com a IA</button>${rasc.length?`<button type="button" class="btn" onclick="cbiAprovarTodos()">Aprovar ${rasc.length===1?'o texto novo':`os ${rasc.length} novos`}</button>`:''}<label>A internet é bloqueada com <input type="number" min="1" max="60" value="${cfg.bloqueia_em||''}" placeholder="?" onchange="cbiBloqueiaEm(this.value)"> dias de atraso</label></div>`:''}
+      ${adm?`<div class="cbi-aj" style="margin:6px 0 8px"><button type="button" class="btn if-btn-primario" id="cbi-ia" onclick="cbiCriarTextos()">✨ Criar textos com a IA</button>${rasc.length?`<button type="button" class="btn" onclick="cbiAprovarTodos()">Aprovar ${rasc.length===1?'o texto novo':`os ${rasc.length} novos`}</button>`:''}<span>${cfg.bloqueia_em?`O bloqueio é no <b>${cfg.bloqueia_em}º dia</b> de atraso.`:'O bloqueio está desligado: nenhum texto fala dele.'}<button type="button" class="cba-link" onclick="cobTab('config')">mudar</button></span></div>`:''}
       ${daSit.map(x=>{ const l=M.textos.filter(t=>t.faixa===f&&t.dias===x.dias&&t.situacao===sit).sort((a,b)=>(a.status==='aprovado'?0:1)-(b.status==='aprovado'?0:1)||a.id-b.id), usa=l.some(t=>t.status==='aprovado');
         return `<div class="cbi-tx"><header>${cbiRotulo(x.dias)} ${usa?'':`<small>${sit==='normal'?'sem texto em uso: vai o da régua única':'sem texto em uso: vai o de quem está funcionando, se ele não falar em bloqueio'}</small>`}${adm?`<button type="button" class="cba-link" style="margin-left:auto" onclick="cbiEditar(null,${x.dias})">escrever um</button>`:''}</header>
           ${l.map(t=>cbiBalao(t,adm)).join('')}${COB_state.txEdit&&COB_state.txEdit.id==null&&COB_state.txEdit.dias===x.dias?cbiCaixa({texto:''}):''}</div>`; }).join('')}
@@ -32235,14 +32313,174 @@ async function cbiGuardarTexto(btn){
   try{ await ifCobAPI('cobranca.textos.salvar',{id:e.id,faixa:cbiEmEdicao().faixa,dias:e.dias,situacao:COB_state.modoSit||'normal',texto}); COB_state.txEdit=null; cobZerar(); const ed=COB_state.modoEdit; await cbiLerModos(); if(ed?.mudou) COB_state.modoEdit=ed; showToast('Texto salvo e em uso.'); cbiRenderModos(); }
   catch(er){ btn.disabled=false; showToast(er.message,true); }
 }
-async function cbiBloqueiaEm(v){ const n=Math.round(+v); if(v!==''&&!(n>=1&&n<=60)) return; try{ await cobSalvarConfig({bloqueia_em:v===''?null:n}); showToast('Salvo. Vale para os próximos textos da IA.'); }catch(e){ showToast('Não consegui salvar: '+e.message,true); } }
+/* ── ABA CONFIGURAÇÃO ──────────────────────────────────────────────────────
+   As regras do módulo: processos e prazos, envio, dados da carta e o que a lei
+   diz de cada passo. O resto obedece: aviso de bloqueio, textos da IA, lista de
+   quem está no prazo, carta e negativação. As contas e os textos da lei ficam
+   no servidor (api/_cobranca_regras.js), num lugar só. */
+const CFR_PROC={
+  reducao:{ico:'🐢',nome:'Redução de velocidade',cor:'#8B5CF6',txt:'A equipe reduz no IXC. Aqui fica quem chegou ao prazo.'},
+  bloqueio:{ico:'🔒',nome:'Bloqueio da internet',cor:'#F08C00',txt:'A equipe bloqueia no IXC. O aviso ao cliente sai antes, sozinho.'},
+  carta:{ico:'✉️',nome:'Carta de cobrança',cor:'#3B82F6',txt:'Gera a carta em PDF, com as faturas em aberto e o prazo para pagar.'},
+  rescisao:{ico:'📄',nome:'Encerrar o contrato',cor:'#64748B',txt:'Avisa quando o contrato chega ao prazo de encerramento.'},
+  negativacao:{ico:'⚖️',nome:'Negativação (SPC e Serasa)',cor:'#E03131',txt:'Quem entra na aba Negativação para a equipe decidir.'}};
+const CFR_ORDEM=['reducao','bloqueio','carta','rescisao','negativacao'];
+const CFR_VALE={sempre:'Vale para a MoviOn',referencia:'Só para provedor maior',cuidado:'Confira antes'};
+const cfrAdm=()=>cbiAdm()&&podeEditarTela('cobranca');
+async function cfrLer(){ const r=await ifCobAPI('cobranca.regras'); COB_state.regras=r; COB_state.regrasEd={proc:JSON.parse(JSON.stringify(r.processos)),envio:{},mudou:false}; COB_state.config=r.config||COB_state.config; }
+async function cobRenderConfig(){
+  if(!COB_state.regras){ await cbiEsperar('config','Lendo as regras…',cfrLer,cfrDesenhar); return; }
+  cfrDesenhar();
+}
+const cfrV=k=>{ const e=COB_state.regrasEd.envio; return k in e?e[k]:COB_cfg()[k]; };
+// a ordem dos passos, do lembrete à negativação, com o que está escrito agora na tela
+function cfrLinha(){
+  const p=COB_state.regrasEd.proc, bl=p.bloqueio, av=Math.max(1,bl.dias-(+bl.avisar||0));
+  const l=[{d:-1,b:'Antes',t:'Lembrete',c:'#2F9E44'},{d:0,b:'No dia',t:'Lembrete do dia',c:'#2F9E44'},{d:.5,b:'Depois',t:COB_cfg().modo_score?'Avisos conforme o score':'Avisos da Régua',c:'#2F9E44'}];
+  if(bl.ativo&&bl.dias) l.push({d:av-.1,b:`até o ${av}º dia`,t:'Aviso de bloqueio',c:'#F08C00'});
+  CFR_ORDEM.forEach(k=>{ if(p[k].ativo&&p[k].dias) l.push({d:+p[k].dias,b:`${p[k].dias}º dia`,t:CFR_PROC[k].nome.replace(/ \(.*/,''),c:CFR_PROC[k].cor}); });
+  return `<ol class="cfr-linha" aria-label="Ordem dos passos">${l.sort((a,b)=>a.d-b.d).map(x=>`<li style="--mc:${x.c}"><b>${x.b}</b><i></i>${ifH(x.t)}</li>`).join('')}</ol>`;
+}
+const cfrNum=(k,c,rot,fim,extra='')=>`<label><span>${rot}</span><span>${extra}<input type="number" inputmode="numeric" min="0" data-p="${k}" data-c="${c}" value="${COB_state.regrasEd.proc[k][c]??''}" ${cfrAdm()?'':'disabled'} oninput="cfrMexer(this)">${fim}</span></label>`;
+function cfrCampos(k){
+  const dis=cfrAdm()?'':'disabled', p=COB_state.regrasEd.proc[k];
+  const dias=cfrNum(k,'dias','Com quantos dias de atraso','dias');
+  if(k==='bloqueio') return dias+cfrNum(k,'avisar','Avisar o cliente pelo menos','dias antes')
+    +`<label class="chk"><input type="checkbox" data-p="bloqueio" data-c="poupar" ${p.poupar?'checked':''} ${dis} onchange="cfrMexer(this)"><span>Não bloquear na sexta, no fim de semana, em feriado nem na véspera</span></label>`;
+  if(k==='carta') return dias+cfrNum(k,'prazo','Prazo para pagar que vai na carta','dias');
+  if(k==='negativacao') return dias+cfrNum(k,'valor','Dívida de pelo menos','','R$ ')+cfrNum(k,'cobrancas','Cobranças já enviadas, no mínimo','')+cfrNum(k,'aviso','Aviso antes de negativar','dias')
+    +`<label><span>Órgão</span><span><select data-p="negativacao" data-c="orgao" ${dis} onchange="cfrMexer(this)">${['Serasa','SPC','SPC e Serasa'].concat(['Serasa','SPC','SPC e Serasa'].includes(p.orgao)?[]:[p.orgao]).map(o=>`<option ${o===p.orgao?'selected':''}>${ifH(o)}</option>`).join('')}</select></span></label>
+    <label class="t"><span>Aviso que a equipe manda antes, pelo WhatsApp</span><textarea data-p="negativacao" data-c="texto" maxlength="900" ${dis} oninput="cfrMexer(this)">${ifH(p.texto||'')}</textarea><small>Campos: {nome}, {primeiro_nome}, {total}, {vencimento}, {dias}, {prazo} e {orgao}. Em branco, volta o texto padrão.</small></label>`;
+  return dias;
+}
+const cfrLei=(l,solta)=>{ if(!l?.length) return ''; const it=l.map(x=>`<li><span class="cfr-selo ${x.vale}">${CFR_VALE[x.vale]||''}</span>${ifH(x.texto)}<a href="${ifH(x.url)}" target="_blank" rel="noopener noreferrer">${ifH(x.fonte)}</a></li>`).join(''); return solta?`<ul class="cfr-lei solta">${it}</ul>`:`<details class="cfr-lei"><summary>O que diz a lei (${l.length})</summary><ul>${it}</ul></details>`; };
+const cfrAvisos=k=>COB_state.regrasEd.mudou?'':(COB_state.regras.avisos||[]).filter(a=>a.processo===k).map(a=>`<p class="cfr-av ${a.nivel}">${ifH(a.texto)}</p>`).join('');
+function cfrDesenhar(){
+  const R=COB_state.regras, ed=COB_state.regrasEd, adm=cfrAdm(), dis=adm?'':'disabled', el=cobCorpo();
+  const env=(k,rot,fim,at='')=>`<label><span>${rot}</span><span>${at.includes('R$')?'R$ ':''}<input type="number" inputmode="numeric" min="0" data-e="${k}" value="${ifH(cfrV(k)??'')}" ${dis} oninput="cfrMexer(this)">${fim}</span></label>`;
+  const chk=(k,rot,padrao)=>`<label class="chk"><input type="checkbox" data-e="${k}" ${cfrV(k)??padrao?'checked':''} ${dis} onchange="cfrMexer(this)"><span>${rot}</span></label>`;
+  const txt=(k,rot,dica)=>`<label class="t"><span>${rot}</span><input type="text" data-e="${k}" maxlength="200" value="${ifH(cfrV(k)||'')}" placeholder="${dica}" ${dis} oninput="cfrMexer(this)"></label>`;
+  const semana=cfrV('dias_semana')||[];
+  el.innerHTML=`<div class="cfr">
+    <div class="cfr-tit"><h3>Regras da cobrança</h3><p>O módulo inteiro segue o que está aqui: as mensagens, os textos da IA, a lista de quem está no prazo, a carta e a negativação.${adm?'':' Só o administrador muda as regras.'}</p></div>
+    <div id="cfr-linha">${cfrLinha()}</div>
+    <div class="cfr-tit"><h3>Processos e prazos</h3><p>Ligue só o que a MoviOn usa. O que estiver desligado não entra na lista da equipe.</p></div>
+    <div class="cfr-procs">${CFR_ORDEM.map(k=>{ const x=CFR_PROC[k], on=ed.proc[k].ativo; return `<article class="cfr-proc${on?' on':' cfr-off'}${k==='negativacao'?' larga':''}" data-proc="${k}" style="--mc:${x.cor}">
+      <header><span aria-hidden="true">${x.ico}</span><div><b id="cfr-t-${k}">${x.nome}</b><small>${x.txt}</small></div>
+        <button type="button" class="cba-chave" role="switch" aria-checked="${!!on}" aria-labelledby="cfr-t-${k}" ${dis} onclick="cfrLigar('${k}')"><i></i></button></header>
+      <div class="cfr-campos">${cfrCampos(k)}</div>${cfrAvisos(k)}${cfrLei(R.lei?.[k])}</article>`; }).join('')}</div>
+    <div class="cfr-tit"><h3>Envio das mensagens</h3><p>Valem para tudo o que o módulo manda sozinho. Os dias e os textos de cada aviso ficam na aba <button type="button" class="cba-link" style="margin:0" onclick="cobTab('regua')">Régua</button>.</p></div>
+    <div class="cfr-blocos">
+      <div class="cfr-bloco"><h4>Horário</h4><div class="cfr-campos">
+        <label class="hora"><span>Envia das</span><span><input type="time" data-e="hora_inicio" value="${ifH(cfrV('hora_inicio')||'')}" ${dis} onchange="cfrMexer(this)"> às <input type="time" data-e="hora_fim" value="${ifH(cfrV('hora_fim')||'')}" ${dis} onchange="cfrMexer(this)"></span></label>
+        <div class="cfr-dias" role="group" aria-label="Dias da semana">${CBA_SEMANA.map((n,i)=>`<label class="cfr-dia${semana.includes(i)?' on':''}"><input type="checkbox" data-s="${i}" ${semana.includes(i)?'checked':''} ${dis} onchange="cfrMexer(this)">${n}</label>`).join('')}</div>
+        ${chk('feriados_pausa','Não enviar em feriado (nacional e os do horário do MoviTalk)')}</div></div>
+      <div class="cfr-bloco"><h4>Limites</h4><div class="cfr-campos">${env('limite_diario','Mensagens por dia, no máximo','')}${env('intervalo_segundos','Pausa entre uma e outra','segundos')}${env('valor_minimo','Fatura de pelo menos','','R$')}
+        ${COB_cfg().modo_score?'<p class="cfr-nota" style="margin:0">Dias entre mensagens e máximo por mês: cada grupo de score tem os seus, na aba Régua.</p>':env('cooldown_dias','Dias entre mensagens ao mesmo cliente','dias')+env('max_por_cliente_mes','Máximo por cliente em 30 dias','')}</div></div>
+      <div class="cfr-col"><div class="cfr-bloco"><h4>Proteção</h4><div class="cfr-campos">${chk('respeitar_optout','Respeitar a lista "não perturbe"')}${COB_cfg().modo_score?'':chk('ajustar_por_habito','Esperar uns dias a mais por quem sempre paga com pequeno atraso',true)}${chk('pausar_tudo','<b>Pausar toda a cobrança</b> (freio de emergência)')}</div></div>
+      <div class="cfr-bloco"><h4>Meta de recuperação</h4><div class="cfr-campos">${chk('meta_ativa','Acompanhar uma meta por mês')}
+        <div id="cfr-meta" ${cfrV('meta_ativa')?'':'hidden'}><div class="cfr-campos"><label><span>Tipo</span><span><select data-e="meta_tipo" ${dis} onchange="cfrMexer(this)"><option value="valor" ${cfrV('meta_tipo')!=='percentual'?'selected':''}>Valor em reais</option><option value="percentual" ${cfrV('meta_tipo')==='percentual'?'selected':''}>Parte do que está vencido</option></select></span></label>
+          <div id="cfr-meta-valor" ${cfrV('meta_tipo')==='percentual'?'hidden':''}>${env('meta_valor','Meta do mês','','R$')}</div><div id="cfr-meta-percentual" ${cfrV('meta_tipo')==='percentual'?'':'hidden'}>${env('meta_percentual','Recuperar','% do vencido')}</div></div></div></div></div></div>
+    </div>
+    <div class="cfr-tit"><h3>Dados da empresa</h3><p>Saem na carta. A lei pede nome, endereço e CNPJ em todo documento de cobrança.</p></div>
+    <div class="cfr-bloco"><div class="cfr-campos cfr-empresa">${cfrAvisos('empresa')}${txt('empresa_razao','Nome da empresa','Como está no CNPJ')}${txt('empresa_cnpj','CNPJ','00.000.000/0000-00')}${txt('empresa_endereco','Endereço','Rua, número, bairro, cidade e estado')}</div></div>
+    <div class="cfr-tit"><h3>O que vale para tudo</h3><p>Textos conferidos nas páginas oficiais em ${ifH(R.conferido_em||'')}. Mudança grande de prazo, confirme com o seu advogado.</p></div>
+    <div class="cfr-bloco">${cfrLei(R.lei?.geral,true)}</div>
+    <div class="cfr-tit"><h3>Histórico de mudanças</h3></div>
+    <div class="cfr-bloco">${(R.historico||[]).length?`<ul class="cfr-hist">${R.historico.map(h=>`<li><time>${new Date(h.quando).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}).replace(', ',' às ')}</time>${h.quem_nome?` · ${ifH(h.quem_nome)}`:''}${(h.mudancas||[]).map(m=>`<br><b>${ifH(m[0])}</b>: de ${ifH(m[1]||'vazio')} para ${ifH(m[2]||'vazio')}`).join('')}</li>`).join('')}</ul>`:'<p class="cfr-nota" style="margin:0">Nenhuma mudança ainda. Tudo o que for salvo aqui fica registrado, com quem mudou e quando.</p>'}</div>
+    <div class="cfr-salvar" id="cfr-salvar" ${ed.mudou?'':'hidden'}><span id="cfr-msg">Você mudou as regras. Elas só valem depois de salvar.</span><button type="button" class="btn" onclick="cfrDesfazer()">Desfazer</button><button type="button" class="btn if-btn-primario" id="cfr-bt" onclick="cfrSalvar()">Salvar regras</button></div>
+  </div>`;
+}
+function cfrMexer(i){
+  const ed=COB_state.regrasEd, v=i.type==='checkbox'?i.checked:i.type==='number'?(i.value===''?'':+i.value):i.value;
+  if(i.dataset.p) ed.proc[i.dataset.p][i.dataset.c]=v;
+  else if(i.dataset.s!=null){ const l=new Set(cfrV('dias_semana')||[]); v?l.add(+i.dataset.s):l.delete(+i.dataset.s); ed.envio.dias_semana=[...l].sort(); i.parentElement.classList.toggle('on',v); }
+  else if(i.dataset.e){ ed.envio[i.dataset.e]=v; if(i.dataset.e==='meta_ativa') document.getElementById('cfr-meta').hidden=!v; if(i.dataset.e==='meta_tipo') ['valor','percentual'].forEach(k=>document.getElementById('cfr-meta-'+k).hidden=k!==v); }
+  cfrMudou();
+}
+function cfrMudou(){
+  const ed=COB_state.regrasEd; if(!ed.mudou){ ed.mudou=true; document.querySelectorAll('.cfr .cfr-av').forEach(x=>x.remove()); }   // a conferência era das regras salvas
+  document.getElementById('cfr-salvar').hidden=false; document.getElementById('cfr-msg').textContent='Você mudou as regras. Elas só valem depois de salvar.'; document.getElementById('cfr-linha').innerHTML=cfrLinha();
+}
+function cfrLigar(k){
+  if(soVerBarra('cobranca')) return; const p=COB_state.regrasEd.proc[k], a=document.querySelector(`.cfr-proc[data-proc="${k}"]`); p.ativo=!p.ativo;
+  a.classList.toggle('on',p.ativo); a.classList.toggle('cfr-off',!p.ativo); a.querySelector('.cba-chave').setAttribute('aria-checked',p.ativo); cfrMudou();
+  if(p.ativo&&!p.dias) a.querySelector('[data-c="dias"]').focus();
+}
+function cfrDesfazer(){ const R=COB_state.regras; COB_state.regrasEd={proc:JSON.parse(JSON.stringify(R.processos)),envio:{},mudou:false}; cfrDesenhar(); }
+async function cfrSalvar(){
+  if(soVerBarra('cobranca')) return; const ed=COB_state.regrasEd, b=document.getElementById('cfr-bt'), msg=document.getElementById('cfr-msg');
+  const era=COB_state.regras.processos.bloqueio, vai=ed.proc.bloqueio;
+  if(era.ativo&&!vai.ativo&&!confirm('Desligar o bloqueio?\n\nOs avisos que falam de bloqueio deixam de sair, e ninguém aparece na lista de bloquear.')) return;
+  b.disabled=true; b.textContent='Salvando…';
+  try{ await ifCobAPI('cobranca.regras.salvar',{processos:ed.proc,envio:Object.keys(ed.envio).length?ed.envio:null}); cobZerar(); await cfrLer(); showToast('Regras salvas. O módulo já segue por elas.'); if(COB_state.tab==='config') cobRenderTudo(); }
+  catch(e){ b.disabled=false; b.textContent='Salvar regras'; msg.innerHTML=`<b style="color:var(--danger)">Não salvei.</b> ${ifH(e.message)}`; }
+}
+
+/* ── ABA PROCESSOS ─────────────────────────────────────────────────────────
+   Quem chegou ao prazo de cada passo da Configuração. Nada é feito no IXC por
+   aqui: a equipe reduz, bloqueia e religa lá, e o cliente sai da lista quando a
+   cópia dos contratos é atualizada (a cada 5 minutos). */
+const CPR={
+  religar:{ico:'🔓',cor:'#2F9E44',tit:'Religar',txt:'Estão bloqueados e não devem nenhuma fatura vencida. Confira no IXC se o bloqueio tem outro motivo.'},
+  bloqueio:{ico:'🔒',cor:'#F08C00',tit:'Bloquear',txt:'Chegaram ao prazo de bloqueio. Quem ainda não foi avisado aparece em vermelho.'},
+  reducao:{ico:'🐢',cor:'#8B5CF6',tit:'Reduzir a velocidade',txt:'Chegaram ao prazo de redução.'},
+  carta:{ico:'✉️',cor:'#3B82F6',tit:'Enviar carta',txt:'Gere o PDF, envie e marque como enviada.'},
+  rescisao:{ico:'📄',cor:'#64748B',tit:'Encerrar o contrato',txt:'Chegaram ao prazo de encerramento.'},
+  negativacao:{ico:'⚖️',cor:'#E03131',tit:'Negativar',txt:'Atendem aos critérios da Configuração. A decisão e a carta ficam na aba Negativação.'}};
+const cprNoAr=iso=>new Date(iso).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'});
+async function cprLer(){ COB_state.processos=await ifCobAPI('cobranca.processos'); COB_state.processosEm=Date.now(); }
+// a equipe bloqueia no IXC e volta aqui para conferir: lista com mais de 1 minuto é buscada de novo
+function cobRenderProcessos(){ return COB_state.processos&&Date.now()-COB_state.processosEm<6e4?cprDesenhar():cbiEsperar('processos','Vendo quem chegou ao prazo…',cprLer,cprDesenhar); }
+// a mesma lista em uma linha, no Automático e no Painel
+async function cprResumo(){
+  const el=cobCorpo().querySelector('[data-cpr]'); if(!el) return;
+  try{ if(!COB_state.processos) await cprLer(); }catch(e){ return; }
+  const h=COB_state.processos.hoje, l=[['religar','para religar'],['reducao','para reduzir a velocidade'],['bloqueio','para bloquear'],['carta','para receber carta'],['rescisao','para encerrar'],['negativacao','para negativar']].filter(([k])=>h[k]?.length);
+  if(!l.length) return; el.hidden=false;
+  el.innerHTML=`📋 Para a equipe hoje: ${l.map(([k,t])=>`<b>${h[k].length}</b> ${t}`).join(' · ')} <button type="button" class="cba-link" onclick="cobTab('processos')">ver quem</button>`;
+}
+function cprLinha(x,k){
+  const quem=`<div><button type="button" class="n" onclick="cbiAbrir(${ifArg(x.cliente)})">${ifH(x.nome)}</button><small>Contrato ${ifH(x.contrato)}${x.plano?` · ${ifH(x.plano)}`:''}</small></div>`;
+  if(k==='religar') return `<div class="cpr-l">${quem}<span>Nenhuma fatura vencida${x.varios?'<small>tem outro contrato: veja se a dívida é dele</small>':''}</span><span class="v"></span><span class="ac"></span></div>`;
+  const av=k==='bloqueio'?(x.avisado?`Avisado do bloqueio em ${cprNoAr(x.avisado)}`:'<span class="sem">Ainda não foi avisado do bloqueio</span>'):x.n>1?`${x.n} faturas vencidas`:`Venceu em ${cbaDia(x.vencimento)}`;
+  const at=[x.contrato,x.fatura,x.cliente].map(ifArg).join(','), pode=podeEditarTela('cobranca');
+  const ac=k==='carta'?`<button type="button" class="btn" onclick="cprCarta(${ifArg(x.contrato)})">Gerar PDF</button>${pode?`<button type="button" class="btn" onclick="cprMarcar('carta',${at},this)">Já enviei</button>`:''}`:k==='rescisao'&&pode?`<button type="button" class="btn" onclick="cprMarcar('rescisao',${at},this)">Já encerrei</button>`:k==='negativacao'?`<button type="button" class="btn" onclick="cobTab('negativacao')">Abrir</button>`:'';
+  return `<div class="cpr-l">${quem}<span><b style="color:var(--text)">${cbaN(x.dias,'dia','dias')}</b> de atraso<small>${av}</small></span><span class="v">${brlTxt(x.total)}</span><span class="ac">${ac}</span></div>`;
+}
+function cprDesenhar(){
+  const P=COB_state.processos, p=P.processos, el=cobCorpo(), ligado=k=>k==='religar'||p[k]?.ativo, ks=['religar','bloqueio','reducao','carta','rescisao','negativacao'].filter(ligado);
+  const off=CFR_ORDEM.filter(k=>!p[k]?.ativo).map(k=>CFR_PROC[k].nome.replace(/ \(.*/,'').toLowerCase()), cheios=ks.filter(k=>P.hoje[k]?.length), porDia={};
+  (P.proximos||[]).forEach(x=>(porDia[x.dia]=porDia[x.dia]||[]).push(x));
+  el.innerHTML=`<div class="cfr" style="padding-bottom:20px">
+    <div class="cfr-tit"><h3>Quem chegou ao prazo <small style="font-size:12px;font-weight:500;color:var(--text3)">hoje, ${cbaDia(P.dia)}</small></h3><p>Os prazos vêm da aba Configuração. A equipe faz no IXC, e o cliente sai desta lista em até 5 minutos. Quem combinou pagar fica de fora até a data.</p></div>
+    ${cheios.map(k=>`<div class="cfr-tit" style="--mc:${CPR[k].cor}"><h3><span aria-hidden="true">${CPR[k].ico}</span> ${CPR[k].tit}<span class="cpr-n">${P.hoje[k].length}</span></h3><p>${CPR[k].txt}</p></div><div class="cpr-lista">${P.hoje[k].map(x=>cprLinha(x,k)).join('')}</div>`).join('')||'<div class="cfr-bloco"><p class="cfr-nota" style="margin:0">✓ Ninguém no prazo de nenhum processo hoje.</p></div>'}
+    ${Object.keys(porDia).length?`<div class="cfr-tit"><h3>Próximos 7 dias</h3><p>Se não pagarem até lá.</p></div><div class="cba-dias">${Object.entries(porDia).map(([d,l])=>`<details class="cba-dia"><summary><b>${CBA_SEMANA[new Date(d+'T12:00:00').getDay()].replace(/^./,c=>c.toUpperCase())} <small>${cbaDia(d)}</small></b><span>${['bloqueio','reducao'].map(k=>{ const n=l.filter(x=>x.processo===k).length; return n?`${n} para ${k==='bloqueio'?'bloquear':'reduzir'}`:''; }).filter(Boolean).join(' · ')}</span></summary><div class="cba-linhas">${l.map(x=>cprLinha(x,x.processo)).join('')}</div></details>`).join('')}</div>`:''}
+    ${off.length?`<p class="cfr-nota" style="margin-top:18px">Desligados na Configuração: ${off.join(', ')}. <button type="button" class="cba-link" onclick="cobTab('config')">Abrir a Configuração</button></p>`:''}
+    <p class="cfr-nota">Cópia do IXC lida em ${P.lido_em?new Date(P.lido_em).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}).replace(', ',' às '):'—'}.</p></div>`;
+}
+async function cprMarcar(processo,contrato,fatura,cliente,b,desfazer){
+  if(soVerBarra('cobranca')) return; b.disabled=true;
+  try{ await ifCobAPI('cobranca.processo.marcar',{processo,contrato,fatura,cliente,desfazer:!!desfazer}); }
+  catch(e){ b.disabled=false; showToast('Não consegui marcar: '+e.message,true); return; }
+  COB_state.processosEm=0;   // da próxima vez que abrir, a lista vem nova
+  const l=b.closest('.cpr-l'), ac=b.closest('.ac'), at=[processo,contrato,fatura,cliente].map(ifArg).join(',');
+  l.classList.toggle('feito',!desfazer);
+  if(!desfazer){ COB_state.cprAntes=COB_state.cprAntes||{}; COB_state.cprAntes[processo+contrato]=ac.innerHTML; ac.innerHTML=`<span>✓ ${processo==='carta'?'Enviada':'Encerrado'}</span><button type="button" class="cba-link" onclick="cprMarcar(${at},this,true)">desfazer</button>`; }
+  else{ ac.innerHTML=COB_state.cprAntes[processo+contrato]; ac.querySelectorAll('button').forEach(x=>x.disabled=false); }
+}
+function cprCarta(contrato){
+  const P=COB_state.processos, x=P?.hoje.carta.find(y=>y.contrato===contrato); if(!x) return;
+  // no fim do prazo da carta, o atraso já chega ao dia de negativar ou de encerrar?
+  const {carta,negativacao:n,rescisao:r}=P.processos, fim=x.dias+carta.prazo;
+  if(negCartaPdf({nome:x.nome,cidade:x.cidade,bairro:x.bairro,prazo:carta.prazo,negativa:n.ativo&&fim>=n.dias&&x.total>=n.valor,encerra:r.ativo&&fim>=r.dias,total:x.total,faturas:x.faturas.map(f=>({id:f.id,venc:f.vencimento,valor:f.aberto,dias:ifDiasEntre(f.vencimento,P.dia)}))})) showToast('Carta gerada.');
+}
 
 /* ── ABA RÉGUA ─────────────────────────────────────────────────────────── */
 function cobRenderRegua(){ (COB_state.reguaVer||(COB_cfg().modo_score?'score':'unica'))==='score'?cbiRenderModos():cobRenderReguaUnica(); }
 function cobRenderReguaUnica(){
   const regua = [...ifRegua()].sort((a,b)=>a.dias-b.dias);
   const cfg = COB_cfg();
-  const DIAS = [['0','D'],['1','S'],['2','T'],['3','Q'],['4','Q'],['5','S'],['6','S']];
   cobCorpo().innerHTML = `${cbiReguaTopo('unica')}
     ${cfg.modo_score?'<div class="cba-regras" style="margin:0 0 14px">Com um jeito para cada score ligado, os textos abaixo só saem nos avisos que ainda não têm texto próprio. Horário, feriados, valor mínimo e limite por dia valem para os dois.</div>':''}
     <div class="cob-grid2">
@@ -32252,7 +32490,7 @@ function cobRenderReguaUnica(){
           Dias negativos = antes do vencimento · D0 = no dia · positivos = após.
           Variáveis: <code>{nome}</code> <code>{primeiro_nome}</code> <code>{valor}</code> <code>{vencimento}</code> <code>{dias}</code> <code>{contrato}</code>
         </div>
-        <div id="cob-etapas">${COB_ORDEM.map(k=>[k,COB_TRILHAS[k]]).map(([k,v])=>`
+        <div id="cob-etapas">${COB_ORDEM.filter(k=>k!=='negativacao'||regua.some(e=>e.trilha===k)).map(k=>[k,COB_TRILHAS[k]]).map(([k,v])=>`
           <div class="cob-trilha-sec" data-trilha="${k}" style="--tc:${v.cor}">
             <div class="cob-trilha-tit">${v.ico} ${v.lbl}
               <button class="btn" style="font-size:10.5px;margin-left:auto" onclick="cobAddEtapa('${k}')">+ etapa</button></div>
@@ -32267,93 +32505,16 @@ function cobRenderReguaUnica(){
       </div>
 
       <div>
-        <div class="if-painel-tit">⚙ Configuração global</div>
         <div class="cob-box">
-          <div class="cob-lab">Janela de envio</div>
-          <div class="cob-linha">
-            <input type="time" id="cf-hi" value="${cfg.hora_inicio}">
-            <span>até</span>
-            <input type="time" id="cf-hf" value="${cfg.hora_fim}">
-          </div>
-          <div class="cob-dias">
-            ${DIAS.map(([v,l])=>`<label class="cob-dia ${(cfg.dias_semana||[]).includes(+v)?'on':''}">
-              <input type="checkbox" value="${v}" ${(cfg.dias_semana||[]).includes(+v)?'checked':''}
-                onchange="this.parentElement.classList.toggle('on',this.checked)"> ${l}</label>`).join('')}
-          </div>
-          <div class="cob-nota">Cobrança em horário abusivo é vedada pelo CDC e pela Lei 14.181/2021. 8h–20h de segunda a sábado é o padrão defensável.</div>
+          <div class="cob-lab">⚙️ Regras e horários</div>
+          <div class="cob-nota" style="margin:0 0 9px">Prazos de bloqueio, redução, carta e negativação, horário de envio, limites e meta ficam na aba Configuração.</div>
+          <button type="button" class="btn" onclick="cobTab('config')">Abrir Configuração</button>
         </div>
-
-        <div class="cob-box">
-          <div class="cob-lab">Proteção do cliente</div>
-          <div class="cob-campo"><span>Intervalo mínimo entre cobranças ao mesmo cliente</span>
-            <div><input type="number" id="cf-cd" min="0" max="30" value="${cfg.cooldown_dias}"> dias</div></div>
-          <div class="cob-campo"><span>Máximo de mensagens por cliente em 30 dias</span>
-            <div><input type="number" id="cf-mx" min="1" max="30" value="${cfg.max_por_cliente_mes}"></div></div>
-          <div class="cob-campo"><span>Valor mínimo da fatura para cobrar</span>
-            <div>R$ <input type="number" id="cf-vm" min="0" step="1" value="${cfg.valor_minimo}"></div></div>
-          <label class="cob-check"><input type="checkbox" id="cf-hab" ${cfg.ajustar_por_habito!==false?'checked':''}>
-            Esperar uns dias a mais por quem sempre paga com pequeno atraso</label>
-          <label class="cob-check"><input type="checkbox" id="cf-fer" ${cfg.feriados_pausa!==false?'checked':''}>
-            Não enviar em feriados (nacionais e os do horário do MoviTalk)</label>
-          <div class="cob-nota">Insistir na mesma pessoa é o que gera bloqueio e denúncia — estes limites valem mais que qualquer texto bem escrito.</div>
-        </div>
-
-        <div class="cob-box">
-          <div class="cob-lab">⚖️ Negativação (SPC/Serasa)</div>
-          <div class="cob-campo"><span>Atraso mínimo</span>
-            <div><input type="number" id="cf-nd" min="1" value="${cfg.neg_dias_min??60}"> dias</div></div>
-          <div class="cob-campo"><span>Valor mínimo da dívida</span>
-            <div>R$ <input type="number" id="cf-nv" min="0" value="${cfg.neg_valor_min??50}"></div></div>
-          <div class="cob-campo"><span>Cobranças já enviadas</span>
-            <div>mín. <input type="number" id="cf-nc" min="0" value="${cfg.neg_min_cobrancas??3}"></div></div>
-          <div class="cob-campo"><span>Aviso prévio antes de incluir</span>
-            <div><input type="number" id="cf-na" min="0" value="${cfg.neg_aviso_dias??10}"> dias</div></div>
-          <div class="cob-nota">
-            Negativar sem ter cobrado antes é o que gera ação por dano moral. Exigir a régua
-            cumprida e guardar o aviso prévio é a prova de que a cobrança foi regular.
-          </div>
-        </div>
-
         <div class="cob-box">
           <div class="cob-lab">🤖 Envio automático</div>
           <div class="cob-nota" style="margin:0 0 9px">Ligar, desligar e ver quem vai receber fica na aba Automático.</div>
           <button type="button" class="btn" onclick="cobTab('auto')">Abrir Automático</button>
         </div>
-
-        <div class="cob-box">
-          <div class="cob-lab">🎯 Meta de recuperação</div>
-          <label class="cob-check"><input type="checkbox" id="cf-ma" ${cfg.meta_ativa?'checked':''}
-            onchange="document.getElementById('cf-meta-box').style.display=this.checked?'block':'none'"> Acompanhar meta mensal</label>
-          <div id="cf-meta-box" style="display:${cfg.meta_ativa?'block':'none'}">
-            <div class="cob-campo"><span>Tipo</span>
-              <select id="cf-mt" onchange="cobMetaTipoUI()">
-                <option value="valor" ${cfg.meta_tipo!=='percentual'?'selected':''}>Valor fixo</option>
-                <option value="percentual" ${cfg.meta_tipo==='percentual'?'selected':''}>% da carteira vencida</option>
-              </select></div>
-            <div class="cob-campo" id="cf-mv-l"><span>Meta do mês</span>
-              <div>R$ <input type="number" id="cf-mv" min="0" step="100" value="${cfg.meta_valor||0}"></div></div>
-            <div class="cob-campo" id="cf-mp-l"><span>Recuperar</span>
-              <div><input type="number" id="cf-mp" min="1" max="100" value="${cfg.meta_percentual||30}"> % do vencido</div></div>
-            <div class="cob-nota">O percentual se ajusta sozinho quando a inadimplência muda — meta fixa vira ficção no mês em que a carteira dobra.</div>
-          </div>
-        </div>
-
-        <div class="cob-box">
-          <div class="cob-lab">Proteção do número</div>
-          <div class="cob-campo"><span>Limite de envios por dia</span>
-            <div><input type="number" id="cf-ld" min="1" max="2000" value="${cfg.limite_diario}"></div></div>
-          <div class="cob-campo"><span>Intervalo entre disparos</span>
-            <div><input type="number" id="cf-is" min="1" max="120" value="${cfg.intervalo_segundos}"> s</div></div>
-        </div>
-
-        <div class="cob-box">
-          <label class="cob-check"><input type="checkbox" id="cf-op" ${cfg.respeitar_optout!==false?'checked':''}>
-            Respeitar a lista de "não perturbe"</label>
-          <label class="cob-check"><input type="checkbox" id="cf-pz" ${cfg.pausar_tudo?'checked':''}>
-            <b>Pausar toda a cobrança</b> (freio de emergência)</label>
-        </div>
-
-        <button class="btn if-btn-primario" style="width:100%;margin-top:10px" onclick="cobSalvarConfigUI()">💾 Salvar configuração</button>
         ${cobBoasPraticas()}
       </div>
     </div>`;
@@ -32457,28 +32618,6 @@ async function cobSalvarRegua(){
   }catch(e){ showToast('Falha ao salvar: '+e.message,true); }
 }
 
-async function cobSalvarConfigUI(){
-  const g=id=>document.getElementById(id);
-  const dias=[...document.querySelectorAll('.cob-box .cob-dias input:checked')].map(c=>+c.value);
-  if(!dias.length){ showToast('Escolha ao menos um dia da semana.',true); return; }
-  try{
-    await cobSalvarConfig({
-      hora_inicio:g('cf-hi').value, hora_fim:g('cf-hf').value, dias_semana:dias,
-      cooldown_dias:+g('cf-cd').value, max_por_cliente_mes:+g('cf-mx').value,
-      valor_minimo:+g('cf-vm').value, limite_diario:+g('cf-ld').value,
-      intervalo_segundos:+g('cf-is').value, respeitar_optout:g('cf-op').checked,
-      pausar_tudo:g('cf-pz').checked, ajustar_por_habito:g('cf-hab').checked, feriados_pausa:g('cf-fer').checked,
-      meta_ativa:g('cf-ma').checked, meta_tipo:g('cf-mt').value,
-      meta_valor:+g('cf-mv').value, meta_percentual:+g('cf-mp').value,
-      neg_dias_min:+g('cf-nd').value, neg_valor_min:+g('cf-nv').value,
-      neg_min_cobrancas:+g('cf-nc').value, neg_aviso_dias:+g('cf-na').value,
-    });
-    cobZerar();
-    showToast('Configuração salva!');
-    cobRenderTudo();
-  }catch(e){ showToast('Falha ao salvar: '+e.message,true); }
-}
-
 /* Modelos com escalonamento de tom — do lembrete cordial à última notificação */
 function cobModelosProntos(){
   if(!confirm('Substituir as etapas atuais pelos modelos recomendados?\n\nOs textos atuais serão perdidos, mas o histórico de cobranças é preservado.')) return;
@@ -32517,11 +32656,6 @@ function cobModelosProntos(){
   showToast('Modelos aplicados — revise e clique em Salvar régua.');
 }
 
-function cobMetaTipoUI(){
-  const p=document.getElementById('cf-mt').value==='percentual';
-  document.getElementById('cf-mv-l').style.display=p?'none':'flex';
-  document.getElementById('cf-mp-l').style.display=p?'flex':'none';
-}
 function cobBoasPraticas(){
   return `<details class="cob-box cob-guia"><summary>📚 Boas práticas de cobrança</summary>
     <ul>
@@ -32706,6 +32840,7 @@ function cobRenderDashboard(){
     </div>
     ${totBloq?`<div class="cob-motivos">Travadas por: ${Object.entries(motivos).sort((a,b)=>b[1]-a[1])
       .map(([m,n])=>`<span>${m} <b>${n}</b></span>`).join('')}</div>`:''}
+    <div class="cba-regras" data-cpr hidden></div>
 
     <div class="cob-sec-tit">💰 Carteira vencida</div>
     <div class="cob-grid-3">
@@ -32743,7 +32878,7 @@ function cobRenderDashboard(){
       if(!m) return `<div class="cob-sec-tit">🎯 Meta de recuperação</div>
         <div class="cob-box2" style="text-align:center;padding:18px">
           <div class="cob-b2-sub">Nenhuma meta definida. Uma meta com acompanhamento de ritmo mostra se dá para virar o mês — não só quanto já entrou.</div>
-          <button class="btn if-btn-primario" style="margin-top:10px" onclick="cobTab('regua')">Definir meta</button>
+          <button class="btn if-btn-primario" style="margin-top:10px" onclick="cobTab('config')">Definir meta</button>
         </div>`;
       const C={batida:'#3C9D23',no_ritmo:'#3C9D23',atencao:'#C40000',atrasado:'#D00000'}[m.status];
       const L={batida:'✅ Meta batida',no_ritmo:'✅ No ritmo',atencao:'⚠️ Atenção',atrasado:'🔴 Atrasado'}[m.status];
@@ -32815,6 +32950,7 @@ function cobRenderDashboard(){
           :'<div class="if-cli-sub">Nenhum cliente com tendência de piora no momento.</div>'}
       </div>
     </div>`;
+  cprResumo();
 }
 
 
@@ -32887,8 +33023,8 @@ async function cobRenderNegativacao(){
   const hj=hoje();
 
   /* 1. CANDIDATOS — critério sobre a fatura MAIS ANTIGA em aberto */
-  const candidatos=[];
-  perfis.forEach(pf=>{
+  const candidatos=[], ligada=negLigada();
+  if(ligada) perfis.forEach(pf=>{
     const venc=(pf.fats||[]).filter(f=>f.tipo==='vencida').sort((a,b)=>a.venc.localeCompare(b.venc));
     if(!venc.length) return;
     const geradora=venc[0];                     // a mais antiga é a que dispara
@@ -32897,9 +33033,9 @@ async function cobRenderNegativacao(){
     const nCob=negCiclo(pf.ixcId).length;
     const r=porCli[String(pf.ixcId)];
     if(r&&['negativado','baixado','descartado'].includes(r.status)) return;
-    if(dias<Number(cfg.neg_dias_min||60)) return;
-    if(total<Number(cfg.neg_valor_min||50)) return;
-    if(nCob<Number(cfg.neg_min_cobrancas||3)) return;
+    if(dias<Number(cfg.neg_dias_min??60)) return;
+    if(total<Number(cfg.neg_valor_min??50)) return;
+    if(nCob<Number(cfg.neg_min_cobrancas??3)) return;
     candidatos.push({pf,geradora,dias,total,faturas:venc,nCob,reg:r,fid:negFidelidade(pf,cfg)});
   });
   candidatos.sort((a,b)=>b.total-a.total);
@@ -32932,8 +33068,8 @@ async function cobRenderNegativacao(){
     <div class="cob-cab" style="--tc:#D00000">
       <div class="cob-cab-ico">⚖️</div>
       <div style="flex:1"><div class="cob-cab-tit">Negativação · SPC e Serasa</div>
-        <div class="cob-cab-sub">Critério atual: fatura mais antiga vencida há <b>${cfg.neg_dias_min} dias</b>,
-        dívida acima de <b>${negBRL(cfg.neg_valor_min)}</b> e pelo menos <b>${cfg.neg_min_cobrancas}</b> cobranças enviadas.
+        <div class="cob-cab-sub">${ligada?`Critério atual: fatura mais antiga vencida há <b>${cfg.neg_dias_min} dias</b>,
+        dívida acima de <b>${negBRL(cfg.neg_valor_min)}</b> e pelo menos <b>${cfg.neg_min_cobrancas}</b> cobranças enviadas.`:'<b>Desligada na Configuração:</b> ninguém novo entra na lista.'} <button type="button" class="cba-link" style="margin:0" onclick="cobTab('config')">mudar</button>
         A inclusão no órgão é feita pela operação — aqui ficam a decisão, a carta e a prova.</div></div>
     </div>
     ${baixar.some(b=>b.atrasado)?`<div class="cob-alertas" style="background:#D00000;border-color:#D00000">
@@ -32971,6 +33107,9 @@ function negRenderCandidatos(lista,cfg){
     ${lista.map((x,i)=>negCard(x,i)).join('')}`;
 }
 
+const negAvisado=r=>r?.avisado_em?isoLocal(new Date(r.avisado_em)):'';
+// o dia em que o prazo do aviso termina (Configuração › Negativação)
+function negPodeDesde(r){ const a=negAvisado(r); if(!a) return ''; const d=new Date(a+'T12:00:00'); d.setDate(d.getDate()+Number(COB_cfg().neg_aviso_dias??10)); return isoLocal(d); }
 function negCard(x,i){
   const ciclo=negCiclo(x.pf.ixcId);
   const st=x.reg?NEG_ST[x.reg.status]:null;
@@ -32988,7 +33127,7 @@ function negCard(x,i){
       <div class="neg-cell"><span>Boleto que gera a negativação</span>
         <b>#${x.geradora.id}</b><small>venc. ${negData(x.geradora.venc)} · ${negBRL(x.geradora.valor)}</small></div>
       <div class="neg-cell"><span>Atraso</span><b style="color:var(--danger)">${x.dias} dias</b>
-        <small>critério: ${x.dias>=60?'atingido':'não atingido'}</small></div>
+        <small>o mínimo é ${COB_cfg().neg_dias_min} dias</small></div>
       <div class="neg-cell"><span>Cobranças enviadas</span><b>${x.nCob}</b>
         <small>ciclo da régua percorrido</small></div>
       <div class="neg-cell"><span>Fidelidade contratual</span>
@@ -33008,7 +33147,7 @@ function negCard(x,i){
     <div class="neg-acoes">
       <button class="btn" onclick="negCarta(${i})">📄 Gerar carta de notificação</button>
       ${(!x.reg||x.reg.status==='elegivel')?`<button class="btn if-btn-wpp" onclick="negAviso(${i})">📣 Enviar aviso prévio</button>`:''}
-      ${x.reg?.status==='avisado'?`<button class="btn if-btn-primario" onclick="negMarcar(${i},'negativado')">⚖️ Marcar como negativado</button>`:''}
+      ${x.reg?.status==='avisado'?(de=>`<button class="btn if-btn-primario" ${de>hoje()?'disabled':''} onclick="negMarcar(${i},'negativado')">⚖️ Marcar como negativado</button>${de>hoje()?`<span class="if-cli-sub" style="align-self:center">avisado em ${negData(negAvisado(x.reg))}: pode negativar a partir de ${negData(de)}</span>`:''}`)(negPodeDesde(x.reg)):''}
       <button class="btn" style="font-size:11px" onclick="negMarcar(${i},'descartado')">descartar</button>
     </div>
   </div>`;
@@ -33087,6 +33226,7 @@ async function negMarcar(i,status){
   if(!confirm(txt)) return;
   let orgao=null;
   if(status==='negativado'){
+    if(negPodeDesde(x.reg)>hoje()){ showToast(`O prazo do aviso termina em ${negData(negPodeDesde(x.reg))}.`,true); return; }
     if(!x.reg||x.reg.status!=='avisado'){
       if(!confirm('⚠️ Este cliente ainda NÃO recebeu o aviso prévio.\n\nNegativar sem aviso é o que gera ação por dano moral.\n\nContinuar mesmo assim?')) return;
     }
@@ -33103,22 +33243,25 @@ async function negMarcar(i,status){
   }catch(e){ showToast('Falha: '+e.message,true); }
 }
 
+// o texto do aviso e o prazo vêm da Configuração
+async function negTexto(x){
+  if(!COB_state.regras) await cfrLer();
+  const n=COB_state.regras.processos.negativacao, v={nome:x.pf.nome,primeiro_nome:x.pf.nome.split(' ')[0],total:negBRL(x.total),valor:negBRL(x.geradora.valor),vencimento:negData(x.geradora.venc),dias:x.dias,prazo:n.aviso,orgao:n.orgao};
+  return n.texto.replace(/\{(\w+)\}/g,(t,k)=>v[k]??t);
+}
 async function negAviso(i){
   if(soVerBarra('cobranca')) return;
   const x=window._negDados.candidatos[i]; if(!x) return;
   const fone=ifFoneNorm(x.pf.fone||'');
   if(!fone){ showToast('Cliente sem telefone cadastrado.',true); return; }
-  const etapas=ifRegua().filter(e=>e.trilha==='negativacao'&&e.ativo!==false).sort((a,b)=>a.dias-b.dias);
-  const etapa=etapas[etapas.length-1];
-  if(!etapa){ showToast('Crie ao menos uma etapa na trilha Negativação (aba Régua).',true); return; }
-  const msg=ifTpl(etapa.tpl,x.pf,x.geradora,x.dias);
-  if(!confirm(`Enviar aviso prévio de negativação para ${x.pf.nome}?\n\n"${msg.slice(0,200)}"\n\nA data do aviso fica registrada como prova.`)) return;
+  const etapa={id:'aviso_negativacao',nome:'Aviso antes de negativar'};
+  let msg; try{ msg=await negTexto(x); }catch(e){ showToast('Não consegui ler o texto do aviso: '+e.message,true); return; }
+  if(!confirm(`Enviar o aviso para ${x.pf.nome}?\n\n"${msg}"\n\nA data fica registrada como prova. O texto e o prazo ficam na aba Configuração.`)) return;
   try{
     await ifCobAPI('cobranca.enviar',{fone,texto:msg,
       fatura_id:String(x.geradora.id),etapa_id:String(etapa.id),etapa_nome:etapa.nome,
       cliente_ixc_id:String(x.pf.ixcId),cliente_nome:x.pf.nome,valor:x.geradora.valor,contrato_ixc_id:x.geradora.idContrato??null,
-      vencimento:x.geradora.venc,canal:'negativacao',
-      anexar_boleto:etapa.anexar_boleto===true,anexar_pix:etapa.anexar_pix===true});
+      vencimento:x.geradora.venc,canal:'negativacao'});
     await ifCobAPI('cobranca.negativacao.salvar',{
       cliente_ixc_id:String(x.pf.ixcId),cliente_nome:x.pf.nome,fone:x.pf.fone,
       valor:x.total,dias:x.dias,faturas:x.faturas.map(f=>String(f.id)),status:'avisado',
@@ -33159,74 +33302,47 @@ async function negAvisarBaixa(i){
   }catch(e){ showToast('Falha: '+e.message,true); }
 }
 
-/* ── CARTA DE NOTIFICAÇÃO EM PDF ───────────────────────────────────────── */
+/* ── CARTA DE COBRANÇA EM PDF ────────────────────────────────────────────
+   Serve à negativação e ao processo "Carta" da Configuração. Quem chama diz o
+   que pode acontecer (negativa, encerra): só o que, pelos prazos de lá, já vale
+   quando o prazo da carta terminar. A lei pede nome, endereço e CNPJ da empresa (CDC art. 42-A):
+   sem eles a carta não é gerada. */
+const negExtenso=n=>{ const u=['zero','um','dois','três','quatro','cinco','seis','sete','oito','nove','dez','onze','doze','treze','quatorze','quinze','dezesseis','dezessete','dezoito','dezenove'], d=['','','vinte','trinta','quarenta','cinquenta','sessenta']; return n<20?u[n]:d[Math.floor(n/10)]+(n%10?' e '+u[n%10]:''); };
+function negCartaPdf(x){
+  const cfg=COB_cfg(), falta=[['empresa_razao','o nome da empresa'],['empresa_cnpj','o CNPJ'],['empresa_endereco','o endereço']].filter(([k])=>!String(cfg[k]||'').trim()).map(k=>k[1]);
+  if(falta.length){ showToast(`A lei pede ${falta.join(', ').replace(/, ([^,]*)$/,' e $1')} na carta. Preencha na aba Configuração, em "Dados da empresa".`,true); return false; }
+  const doc=new window.jspdf.jsPDF({unit:'mm',format:'a4'}), M=20, W=210-M*2, dia=new Date().toLocaleDateString('pt-BR'), prazo=Math.max(1,Math.round(+x.prazo||10)); let y=M;
+  const p=(txt,size=10,style='normal',espaco=5)=>{
+    doc.setFont('helvetica',style); doc.setFontSize(size);
+    doc.splitTextToSize(txt,W).forEach(l=>{ if(y>270){ doc.addPage(); y=M; } doc.text(l,M,y); y+=espaco; });
+  };
+  p(cfg.empresa_razao.toUpperCase(),13,'bold',6); p('CNPJ: '+cfg.empresa_cnpj,9,'normal',4); p(cfg.empresa_endereco,9,'normal',4);
+  y+=4; doc.setDrawColor(180); doc.line(M,y,210-M,y); y+=10;
+  p('NOTIFICAÇÃO DE DÉBITO EM ABERTO',12,'bold',6);
+  if(x.negativa) p('Comunicado prévio de inclusão em órgão de proteção ao crédito',9,'normal',5);
+  y+=5;
+  p(x.nome,11,'bold',6); p([x.cidade,x.bairro].filter(v=>v&&v!=='—').join(' — '),9,'normal',5); y+=4;
+  p(`Prezado(a) Sr(a). ${x.nome},`,10,'normal',6);
+  p(`Consta em nossos registros débito vencido e não quitado referente aos serviços prestados por ${cfg.empresa_razao}, conforme discriminado abaixo:`); y+=3;
+  if(x.faturas.length<=30){ doc.setFillColor(245,245,245); doc.rect(M,y-4,W,8+x.faturas.length*5,'F'); }
+  p('DÉBITO EM ABERTO',9,'bold',6);
+  x.faturas.forEach(f=>p(`Fatura nº ${f.id}  ·  Vencimento ${negData(f.venc)}  ·  ${negBRL(f.valor)}  ·  ${f.dias} dias em atraso`,9));
+  y+=2; p(`VALOR TOTAL: ${negBRL(x.total)}`,11,'bold',7); y+=3;
+  const e=[x.encerra?'o contrato poderá ser encerrado':'',x.negativa?'seu nome poderá ser incluído nos cadastros dos órgãos de proteção ao crédito (SPC e/ou SERASA), nos termos do artigo 43 do Código de Defesa do Consumidor':''].filter(Boolean).join(' e ')||'serão tomadas as medidas de cobrança previstas no contrato';
+  p(`Fica V.Sa. NOTIFICADO(A) de que, não havendo a quitação do débito acima no prazo de ${prazo} (${negExtenso(prazo)}) dia${prazo===1?' corrido contado':'s corridos contados'} do recebimento desta, ${e}.`); y+=3;
+  p('Caso o pagamento já tenha sido efetuado, desconsidere esta notificação e nos encaminhe o comprovante.'); y+=3;
+  p('Estamos à disposição para negociar condições de pagamento. Entre em contato pelos nossos canais de atendimento.'); y+=8;
+  p([x.cidade&&x.cidade!=='—'?x.cidade:'',dia].filter(Boolean).join(', ')+'.',10,'normal',12);
+  if(y>262){ doc.addPage(); y=M+10; } doc.line(M,y,M+70,y); y+=5; p(cfg.empresa_razao,9,'bold',5); p('Setor de Cobrança',9);
+  doc.setFontSize(7); doc.setTextColor(130); doc.text('Documento gerado eletronicamente pelo sistema MoviOn em '+new Date().toLocaleString('pt-BR'),M,285);
+  doc.save(`notificacao-${String(x.nome).replace(/[^a-zA-Z0-9]/g,'_')}.pdf`);
+  return true;
+}
 function negCarta(i){
   if(soVerBarra('cobranca')) return;
   const x=window._negDados.candidatos[i]; if(!x) return;
-  const cfg=window._negDados.cfg;
-  const { jsPDF }=window.jspdf;
-  const doc=new jsPDF({unit:'mm',format:'a4'});
-  const M=20; let y=M;
-  const W=210-M*2;
-  const hoje=new Date().toLocaleDateString('pt-BR');
-
-  const p=(txt,size=10,style='normal',espaco=5)=>{
-    doc.setFont('helvetica',style); doc.setFontSize(size);
-    const linhas=doc.splitTextToSize(txt,W);
-    linhas.forEach(l=>{ if(y>270){doc.addPage();y=M;} doc.text(l,M,y); y+=espaco; });
-  };
-
-  doc.setFont('helvetica','bold'); doc.setFontSize(13);
-  doc.text((cfg.empresa_razao||'MoviOn Internet').toUpperCase(),M,y); y+=6;
-  doc.setFont('helvetica','normal'); doc.setFontSize(9);
-  if(cfg.empresa_cnpj) { doc.text('CNPJ: '+cfg.empresa_cnpj,M,y); y+=4; }
-  if(cfg.empresa_endereco){ doc.text(cfg.empresa_endereco,M,y); y+=4; }
-  y+=4; doc.setDrawColor(180); doc.line(M,y,210-M,y); y+=10;
-
-  doc.setFont('helvetica','bold'); doc.setFontSize(12);
-  doc.text('NOTIFICAÇÃO DE DÉBITO EM ABERTO',M,y); y+=6;
-  doc.setFont('helvetica','normal'); doc.setFontSize(9);
-  doc.text('Comunicado prévio de inclusão em órgão de proteção ao crédito',M,y); y+=10;
-
-  p(`${x.pf.nome}`,11,'bold',6);
-  p(`Cidade: ${x.pf.cidade||'—'} — ${x.pf.bairro||''}`,9,'normal',5);
-  y+=4;
-
-  p(`Prezado(a) Sr(a). ${x.pf.nome},`,10,'normal',6);
-  p(`Consta em nossos registros débito vencido e não quitado referente aos serviços prestados por `
-    +`${cfg.empresa_razao||'nossa empresa'}, conforme discriminado abaixo:`,10,'normal',5);
-  y+=3;
-
-  // quadro do débito
-  doc.setFillColor(245,245,245); doc.rect(M,y-4,W,8+x.faturas.length*5,'F');
-  p('DÉBITO EM ABERTO',9,'bold',6);
-  x.faturas.forEach(f=>{
-    p(`Fatura #${f.id}  ·  Vencimento ${negData(f.venc)}  ·  ${negBRL(f.valor)}  ·  ${f.diasVencida||0} dias em atraso`,9,'normal',5);
-  });
-  y+=2;
-  p(`VALOR TOTAL: ${negBRL(x.total)}`,11,'bold',7);
-  y+=3;
-
-  p(`Fica V.Sa. NOTIFICADO(A) de que, não havendo a quitação do débito acima no prazo de `
-    +`${cfg.neg_aviso_dias||10} (dez) dias corridos contados do recebimento desta, seu nome poderá ser `
-    +`incluído nos cadastros dos órgãos de proteção ao crédito (SPC e/ou SERASA), nos termos do `
-    +`artigo 43 do Código de Defesa do Consumidor.`,10,'normal',5);
-  y+=3;
-  p(`Caso o pagamento já tenha sido efetuado, desconsidere esta notificação e nos encaminhe o comprovante.`,10,'normal',5);
-  y+=3;
-  p(`Estamos à disposição para negociar condições de pagamento. Entre em contato pelos nossos canais de atendimento.`,10,'normal',5);
-  y+=8;
-
-  p(`${x.pf.cidade||''}, ${hoje}.`,10,'normal',12);
-  doc.line(M,y,M+70,y); y+=5;
-  p(cfg.empresa_razao||'MoviOn Internet',9,'bold',5);
-  p('Setor de Cobrança',9,'normal',5);
-
-  doc.setFontSize(7); doc.setTextColor(130);
-  doc.text('Documento gerado eletronicamente pelo sistema MoviOn em '+new Date().toLocaleString('pt-BR'),M,285);
-
-  doc.save(`notificacao-${String(x.pf.nome).replace(/[^a-zA-Z0-9]/g,'_')}.pdf`);
-
+  const cfg=COB_cfg(), re=cfg.processos?.rescisao, prazo=Number(cfg.neg_aviso_dias??10);
+  if(!negCartaPdf({nome:x.pf.nome,cidade:x.pf.cidade,bairro:x.pf.bairro,prazo,negativa:true,encerra:!!re?.ativo&&x.dias+prazo>=re.dias,total:x.total,faturas:x.faturas.map(f=>({id:f.id,venc:f.venc,valor:f.valor,dias:f.diasVencida||0}))})) return;
   ifCobAPI('cobranca.negativacao.salvar',{
     cliente_ixc_id:String(x.pf.ixcId),cliente_nome:x.pf.nome,fone:x.pf.fone,
     valor:x.total,dias:x.dias,faturas:x.faturas.map(f=>String(f.id)),

@@ -70,8 +70,8 @@ function ideiaPreso(d) {
    conferência recusou, com o motivo: a IA reescreve só esses. */
 export function pedidoParaIa({ faixa, normais = [], presos = [], ordem = null, previsao = null, bloqueiaEm = null, evitar = [], corrigir = null }) {
   const f = ((previsao && previsao.faixas) || []).find(x => x.faixa === faixa), j = JEITO[faixa];
-  // um aviso só fala do bloqueio: o último antes do dia em que a internet é bloqueada (sem saber o dia, perto de uma semana)
-  const avisa = Math.max(...normais.map(p => p.dias).filter(d => d > 0 && d < (Number(bloqueiaEm) > 0 ? Number(bloqueiaEm) : 9)));
+  // um aviso só fala do bloqueio: o último antes do dia em que a internet é bloqueada (sem saber o dia, perto de uma semana; 0 = o bloqueio está desligado nas regras, ninguém fala dele)
+  const avisa = Math.max(...normais.map(p => p.dias).filter(d => d > 0 && d < (bloqueiaEm === 0 ? 0 : Number(bloqueiaEm) > 0 ? Number(bloqueiaEm) : 9)));
   const assunto = d => (d === avisa && d > 2 ? 'avisar que, sem pagamento, a internet pode ser bloqueada' : ideia(d));
   // o começo segue a posição do aviso no modo inteiro, mesmo quando só alguns são pedidos; outra versão gira a lista
   const fila = lado => (ordem || normais.concat(presos).map(p => p.dias)).filter((d, i, l) => l.indexOf(d) === i && (lado === 'antes' ? d <= 0 : d > 0)).sort((a, b) => a - b);

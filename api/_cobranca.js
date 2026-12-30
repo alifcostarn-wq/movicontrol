@@ -11,7 +11,7 @@
 import { faixaDoScore } from './_score.js';
 
 const iso = (a, m, d) => new Date(Date.UTC(a, m - 1, d)).toISOString().slice(0, 10);
-const somaDias = (dia, n) => new Date(Date.parse(dia + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+export const somaDias = (dia, n) => new Date(Date.parse(dia + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 export const diasEntre = (de, ate) => {
   const a = Date.parse(String(de || '').slice(0, 10) + 'T12:00:00Z'), b = Date.parse(String(ate || '').slice(0, 10) + 'T12:00:00Z');
   return Number.isFinite(a) && Number.isFinite(b) ? Math.round((b - a) / 864e5) : null;
@@ -167,6 +167,7 @@ export const MOTIVOS = {
   perfil: 'A etapa não se aplica a este cliente',
   antes_do_inicio: 'Venceu antes da data de início',
   ja_bloqueado: 'Já está bloqueado, e a etapa não tem texto para isso',
+  regra_bloqueio: 'O texto avisa de um bloqueio que não está nas regras (aba Configuração)',
   sem_etapa_risco: 'Costuma atrasar, e o lembrete para esse grupo está desligado',
   desligado: 'Este tipo de aviso está desligado',
   fim_da_regua: 'Passou da última etapa',
@@ -190,8 +191,11 @@ export const MOTIVOS = {
      agora:      {iso, semana, hm, ms} no fuso de quem recebe
      soDia:      ensaio: não olha a hora, só o dia da semana
      modos, textos: os modos por score (acima)
-     tratos:     Map cliente → {modo, combinado_ate}: o que a equipe combinou com ele */
-export function escolherCobrancas({ faturas, contratos, cadastros, perfis, envios, bloqueado, atendendo, regua, cfg, trilhas, agora, soDia = false, modos = null, textos = null, tratos = null }) {
+     tratos:     Map cliente → {modo, combinado_ate}: o que a equipe combinou com ele
+     bloqueiaEm: o dia de atraso em que a internet é bloqueada, pela aba Configuração
+                 (null = bloqueio desligado; sem dizer, não olha) */
+export const FALA_DE_BLOQUEIO = /pode ser bloquead|poder[áa] ser bloquead|vai ser bloquead|ser[áa] bloquead/i;
+export function escolherCobrancas({ faturas, contratos, cadastros, perfis, envios, bloqueado, atendendo, regua, cfg, trilhas, agora, soDia = false, modos = null, textos = null, tratos = null, bloqueiaEm = undefined }) {
   const hoje = agora.iso, ligadas = new Set(trilhas), etapas = [...(regua || [])].filter(e => e.ativo !== false).sort((a, b) => a.dias - b.dias);
   const daTrilha = t => etapas.filter(e => (e.trilha || 'recuperacao') === t);
   const riscoAtivo = ligadas.has('risco') && daTrilha('risco').length > 0;
@@ -249,10 +253,13 @@ export function escolherCobrancas({ faturas, contratos, cadastros, perfis, envio
     // o texto que cabe: o do modo, senão o da régua única; quem está bloqueado tem o seu
     const textoPara = (etapa, f, dias, modo) => {
       const preso = sit === 'bloqueado' && dias > 0;
-      const daIa = modo && etapa.normais ? (preso && etapa.bloqueados.length ? sortear(etapa.bloqueados, f.id, etapa.dias) : etapa.normais.length ? sortear(etapa.normais, f.id, etapa.dias) : null) : null;
+      // "pode ser bloqueada" só vale antes do dia do bloqueio que está nas regras
+      const vale = t => bloqueiaEm === undefined || preso || dias <= 0 || !FALA_DE_BLOQUEIO.test(String(t)) || (bloqueiaEm > 0 && dias < bloqueiaEm);
+      const normais = (etapa.normais || []).filter(t => vale(t.texto));
+      const daIa = modo && etapa.normais ? (preso && etapa.bloqueados.length ? sortear(etapa.bloqueados, f.id, etapa.dias) : normais.length ? sortear(normais, f.id, etapa.dias) : null) : null;
       const proprio = preso && (daIa ? daIa.situacao === 'bloqueado' : String(etapa.tpl_bloqueado || '').trim());
       const tpl = daIa ? daIa.texto : proprio ? etapa.tpl_bloqueado : etapa.tpl;
-      return { daIa, tpl, errado: preso && !proprio && /bloque/i.test(String(tpl)) };
+      return { daIa, tpl, errado: preso && !proprio && /bloque/i.test(String(tpl)) ? 'ja_bloqueado' : !vale(tpl) ? 'regra_bloqueio' : null };
     };
     let daVez = null;                        // o modo que vale para a fatura em análise
     const fora = (f, etapa, dias, trilha, motivo) => segurar.push({ faixa: daVez ? daVez.faixa : null, texto: daVez && etapa && motivo !== 'ja_bloqueado' ? escrever(textoPara(etapa, f, dias, daVez).tpl, f, dias, f.aberto) : undefined, fatura: String(f.id), cliente: cli, contrato: ctr || null, nome, etapa: etapa ? etapa.etapa_id : null, etapa_nome: etapa ? etapa.nome : null, trilha, dias, valor: f.aberto, vencimento: f.vencimento, motivo });
@@ -262,7 +269,7 @@ export function escolherCobrancas({ faturas, contratos, cadastros, perfis, envio
       if (dias === null || !(f.aberto > 0) || dias > ultimaEtapa) continue;
       const vencido = dias > 0 ? abertas.concat((doCliente.get(cli) || []).filter(k => k !== chave).flatMap(k => grupos.get(k)))
         .filter(x => diasEntre(x.vencimento, hoje) > 0).reduce((s, x) => s + Number(x.aberto || 0), 0) : 0;
-      const elegivelNegativar = dias >= Number(cfg.neg_dias_min ?? 60) && vencido >= Number(cfg.neg_valor_min ?? 50) && (nCob[cli] || 0) >= Number(cfg.neg_min_cobrancas ?? 3);
+      const elegivelNegativar = !(cfg.processos && cfg.processos.negativacao && cfg.processos.negativacao.ativo === false) && dias >= Number(cfg.neg_dias_min ?? 60) && vencido >= Number(cfg.neg_valor_min ?? 50) && (nCob[cli] || 0) >= Number(cfg.neg_min_cobrancas ?? 3);
       const ultima = daFatura.get(String(f.id)) || null;
       /* o modo do cliente. A fatura fica no modo em que começou: o score cai no dia
          em que ela vence sem pagar, e trocar no meio misturaria duas sequências */
@@ -296,7 +303,7 @@ export function escolherCobrancas({ faturas, contratos, cadastros, perfis, envio
 
       // quem já está bloqueado não pode ler "para evitar o bloqueio"
       const { daIa, tpl, errado } = textoPara(etapa, f, dias, modo);
-      if (errado) { fora(f, etapa, dias, trilha, 'ja_bloqueado'); continue; }
+      if (errado) { fora(f, etapa, dias, trilha, errado); continue; }
       if (dias !== -1 && /vence\s+amanh/i.test(String(tpl))) continue;      // o aviso da véspera não serve no dia
       const intervalo = modo ? { cooldown_dias: modo.intervalo } : cfg, maximo = modo ? modo.max : Number(cfg.max_por_cliente_mes ?? 6);
 

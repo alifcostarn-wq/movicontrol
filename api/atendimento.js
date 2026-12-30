@@ -55,8 +55,9 @@ import { linhaClienteDoIxc, linhaContratoDoIxc, idValido, ehHoraIxc, linhaClient
   gravarClientesAlterados, ALTERADOS_RP } from './_ixc_espelho.js';
 import { desbloquearEmConfianca, pedirPelaCentral } from './_ixc_confianca.js';
 import { corpoAbrirOs, osDoClienteNoPainel, textoIxc } from './_ixc_os.js';
-import { escolherCobrancas, ensaiarDias, feriadoDoDia, janelaAberta, MOTIVOS as MOTIVOS_COBRANCA } from './_cobranca.js';
+import { escolherCobrancas, ensaiarDias, feriadoDoDia, janelaAberta, FALA_DE_BLOQUEIO, MOTIVOS as MOTIVOS_COBRANCA } from './_cobranca.js';
 import { escreverTextos, conferirTexto } from './_cobranca_ia.js';
+import { processosDe, diaDoBloqueio, aplicarRegras, oQueMudou, filaDosProcessos, conferirRegras, LEI, CONFERIDO_EM, ORDEM as COB_PROCESSOS } from './_cobranca_regras.js';
 import { FAIXAS, faturaDaBase, linhaDoIxc, perfilDoCliente, scoreDe, probAtraso, faixaDoScore, conferirComPassado, chanceNaCurva, somaMeses } from './_score.js';
 import { abrirMensagem, ehAvisoTecnico, textoDoCliente, tipoDaMensagem, descreverMensagem, nomeDoTipo, edicaoTrancada, abrirEdicao, versaoEmAlta, precisaMandarAberta } from './_wa_conteudo.js';
 
@@ -7794,7 +7795,7 @@ async function dadosDaCobranca(e, { cfg, regua, agora, ate = 0 }) {
   return {
     origem, lido_em, janela,
     base: {
-      faturas, contratos, regua, cfg, agora, envios, modos, textos,
+      faturas, contratos, regua, cfg, agora, envios, modos, textos, bloqueiaEm: diaDoBloqueio(cfg),
       tratos: new Map((combinados || []).map(x => [String(x.cliente_ixc_id), x])),
       cadastros: new Map(clientes.map(c => [String(c.ixc_id), { nome: nomeCliente(c), fone: normalizarFone(c.whatsapp || c.tel1 || '') }])),
       perfis: new Map(perfis.map(p => [String(p.ixc_id), { ...p, fone: normalizarFone(p.fone || '') }])),
@@ -8066,6 +8067,39 @@ async function conferirScoreComIxc(e) {
   return r;
 }
 
+// as regras como estão valendo, e o que não combina entre elas e os textos aprovados
+async function regrasDaCobranca(e) {
+  const [{ cfg }, modos, textos] = await Promise.all([configDaCobranca(e), sb(e, 'atend_cobranca_modos?select=faixa,passos&order=faixa.asc').catch(() => []),
+    sb(e, 'atend_cobranca_textos?status=eq.aprovado&select=faixa,dias,situacao,texto&limit=1000').catch(() => [])]);
+  return { processos: processosDe(cfg), config: cfg, avisos: conferirRegras(cfg, { textos: textos || [], modos: modos || [] }) };
+}
+
+/* Quem chegou ao prazo de cada processo da aba Configuração. Lê a cópia do IXC
+   (contratos a cada 5 min, títulos a cada 15 min) e não muda nada em lugar nenhum. */
+async function processosDaCobranca(e) {
+  const { cfg, feriados } = await configDaCobranca(e), hoje = agoraDaCobranca().iso, ontem = new Date(Date.parse(hoje + 'T12:00:00Z') - 864e5).toISOString().slice(0, 10);
+  const [contratos, espelho, tratos, marcados, negativados] = await Promise.all([
+    sb(e, 'clientes_contratos?status_contrato=eq.A&select=ixc_id,ixc_cliente_id,status_contrato,status_acesso,plano&order=ixc_id.asc&limit=1000'), sbUm(e, 'ixc_sync_config?select=receber_em&limit=1').catch(() => null),
+    sb(e, 'atend_cobranca_clientes?combinado_ate=not.is.null&select=cliente_ixc_id,combinado_ate&limit=1000'), sb(e, 'atend_cobranca_andamentos?select=processo,contrato_ixc_id,fatura_id,feito_em,feito_por_nome&order=feito_em.desc&limit=1000'),
+    sb(e, 'atend_cobranca_negativacao?status=in.(negativado,baixado,descartado)&select=cliente_ixc_id&limit=1000')]);
+  const presos = (contratos || []).filter(c => /^C[AM]$/.test(String(c.status_acesso || ''))).map(c => String(c.ixc_cliente_id)), vivos = new Set((contratos || []).map(c => String(c.ixc_cliente_id)));
+  const emLotes = (l, n) => { const r = []; for (let i = 0; i < l.length; i += n) r.push(l.slice(i, i + n).join(',')); return r; };
+  // só quem tem contrato ativo: a dívida antiga de ex-cliente passa de mil linhas, o máximo que a API devolve
+  const fresco = Date.now() - Date.parse((espelho && espelho.receber_em) || 0) < ESPELHO_VELHO_MS;
+  const { faturas, origem, lido_em } = !fresco ? await faturasEmAberto(e, '2010-01-01', ontem) : { origem: 'espelho', lido_em: espelho.receber_em,
+    faturas: (await Promise.all(emLotes([...vivos].filter(x => /^\d+$/.test(x)), 150).map(l => sb(e, `ixc_areceber?ixc_cliente_id=in.(${l})&status=in.(A,P)&removido=is.false&aberto=gt.0&vencimento=lte.${ontem}&select=id,ixc_cliente_id,ixc_contrato_id,vencimento,aberto&order=vencimento.asc,id.asc&limit=1000`))))
+      .flat().filter(Boolean).map(f => ({ id: String(f.id), cliente: String(f.ixc_cliente_id || ''), contrato: String(f.ixc_contrato_id || ''), vencimento: f.vencimento, aberto: Number(f.aberto) })) };
+  const ids = [...new Set(faturas.map(f => String(f.cliente)).concat(presos))].filter(x => /^\d+$/.test(x) && vivos.has(x)), lotes = n => emLotes(ids, n);
+  const [clientes, envios] = await Promise.all([Promise.all(lotes(150).map(l => sb(e, `clientes?ixc_id=in.(${l})&select=ixc_id,nome,razao,nome_social,cidade,bairro&limit=1000`))),
+    Promise.all(lotes(50).map(l => sb(e, `atend_cobranca_envios?cliente_ixc_id=in.(${l})&status=eq.enviado&select=fatura_id,cliente_ixc_id,enviado_em,texto&order=enviado_em.asc&limit=1000`)))]).then(r => r.map(x => x.flat().filter(Boolean)));
+  const avisados = new Map(), cobrancas = new Map();
+  for (const x of envios) { const c = String(x.cliente_ixc_id); cobrancas.set(c, (cobrancas.get(c) || 0) + 1); if (FALA_DE_BLOQUEIO.test(String(x.texto || ''))) avisados.set(String(x.fatura_id), x.enviado_em); }
+  const r = filaDosProcessos({ contratos: contratos || [], vencidas: faturas, nomes: new Map(clientes.map(c => [String(c.ixc_id), nomeCliente(c)])), avisados, cobrancas, feriados, hoje, cfg,
+    feitos: new Map((marcados || []).map(m => [`${m.processo}|${m.contrato_ixc_id}|${m.fatura_id}`, m])), tratos: new Map((tratos || []).map(t => [String(t.cliente_ixc_id), t])), negativados: new Set((negativados || []).map(n => String(n.cliente_ixc_id))) });
+  const onde = new Map(clientes.map(c => [String(c.ixc_id), { cidade: c.cidade || null, bairro: c.bairro || null }])), poe = x => ({ ...x, ...(onde.get(x.cliente) || {}) });
+  return { dia: hoje, processos: processosDe(cfg), origem, lido_em, hoje: Object.fromEntries(Object.entries(r.hoje).map(([k, l]) => [k, l.map(poe)])), proximos: r.proximos.map(poe) };
+}
+
 /* Os textos de um modo, escritos pela IA: entram como rascunho. Só o que uma
    pessoa aprovar na tela vai para cliente. */
 async function criarTextosDoModo(e, faixa, userId) {
@@ -8075,7 +8109,7 @@ async function criarTextosDoModo(e, faixa, userId) {
   // primeiro o que ainda não tem texto nenhum; com tudo escrito, faz outra versão de todos
   const falta = sit => modo.passos.filter(p => (sit === 'normal' || p.dias > 0) && !(ja || []).some(t => Number(t.dias) === Number(p.dias) && t.situacao === sit));
   const normais = falta('normal'), presos = falta('bloqueado'), so = normais.length + presos.length > 0;
-  const r = await escreverTextos({ faixa: Number(modo.faixa), passos: modo.passos, ...(so ? { normais, presos } : {}), previsao: c && c.previsao, bloqueiaEm: c && c.dados && c.dados.bloqueia_em, evitar: (ja || []).map(x => x.texto), chave: e.GROQ });
+  const r = await escreverTextos({ faixa: Number(modo.faixa), passos: modo.passos, ...(so ? { normais, presos } : {}), previsao: c && c.previsao, bloqueiaEm: diaDoBloqueio((c && c.dados) || {}) || 0, evitar: (ja || []).map(x => x.texto), chave: e.GROQ });
   const criados = r.certos.length ? await sb(e, 'atend_cobranca_textos', { method: 'POST', headers: { Prefer: 'return=representation' }, body: r.certos.map(t => ({ ...t, origem: 'ia', status: 'rascunho', criado_por: userId })) }) : [];
   return { criados: criados || [], recusados: r.recusados };
 }
@@ -9299,6 +9333,7 @@ async function autenticar(e, req) {
     financeiroEditar: p.perfil === 'admin' || !Array.isArray(p.modulos)
       || p.modulos.some(t => TELAS_FINANCEIRAS.includes(t) && !(Array.isArray(p.modulos_ver) && p.modulos_ver.includes(t))),
     // Cobrança "só ver" no MoviOne (a mesma regra de soVerBarra('cobranca')): pode ler, não envia nem altera
+    cobranca: p.perfil === 'admin' || !Array.isArray(p.modulos) || p.modulos.some(t => t === 'cobranca' || t === 'intel'),
     cobrancaSoVer: p.perfil !== 'admin' && Array.isArray(p.modulos) && Array.isArray(p.modulos_ver) && p.modulos_ver.includes('cobranca'),
   };
 }
@@ -10183,6 +10218,12 @@ async function handler(req, res) {
       if (body.score === 'refazer') return res.status(200).json(await atualizarPerfisDeCobranca(e, { forcar: true }));
       // rascunhos da IA: ficam esperando uma pessoa aprovar na tela
       if (body.textos_do_modo) { const t = await criarTextosDoModo(e, Number(body.textos_do_modo), null); return res.status(200).json({ ok: true, criados: t.criados.length, recusados: t.recusados }); }
+      // quem está no prazo de cada processo e o que a Configuração avisa
+      if (body.processos) {
+        const [p, g] = await Promise.all([processosDaCobranca(e), regrasDaCobranca(e)]);
+        return res.status(200).json({ ok: true, dia: p.dia, origem: p.origem, lido_em: p.lido_em, avisos: g.avisos, proximos: p.proximos.map(x => [x.dia, x.processo, x.contrato, x.dias]),
+          hoje: Object.fromEntries(Object.entries(p.hoje).map(([k, l]) => [k, l.map(x => [x.contrato, x.dias, x.n, x.avisado ? 1 : 0])])) });
+      }
       const r = await ensaioCobranca(e, { dias: body.dias, ajustes: body.ajustes });
       const motivos = {}; r.segurar.forEach(x => { motivos[x.motivo] = (motivos[x.motivo] || 0) + 1; });
       // ixc: n → o que o IXC responde agora sobre as n primeiras (a consulta feita antes de cada envio)
@@ -10238,6 +10279,9 @@ async function handler(req, res) {
 
     // ---- daqui pra baixo exige usuário logado ---------------------------
     const user = await autenticar(e, req);
+
+    // a Cobrança é um módulo do MoviOne: quem não tem o módulo não lê nem muda nada por aqui
+    if (String(acao).startsWith('cobranca.') && !user.cobranca) return res.status(403).json({ ok: false, error: 'Seu usuário não tem o módulo Cobrança.' });
 
     switch (acao) {
 
@@ -12081,10 +12125,44 @@ async function handler(req, res) {
         if (!user.admin) return res.status(403).json({ ok: false, error: 'Apenas administradores.' });
         const dados = body.config && typeof body.config === 'object' ? body.config : null;
         if (!dados) return res.status(400).json({ ok: false, error: 'config inválida.' });
+        // junta com o que está gravado: uma tela aberta desde antes não apaga o que não conhece
+        const atual = await sbUm(e, 'atend_cobranca_config?id=eq.1&select=dados');
         await sb(e, 'atend_cobranca_config?id=eq.1', {
           method: 'PATCH', prefer: 'return=minimal',
-          body: { dados, updated_at: new Date().toISOString(), updated_by: user.id },
+          body: { dados: { ...((atual && atual.dados) || {}), ...dados }, updated_at: new Date().toISOString(), updated_by: user.id },
         });
+        return res.status(200).json({ ok: true });
+      }
+
+      /* AS REGRAS DO MÓDULO (aba Configuração): processos, prazos, envio e o que a
+         lei diz de cada um. As contas ficam em api/_cobranca_regras.js. */
+      case 'cobranca.regras': {
+        const [r, hist] = await Promise.all([regrasDaCobranca(e), sb(e, 'atend_cobranca_regras_hist?select=quando,quem_nome,mudancas&order=quando.desc&limit=20').catch(() => [])]);
+        return res.status(200).json({ ok: true, ...r, lei: LEI, conferido_em: CONFERIDO_EM, historico: hist || [] });
+      }
+      case 'cobranca.regras.salvar': {
+        if (user.cobrancaSoVer) return res.status(403).json({ ok: false, error: 'Seu usuário só pode ver a Cobrança, sem alterar.' });
+        if (!user.admin) return res.status(403).json({ ok: false, error: 'Apenas administradores.' });
+        const linha = await sbUm(e, 'atend_cobranca_config?id=eq.1&select=dados'), atual = (linha && linha.dados) || {};
+        const r = aplicarRegras(atual, { processos: body.processos && typeof body.processos === 'object' ? body.processos : null, envio: body.envio && typeof body.envio === 'object' ? body.envio : null });
+        if (r.erros) return res.status(400).json({ ok: false, error: r.erros.join(' '), erros: r.erros });
+        const mudancas = oQueMudou(atual, r.dados);
+        await sb(e, 'atend_cobranca_config?id=eq.1', { method: 'PATCH', prefer: 'return=minimal', body: { dados: r.dados, updated_at: new Date().toISOString(), updated_by: user.id } });
+        if (mudancas.length) await sb(e, 'atend_cobranca_regras_hist', { method: 'POST', prefer: 'return=minimal', body: { quem: user.id, quem_nome: user.nome || null, mudancas } }).catch(err => console.error('[cobrança] histórico das regras:', err.message));
+        return res.status(200).json({ ok: true, processos: processosDe(r.dados), mudancas });
+      }
+
+      /* QUEM ESTÁ NO PRAZO DE CADA PROCESSO. Só mostra: quem reduz, bloqueia e religa
+         é a equipe, no IXC. Quando a situação muda lá, o cliente sai da lista. */
+      case 'cobranca.processos':
+        return res.status(200).json({ ok: true, ...(await processosDaCobranca(e)) });
+      case 'cobranca.processo.marcar': {
+        if (user.cobrancaSoVer) return res.status(403).json({ ok: false, error: 'Seu usuário só pode ver a Cobrança, sem alterar.' });
+        const processo = String(body.processo || ''), contrato = String(body.contrato || ''), fatura = String(body.fatura || ''), cliente = String(body.cliente || '');
+        if (!COB_PROCESSOS.includes(processo) || ![contrato, fatura, cliente].every(x => /^\d+$/.test(x))) return res.status(400).json({ ok: false, error: 'Escolha inválida.' });
+        if (body.desfazer) await sb(e, `atend_cobranca_andamentos?processo=eq.${processo}&contrato_ixc_id=eq.${contrato}&fatura_id=eq.${fatura}`, { method: 'DELETE', prefer: 'return=minimal' });
+        else await sb(e, 'atend_cobranca_andamentos?on_conflict=processo,contrato_ixc_id,fatura_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+          body: { processo, contrato_ixc_id: contrato, cliente_ixc_id: cliente, fatura_id: fatura, feito_em: new Date().toISOString(), feito_por: user.id, feito_por_nome: user.nome || null } });
         return res.status(200).json({ ok: true });
       }
 
