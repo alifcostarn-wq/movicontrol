@@ -35,7 +35,7 @@ import { enviarUm, rodarEnvioPagar, diaFortaleza, OPERACOES_SOZINHAS } from './_
 import { sincronizarReceber } from './_ixc_receber.js';
 import { sincronizarTransferencias } from './_ixc_transferencias.js';
 import { copiarRedeFibra } from './_ixc_fibra.js';
-import { copiarEstoqueDoIxc, resolverComodatosIxc } from './_ixc_estoque.js';
+import { copiarEstoqueDoIxc, copiarProdutosDoIxc, resolverComodatosIxc } from './_ixc_estoque.js';
 import { reconciliarFibra, processarVinculosFibra } from './_ixc_fibra_sinc.js';
 import { inicioOnu, pendentesOnu, portasDaCaixa, autorizarOnu, continuarOnu, desautorizarOnu, ErroOnu, serialLimpo, noMaximo, BOTAO_LIBERAR, BOTAO_GRAVAR, BOTAO_EXCLUIR } from './_ixc_onu.js';
 
@@ -499,8 +499,19 @@ async function rodarSondagem(cfg, prazo) {
 async function rodarComodatos(cfg, prazo) {
   if (!process.env.IXC_USER || !process.env.IXC_TOKEN) return { ok: false, erro: 'IXC não configurado no servidor' };
   const io = { ixcListar: (t, f, o = {}) => ixcListar(t, f, { ...o, prazo }), ixcComodatoHttp: (m, c, corpo) => ixcComodatoHttp(m, c, corpo, prazo), sb };
-  try { return { ok: true, ...(await processarComodatos(io, { agora: new Date(), modo: cfg.comodato_ixc || 'desligado', osTeste: cfg.comodato_ixc_teste, ate: prazo })) }; }
+  // a mesma trava da rodada das OS: dois ao mesmo tempo poderiam mandar o mesmo item duas vezes
+  if (!(await pegarTravaOs(Date.now()))) return { ok: true, pulado: 'a rodada das OS está em andamento' };
+  try { return { ok: true, ...(await processarComodatos(io, { agora: new Date(), ...opcoesComodato(cfg), ate: prazo })) }; }
   catch (err) { return { ok: false, erro: semDadosDoCliente(err.message || err) }; }
+  finally { await sb('ixc_sync_config?id=eq.1', { method: 'PATCH', prefer: 'return=minimal', body: { os_rodando_desde: null } }).catch(() => null); }
+}
+const opcoesComodato = cfg => ({ modo: cfg.comodato_ixc || 'desligado', osTeste: cfg.comodato_ixc_teste, comPatrimonio: cfg.comodato_ixc_patrimonio === true, caminhoOs: cfg.comodato_ixc_pela_os || 'nao' });
+/* Uma rodada das OS por vez: quem não conseguir marcar a linha não roda. */
+async function pegarTravaOs(agora) {
+  const pego = await sb(`ixc_sync_config?id=eq.1&or=(os_rodando_desde.is.null,os_rodando_desde.lt.${new Date(agora - OS_TRAVA_MS).toISOString()})`, {
+    method: 'PATCH', prefer: 'return=representation', body: { os_rodando_desde: new Date(agora).toISOString() },
+  });
+  return Array.isArray(pego) && pego.length > 0;
 }
 async function rodarOs(cfg, prazo) {
   const modo = cfg.os_modo || 'desligado';
@@ -508,11 +519,7 @@ async function rodarOs(cfg, prazo) {
   if (!process.env.IXC_USER || !process.env.IXC_TOKEN) return { ok: false, erro: 'IXC não configurado no servidor' };
   const agora = Date.now();
   if (modo === 'previa' && cfg.os_em && agora - Date.parse(cfg.os_em) < OS_PREVIA_CADA_MS) return { ok: true, modo, pulado: 'prévia recente' };
-  // uma rodada por vez: quem não conseguir marcar a linha não roda
-  const pego = await sb(`ixc_sync_config?id=eq.1&or=(os_rodando_desde.is.null,os_rodando_desde.lt.${new Date(agora - OS_TRAVA_MS).toISOString()})`, {
-    method: 'PATCH', prefer: 'return=representation', body: { os_rodando_desde: new Date(agora).toISOString() },
-  });
-  if (!Array.isArray(pego) || !pego.length) return { ok: true, modo, pulado: 'outra rodada das OS em andamento' };
+  if (!(await pegarTravaOs(agora))) return { ok: true, modo, pulado: 'outra rodada das OS em andamento' };
   const io = { ixcListar: (t, f, o = {}) => ixcListar(t, f, { ...o, prazo }), ixcFecharOs: c => ixcFecharOs(c, prazo),
     ixcGravar: (ep, c) => ixcGravar(ep, c, prazo), ixcEditarCliente: (id, c) => ixcEditarCliente(id, c, prazo),
     ixcEditarFibra: (id, c) => ixcEditarFibra(id, c, prazo), ixcGrade: (t, f) => ixcGrade(t, f, prazo, 12e3), sb, sbTudo,
@@ -566,6 +573,16 @@ async function rodarOs(cfg, prazo) {
         } catch (err) { resultado.codigos_erro = semDadosDoCliente(err.message || err); }
         etapa('codigos');
       }
+      // o que o técnico lançou nas OS → comodato do contrato, ANTES de fechar a OS:
+      // depois de fechada, o IXC não aceita mais comodato por ela (só pelo contrato)
+      if (['teste', 'ativo'].includes(cfg.comodato_ixc)) {
+        try {
+          const rc = await processarComodatos({ ...io, ixcComodatoHttp: (m, c, corpo) => ixcComodatoHttp(m, c, corpo, prazo) },
+            { agora: new Date(agora), ...opcoesComodato(cfg), ate: Math.min(prazo - 12e3, Date.now() + 25e3) });
+          if (rc.feitas || rc.falhas || rc.adiadas || rc.esperando) resultado.comodatos = rc;
+        } catch (err) { resultado.comodatos = { ok: false, erro: semDadosDoCliente(err.message || err) }; }
+        etapa('comodatos_envio');
+      }
       // fila de gravações no IXC (abrir OS, encaminhar, agendar, executar, fechar)
       // (o técnico executa, reagenda, finaliza: o gatilho campo_os_para_ixc põe na fila)
       try {
@@ -607,7 +624,14 @@ async function rodarOs(cfg, prazo) {
         let emUso = false;
         try { emUso = (await io.sbRpc('estoque_carga_em_uso', {})) === true; } catch (err) { console.error('[ixc-sync] estoque em uso?', String(err.message || err).slice(0, 120)); }
         if (emUso) {
-          extra.estoque_resultado = { ok: true, em: new Date(agora).toISOString(), pulado: 'o estoque oficial agora é o do MoviOne' };
+          // só o cadastro dos produtos continua sendo copiado (a cada 6 h): preço, unidade e produto
+          // novo do IXC são o que o comodato usa. Saldo e patrimônio não: o oficial é o MoviOne.
+          // (tem item esperando o escritório dizer qual produto é: toda vez, porque pode ser novo no IXC)
+          const antes = cfg.estoque_resultado || {}, esperaProduto = ((await sb('ixc_acoes?acao=eq.comodato&status=eq.falhou&erro=ilike.*ligado%20a%20um%20produto*&dados->>dispensado=is.null&select=id&limit=1').catch(() => null)) || []).length > 0;
+          const venceu = esperaProduto || !antes.produtos_em || agora - Date.parse(antes.produtos_em) > 6 * 3600e3;
+          let produtos_em = antes.produtos_em || null;
+          if (venceu) { try { await copiarProdutosDoIxc(io, { agora: new Date(agora) }); produtos_em = new Date(agora).toISOString(); } catch (err) { console.error('[ixc-sync] produtos', String(err.message || err).slice(0, 120)); } }
+          extra.estoque_resultado = { ok: true, em: new Date(agora).toISOString(), pulado: 'o estoque oficial agora é o do MoviOne', produtos_em };
         } else {
           try { extra.estoque_resultado = await copiarEstoqueDoIxc(io, { agora: new Date(agora) }); }
           catch (err) { extra.estoque_resultado = { ok: false, em: new Date(agora).toISOString(), erro: semDadosDoCliente(err.message || err) }; }

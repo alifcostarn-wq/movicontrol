@@ -36,6 +36,9 @@ async function copiar(io, tabelaIxc, tabela, linha, em, paginas = 6) {
   return { lidos: linhas.length, completo };
 }
 
+// só o cadastro (preço, unidade, produto novo): continua mesmo com o estoque do MoviOne em uso
+export const copiarProdutosDoIxc = (io, { agora = new Date() } = {}) => copiar(io, 'produtos', 'ixc_produtos', linhaProduto, agora.toISOString());
+
 export async function copiarEstoqueDoIxc(io, { agora = new Date() } = {}) {
   const em = agora.toISOString(), ini = Date.now(), r = { ok: true, em };
   for (const [ixc, tab, fn] of [['produtos', 'ixc_produtos', linhaProduto], ['estoque_produtos_almox_filial', 'ixc_estoque_saldos', linhaSaldo], ['patrimonio', 'ixc_patrimonio', linhaPatrimonio]]) {
