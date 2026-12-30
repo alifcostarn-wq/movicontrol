@@ -505,7 +505,7 @@ async function rodarComodatos(cfg, prazo) {
   catch (err) { return { ok: false, erro: semDadosDoCliente(err.message || err) }; }
   finally { await sb('ixc_sync_config?id=eq.1', { method: 'PATCH', prefer: 'return=minimal', body: { os_rodando_desde: null } }).catch(() => null); }
 }
-const opcoesComodato = cfg => ({ modo: cfg.comodato_ixc || 'desligado', osTeste: cfg.comodato_ixc_teste, comPatrimonio: cfg.comodato_ixc_patrimonio === true, caminhoOs: cfg.comodato_ixc_pela_os || 'nao' });
+const opcoesComodato = cfg => ({ modo: cfg.comodato_ixc || 'desligado', osTeste: cfg.comodato_ixc_teste, comPatrimonio: cfg.comodato_ixc_patrimonio === true, caminhoOs: cfg.comodato_ixc_pela_os || 'nao', formas: cfg.comodato_ixc_formas || {} });
 /* Uma rodada das OS por vez: quem não conseguir marcar a linha não roda. */
 async function pegarTravaOs(agora) {
   const pego = await sb(`ixc_sync_config?id=eq.1&or=(os_rodando_desde.is.null,os_rodando_desde.lt.${new Date(agora - OS_TRAVA_MS).toISOString()})`, {

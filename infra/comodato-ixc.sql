@@ -60,6 +60,9 @@ alter table public.ixc_sync_config add column if not exists comodato_ixc_patrimo
 -- ainda aberta, uma vez, e volta sozinho para 'nao' (para conferir); 'sim' = pela OS primeiro
 alter table public.ixc_sync_config add column if not exists comodato_ixc_pela_os text not null default 'nao'
   constraint ixc_sync_config_comodato_pela_os_ck check (comodato_ixc_pela_os in ('nao', 'um', 'sim'));
+-- cada forma de item (simples, com patrimônio, tipo P sem patrimônio) é conferida no primeiro que vai:
+-- 'ok' = entrou igual, os outros seguem; 'diferente' = entrou diferente, nenhum outro é mandado
+alter table public.ixc_sync_config add column if not exists comodato_ixc_formas jsonb not null default '{"simples":"ok"}'::jsonb;
 
 create or replace function public._comodato_ixc_ligado()
 returns boolean language sql stable security definer set search_path to 'public'
