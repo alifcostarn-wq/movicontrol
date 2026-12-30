@@ -3702,6 +3702,7 @@ body.dark-mode .cba-dia .cba-et.dia{background:rgba(60,157,35,.22);color:#9BE07F
 .cbi-rosca b{position:absolute;inset:0;z-index:1;display:grid;place-items:center;font-family:'DM Mono',monospace;font-weight:500;font-size:27px;color:var(--text)}
 .cbi-fatos{margin:12px 0 0;padding:0;list-style:none;font-size:12.5px;color:var(--text2)}
 .cbi-fatos li{display:flex;gap:10px;padding:5px 0}.cbi-fatos li b{flex:none;width:34px;text-align:right;font-family:'DM Mono',monospace;font-weight:500;color:var(--text)}
+.cbi-pags{display:flex;flex-wrap:wrap;gap:5px;margin:9px 0 6px}.cbi-pags span{padding:2px 8px;border-radius:99px;font-size:11.5px;font-weight:600;color:var(--text);background:color-mix(in srgb,#2F9E44 20%,var(--surface))}.cbi-pags .at{background:color-mix(in srgb,#E8590C 22%,var(--surface))}
 .cbi-campos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .cbi-campos label{display:block;font-size:12px;font-weight:600;color:var(--text2)}
 .cbi-campos :is(select,input){display:block;width:100%;height:40px;margin-top:5px;padding:0 11px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text);font-family:inherit;font-size:13px}
@@ -32036,6 +32037,10 @@ async function cobRenderAuto(){
         cfg.modo_score?'Quem tem score baixo recebe mais avisos, e cada grupo tem os textos dele.':'Desligado, todos recebem os mesmos avisos. Ligado, score baixo recebe mais avisos e outros textos.',
         cfg.modo_score?`<b>✓</b> ${cbaN((COB_state.modos?.textos||[]).filter(x=>x.status==='aprovado').length,'texto','textos')} em uso`:`<b>${cbaLista(mo).length}</b> mensagens em 7 dias, em vez de ${cbaLista(a).length}`,
         '<button type="button" class="cba-link" style="align-self:flex-start;margin:0" onclick="cbiVerRegua(\'score\')">ver os avisos e os textos de cada grupo</button>')}
+      ${cartao('ia_lembrete','🧠','A IA decide quem recebe antes de vencer',
+        cfg.ia_lembrete?'Quem paga sozinho recebe só o aviso do dia. Se atrasar, volta a ser avisado.':'Desligado, todos recebem o lembrete antes. Ligado, quem paga sozinho recebe só o aviso do dia.',
+        !a.ia?.analisados?'A análise dos clientes sai de manhã cedo.':cfg.ia_lembrete?`<b>✓</b> ${cbaN(a.ia.sem_lembrete,'cliente recebe','clientes recebem')} só no dia`:`<b>${a.ia.sem_lembrete}</b> de ${cbaN(a.ia.analisados,'cliente analisado','clientes analisados')} pagam sozinhos${a.ia.a_menos?`: ${cbaN(a.ia.a_menos,'mensagem','mensagens')} a menos em 7 dias`:''}`,
+        a.ia?.analisados?'<button type="button" class="cba-link" style="align-self:flex-start;margin:0" onclick="cbiFiltro(\'ver\',\'ia_pula\')">ver a análise de cada cliente</button>':'')}
     </div>
     <div class="cba-regras">Envia das <b>${ifH(cfg.hora_inicio)}</b> às <b>${ifH(cfg.hora_fim)}</b>, ${semana}${cfg.feriados_pausa===false?'':', menos feriados'}
       · até <b>${+cfg.limite_diario||0}</b> por dia · ${cfg.modo_score?'intervalo entre mensagens conforme o score':`<b>${+cfg.cooldown_dias||0} dias</b> entre mensagens ao mesmo contrato`} · confere no IXC se já foi paga antes de cada envio
@@ -32067,6 +32072,7 @@ const CBA_CONFIRMA={
   lembrete_todos:[n=>`Mandar o lembrete antes de vencer também para quem costuma atrasar?\n\nNos próximos 7 dias seriam mais ${n} mensagens.`,()=>'Deixar de lembrar quem costuma atrasar?\n\nEsses clientes voltam a receber só no dia do vencimento.'],
   auto_recuperacao:[n=>`Ligar a cobrança automática depois do vencimento?\n\nNos próximos 7 dias sairiam ${n} mensagens. Veja a lista em "Com tudo ligado" antes de confirmar.`,()=>'Desligar a cobrança automática depois do vencimento?'],
   modo_score:[n=>`Ligar um jeito para cada score?\n\nQuem tem score baixo passa a receber mais avisos, com os textos do grupo dele. Nos próximos 7 dias sairiam ${n} mensagens (como está hoje, ${cbaLista(COB_state.ensaio).length}).${cobSemTexto()}`,()=>'Voltar à régua única?\n\nTodos os clientes voltam a receber os mesmos avisos.'],
+  ia_lembrete:[n=>`Deixar a IA decidir quem recebe antes de vencer?\n\n${n===1?'1 cliente que paga sozinho passa':`${n} clientes que pagam sozinhos passam`} a receber só o aviso do dia. Quem atrasar volta a ser avisado.`,()=>'Voltar a mandar o lembrete antes de vencer para todos?'],
   pausar_tudo:[()=>'Pausar toda a cobrança?\n\nNenhuma mensagem sai até você voltar.',()=>'Voltar a enviar?'],
 };
 // quantos avisos dos quatro grupos ainda não têm texto próprio em uso
@@ -32079,7 +32085,7 @@ async function cobLigar(chave){
   if(soVerBarra('cobranca')) return;
   if(window._usuario?.perfil!=='admin'){ showToast('Só administradores ligam ou desligam o envio automático.',true); return; }
   const cfg=COB_cfg(), liga=!cfg[chave], ja=new Set(cbaLista(COB_state.ensaio).map(cbaChave));
-  const mais=chave==='modo_score'?cbaLista(COB_state.ensaioModo).length:cbaLista(COB_state.ensaioTudo).filter(x=>chave==='auto_recuperacao'?x.trilha==='recuperacao':chave==='lembrete_todos'?x.dias<0&&!ja.has(cbaChave(x)):x.trilha!=='recuperacao').length;
+  const mais=chave==='ia_lembrete'?COB_state.ensaio?.ia?.sem_lembrete||0:chave==='modo_score'?cbaLista(COB_state.ensaioModo).length:cbaLista(COB_state.ensaioTudo).filter(x=>chave==='auto_recuperacao'?x.trilha==='recuperacao':chave==='lembrete_todos'?x.dias<0&&!ja.has(cbaChave(x)):x.trilha!=='recuperacao').length;
   if(!confirm(CBA_CONFIRMA[chave][liga?0:1](mais))) return;
   const patch={[chave]:liga}; COB_state.verTudo=COB_state.verModo=false;
   // todos no mesmo prazo: a folga para quem paga sempre com atraso empurraria o aviso para depois do bloqueio
@@ -32113,10 +32119,19 @@ async function cbiCarregar(){
   const r=await ifCobAPI('cobranca.clientes');
   r.trato=new Map((r.tratos||[]).map(t=>[String(t.cliente_ixc_id),t]));
   r.por=new Map((r.clientes||[]).map(c=>[String(c.ixc_id),c])); COB_state.tratos=r.trato;
+  r.analise=new Map((r.analises||[]).map(a=>[String(a.cliente_ixc_id),a]));
   return COB_state.intel=r;
 }
 const cbiTrato=id=>COB_state.intel?.trato.get(String(id))||{};
 const cbiModo=c=>cbiTrato(c.ixc_id).modo??c.faixa;
+// o que a IA viu no jeito de pagar de cada um (api/_cobranca_analista.js)
+const cbiAnalise=id=>COB_state.intel?.analise?.get(String(id));
+function cbiAnaliseHtml(id){
+  const a=cbiAnalise(id); if(!a) return '';
+  return `<div class="cba-tit"><h3>${a.da_ia?'🧠 Análise da IA':'Como costuma pagar'} <small>${new Date(a.analisado_em).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})}</small></h3></div>
+    <div class="cba-regras" style="margin:0"><b>${ifH(a.leitura)}</b> ${a.pular?(COB_cfg().ia_lembrete?'Por isso recebe só o aviso do dia.':'Não precisa do lembrete antes de vencer.'):'Continua com o lembrete antes de vencer.'}${a.dia_sugerido?` Costuma pagar perto do <b>dia ${a.dia_sugerido}</b>: vale oferecer esse vencimento.`:''}
+      ${a.dias?.length?`<div class="cbi-pags">${a.dias.map(d=>`<span class="${d>0?'at':'ok'}">${d===0?'no dia':`${Math.abs(d)} ${d<0?'antes':'depois'}`}</span>`).join('')}</div>Dias antes ou depois do vencimento, da fatura mais antiga para a mais nova.`:''}</div>`;
+}
 const cbiCombinou=id=>{ const d=String(cbiTrato(id).combinado_ate||'').slice(0,10); return d&&d>=hoje()?d:null; };
 const cbiCostuma=c=>!c.n_pagas?'cliente novo':c.freq_atraso<.1?'em dia':`uns ${c.atraso_tipico} dia${c.atraso_tipico===1?'':'s'} depois`;
 // lê do servidor com o "buscando…" na tela; não desenha se a pessoa já trocou de aba
@@ -32128,8 +32143,8 @@ async function cbiEsperar(aba, frase, ler, desenhar){
 }
 
 /* ---- aba Clientes: score, previsão e a lista ---- */
-const CBI_VER={'':'Todos os clientes',preve:'Devem atrasar nos próximos 15 dias',piora:'Pioraram nos últimos meses',vencido:'Com fatura vencida',bloqueado:'Bloqueados',combinado:'Combinaram pagar',sem:'Sem aviso automático'};
-const cbiPassa={piora:c=>c.tendencia==='piora',vencido:c=>c.vencido>0,bloqueado:c=>c.grupo==='bloqueado',combinado:c=>!!cbiCombinou(c.ixc_id),sem:c=>cbiModo(c)===0,preve:c=>c.chance_3>=50&&cbiVence().has(String(c.ixc_id))};
+const CBI_VER={'':'Todos os clientes',preve:'Devem atrasar nos próximos 15 dias',piora:'Pioraram nos últimos meses',vencido:'Com fatura vencida',bloqueado:'Bloqueados',combinado:'Combinaram pagar',sem:'Sem aviso automático',ia_pula:'🧠 Pagam sozinhos: não precisam do lembrete antes',ia_venc:'🧠 Vale oferecer outro vencimento'};
+const cbiPassa={ia_pula:c=>cbiAnalise(c.ixc_id)?.pular===true,ia_venc:c=>cbiAnalise(c.ixc_id)?.dia_sugerido>0,piora:c=>c.tendencia==='piora',vencido:c=>c.vencido>0,bloqueado:c=>c.grupo==='bloqueado',combinado:c=>!!cbiCombinou(c.ixc_id),sem:c=>cbiModo(c)===0,preve:c=>c.chance_3>=50&&cbiVence().has(String(c.ixc_id))};
 // cliente → quanto vence nos próximos 15 dias
 function cbiVence(){
   if(COB_state.vence?.de===IF_state.faturas) return COB_state.vence.por;
@@ -32158,7 +32173,7 @@ function cbiRenderClientes(){
       <span class="t"><i class="cbi-p"></i>${CBI_NOME[f]}</span><span class="n"><b>${n}</b><span>cliente${n===1?'':'s'}</span></span>
       <span class="cbi-barra"><i style="width:${Math.round(n/L.length*100)}%"></i></span>
       <span class="s">${CBI_FAIXA[f]}${p.d3!=null?`<br><b>${p.d3}%</b> das faturas passam de 3 dias de atraso`:''}</span></button>`; };
-  const P=cbiPrevisao(), max=Math.max(1,...P.dias.map(d=>d.t)), risco=P.quem.filter(x=>x.c.chance_3>=50), pior=L.filter(cbiPassa.piora).length;
+  const P=cbiPrevisao(), max=Math.max(1,...P.dias.map(d=>d.t)), risco=P.quem.filter(x=>x.c.chance_3>=50), pior=L.filter(cbiPassa.piora).length, outro=L.filter(cbiPassa.ia_venc).length;
   cobCorpo().innerHTML=`
     <div class="cbi-modos">${[1,2,3,4].map(cartao).join('')}</div>
     <div class="cbi-duas">
@@ -32172,6 +32187,7 @@ function cbiRenderClientes(){
         ${risco.length?`<p class="d">Têm fatura vencendo nestes 15 dias e a maior chance de passar de 15 dias sem pagar.</p>
         <div class="cbi-quem">${risco.slice(0,6).map(({c,v})=>`<button type="button" class="cbi-q" onclick="cbiAbrir(${ifArg(c.ixc_id)})">${cbiPonto(cbiModo(c)||c.faixa)}<span><b>${ifH(c.nome)}</b><small>${brlTxt(v)} · costuma pagar ${cbiCostuma(c)}</small></span><span class="cbi-pc"><b>${cbiPct(c.chance_15)}</b> de chance</span></button>`).join('')}</div>
         ${risco.length>6?`<button type="button" class="cba-link" style="margin:9px 0 0" onclick="cbiFiltro('ver','preve')">ver os ${risco.length} que devem atrasar</button>`:''}`:'<p class="d">Ninguém com fatura vencendo nestes dias tem chance alta de atrasar.</p>'}
+        ${outro?`<p class="d" style="margin:11px 0 0;padding-top:11px;border-top:1px solid var(--border)">🧠 <b class="cbi-num">${outro}</b> ${outro===1?'cliente paga':'clientes pagam'} sempre uns dias depois, perto da mesma data: vale oferecer outro vencimento. <button type="button" class="cba-link" style="margin:0" onclick="cbiFiltro('ver','ia_venc')">ver quem</button></p>`:''}
         ${pior?`<p class="d" style="margin:11px 0 0;padding-top:11px;border-top:1px solid var(--border)"><b class="cbi-num">${pior}</b> ${pior===1?'cliente pagava melhor e piorou':'clientes pagavam melhor e pioraram'} nos últimos meses. <button type="button" class="cba-link" style="margin:0" onclick="cbiFiltro('ver','piora')">ver quem</button></p>`:''}
       </section>
     </div>
@@ -32194,7 +32210,7 @@ function cbiListar(){
   const filtro=v.modo||v.ver||b;
   el.innerHTML=`<div class="cbi-lista"><div class="cbi-cab"><span>${cbaN(l.length,'cliente','clientes')}${filtro?` <button type="button" class="cba-link" onclick="COB_state.cli=null;cbiRenderClientes()">limpar filtros</button>`:''}</span><span>Score</span><span>Modo</span><span>Passa de 3 dias</span><span>Costuma pagar</span><span class="cbi-dir">Mensalidade</span></div>
     ${l.slice(0,v.ate).map(c=>{ const pf=IF_state.porId?.[c.ixc_id], cb=cbiCombinou(c.ixc_id);
-      return `<button type="button" class="cbi-lin" onclick="cbiAbrir(${ifArg(c.ixc_id)})"><span class="q"><b>${ifH(c.nome)}</b><small>${cb?`combinou pagar até ${cbaDia(cb)}`:ifH([c.grupo==='bloqueado'?'bloqueado':'',c.vencido>0?`${brlTxt(c.vencido)} vencidos`:'',pf?.bairro&&pf.bairro!=='—'?pf.bairro:''].filter(Boolean).join(' · ')||'nada vencido')}</small></span>
+      return `<button type="button" class="cbi-lin" onclick="cbiAbrir(${ifArg(c.ixc_id)})"><span class="q"><b>${ifH(c.nome)}</b><small>${v.ver.startsWith('ia_')?ifH(v.ver==='ia_venc'?`costuma pagar perto do dia ${cbiAnalise(c.ixc_id).dia_sugerido}`:cbiAnalise(c.ixc_id).leitura):cb?`combinou pagar até ${cbaDia(cb)}`:ifH([c.grupo==='bloqueado'?'bloqueado':'',c.vencido>0?`${brlTxt(c.vencido)} vencidos`:'',pf?.bairro&&pf.bairro!=='—'?pf.bairro:''].filter(Boolean).join(' · ')||'nada vencido')}</small></span>
         <span class="cbi-sc" style="--mc:${CBI_COR[c.faixa]}"><b>${c.score}</b><span class="cbi-barra"><i style="width:${c.score}%"></i></span></span>
         <span>${cbiChip(cbiModo(c),1)}</span><span class="cbi-num" data-r="passa de 3 dias">${cbiPct(c.chance_3)}</span><span data-r="costuma pagar">${cbiCostuma(c)}</span><span class="cbi-num cbi-dir">${brlTxt(c.valor_medio)}</span></button>`; }).join('')||'<div class="cbi-aviso">Nenhum cliente com esse filtro.</div>'}
     ${l.length>v.ate?`<div class="cbi-aviso"><button type="button" class="btn" onclick="cbiCli().ate+=120;cbiListar()">Mostrar mais ${Math.min(120,l.length-v.ate)}</button></div>`:''}</div>`;
@@ -32214,6 +32230,7 @@ async function cbiAbrir(id){
         <div>${cbiChip(m)}${t.modo!=null&&t.modo!==c.faixa?' <span class="cbi-st">escolhido pela equipe</span>':''}
           <p>${c.chance_3==null?'':`De cada 100 faturas de clientes com este score, <b>${c.chance_3}</b> passam de 3 dias de atraso e <b>${c.chance_15}</b> passam de 15. `}${c.n_pagas?`Este cliente costuma pagar <b>${cbiCostuma(c)}</b>.`:'Cliente novo, ainda sem pagamentos para analisar.'}</p></div></div>
       <ul class="cbi-fatos" aria-label="Por que este score">${(c.fatores||[]).map(([d,x])=>`<li><b>${d>0?'+':''}${d}</b><span>${ifH(x)}</span></li>`).join('')||'<li><b>✓</b><span>Nenhum ponto perdido: histórico sem atraso.</span></li>'}</ul>
+      ${cbiAnaliseHtml(id)}
       <div class="cba-tit"><h3>Como cobrar este cliente</h3></div>
       <div class="cbi-campos">
         <label>Modo de cobrança<select id="cbi-modo" ${pode?'':'disabled'}><option value="">Pelo score (${CBI_NOME[c.faixa]})</option>${[1,2,3,4].map(f=>`<option value="${f}" ${t.modo===f?'selected':''}>Sempre "${CBI_NOME[f]}"</option>`).join('')}<option value="0" ${t.modo===0?'selected':''}>Sem aviso automático</option></select></label>

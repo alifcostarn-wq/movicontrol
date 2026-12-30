@@ -57,6 +57,7 @@ import { desbloquearEmConfianca, pedirPelaCentral } from './_ixc_confianca.js';
 import { corpoAbrirOs, osDoClienteNoPainel, textoIxc } from './_ixc_os.js';
 import { escolherCobrancas, ensaiarDias, feriadoDoDia, janelaAberta, FALA_DE_BLOQUEIO, MOTIVOS as MOTIVOS_COBRANCA } from './_cobranca.js';
 import { escreverTextos, conferirTexto } from './_cobranca_ia.js';
+import { analisar, historicoDe, LOTE as ANALISE_LOTE, REFAZ_DIAS, VALE_DIAS } from './_cobranca_analista.js';
 import { processosDe, diaDoBloqueio, aplicarRegras, oQueMudou, filaDosProcessos, conferirRegras, LEI, CONFERIDO_EM, ORDEM as COB_PROCESSOS } from './_cobranca_regras.js';
 import { FAIXAS, faturaDaBase, linhaDoIxc, perfilDoCliente, scoreDe, probAtraso, faixaDoScore, conferirComPassado, chanceNaCurva, somaMeses } from './_score.js';
 import { abrirMensagem, ehAvisoTecnico, textoDoCliente, tipoDaMensagem, descreverMensagem, nomeDoTipo, edicaoTrancada, abrirEdicao, versaoEmAlta, precisaMandarAberta } from './_wa_conteudo.js';
@@ -7760,7 +7761,7 @@ async function faturasEmAberto(e, inicio, fim) {
 /* Tudo o que as regras precisam, só dos clientes com fatura na janela. Pedir a
    base inteira não serve: a API devolve no máximo 1.000 linhas por vez, e o
    cliente que ficava depois delas não tinha telefone e era pulado calado. */
-async function dadosDaCobranca(e, { cfg, regua, agora, ate = 0 }) {
+async function dadosDaCobranca(e, { cfg, regua, agora, ate = 0, comAnalise = cfg.ia_lembrete === true }) {
   // os modos por score e os textos aprovados deles (só valem com cfg.modo_score)
   const porScore = cfg.modo_score === true;
   const [modos, textos] = porScore ? await Promise.all([sb(e, 'atend_cobranca_modos?select=faixa,passos,intervalo_dias,max_mes&order=faixa.asc'),
@@ -7776,7 +7777,7 @@ async function dadosDaCobranca(e, { cfg, regua, agora, ate = 0 }) {
     return (await Promise.all(lotes.map(l => sb(e, caminho(l))))).flat().filter(Boolean);
   };
   const desde90 = new Date(agora.ms - 90 * 864e5).toISOString();
-  const [contratos, clientes, perfis, envios, optout, abertas, combinados] = await Promise.all([
+  const [contratos, clientes, perfis, envios, optout, abertas, combinados, analises] = await Promise.all([
     por(150, l => `clientes_contratos?ixc_cliente_id=in.(${l})&select=ixc_id,ixc_cliente_id,status_contrato,status_acesso,plano&limit=1000`),
     por(150, l => `clientes?ixc_id=in.(${l})&select=ixc_id,nome,razao,nome_social,whatsapp,tel1&limit=1000`),
     por(150, l => `atend_cobranca_perfis?ixc_id=in.(${l})&select=*&limit=1000`),
@@ -7786,6 +7787,8 @@ async function dadosDaCobranca(e, { cfg, regua, agora, ate = 0 }) {
     sb(e, 'atend_conversas?coluna=in.(fila,atendimento)&deleted_at=is.null&select=contato_fone,cliente_ixc_id&limit=1000'),
     // o que a equipe combinou com cada um: outro modo, sem automático, ou "paga até dia X"
     sb(e, 'atend_cobranca_clientes?select=cliente_ixc_id,modo,combinado_ate&limit=1000'),
+    // quem a IA viu que paga sozinho; sem a lista, todos recebem
+    comAnalise ? sb(e, `atend_cobranca_analises?analisado_em=gte.${new Date(agora.ms - VALE_DIAS * 864e5).toISOString()}&select=cliente_ixc_id,pular&limit=1000`).catch(err => { console.error('[cobrança] análise da IA:', err.message); return []; }) : [],
   ]);
   // nas DUAS formas do número: o envio troca para o número da conversa (sem o
   // 9º dígito, como o WhatsApp entrega) e é esse que vai para o bloqueio — o
@@ -7793,9 +7796,9 @@ async function dadosDaCobranca(e, { cfg, regua, agora, ate = 0 }) {
   const formas = l => new Set((l || []).flatMap(x => variantesFone(x.contato_fone)).filter(Boolean));
   const fora = formas(optout), falando = formas(abertas), falandoId = new Set((abertas || []).map(x => String(x.cliente_ixc_id || '')).filter(Boolean));
   return {
-    origem, lido_em, janela,
+    origem, lido_em, janela, analisados: (analises || []).length,
     base: {
-      faturas, contratos, regua, cfg, agora, envios, modos, textos, bloqueiaEm: diaDoBloqueio(cfg),
+      faturas, contratos, regua, cfg, agora, envios, modos, textos, bloqueiaEm: diaDoBloqueio(cfg), semLembrete: new Set((analises || []).filter(x => x.pular === true).map(x => String(x.cliente_ixc_id))),
       tratos: new Map((combinados || []).map(x => [String(x.cliente_ixc_id), x])),
       cadastros: new Map(clientes.map(c => [String(c.ixc_id), { nome: nomeCliente(c), fone: normalizarFone(c.whatsapp || c.tel1 || '') }])),
       perfis: new Map(perfis.map(p => [String(p.ixc_id), { ...p, fone: normalizarFone(p.fone || '') }])),
@@ -8048,6 +8051,24 @@ async function atualizarPerfisDeCobranca(e, { forcar = false } = {}) {
   const porFaixa = {}; linhas.forEach(l => { porFaixa[l.faixa] = (porFaixa[l.faixa] || 0) + 1; });
   return { ok: true, clientes: linhas.length, por_faixa: porFaixa, titulos: base.titulos.length, previsao };
 }
+/* A IA olha como paga cada cliente com fatura vencendo nos próximos dias. Um lote
+   por chamada (o banco chama de manhã cedo, até acabar); cada cliente é visto uma
+   vez por mês, uma semana antes de vencer. Só grava a análise: não manda nada. */
+async function analisarClientes(e, { dias = 9 } = {}) {
+  if (!(await pegarTrava(e, 'cobranca_analise', 100, false))) return { ok: true, pulado: 'outra rodada está fazendo' };
+  const { feriados } = await configDaCobranca(e), hoje = agoraDaCobranca().iso, ate = new Date(Date.parse(hoje + 'T12:00:00Z') + dias * 864e5).toISOString().slice(0, 10);
+  const [base, contratos, feitas] = await Promise.all([sb(e, 'rpc/cobranca_base', { method: 'POST', body: {} }), sb(e, 'clientes_contratos?status_contrato=eq.A&select=ixc_cliente_id&limit=1000'),
+    sb(e, `atend_cobranca_analises?analisado_em=gte.${new Date(Date.now() - REFAZ_DIAS * 864e5).toISOString()}&select=cliente_ixc_id&limit=1000`)]);
+  if (!base || !Array.isArray(base.titulos) || !base.titulos.length) throw new Error('a base da cobrança veio vazia');
+  const porCliente = faturasPorCliente(base.titulos, hoje), novas = new Set((feitas || []).map(x => String(x.cliente_ixc_id)));
+  const fila = [...new Set((contratos || []).map(c => String(c.ixc_cliente_id)))].filter(id => !novas.has(id))
+    .map(id => [id, (porCliente.get(id) || []).filter(f => f.tipo === 'aberta' && f.venc > hoje && f.venc <= ate).map(f => f.venc).sort()[0]]).filter(x => x[1]).sort((a, b) => (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : Number(a[0]) - Number(b[0])));
+  const lote = fila.slice(0, ANALISE_LOTE).map(([id]) => ({ id, h: historicoDe(porCliente.get(id), { hoje, feriados }) }));
+  if (!lote.length) return { ok: true, analisados: 0, faltam: 0 };
+  const r = await analisar(lote, { chave: e.GROQ }), agora = new Date().toISOString();
+  await sb(e, 'atend_cobranca_analises?on_conflict=cliente_ixc_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: r.map(({ cliente, ...x }) => ({ cliente_ixc_id: cliente, ...x, analisado_em: agora })) });
+  return { ok: true, analisados: r.length, sem_lembrete: r.filter(x => x.pular).length, ia_disse_sem: r.filter(x => x.ia === true).length, sem_resposta: r.filter(x => x.ia === null).length, frases_da_ia: r.filter(x => x.da_ia).length, faltam: fila.length - lote.length };
+}
 /* Só números: o score do espelho é o mesmo que sairia das faturas lidas agora do IXC? */
 async function conferirScoreComIxc(e) {
   const { iso: hoje } = agoraDaCobranca(), corte = somaMeses(hoje.slice(0, 7), -24) + '-01';
@@ -8117,21 +8138,23 @@ async function criarTextosDoModo(e, faixa, userId) {
 /* O ENSAIO: o que sairia nos próximos dias se ninguém pagasse até lá, e o que
    fica de fora hoje e por quê. Nada é enviado nem gravado. `ajustes` responde
    "e se eu ligar?" sem mexer na configuração. */
-const COB_AJUSTES = ['auto_faturamento', 'auto_risco', 'auto_recuperacao', 'lembrete_todos', 'recuperacao_desde', 'ajustar_por_habito', 'modo_score'];
+const COB_AJUSTES = ['auto_faturamento', 'auto_risco', 'auto_recuperacao', 'lembrete_todos', 'recuperacao_desde', 'ajustar_por_habito', 'modo_score', 'ia_lembrete'];
 async function ensaioCobranca(e, { dias = 7, ajustes = {} } = {}) {
   const { cfg: atual, feriados } = await configDaCobranca(e), cfg = { ...atual };
   for (const k of COB_AJUSTES) if (ajustes && k in ajustes) cfg[k] = ajustes[k];
   const n = Math.min(Math.max(Number(dias) || 7, 1), 14), agora = agoraDaCobranca();
   const regua = (await sb(e, 'atend_cobranca_regua?ativo=eq.true&select=*&order=dias.asc')) || [];
   if (!regua.length) return { hoje: agora.iso, dias: [], segurar: [] };
-  const [d, hojeEnv] = await Promise.all([dadosDaCobranca(e, { cfg, regua, agora, ate: n }),
+  const [d, hojeEnv] = await Promise.all([dadosDaCobranca(e, { cfg, regua, agora, ate: n, comAnalise: true }),
     sb(e, `atend_cobranca_envios?status=eq.enviado&enviado_em=gte.${inicioDoDiaISP(agora.iso)}&select=id&limit=1000`)]);
-  const r = ensaiarDias({ ...d.base, trilhas: COB_TRILHAS_AUTO.filter(k => cfg['auto_' + k] === true), enviadasHoje: (hojeEnv || []).length }, { dias: n, feriados });
+  const conta = c => ensaiarDias({ ...d.base, cfg: c, trilhas: COB_TRILHAS_AUTO.filter(k => c['auto_' + k] === true), enviadasHoje: (hojeEnv || []).length }, { dias: n, feriados });
+  const r = conta(cfg), quantas = x => x.dias.reduce((s, y) => s + y.enviar.length, 0), pulam = d.base.semLembrete.size;
+  const ia = { analisados: d.analisados, sem_lembrete: pulam, a_menos: cfg.ia_lembrete === true || !pulam ? 0 : quantas(r) - quantas(conta({ ...cfg, ia_lembrete: true })) };
   const linha = y => ({ fatura: y.fatura, cliente: y.cliente, contrato: y.contrato || null, nome: y.nome, trilha: y.trilha,
     dias: y.dias, etapa: y.etapa.etapa_id, etapa_nome: y.etapa.nome, faixa: y.faixa, boleto: y.etapa.anexar_boleto === true, pix: y.etapa.anexar_pix === true, valor: y.valor, vencimento: y.vencimento, bloqueado: y.bloqueado, texto: y.montar(y.valor) });
   const motivo = x => MOTIVOS_COBRANCA[x.motivo] || x.motivo;
   return {
-    hoje: agora.iso, hora: agora.hm, enviadas_hoje: (hojeEnv || []).length, faturas_de: d.origem, lido_em: d.lido_em, pausado: cfg.pausar_tudo === true,
+    hoje: agora.iso, hora: agora.hm, enviadas_hoje: (hojeEnv || []).length, faturas_de: d.origem, lido_em: d.lido_em, pausado: cfg.pausar_tudo === true, ia,
     dias: r.dias.map(x => ({ ...x, enviar: x.enviar.map(linha) })),
     // prontas para hoje e paradas (feriado, hora, limite): só a fila manual usa
     presas: r.presas ? r.presas.map(x => ({ ...linha(x), motivo: x.motivo, motivo_texto: motivo(x) })) : [],
@@ -10232,8 +10255,15 @@ async function handler(req, res) {
         const t0 = Date.now(), c = await conferirFatura(e, y.fatura).catch(() => ({ motivo: 'sem resposta' }));
         ixcAgora.push([y.fatura, !c.aberta ? c.motivo : c.vencimento !== y.vencimento ? 'vencimento mudou' : c.aberto === y.valor ? 'em aberto' : 'outro valor', Date.now() - t0]);
       }
-      return res.status(200).json({ ok: true, hoje: r.hoje, enviadas_hoje: r.enviadas_hoje, faturas_de: r.faturas_de, lido_em: r.lido_em, segurar: motivos, ixc: ixcAgora,
+      return res.status(200).json({ ok: true, hoje: r.hoje, enviadas_hoje: r.enviadas_hoje, faturas_de: r.faturas_de, lido_em: r.lido_em, ia: r.ia, segurar: motivos, ixc: ixcAgora,
         dias: r.dias.map(x => ({ dia: x.dia, feriado: x.feriado, sem_expediente: x.sem_expediente, encerrado: x.encerrado, passam: x.passam_do_limite, enviar: x.enviar.map(y => [y.fatura, y.etapa, y.dias, y.bloqueado ? 1 : 0, y.faixa || 0]) })) });
+    }
+
+    /* A IA analisa como os clientes pagam (cobranca_analise_pulso, em
+       infra/cobranca-analista.sql). Não envia nada. */
+    if (acao === 'cobranca.analisar') {
+      if (!(await tokenDoMonitorConfere(e, req))) return res.status(401).json({ ok: false });
+      return res.status(200).json(await analisarClientes(e, { dias: Math.min(Math.max(Number(body.dias) || 9, 1), 31) }));
     }
 
     /* A rodada da cobrança, chamada pelo banco a cada 2 minutos dentro do horário de
@@ -12259,13 +12289,14 @@ async function handler(req, res) {
 
       // ---- cobrança inteligente: clientes com score, modos e textos ----
       case 'cobranca.clientes': {
-        const [clientes, c, tratos] = await Promise.all([
+        const [clientes, c, tratos, analises] = await Promise.all([
           sb(e, 'atend_cobranca_perfis?faixa=not.is.null&select=ixc_id,nome,fone,grupo,score,faixa,chance_3,chance_7,chance_15,atraso_tipico,freq_atraso,seq_em_dia,n_pagas,tendencia,fatores,valor_medio,vencido,meses,atualizado_em&order=ixc_id.asc&limit=1000'),
           sbUm(e, 'atend_cobranca_config?id=eq.1&select=previsao,previsao_em'),
-          sb(e, 'atend_cobranca_clientes?select=cliente_ixc_id,modo,combinado_ate,obs,atualizado_em&limit=1000')]);
+          sb(e, 'atend_cobranca_clientes?select=cliente_ixc_id,modo,combinado_ate,obs,atualizado_em&limit=1000'),
+          sb(e, 'atend_cobranca_analises?select=cliente_ixc_id,pular,ia,leitura,da_ia,dias,vencida,dia_sugerido,analisado_em&limit=1000').catch(() => [])]);
         // retrato de quem não é mais cliente fica parado na data antiga: não aparece
         const ultimo = (clientes || []).reduce((m, x) => (x.atualizado_em > m ? x.atualizado_em : m), '');
-        return res.status(200).json({ ok: true, clientes: (clientes || []).filter(x => Date.parse(ultimo) - Date.parse(x.atualizado_em) < 36e5), previsao: c && c.previsao, previsao_em: c && c.previsao_em, tratos: tratos || [], faixas: FAIXAS });
+        return res.status(200).json({ ok: true, clientes: (clientes || []).filter(x => Date.parse(ultimo) - Date.parse(x.atualizado_em) < 36e5), previsao: c && c.previsao, previsao_em: c && c.previsao_em, tratos: tratos || [], analises: analises || [], faixas: FAIXAS });
       }
       case 'cobranca.cliente.salvar': {
         if (user.cobrancaSoVer) return res.status(403).json({ ok: false, error: 'Seu usuário só pode ver a Cobrança, sem alterar.' });
