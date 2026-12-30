@@ -21,13 +21,13 @@ const JA_PAGOU = 'Se já pagou, desconsidere.', MANDE = 'Se já pagou, me mande 
 const JEITO = {
   1: { quem: 'PAGA EM DIA. Quase nunca atrasa; quando atrasa, foi esquecimento.', tom: 'leve, de quem confia e agradece. Não pode soar como cobrança, nem depois do vencimento. Mensagens bem curtas. Pode usar um emoji simpático em algumas.',
     ex: ['Oi, {primeiro_nome}! Tudo bem? Sua fatura de {valor} vence em {vencimento}. Já deixei tudo pronto aqui embaixo para facilitar 😊', '{primeiro_nome}, a fatura de {valor} passou do dia {vencimento} e ainda está aberta. Deve ter escapado na correria, né?'],
-    preso: 'Oi, {primeiro_nome}! Sua internet está bloqueada por causa da fatura de {valor}, que venceu em {vencimento}. Assim que pagar, me manda o comprovante aqui, tá?' },
+    preso: 'Oi, {primeiro_nome}. Vi que a sua internet está bloqueada e que a fatura de {valor}, que venceu em {vencimento}, ainda está aberta. Quando pagar, me manda o comprovante aqui, tá?' },
   2: { quem: 'ÀS VEZES ESQUECE. Paga, mas deixa passar alguns dias.', tom: 'amigável e prático: lembrar e facilitar. Pode usar um emoji em algumas.',
     ex: ['{primeiro_nome}, passando para lembrar da sua fatura de {valor}, que vence em {vencimento}. Se quiser já resolver agora, leva um minutinho.', 'Oi, {primeiro_nome}! A fatura de {valor} está com {atraso} de atraso. Conseguiu ver o Pix que mandei?'],
-    preso: 'Oi, {primeiro_nome}. A internet ficou bloqueada porque a fatura de {valor} ainda está aberta, com {atraso} de atraso. É só pagar e me mandar o comprovante por aqui.' },
+    preso: 'A sua internet continua bloqueada, {primeiro_nome}. A fatura de {valor} está com {atraso} de atraso. Quer que eu te ajude a resolver hoje? Depois de pagar, me manda o comprovante.' },
   3: { quem: 'COSTUMA ATRASAR cerca de uma semana quase todo mês.', tom: 'direto e educado, sem rodeio e sem bronca. Sem emoji.',
     ex: ['{primeiro_nome}, sua fatura de {valor} vence em {vencimento}. Pagando até lá você não precisa se preocupar com mais nada este mês.', 'Oi, {primeiro_nome}. Vi aqui que a fatura de {valor} venceu em {vencimento} e ainda está aberta. Dá para resolver hoje?', 'Conseguiu ver a fatura de {valor}, {primeiro_nome}? Ela venceu há {atraso}. Se aconteceu alguma coisa, me fala aqui.'],
-    preso: '{primeiro_nome}, sua internet está bloqueada por causa da fatura de {valor}, que venceu em {vencimento}. Pague e mande o comprovante aqui para a gente conferir.' },
+    preso: 'Oi, {primeiro_nome}. A sua internet está bloqueada e a fatura de {valor}, que venceu em {vencimento}, também está aberta. Pagou? Manda o comprovante aqui que a gente confere.' },
   4: { quem: 'RISCO ALTO: atrasa muito e às vezes passa de um mês.', tom: 'firme, sério e respeitoso. Frases curtas. Depois do vencimento, chame para responder e combinar uma saída. Sem emoji.',
     ex: ['{primeiro_nome}, sua fatura de {valor} vence em {vencimento}. Estou mandando com antecedência para você se organizar.', '{primeiro_nome}, a fatura de {valor} está com {atraso} de atraso. Consegue acertar hoje? Se não der, me responde aqui para a gente ver o que dá para fazer.', 'Oi, {primeiro_nome}. Preciso de um retorno seu sobre a fatura de {valor}, que venceu em {vencimento}. Em que dia você consegue pagar?'],
     preso: '{primeiro_nome}, a internet está bloqueada e a fatura de {valor} continua aberta há {atraso}. Me diz por aqui em que dia você consegue pagar.' },
@@ -54,8 +54,9 @@ function ideia(d) {
   if (d <= 28) return 'perguntar se a pessoa quer continuar com a internet e como a gente pode ajudar';
   return 'já faz bastante tempo; chamar para resolver de vez nesta conversa';
 }
-function ideiaPreso(d) {
-  if (d <= 4) return 'explicar com calma por que a internet parou';
+// logo depois do vencimento, o bloqueio é por uma fatura ANTERIOR: não dá para pôr a culpa nesta
+function ideiaPreso(d, desde) {
+  if (d < desde) return `a internet já estava bloqueada antes: diga que esta fatura ${d <= 3 ? 'também venceu' : 'também está aberta'} e chame para acertar, SEM dizer que o bloqueio é por causa dela`;
   if (d <= 8) return 'dizer o que falta fazer, em uma frase';
   if (d <= 12) return 'perguntar se ficou alguma dúvida ou se precisa de ajuda para pagar';
   if (d <= 18) return 'pedir para a pessoa dizer em que dia consegue pagar';
@@ -102,8 +103,8 @@ ${corrigir ? '\nEstas são as que faltaram. Leia por que a anterior foi recusada
 Escreva em "mensagens" uma para cada momento:
 ${normais.map(p => `- "dias": ${p.dias} → ${PASSO(p.dias)}.${comeco(p.dias <= 0 ? 'antes' : 'depois', p.dias)} Ideia: ${assunto(p.dias)}.${p.boleto ? ' (o boleto em PDF vai junto)' : ''}${antes(p.dias, 'normal')}`).join('\n')}
 ` : ''}${presos.length ? `
-Escreva em "bloqueado" uma para cada momento abaixo, para quem JÁ ESTÁ COM A INTERNET BLOQUEADA por causa desta fatura. Cada uma tem {primeiro_nome}, {valor}, {vencimento} ou {atraso}, a palavra "bloqueada" (a internet, por causa da fatura) e o pedido do comprovante aqui depois de pagar. Não diga há quanto tempo está bloqueada (não sabemos), nem "para evitar o bloqueio", nem que volta na hora:
-${presos.map(p => `- "dias": ${p.dias} → ${PASSO(p.dias)}.${comeco('preso', p.dias)} Ideia: ${ideiaPreso(p.dias)}.${antes(p.dias, 'bloqueado')}`).join('\n')}
+Escreva em "bloqueado" uma para cada momento abaixo, para quem JÁ ESTÁ COM A INTERNET BLOQUEADA por causa desta fatura. Cada uma tem {primeiro_nome}, {valor}, {vencimento} ou {atraso}, a palavra "bloqueada" (a internet) e o pedido do comprovante aqui depois de pagar. Não diga há quanto tempo está bloqueada (não sabemos), nem "para evitar o bloqueio", nem que volta na hora:
+${presos.map(p => `- "dias": ${p.dias} → ${PASSO(p.dias)}.${comeco('preso', p.dias)} Ideia: ${ideiaPreso(p.dias, Number(bloqueiaEm) > 0 ? Number(bloqueiaEm) : 9)}.${antes(p.dias, 'bloqueado')}`).join('\n')}
 ` : ''}${evitar.length ? `\nJá existem estes textos. Escreva outros, com ideias e começos diferentes:\n${evitar.slice(0, 14).map(t => '- ' + limpo(t)).join('\n')}\n` : ''}
 Formato: {"mensagens":[${normais.length ? `{"dias":${normais[0].dias},"texto":"..."}` : ''}],"bloqueado":[${presos.length ? `{"dias":${presos[0].dias},"texto":"..."}` : ''}]}` },
   ];
@@ -113,9 +114,10 @@ const PROIBIDAS = /\b(spc|serasa|negativa\w*|protest\w*|judicia\w*|justi[çc]a|a
 const DE_ROBO = /\b(prezad\w*|identificamos|percebemos|verificamos|constam?|regulariz\w*|d[ée]bitos?|pend[êe]nci\w*|gentil\w*|informamos|efetu\w*|realiz\w*|encaminh\w*|quitar|quita[çc]\w*|alinhar\w*|continuidade|contratempo\w*|sua posi[çc][ãa]o|procede\w*|aguard\w*|devido (?=(?:a|à|ao|às|aos)\s)|entre em contato)/i;
 const POR_EXTENSO = /\b(um|uma|dois|duas|tr[êe]s|quatro|cinco|seis|sete|oito|nove|dez|quinze|vinte|trinta)\s+(dias?|semanas?|m[êe]s|meses|horas?|reais)\b/i;
 /* O texto pode ir para um cliente? Devolve a lista do que está errado (vazia = pode). */
-export function conferirTexto(texto, { dias, situacao = 'normal' }) {
+export function conferirTexto(texto, { dias, situacao = 'normal', desde = 9 }) {
   const t = String(texto || '').trim(), erros = [], tem = c => t.includes(`{${c}}`), semCampos = t.replace(/\{[^{}]*\}/g, '');
   if (t.length < 60) erros.push('curto demais'); if (t.length > 420) erros.push('comprido demais');
+  const diasBloq = situacao === 'bloqueado' && dias > 0 && dias < desde;       // ainda não daria tempo de bloquear por esta
   const estranhos = (t.match(/\{[^{}]*\}/g) || []).filter(c => !CAMPOS.includes(c.slice(1, -1))); if (estranhos.length) erros.push('campo que não existe: ' + estranhos[0]);
   if (/[{}]/.test(semCampos)) erros.push('chave solta');
   if (!tem('primeiro_nome')) erros.push('sem o nome'); if (!tem('valor')) erros.push('sem o valor');
@@ -137,7 +139,7 @@ export function conferirTexto(texto, { dias, situacao = 'normal' }) {
   if (dias < 0 && /\bhoje\b/i.test(semCampos)) erros.push('diz "hoje" antes do dia');
   if (dias === 0 && !/\bhoje\b/i.test(semCampos)) erros.push('não diz que vence hoje');
   if (dias > 0 && /vence (hoje|amanh)/i.test(semCampos)) erros.push('diz que ainda vai vencer');
-  if (situacao === 'bloqueado') { if (!/bloquead/i.test(t)) erros.push('não diz que está bloqueada'); if (/evit\w* (o|que|um|ficar)[^.!?]*bloque|pode ser bloquead|para n[ãa]o (ser )?bloque/i.test(t)) erros.push('fala em evitar o bloqueio'); }
+  if (situacao === 'bloqueado') { if (!/bloquead/i.test(t)) erros.push('não diz que está bloqueada'); if (diasBloq && /por causa d[ae]|porque a fatura|pela fatura/i.test(t)) erros.push('põe o bloqueio na conta de uma fatura nova'); if (/evit\w* (o|que|um|ficar)[^.!?]*bloque|pode ser bloquead|para n[ãa]o (ser )?bloque/i.test(t)) erros.push('fala em evitar o bloqueio'); }
   else if (dias < 3 && /bloque/i.test(t)) erros.push('fala em bloqueio cedo demais');
   else if (/bloque/i.test(t) && !/(internet|conex[ãa]o)[^.!?]*bloque/i.test(t)) erros.push('não diz que o que bloqueia é a internet');
   if (/[A-ZÁÉÍÓÚÂÊÔÃÕÇ]{5,}/.test(semCampos.replace(/MoviO[nN]|MOVION/g, ''))) erros.push('palavra gritada em maiúsculas');
@@ -181,7 +183,7 @@ export async function escreverTextos({ faixa, passos, normais, presos, previsao,
     for (const [situacao, lista, l] of [['normal', normais, d.normal], ['bloqueado', presos, d.bloqueado]]) for (const p of lista) {
       const m = l.find(x => x.dias === p.dias);
       if (!m) { recusados.push({ dias: p.dias, situacao, motivo: 'a IA não escreveu' }); continue; }
-      const erros = conferirTexto(m.texto, { dias: p.dias, situacao }), texto = acabamento(m.texto, p.dias, situacao);
+      const erros = conferirTexto(m.texto, { dias: p.dias, situacao, desde: Number(bloqueiaEm) > 0 ? Number(bloqueiaEm) : 9 }), texto = acabamento(m.texto, p.dias, situacao);
       if (vistos.has(texto.toLowerCase())) erros.push('repetido');
       else if (certos.filter(c => c.situacao === situacao && comecoDe(c.texto) === comecoDe(m.texto)).length > 1) erros.push('começa igual às outras');
       if (erros.length) recusados.push({ dias: p.dias, situacao, motivo: erros.join(', '), texto: m.texto.slice(0, 300) });
