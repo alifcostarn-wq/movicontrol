@@ -34989,6 +34989,138 @@ function mtrLigarDicas(raiz){
   #d-tbody>tr.dx-d>td.dx-pago{display:none}
 }
 </style>
+
+<style id="movione-visual" media="screen and (min-width:941px), screen and (min-width:821px) and (min-height:501px)">
+/* ===== VISUAL NOVO DO MOVIONE (12/2026) =====
+   Só pintura: cores, fundo, cantos e sombras. Nada aqui muda largura, altura,
+   espaço ou posição do conteúdo, nem função. Vale na tela larga: o celular
+   continua com o desenho dele (o "media" deste bloco é o contrário do que está
+   em #movione-celular). Para voltar ao visual antigo, basta apagar este bloco. */
+:root{
+  --bg:#F3F4FB;--surface2:#F5F6FC;--surface3:#E8EAF5;--border:#DADFED;
+  --text:#191E39;--text2:#444B68;--text3:#59637F;
+  --destaque-bg:#1D2050;--sidebar-bg:#1A1C48;--pal-navy:#191E39;--c-sobre-claro:#191E39;
+  --chart-grid:rgba(25,30,57,.09);
+  --vn-campo:#CBD2E4;--vn-linha:#EDEFF7;--vn-toque:#C3CAE2;
+  --vn-som:0 1px 2px rgba(25,30,57,.04),0 14px 30px -22px rgba(25,30,57,.34);
+  --vn-som-p:0 1px 2px rgba(25,30,57,.05),0 6px 14px -10px rgba(25,30,57,.28);
+  --vn-som-g:0 18px 36px -20px rgba(25,30,57,.36);
+}
+body.dark-mode{
+  --bg:#0F1026;--surface:#1B1C3A;--surface2:#24264A;--surface3:#313463;--border:#373A66;
+  --text:#F3F2FB;--text2:#BDBBD6;--text3:#A5A4C6;
+  --destaque-bg:#2A2E78;--sidebar-bg:#15173A;
+  --vn-campo:#444878;--vn-linha:#2A2C54;--vn-toque:#565B96;
+  --vn-som:0 1px 2px rgba(0,0,0,.22),0 16px 32px -22px rgba(0,0,0,.8);
+  --vn-som-p:0 1px 2px rgba(0,0,0,.25),0 6px 14px -10px rgba(0,0,0,.6);
+  --vn-som-g:0 18px 36px -20px rgba(0,0,0,.85);
+}
+
+/* ---- fundo: luzes suaves, paradas, atrás de tudo ---- */
+body::before,#hub-screen{background-image:
+    radial-gradient(48% 40% at 32% 9%,rgba(106,112,255,.17),transparent 72%),
+    radial-gradient(38% 46% at 100% 14%,rgba(77,163,232,.19),transparent 70%),
+    radial-gradient(40% 44% at 62% 100%,rgba(60,157,35,.09),transparent 70%),
+    radial-gradient(32% 36% at 100% 98%,rgba(252,223,57,.16),transparent 70%)}
+body::before{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none}
+body.dark-mode::before,body.dark-mode #hub-screen{background-image:
+    radial-gradient(48% 40% at 32% 9%,rgba(94,99,234,.26),transparent 72%),
+    radial-gradient(38% 46% at 100% 14%,rgba(0,78,152,.30),transparent 70%),
+    radial-gradient(40% 44% at 62% 100%,rgba(46,125,26,.13),transparent 70%)}
+/* telas que pintavam a própria área de fundo passam a mostrar o fundo comum */
+.main:has(#page-pagar.active),.main:has(#page-contas.active),.content:has(> #page-frota.active),
+body.dark-mode .main:has(#page-pagar.active),body.dark-mode .main:has(#page-contas.active),body.dark-mode .content:has(> #page-frota.active){background:transparent}
+#page-fluxo[data-fxv2]{--fx-plano:#F3F4FB}
+body.dark-mode #page-fluxo[data-fxv2]{--fx-plano:#0F1026}
+#page-fluxo[data-fxv2]:not(.fx-max){background:transparent}
+
+/* ---- menu lateral: painel azul-marinho solto da borda ---- */
+.sidebar{top:10px;left:10px;width:calc(var(--sidebar) - 14px);height:calc(100vh - 20px);border-radius:20px;
+  background:radial-gradient(130% 30% at 0% 0%,rgba(106,112,255,.40),transparent 70%),radial-gradient(120% 26% at 100% 100%,rgba(77,163,232,.24),transparent 70%),linear-gradient(180deg,#22255F 0%,#111230 100%);
+  box-shadow:0 22px 44px -24px rgba(17,18,48,.75),inset 0 0 0 1px rgba(255,255,255,.07)}
+body.dark-mode .sidebar{background:radial-gradient(130% 30% at 0% 0%,rgba(106,112,255,.26),transparent 70%),radial-gradient(120% 26% at 100% 100%,rgba(77,163,232,.15),transparent 70%),linear-gradient(180deg,#1B1D4A 0%,#0C0D24 100%)}
+.sidebar.collapsed{left:6px;width:calc(var(--sidebar-collapsed) - 8px)}
+.nav-section{color:rgba(255,255,255,.7)}
+.nav-item{border-radius:12px}
+.nav-item.active{background:linear-gradient(135deg,#5E63EA 0%,#4549CC 100%);box-shadow:0 10px 20px -12px rgba(80,86,224,.95),inset 0 1px 0 rgba(255,255,255,.16)}
+.user-pill{border-radius:14px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.07)}
+.sidebar.collapsed .user-pill{box-shadow:none}
+
+/* ---- topo: a barra vira um painel claro; altura e espaços são os de antes ---- */
+.topbar{background:linear-gradient(180deg,var(--bg) 0%,var(--bg) 62%,transparent 100%) padding-box;border-bottom-color:transparent}
+.topbar::before{content:'';position:absolute;z-index:-1;inset:6px 14px 2px;border-radius:16px;background:rgba(255,255,255,.92);
+  box-shadow:0 0 0 1px rgba(25,30,57,.05),0 14px 28px -22px rgba(25,30,57,.45)}
+body.dark-mode .topbar::before{background:rgba(27,28,58,.95);box-shadow:0 0 0 1px rgba(255,255,255,.07),0 14px 28px -20px rgba(0,0,0,.8)}
+
+/* ---- peças comuns ---- */
+.card,.table-wrap,.dre-wrap,.painel-modo-bar,.diario-kpi-hoje,.divida-panel,.cp-fullbox,.kpi-card,.saldo-card,.km-card,.cp-kpi{box-shadow:var(--vn-som)}
+.card,.table-wrap,.dre-wrap,.painel-modo-bar,.diario-kpi-hoje,.divida-panel,.cp-fullbox{border-radius:16px}
+.kpi-card,.saldo-card,.km-card,.cp-kpi{border-radius:14px}
+.card:hover{border-color:var(--vn-toque);box-shadow:var(--vn-som-g)}
+.kpi-card:hover,.saldo-card:hover{border-color:var(--vn-toque);box-shadow:var(--vn-som-g)}
+table.t td,.dre td,.cpt td{border-bottom-color:var(--vn-linha)}
+.btn{border-radius:10px;border-color:var(--vn-campo)}
+.btn-primary{border-color:transparent;background-image:linear-gradient(180deg,rgba(255,255,255,.05),rgba(0,0,0,.13));box-shadow:0 8px 16px -10px color-mix(in srgb,var(--accent-fill) 80%,transparent)}
+.btn-primary:hover{border-color:transparent;background-image:none}
+.topbar .btn:not(.btn-primary),.topbar .btn-ocultar-vals,.topbar .btn-tema{background:var(--surface);border-color:var(--vn-campo);border-radius:10px}
+.topbar .btn-primary{border-radius:10px}
+select,input[type=text],input[type=date],input[type=number],input[type=email],input[type=tel],input[type=url],textarea{border-radius:10px;border-color:var(--vn-campo)}
+body.dark-mode select,body.dark-mode input[type=text],body.dark-mode input[type=date],body.dark-mode input[type=number],body.dark-mode input[type=email],
+body.dark-mode input[type=tel],body.dark-mode input[type=url],body.dark-mode input[type=password],body.dark-mode textarea{border-color:var(--vn-campo)}
+::placeholder{color:#656D8A;opacity:1}
+body.dark-mode ::placeholder{color:#9896BC}
+.action-btn,.pag-btn,.kpi-mes-arrow{border-radius:9px;border-color:var(--vn-campo)}
+.main-tabs{border-radius:12px}.main-tab{border-radius:9px}
+.modal{border-radius:20px;box-shadow:0 34px 80px -30px rgba(17,18,48,.6)}
+.modal-quitar{border-radius:20px}
+.modal-overlay,.modal-quitar-overlay{background:rgba(17,18,48,.5)}
+
+/* ---- Painel: cartões do mês, saldos e pendências ---- */
+.kd-card,.dkpi{border-color:transparent;border-radius:18px}
+.kd-card::before{background:radial-gradient(60% 90% at 100% 0%,rgba(255,255,255,.16),transparent 64%)}
+.kd-rec{background:linear-gradient(135deg,#2B7718 0%,#1F5E11 100%);box-shadow:0 18px 32px -22px rgba(31,94,17,.95)}
+.kd-desp{background:linear-gradient(135deg,#D00000 0%,#9C0000 100%);box-shadow:0 18px 32px -22px rgba(156,0,0,.95)}
+.kd-res-pos{background:linear-gradient(135deg,#0A5CAD 0%,#003F7D 100%);box-shadow:0 18px 32px -22px rgba(0,63,125,.95)}
+.kd-res-neg{background:linear-gradient(135deg,#C40000 0%,#8E0000 100%);box-shadow:0 18px 32px -22px rgba(142,0,0,.95)}
+.kd-res-zero{background:linear-gradient(135deg,#565B78 0%,#3A3E58 100%)}
+.kd-label,.kd-sub{color:rgba(255,255,255,.92)}.kd-delta{color:#fff;background:rgba(0,0,0,.18)}
+.kd-bar-fill{background:rgba(255,255,255,.85)}
+.saldo-card.total-card,.kpi-card.dark,.extrato-kpi.dark{border-color:transparent;background:radial-gradient(90% 120% at 100% 0%,rgba(106,112,255,.42),transparent 62%),linear-gradient(135deg,#25286A 0%,#111230 100%)}
+body.dark-mode .saldo-card.total-card,body.dark-mode .kpi-card.dark,body.dark-mode .extrato-kpi.dark{border-color:rgba(255,255,255,.09);background:radial-gradient(90% 120% at 100% 0%,rgba(106,112,255,.4),transparent 62%),linear-gradient(135deg,#2C3080 0%,#171942 100%)}
+.saldo-card.total-card .saldo-label,.kpi-card.dark .kpi-label{color:rgba(255,255,255,.8)}
+/* a faixa grossa do lado sai (o espaço dela continua): a situação fica na tinta do cartão */
+.km-card{border-color:var(--border);border-left-color:transparent;background:var(--surface)}
+.km-pago,.km-recebido,.km-areceber,.km-areceber-hoje,.km-areceber-sem,.km-apagar,.km-apagar-hoje,.km-apagar-sem{background-origin:border-box!important}
+.km-pago,.km-recebido,.km-areceber-sem{background:linear-gradient(120deg,#E3F6DD,#fff 72%);border-color:#CFE6C7}
+.km-apagar{background:linear-gradient(120deg,#FDE6E6,#fff 72%);border-color:#F2CFCF}
+.km-apagar-hoje,.km-areceber-hoje{background:linear-gradient(120deg,#E0EDFB,#fff 72%);border-color:#CADDF1}
+.km-apagar-sem,.km-areceber{background:linear-gradient(120deg,#FFEFD9,#fff 72%);border-color:#F0DCBE}
+body.dark-mode .km-pago,body.dark-mode .km-recebido,body.dark-mode .km-areceber-sem{background:linear-gradient(120deg,#1F3B2B,#1B1C3A 72%);border-color:#2D5038}
+body.dark-mode .km-apagar{background:linear-gradient(120deg,#432036,#1B1C3A 72%);border-color:#5A2C44}
+body.dark-mode .km-apagar-hoje,body.dark-mode .km-areceber-hoje{background:linear-gradient(120deg,#1B355E,#1B1C3A 72%);border-color:#2B4A7A}
+body.dark-mode .km-apagar-sem,body.dark-mode .km-areceber{background:linear-gradient(120deg,#443120,#1B1C3A 72%);border-color:#5C452F}
+.km-card:hover{box-shadow:var(--vn-som-g)}
+/* faixas pretas das tabelas de resultado passam ao azul-marinho do sistema */
+.dn0 td,.dn0 td:first-child,.dresult td,.dresult td:first-child,.pr0 td,.pr0 td:first-child,.prres td,.prres td:first-child{background:#1D2050}
+
+/* ---- Livro Diário e endividamento: cartões cheios ---- */
+.dkpi-areceber,.dkpi-recebido,.dkpi-apagar,.dkpi-pago,.dkpi-resultado-pos,.dkpi-resultado-neg,.dkpi-resultado-zero{border-color:transparent;background-image:linear-gradient(150deg,rgba(255,255,255,.05),rgba(0,0,0,.24))}
+.dkpi-resultado-zero{background-color:#25286A}
+.dk-card:not(.dk-neutral){border-color:transparent;background-image:linear-gradient(150deg,rgba(255,255,255,.04),rgba(0,0,0,.2))}
+
+/* ---- faixas azuis de Inteligência e Cobrança ---- */
+.if-hero{background:radial-gradient(60% 120% at 100% 0%,rgba(106,112,255,.40),transparent 62%),linear-gradient(135deg,#0A4C92 0%,#14225C 100%)}
+
+/* ---- menu inicial ---- */
+.hub-top{background:radial-gradient(60% 120% at 100% 0%,rgba(106,112,255,.5),transparent 62%),radial-gradient(40% 90% at 0% 100%,rgba(77,163,232,.26),transparent 70%),linear-gradient(135deg,#22255F 0%,#111230 100%)}
+.hub-top::after{background:none}
+.hub-app{border-radius:20px;border-color:rgba(25,30,57,.06);box-shadow:var(--vn-som)}
+.hub-app:hover{box-shadow:var(--vn-som-g)}
+.hub-ico.com-logo{box-shadow:0 10px 18px -12px rgba(25,30,57,.7)}
+.hub-chip{border-color:rgba(25,30,57,.08);box-shadow:var(--vn-som-p)}
+.hub-sair{border-radius:12px}
+body.dark-mode .hub-app,body.dark-mode .hub-chip{border-color:var(--border)}
+</style>
 <script>
 /* gaveta do menu no celular. O "recolhido" do computador não vale na gaveta
    (nela o menu aparece com os nomes); ao voltar para tela larga, volta a valer */
