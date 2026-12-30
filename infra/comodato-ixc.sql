@@ -145,7 +145,8 @@ declare r jsonb; v_itens jsonb;
 begin
   perform public.exigir_escritorio();
   select coalesce(jsonb_agg(x order by x.id desc), '[]'::jsonb) into v_itens from (
-    select a.id, a.acao, a.status, a.erro, a.criado_em, a.os_id, o.numero as os_numero, coalesce(o.cliente, cl.nome) as cliente, cl.id as cliente_id,
+    select a.id, a.acao, a.status, a.erro, a.criado_em, a.os_id, o.numero as os_numero, coalesce(o.ixc_os_numero, o.ixc_os_id) as os_ixc, coalesce(o.cliente, cl.nome) as cliente, cl.id as cliente_id,
+           coalesce(a.dados->>'contrato', a.dados->'tentou'->>'contrato') as contrato,
            coalesce(e.nome, p.peca_nome, a.dados->>'item') as item, e.id as peca_id, coalesce(c.qtd, p.qtd) as qtd, coalesce(c.serial, c.mac, a.dados->>'codigo') as codigo,
            (e.id is not null and e.ixc_produto_id is null and coalesce(e.sku, '') !~ '^IXC-[1-9][0-9]*$') as falta_produto,
            case when a.erro ilike '%mais de um contrato%' then

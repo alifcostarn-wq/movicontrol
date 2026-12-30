@@ -437,7 +437,7 @@ export async function processarComodatos(io, { agora = new Date(), modo = 'desli
         if (!(await jaLigados(io, [mov])).has(mov)) throw recusa('este lançamento não foi criado pelo MoviOne');
         const emp = await lerMov(io, mov);
         if (emp && (idValido(emp.id_patrimonio) || texto(emp.tipo_produto).toUpperCase() === 'P') && emAberto(emp) && !comPatrimonio && a.origem !== 'teste') {
-          await marcar({ erro: ESPERA_TELA, dados: { ...d, verificar_apos: new Date(agora.getTime() + VERIFICAR_CADA_MS).toISOString().slice(0, 19) + 'Z' } });
+          await marcar({ erro: ESPERA_TELA, dados: { ...d, contrato: idValido(emp.id_contrato) || undefined, verificar_apos: new Date(agora.getTime() + VERIFICAR_CADA_MS).toISOString().slice(0, 19) + 'Z' } });
           r.esperando++; continue;
         }
         const saldoAntes = d.medir && emp ? await saldoNoIxc(io, emp.id_produto) : undefined;
