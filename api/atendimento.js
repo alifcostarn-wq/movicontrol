@@ -56,7 +56,8 @@ import { linhaClienteDoIxc, linhaContratoDoIxc, idValido, ehHoraIxc, linhaClient
 import { desbloquearEmConfianca, pedirPelaCentral } from './_ixc_confianca.js';
 import { corpoAbrirOs, osDoClienteNoPainel, textoIxc } from './_ixc_os.js';
 import { escolherCobrancas, ensaiarDias, feriadoDoDia, janelaAberta, MOTIVOS as MOTIVOS_COBRANCA } from './_cobranca.js';
-import { faturaDaBase, linhaDoIxc, perfilDoCliente, scoreDe, probAtraso, faixaDoScore, conferirComPassado, chanceNaCurva, somaMeses } from './_score.js';
+import { escreverTextos, conferirTexto } from './_cobranca_ia.js';
+import { FAIXAS, faturaDaBase, linhaDoIxc, perfilDoCliente, scoreDe, probAtraso, faixaDoScore, conferirComPassado, chanceNaCurva, somaMeses } from './_score.js';
 import { abrirMensagem, ehAvisoTecnico, textoDoCliente, tipoDaMensagem, descreverMensagem, nomeDoTipo, edicaoTrancada, abrirEdicao, versaoEmAlta, precisaMandarAberta } from './_wa_conteudo.js';
 
 export const config = { api: { bodyParser: { sizeLimit: '4mb' } }, maxDuration: 60 };
@@ -6321,6 +6322,8 @@ async function entregarCobranca(e, o) {
     canal: o.somenteRegistrar ? (o.canal || 'manual') : (o.canal || 'whatsapp'),
     valor: o.valor != null ? Number(o.valor) : null, vencimento: o.vencimento || null,
     texto: o.texto, status: 'enviado', enviado_por: o.userId || null,
+    // em que modo por score e com qual texto saiu (para comparar o resultado de cada um)
+    ...(o.faixa ? { faixa: o.faixa, texto_id: o.textoId || null } : {}),
     // DESCONHECIDO até o fecho. Antes a reserva já gravava `false` quando a
     // etapa pedia anexo, e isso ficava indistinguível de uma falha real: uma
     // execução interrompida deixava a linha dizendo "pediu o boleto e não
@@ -7754,7 +7757,11 @@ async function faturasEmAberto(e, inicio, fim) {
    base inteira não serve: a API devolve no máximo 1.000 linhas por vez, e o
    cliente que ficava depois delas não tinha telefone e era pulado calado. */
 async function dadosDaCobranca(e, { cfg, regua, agora, ate = 0 }) {
-  const diasRegua = regua.map(x => Number(x.dias) || 0);
+  // os modos por score e os textos aprovados deles (só valem com cfg.modo_score)
+  const porScore = cfg.modo_score === true;
+  const [modos, textos] = porScore ? await Promise.all([sb(e, 'atend_cobranca_modos?select=faixa,passos,intervalo_dias,max_mes&order=faixa.asc'),
+    sb(e, 'atend_cobranca_textos?status=eq.aprovado&select=id,faixa,dias,situacao,texto&order=id.asc&limit=1000')]) : [null, null];
+  const diasRegua = regua.map(x => Number(x.dias) || 0).concat((modos || []).flatMap(m => (m.passos || []).map(x => Number(x.dias) || 0)));
   const folga = Number(cfg.habito_folga_teto ?? 5) + Number(cfg.habito_folga_dias ?? 1);
   const diaMais = n => new Date(Date.parse(agora.iso + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
   const janela = [diaMais(-(Math.max(0, ...diasRegua) + folga + 2)), diaMais(1 - Math.min(0, ...diasRegua) + ate)];
@@ -7765,14 +7772,16 @@ async function dadosDaCobranca(e, { cfg, regua, agora, ate = 0 }) {
     return (await Promise.all(lotes.map(l => sb(e, caminho(l))))).flat().filter(Boolean);
   };
   const desde90 = new Date(agora.ms - 90 * 864e5).toISOString();
-  const [contratos, clientes, perfis, envios, optout, abertas] = await Promise.all([
+  const [contratos, clientes, perfis, envios, optout, abertas, combinados] = await Promise.all([
     por(150, l => `clientes_contratos?ixc_cliente_id=in.(${l})&select=ixc_id,ixc_cliente_id,status_contrato,status_acesso,plano&limit=1000`),
     por(150, l => `clientes?ixc_id=in.(${l})&select=ixc_id,nome,razao,nome_social,whatsapp,tel1&limit=1000`),
     por(150, l => `atend_cobranca_perfis?ixc_id=in.(${l})&select=*&limit=1000`),
-    por(50, l => `atend_cobranca_envios?cliente_ixc_id=in.(${l})&status=eq.enviado&enviado_em=gte.${desde90}&select=fatura_id,etapa_id,cliente_ixc_id,contrato_ixc_id,enviado_em&order=enviado_em.desc&limit=1000`),
+    por(50, l => `atend_cobranca_envios?cliente_ixc_id=in.(${l})&status=eq.enviado&enviado_em=gte.${desde90}&select=fatura_id,etapa_id,cliente_ixc_id,contrato_ixc_id,enviado_em,faixa&order=enviado_em.desc&limit=1000`),
     sb(e, 'atend_cobranca_optout?select=contato_fone'),
     // com alguém da equipe na conversa, a cobrança espera
     sb(e, 'atend_conversas?coluna=in.(fila,atendimento)&deleted_at=is.null&select=contato_fone,cliente_ixc_id&limit=1000'),
+    // o que a equipe combinou com cada um: outro modo, sem automático, ou "paga até dia X"
+    sb(e, 'atend_cobranca_clientes?select=cliente_ixc_id,modo,combinado_ate&limit=1000'),
   ]);
   // nas DUAS formas do número: o envio troca para o número da conversa (sem o
   // 9º dígito, como o WhatsApp entrega) e é esse que vai para o bloqueio — o
@@ -7782,7 +7791,8 @@ async function dadosDaCobranca(e, { cfg, regua, agora, ate = 0 }) {
   return {
     origem, lido_em, janela,
     base: {
-      faturas, contratos, regua, cfg, agora, envios,
+      faturas, contratos, regua, cfg, agora, envios, modos, textos,
+      tratos: new Map((combinados || []).map(x => [String(x.cliente_ixc_id), x])),
       cadastros: new Map(clientes.map(c => [String(c.ixc_id), { nome: nomeCliente(c), fone: normalizarFone(c.whatsapp || c.tel1 || '') }])),
       perfis: new Map(perfis.map(p => [String(p.ixc_id), { ...p, fone: normalizarFone(p.fone || '') }])),
       bloqueado: fone => variantesFone(fone).some(v => fora.has(v)),
@@ -7966,7 +7976,7 @@ async function cobrancaAutomatica(e, { forcar = false } = {}) {
         fone: x.fone, texto: x.montar(aberto), faturaId: x.fatura, etapaId: x.etapa.etapa_id, etapaNome: x.etapa.nome,
         ixcId: x.cliente, contratoId: x.contrato, nome: x.nome, valor: aberto, vencimento: x.vencimento,
         anexarBoleto: x.etapa.anexar_boleto === true, anexarPix: x.etapa.anexar_pix === true,
-        canal: 'automatico', userId: null,
+        canal: 'automatico', userId: null, faixa: x.faixa, textoId: x.texto_id,
         limiteQr: prazo + 2e3,           // a imagem do QR não passa do fim da rodada
       });
       maiorEntrega = Math.max(maiorEntrega, Date.now() - inicioEntrega);
@@ -8053,10 +8063,21 @@ async function conferirScoreComIxc(e) {
   return r;
 }
 
+/* Os textos de um modo, escritos pela IA: entram como rascunho. Só o que uma
+   pessoa aprovar na tela vai para cliente. */
+async function criarTextosDoModo(e, faixa, userId) {
+  const [modo, c, ja] = await Promise.all([sbUm(e, `atend_cobranca_modos?faixa=eq.${Number(faixa) || 0}&select=faixa,passos`), sbUm(e, 'atend_cobranca_config?id=eq.1&select=dados,previsao'),
+    sb(e, `atend_cobranca_textos?faixa=eq.${Number(faixa) || 0}&status=neq.recusado&select=texto&order=id.desc&limit=40`)]);
+  if (!modo || !(modo.passos || []).length) throw new Error('Este modo não tem avisos.');
+  const r = await escreverTextos({ faixa: Number(modo.faixa), passos: modo.passos, previsao: c && c.previsao, bloqueiaEm: c && c.dados && c.dados.bloqueia_em, evitar: (ja || []).map(x => x.texto), chave: e.GROQ });
+  const criados = r.certos.length ? await sb(e, 'atend_cobranca_textos', { method: 'POST', headers: { Prefer: 'return=representation' }, body: r.certos.map(t => ({ ...t, origem: 'ia', status: 'rascunho', criado_por: userId })) }) : [];
+  return { criados: criados || [], recusados: r.recusados };
+}
+
 /* O ENSAIO: o que sairia nos próximos dias se ninguém pagasse até lá, e o que
    fica de fora hoje e por quê. Nada é enviado nem gravado. `ajustes` responde
    "e se eu ligar?" sem mexer na configuração. */
-const COB_AJUSTES = ['auto_faturamento', 'auto_risco', 'auto_recuperacao', 'lembrete_todos', 'recuperacao_desde', 'ajustar_por_habito'];
+const COB_AJUSTES = ['auto_faturamento', 'auto_risco', 'auto_recuperacao', 'lembrete_todos', 'recuperacao_desde', 'ajustar_por_habito', 'modo_score'];
 async function ensaioCobranca(e, { dias = 7, ajustes = {} } = {}) {
   const { cfg: atual, feriados } = await configDaCobranca(e), cfg = { ...atual };
   for (const k of COB_AJUSTES) if (ajustes && k in ajustes) cfg[k] = ajustes[k];
@@ -8069,7 +8090,7 @@ async function ensaioCobranca(e, { dias = 7, ajustes = {} } = {}) {
   return {
     hoje: agora.iso, hora: agora.hm, enviadas_hoje: (hojeEnv || []).length, faturas_de: d.origem, lido_em: d.lido_em, pausado: cfg.pausar_tudo === true,
     dias: r.dias.map(x => ({ ...x, enviar: x.enviar.map(y => ({ fatura: y.fatura, cliente: y.cliente, contrato: y.contrato || null, nome: y.nome, trilha: y.trilha,
-      dias: y.dias, etapa: y.etapa.etapa_id, etapa_nome: y.etapa.nome, valor: y.valor, vencimento: y.vencimento, bloqueado: y.bloqueado, texto: y.montar(y.valor) })) })),
+      dias: y.dias, etapa: y.etapa.etapa_id, etapa_nome: y.etapa.nome, faixa: y.faixa, valor: y.valor, vencimento: y.vencimento, bloqueado: y.bloqueado, texto: y.montar(y.valor) })) })),
     segurar: r.segurar.map(x => ({ ...x, motivo_texto: MOTIVOS_COBRANCA[x.motivo] || x.motivo })),
   };
 }
@@ -10150,6 +10171,8 @@ async function handler(req, res) {
       if (!(await tokenDoMonitorConfere(e, req))) return res.status(401).json({ ok: false });
       if (body.score === 'ixc') return res.status(200).json({ ok: true, ...(await conferirScoreComIxc(e)) });
       if (body.score === 'refazer') return res.status(200).json(await atualizarPerfisDeCobranca(e, { forcar: true }));
+      // rascunhos da IA: ficam esperando uma pessoa aprovar na tela
+      if (body.textos_do_modo) { const t = await criarTextosDoModo(e, Number(body.textos_do_modo), null); return res.status(200).json({ ok: true, criados: t.criados.length, recusados: t.recusados }); }
       const r = await ensaioCobranca(e, { dias: body.dias, ajustes: body.ajustes });
       const motivos = {}; r.segurar.forEach(x => { motivos[x.motivo] = (motivos[x.motivo] || 0) + 1; });
       // ixc: n → o que o IXC responde agora sobre as n primeiras (a consulta feita antes de cada envio)
@@ -10159,7 +10182,7 @@ async function handler(req, res) {
         ixcAgora.push([y.fatura, !c.aberta ? c.motivo : c.vencimento !== y.vencimento ? 'vencimento mudou' : c.aberto === y.valor ? 'em aberto' : 'outro valor', Date.now() - t0]);
       }
       return res.status(200).json({ ok: true, hoje: r.hoje, enviadas_hoje: r.enviadas_hoje, faturas_de: r.faturas_de, lido_em: r.lido_em, segurar: motivos, ixc: ixcAgora,
-        dias: r.dias.map(x => ({ dia: x.dia, feriado: x.feriado, sem_expediente: x.sem_expediente, encerrado: x.encerrado, passam: x.passam_do_limite, enviar: x.enviar.map(y => [y.fatura, y.etapa, y.dias, y.bloqueado ? 1 : 0]) })) });
+        dias: r.dias.map(x => ({ dia: x.dia, feriado: x.feriado, sem_expediente: x.sem_expediente, encerrado: x.encerrado, passam: x.passam_do_limite, enviar: x.enviar.map(y => [y.fatura, y.etapa, y.dias, y.bloqueado ? 1 : 0, y.faixa || 0]) })) });
     }
 
     /* Ponto (NexoPonto): a batida do moviTec que entra no ponto, o resumo do dia e
@@ -12130,6 +12153,71 @@ async function handler(req, res) {
         } catch (err) {
           return res.status(200).json({ ok: false, error: String(err.message).slice(0, 250) });
         }
+      }
+
+      // ---- cobrança inteligente: clientes com score, modos e textos ----
+      case 'cobranca.clientes': {
+        const [clientes, c, tratos] = await Promise.all([
+          sb(e, 'atend_cobranca_perfis?faixa=not.is.null&select=ixc_id,nome,fone,grupo,score,faixa,chance_3,chance_7,chance_15,atraso_tipico,freq_atraso,seq_em_dia,n_pagas,tendencia,fatores,valor_medio,vencido,meses,atualizado_em&order=ixc_id.asc&limit=1000'),
+          sbUm(e, 'atend_cobranca_config?id=eq.1&select=previsao,previsao_em'),
+          sb(e, 'atend_cobranca_clientes?select=cliente_ixc_id,modo,combinado_ate,obs,atualizado_em&limit=1000')]);
+        // retrato de quem não é mais cliente fica parado na data antiga: não aparece
+        const ultimo = (clientes || []).reduce((m, x) => (x.atualizado_em > m ? x.atualizado_em : m), '');
+        return res.status(200).json({ ok: true, clientes: (clientes || []).filter(x => Date.parse(ultimo) - Date.parse(x.atualizado_em) < 36e5), previsao: c && c.previsao, previsao_em: c && c.previsao_em, tratos: tratos || [], faixas: FAIXAS });
+      }
+      case 'cobranca.cliente.salvar': {
+        if (user.cobrancaSoVer) return res.status(403).json({ ok: false, error: 'Seu usuário só pode ver a Cobrança, sem alterar.' });
+        const id = String(body.cliente_ixc_id || '').trim(); if (!/^\d+$/.test(id)) return res.status(400).json({ ok: false, error: 'cliente inválido.' });
+        const modo = body.modo === '' || body.modo == null ? null : Number(body.modo), ate = String(body.combinado_ate || '').slice(0, 10) || null, obs = String(body.obs || '').trim().slice(0, 300) || null;
+        if (modo !== null && ![0, 1, 2, 3, 4].includes(modo)) return res.status(400).json({ ok: false, error: 'modo inválido.' });
+        if (ate && !/^\d{4}-\d{2}-\d{2}$/.test(ate)) return res.status(400).json({ ok: false, error: 'data inválida.' });
+        if (ate && Date.parse(ate + 'T12:00:00Z') > Date.now() + 90 * 864e5) return res.status(400).json({ ok: false, error: 'A data combinada pode ser no máximo daqui a 90 dias.' });
+        await sb(e, 'atend_cobranca_clientes?on_conflict=cliente_ixc_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+          body: { cliente_ixc_id: id, modo, combinado_ate: ate, obs, atualizado_em: new Date().toISOString(), atualizado_por: user.id } });
+        return res.status(200).json({ ok: true });
+      }
+      case 'cobranca.modos': {
+        const [modos, textos, c] = await Promise.all([sb(e, 'atend_cobranca_modos?select=faixa,passos,intervalo_dias,max_mes,tom&order=faixa.asc'),
+          sb(e, 'atend_cobranca_textos?status=neq.recusado&select=id,faixa,dias,situacao,texto,origem,status,criado_em&order=faixa.asc,dias.asc,id.asc&limit=1000'),
+          sbUm(e, 'atend_cobranca_config?id=eq.1&select=previsao')]);
+        return res.status(200).json({ ok: true, modos: modos || [], textos: textos || [], previsao: c && c.previsao, faixas: FAIXAS });
+      }
+      case 'cobranca.modo.salvar': {
+        if (user.cobrancaSoVer) return res.status(403).json({ ok: false, error: 'Seu usuário só pode ver a Cobrança, sem alterar.' });
+        if (!user.admin) return res.status(403).json({ ok: false, error: 'Apenas administradores.' });
+        const faixa = Number(body.faixa), passos = (Array.isArray(body.passos) ? body.passos : []).map(p => ({ dias: Number(p && p.dias), boleto: (p && p.boleto) === true, pix: (p && p.pix) !== false })).sort((a, b) => a.dias - b.dias);
+        if (![1, 2, 3, 4].includes(faixa)) return res.status(400).json({ ok: false, error: 'modo inválido.' });
+        if (!passos.length || passos.length > 20 || passos.some(p => !Number.isInteger(p.dias) || p.dias < -15 || p.dias > 90) || new Set(passos.map(p => p.dias)).size !== passos.length)
+          return res.status(400).json({ ok: false, error: 'Os avisos vão de 15 dias antes a 90 dias depois, no máximo 20, sem repetir o dia.' });
+        const intervalo = Math.min(Math.max(Math.round(Number(body.intervalo_dias)) || 1, 1), 15), max = Math.min(Math.max(Math.round(Number(body.max_mes)) || 6, 1), 20);
+        await sb(e, 'atend_cobranca_modos?on_conflict=faixa', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: { faixa, passos, intervalo_dias: intervalo, max_mes: max, updated_at: new Date().toISOString(), updated_by: user.id } });
+        return res.status(200).json({ ok: true });
+      }
+      case 'cobranca.textos.criar': {
+        if (user.cobrancaSoVer) return res.status(403).json({ ok: false, error: 'Seu usuário só pode ver a Cobrança, sem alterar.' });
+        if (!user.admin) return res.status(403).json({ ok: false, error: 'Apenas administradores.' });
+        try { return res.status(200).json({ ok: true, ...(await criarTextosDoModo(e, Number(body.faixa), user.id)) }); }
+        catch (err) { return res.status(200).json({ ok: false, error: 'A IA não conseguiu agora: ' + String(err.message).slice(0, 160) }); }
+      }
+      // aprovar, recusar ou mudar textos (de um em um ou vários de uma vez)
+      case 'cobranca.textos.salvar': {
+        if (user.cobrancaSoVer) return res.status(403).json({ ok: false, error: 'Seu usuário só pode ver a Cobrança, sem alterar.' });
+        if (!user.admin) return res.status(403).json({ ok: false, error: 'Apenas administradores.' });
+        const agora = new Date().toISOString(), quem = { decidido_em: agora, decidido_por: user.id };
+        if (Array.isArray(body.ids)) {
+          const ids = body.ids.map(Number).filter(Number.isInteger).slice(0, 200); if (!ids.length || !['aprovado', 'recusado', 'rascunho'].includes(body.status)) return res.status(400).json({ ok: false, error: 'escolha inválida.' });
+          await sb(e, `atend_cobranca_textos?id=in.(${ids.join(',')})`, { method: 'PATCH', prefer: 'return=minimal', body: { status: body.status, ...quem } });
+          return res.status(200).json({ ok: true, total: ids.length });
+        }
+        const texto = String(body.texto || '').trim(), faixa = Number(body.faixa), dias = Number(body.dias), situacao = body.situacao === 'bloqueado' ? 'bloqueado' : 'normal';
+        if (![1, 2, 3, 4].includes(faixa) || !Number.isInteger(dias)) return res.status(400).json({ ok: false, error: 'aviso inválido.' });
+        // texto escrito por pessoa: só o que faria a mensagem sair errada é barrado
+        const erros = conferirTexto(texto.replace(/\s*—\s*MoviOn Internet\s*$/, ''), { dias, situacao }).filter(x => /campo que não existe|chave solta|sem o nome|sem o valor|curto|comprido|antes de vencer|antes do dia/.test(x));
+        if (erros.length) return res.status(400).json({ ok: false, error: 'Este texto não pode ir assim: ' + erros.join(', ') + '.' });
+        const linha = { faixa, dias, situacao, texto, origem: 'pessoa', status: 'aprovado', ...quem };
+        const r = Number(body.id) ? await sb(e, `atend_cobranca_textos?id=eq.${Number(body.id)}`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: linha })
+          : await sb(e, 'atend_cobranca_textos', { method: 'POST', headers: { Prefer: 'return=representation' }, body: { ...linha, criado_por: user.id } });
+        return res.status(200).json({ ok: true, texto: Array.isArray(r) ? r[0] : r });
       }
 
       // o que sairia nos próximos dias, sem enviar nada

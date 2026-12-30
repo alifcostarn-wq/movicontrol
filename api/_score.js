@@ -93,9 +93,10 @@ export function probAtraso(p) {
 }
 
 /* ---------- os quatro modos ---------- */
-/* Os cortes saíram do histórico (mai a nov de 2026, 1.708 faturas): chegaram a 3
-   dias de atraso 6% dos que tinham 85 ou mais, 43% entre 70 e 84 e 75% abaixo de
-   70. Abaixo de 50 o que muda é depois: 41% passaram de 15 dias, contra 13%. */
+/* Os cortes saíram do histórico (2.864 faturas de dez/2025 a nov/2026): passaram de
+   3 dias de atraso 5% dos que tinham 85 ou mais, 37% entre 70 e 84, 72% entre 50 e
+   69 e 81% abaixo de 50. O que separa os dois últimos vem depois: 12% passaram de
+   15 dias, contra 46%. */
 export const FAIXAS = [
   { faixa: 1, min: 85, max: 100, nome: 'Paga em dia' },
   { faixa: 2, min: 70, max: 84, nome: 'Às vezes esquece' },
