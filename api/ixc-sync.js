@@ -28,6 +28,7 @@ import { previaOsDoIxc, importarOsDoIxc, linhaFuncionarioDoIxc, processarAcoesIx
   osDoClienteNaAba, historicoDaOs, acaoOsDoEscritorio, ACOES_DO_ESCRITORIO } from './_ixc_os.js';
 import { processarLocalizacoesIxc } from './_ixc_localizacao.js';
 import { sondarIxc } from './_ixc_sondagem.js';
+import { processarComodatos, rotaComodatoPermitida } from './_ixc_comodato.js';
 import { lerFaturasAbertas } from './_ixc_faturas.js';
 import { sincronizarPagar } from './_ixc_pagar.js';
 import { enviarUm, rodarEnvioPagar, diaFortaleza, OPERACOES_SOZINHAS } from './_ixc_pagar_envio.js';
@@ -356,6 +357,15 @@ export function rotaPagarPermitida(metodo, caminho) {
 }
 async function ixcPagarHttp(metodo, caminho, corpo, prazo) {
   if (!rotaPagarPermitida(metodo, caminho)) throw new Error(`endereço do IXC não permitido: ${metodo} ${caminho}`);
+  return ixcHttpCru(metodo, caminho, corpo, prazo);
+}
+// comodato do contrato (_ixc_comodato.js): incluir, alterar e apagar só os endereços dele
+async function ixcComodatoHttp(metodo, caminho, corpo, prazo) {
+  if (!rotaComodatoPermitida(metodo, caminho)) throw new Error(`endereço do IXC não permitido: ${metodo} ${caminho}`);
+  return ixcHttpCru(metodo, caminho, corpo, prazo);
+}
+// nunca chamar direto: quem chama confere o endereço antes
+async function ixcHttpCru(metodo, caminho, corpo, prazo) {
   const auth = 'Basic ' + Buffer.from(`${process.env.IXC_USER || ''}:${process.env.IXC_TOKEN || ''}`).toString('base64');
   const resta = prazo - Date.now();
   if (resta <= 1500) throw Object.assign(new Error('sem tempo nesta rodada para gravar no IXC'), { nadaFoi: true });
@@ -484,6 +494,13 @@ async function rodarSondagem(cfg, prazo) {
   catch (err) { resultado = { em: new Date().toISOString(), erro: semDadosDoCliente(err.message || err) }; }
   await sb('ixc_sync_config?id=eq.1', { method: 'PATCH', prefer: 'return=minimal', body: { sondagem_resultado: resultado, sondagem_pedido: null } });
   return { ok: !resultado.erro, erro: resultado.erro };
+}
+/* Só a fila do comodato (o que o técnico lançou na OS → contrato no IXC). */
+async function rodarComodatos(cfg, prazo) {
+  if (!process.env.IXC_USER || !process.env.IXC_TOKEN) return { ok: false, erro: 'IXC não configurado no servidor' };
+  const io = { ixcListar: (t, f, o = {}) => ixcListar(t, f, { ...o, prazo }), ixcComodatoHttp: (m, c, corpo) => ixcComodatoHttp(m, c, corpo, prazo), sb };
+  try { return { ok: true, ...(await processarComodatos(io, { agora: new Date(), modo: cfg.comodato_ixc || 'desligado', osTeste: cfg.comodato_ixc_teste, ate: prazo })) }; }
+  catch (err) { return { ok: false, erro: semDadosDoCliente(err.message || err) }; }
 }
 async function rodarOs(cfg, prazo) {
   const modo = cfg.os_modo || 'desligado';
@@ -879,12 +896,13 @@ async function handler(req, res) {
   const acao = String(b.acao || '');
   try {
     // ---- o agendador do banco: sem pessoa, com o token da tabela ----
-    if (acao === 'rodar' || acao === 'os' || acao === 'sondar' || acao === 'receber') {
+    if (acao === 'rodar' || acao === 'os' || acao === 'sondar' || acao === 'receber' || acao === 'comodato') {
       let cfg = null;
       try { cfg = await lerConfig(); } catch { cfg = null; }
       if (!cfg || !tokenConfere(req.headers['x-sync-token'], cfg.token)) return res.status(401).json({ erro: 'token do agendador inválido' });
       if (acao === 'os') return res.status(200).json(await rodarOs(cfg, Date.now() + 50e3));
       if (acao === 'sondar') return res.status(200).json(await rodarSondagem(cfg, Date.now() + 50e3));
+      if (acao === 'comodato') return res.status(200).json(await rodarComodatos(cfg, Date.now() + 50e3));
       if (acao === 'receber') return res.status(200).json(await rodarReceber(cfg, Date.now() + 50e3, { completa: b.completa === true }));
       return res.status(200).json(await rodar(cfg));
     }

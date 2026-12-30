@@ -30,3 +30,14 @@ update public.campo_comodato m set ixc_mov_id = x.id_movimento
 insert into public.campo_estoque (nome, sku, ixc_produto_id, categoria, unidade, qtd_atual, qtd_minima, valor_unitario, escopo, ativo, serializado)
 select 'ROTEADOR GREATEK GWR-1200AC', 'IXC-184', '184', 'Roteador', 'unid.', 0, 0, 0, 'cliente', true, false
  where not exists (select 1 from public.campo_estoque where sku = 'IXC-184');
+
+-- ---------- parte 2: chave de liga/desliga ----------
+-- 'desligado' (nada anda), 'teste' (só a OS de comodato_ixc_teste) e 'ativo'. Envio: api/_ixc_comodato.js
+alter table public.ixc_sync_config add column if not exists comodato_ixc text not null default 'desligado';
+alter table public.ixc_sync_config add column if not exists comodato_ixc_teste bigint;
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'ixc_sync_config_comodato_ixc_check') then
+    alter table public.ixc_sync_config add constraint ixc_sync_config_comodato_ixc_check check (comodato_ixc in ('desligado', 'teste', 'ativo'));
+  end if;
+end $$;
+create index if not exists ixc_acoes_comodato_id on public.ixc_acoes ((resposta->>'id')) where acao = 'comodato' and status = 'feita';
