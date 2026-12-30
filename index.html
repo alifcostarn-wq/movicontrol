@@ -31935,10 +31935,10 @@ function cobRenderTudo(){
   const cont={};
   COB_ORDEM.forEach(k=>{ try{ cont[k]=ifFilaCobranca(k).filter(x=>!x.bloqueio).length; }catch(e){ cont[k]=0; } });
   const abas = [
-    ['auto','🤖 Automático'],['processos','📋 Processos'],['config','⚙️ Configuração'],['clientes','👥 Clientes'],['regua','📏 Régua'],['painel','📊 Painel'],
+    ['auto','🤖 Automático'],['processos','📋 Processos'],['clientes','👥 Clientes'],['regua','📏 Régua'],['painel','📊 Painel'],
     // a fila de risco só existe quando a régua única tem etapa para ela
     ...COB_ORDEM.filter(k=>k!=='risco'||t==='risco'||ifRegua().some(e=>e.trilha==='risco'&&e.ativo!==false)).map(k=>[k, `${COB_TRILHAS[k].ico} ${COB_TRILHAS[k].lbl}${cont[k]?` <b class="cob-cnt">${cont[k]}</b>`:''}`]),
-    ['naoperturbe','🔕 Não perturbe'],['desempenho','📈 Desempenho'],['historico','🗂 Histórico']];
+    ['naoperturbe','🔕 Não perturbe'],['desempenho','📈 Desempenho'],['historico','🗂 Histórico'],['config','⚙️ Configuração']];
   el.innerHTML = `
     <div class="if-topo">
       <div class="if-abas">
