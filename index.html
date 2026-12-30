@@ -31113,7 +31113,7 @@ function cobFilaPorScore(trilhaAlvo,cfg){
     return {pf,fat,dias:x.dias,trilha:x.trilha,faixa:x.faixa||null,msg:x.texto||'',bloqueio:cfg.pausar_tudo?'Cobrança pausada na configuração':bloqueio||(aberto?null:'Fora da janela de horário permitida'),
       etapa:{id:x.etapa,nome:x.etapa_nome,dias:+String(x.etapa).replace(/^m/,'')||0,trilha:x.trilha,cor:x.dias>0?'#D00000':'#004E98',anexar_boleto:x.boleto===true,anexar_pix:x.pix===true}};
   };
-  return [...dia.enviar.map(x=>item(x)),...(e.segurar||[]).map(x=>item(x,x.motivo_texto))].filter(Boolean);
+  return [...dia.enviar.map(x=>item(x)),...(e.presas||[]).concat(e.segurar||[]).map(x=>item(x,x.motivo_texto))].filter(Boolean);
 }
 function ifFilaCobranca(trilhaAlvo){
   const cfg=COB_cfg();
@@ -31333,10 +31333,10 @@ async function ifRenderCobranca(trilha){
               <td class="if-cob-acoes">
                 ${it.bloqueio?`<span class="cob-bloq" title="Regra da régua ou da configuração">🚫 ${it.bloqueio}</span>`:''}
                 <button class="btn if-btn-wpp" ${fone&&!it.bloqueio?'':'disabled'} onclick="ifCobEnviar('${key}','${it.pf.ixcId}','${it.fat.id}','${e.id}',this)">💬 Enviar</button>
-                ${fone?`<a class="btn" style="font-size:10.5px;text-decoration:none" target="_blank" href="https://wa.me/${fone}?text=${encodeURIComponent(it.msg)}" onclick="ifCobRegistrar('${key}','${it.pf.ixcId}','${it.fat.id}','${e.id}','wa.me')">↗ wa.me</a>`:''}
-                <button class="btn" style="font-size:10.5px;color:var(--azul-txt)" title="Personalizar mensagem com IA" onclick="ifIAMensagem('${key}','${it.pf.ixcId}',this)">✨</button>
+                ${fone&&it.msg?`<a class="btn" style="font-size:10.5px;text-decoration:none" target="_blank" href="https://wa.me/${fone}?text=${encodeURIComponent(it.msg)}" onclick="ifCobRegistrar('${key}','${it.pf.ixcId}','${it.fat.id}','${e.id}','wa.me')">↗ wa.me</a>`:''}
+                ${it.msg?`<button class="btn" style="font-size:10.5px;color:var(--azul-txt)" title="Personalizar mensagem com IA" onclick="ifIAMensagem('${key}','${it.pf.ixcId}',this)">✨</button>
                 <button class="btn" style="font-size:10.5px" onclick="navigator.clipboard.writeText(window._ifFilaMsgs['${key}']||'');showToast('Mensagem copiada!')">📋</button>
-                <button class="btn" style="font-size:10.5px" onclick="ifCobRegistrar('${key}','${it.pf.ixcId}','${it.fat.id}','${e.id}','manual');this.closest('tr').style.opacity='.35';this.disabled=true">✓</button>
+                <button class="btn" style="font-size:10.5px" onclick="ifCobRegistrar('${key}','${it.pf.ixcId}','${it.fat.id}','${e.id}','manual');this.closest('tr').style.opacity='.35';this.disabled=true">✓</button>`:''}
               </td>
             </tr>`;}).join('')}</tbody>
         </table></div>

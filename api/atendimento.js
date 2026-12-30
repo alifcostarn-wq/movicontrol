@@ -8090,11 +8090,15 @@ async function ensaioCobranca(e, { dias = 7, ajustes = {} } = {}) {
   const [d, hojeEnv] = await Promise.all([dadosDaCobranca(e, { cfg, regua, agora, ate: n }),
     sb(e, `atend_cobranca_envios?status=eq.enviado&enviado_em=gte.${inicioDoDiaISP(agora.iso)}&select=id&limit=1000`)]);
   const r = ensaiarDias({ ...d.base, trilhas: COB_TRILHAS_AUTO.filter(k => cfg['auto_' + k] === true), enviadasHoje: (hojeEnv || []).length }, { dias: n, feriados });
+  const linha = y => ({ fatura: y.fatura, cliente: y.cliente, contrato: y.contrato || null, nome: y.nome, trilha: y.trilha,
+    dias: y.dias, etapa: y.etapa.etapa_id, etapa_nome: y.etapa.nome, faixa: y.faixa, boleto: y.etapa.anexar_boleto === true, pix: y.etapa.anexar_pix === true, valor: y.valor, vencimento: y.vencimento, bloqueado: y.bloqueado, texto: y.montar(y.valor) });
+  const motivo = x => MOTIVOS_COBRANCA[x.motivo] || x.motivo;
   return {
     hoje: agora.iso, hora: agora.hm, enviadas_hoje: (hojeEnv || []).length, faturas_de: d.origem, lido_em: d.lido_em, pausado: cfg.pausar_tudo === true,
-    dias: r.dias.map(x => ({ ...x, enviar: x.enviar.map(y => ({ fatura: y.fatura, cliente: y.cliente, contrato: y.contrato || null, nome: y.nome, trilha: y.trilha,
-      dias: y.dias, etapa: y.etapa.etapa_id, etapa_nome: y.etapa.nome, faixa: y.faixa, boleto: y.etapa.anexar_boleto === true, pix: y.etapa.anexar_pix === true, valor: y.valor, vencimento: y.vencimento, bloqueado: y.bloqueado, texto: y.montar(y.valor) })) })),
-    segurar: r.segurar.map(x => ({ ...x, motivo_texto: MOTIVOS_COBRANCA[x.motivo] || x.motivo })),
+    dias: r.dias.map(x => ({ ...x, enviar: x.enviar.map(linha) })),
+    // prontas para hoje e paradas (feriado, hora, limite): só a fila manual usa
+    presas: r.presas ? r.presas.map(x => ({ ...linha(x), motivo: x.motivo, motivo_texto: motivo(x) })) : [],
+    segurar: r.segurar.map(x => ({ ...x, motivo_texto: motivo(x) })),
   };
 }
 

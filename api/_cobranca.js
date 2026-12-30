@@ -172,6 +172,9 @@ export const MOTIVOS = {
   fim_da_regua: 'Passou da última etapa',
   combinado: 'Combinou pagar, e a data ainda não chegou',
   sem_automatico: 'Avisos automáticos desligados para este cliente',
+  feriado: 'Hoje é feriado',
+  fora_da_hora: 'Fora do dia ou da hora de enviar',
+  limite_dia: 'O limite de envios do dia já foi atingido',
 };
 
 /* Recebe tudo pronto e devolve o que enviar e o que ficou de fora, com o motivo.
@@ -231,13 +234,28 @@ export function escolherCobrancas({ faturas, contratos, cadastros, perfis, envio
   }
 
   const usaRotulo = etapas.some(e => /{contrato}/.test(String(e.tpl || '')));
-  const enviar = [], segurar = [];
+  const enviar = [], segurar = [], adiadas = [];
   for (const [chave, abertas] of grupos) {
     const cli = abertas[0].cliente, ctr = abertas[0].contrato || '';
     const p = perfis.get(cli) || null, cad = cadastros.get(cli) || {}, sit = situacaoDoCliente(ctrs.get(cli), ctr);
     const nome = (p && p.nome) || cad.nome || 'cliente', fone = cad.fone || (p && p.fone) || '', trato = (tratos && tratos.get(cli)) || {};
+    // mais de um contrato com fatura: a mensagem diz de qual é (senão o cliente
+    // recebe duas parecidas e acha que é repetida)
+    const varios = (doCliente.get(cli) || []).length > 1, rotulo = varios || usaRotulo ? rotuloContrato(ctr, planoDe.get(ctr)) : '';
+    const escrever = (tpl, f, dias, valor) => {
+      const t = textoDaEtapa(tpl, nome, { valor, vencimento: f.vencimento, rotulo }, dias);
+      return varios && !/{contrato}/.test(String(tpl)) ? `${t}\n\n📄 ${ctr ? 'Contrato ' : 'Fatura '}${rotulo}` : t;
+    };
+    // o texto que cabe: o do modo, senão o da régua única; quem está bloqueado tem o seu
+    const textoPara = (etapa, f, dias, modo) => {
+      const preso = sit === 'bloqueado' && dias > 0;
+      const daIa = modo && etapa.normais ? (preso && etapa.bloqueados.length ? sortear(etapa.bloqueados, f.id, etapa.dias) : etapa.normais.length ? sortear(etapa.normais, f.id, etapa.dias) : null) : null;
+      const proprio = preso && (daIa ? daIa.situacao === 'bloqueado' : String(etapa.tpl_bloqueado || '').trim());
+      const tpl = daIa ? daIa.texto : proprio ? etapa.tpl_bloqueado : etapa.tpl;
+      return { daIa, tpl, errado: preso && !proprio && /bloque/i.test(String(tpl)) };
+    };
     let daVez = null;                        // o modo que vale para a fatura em análise
-    const fora = (f, etapa, dias, trilha, motivo) => segurar.push({ faixa: daVez ? daVez.faixa : null, fatura: String(f.id), cliente: cli, contrato: ctr || null, nome, etapa: etapa ? etapa.etapa_id : null, etapa_nome: etapa ? etapa.nome : null, trilha, dias, valor: f.aberto, vencimento: f.vencimento, motivo });
+    const fora = (f, etapa, dias, trilha, motivo) => segurar.push({ faixa: daVez ? daVez.faixa : null, texto: daVez && etapa && motivo !== 'ja_bloqueado' ? escrever(textoPara(etapa, f, dias, daVez).tpl, f, dias, f.aberto) : undefined, fatura: String(f.id), cliente: cli, contrato: ctr || null, nome, etapa: etapa ? etapa.etapa_id : null, etapa_nome: etapa ? etapa.nome : null, trilha, dias, valor: f.aberto, vencimento: f.vencimento, motivo });
 
     for (const f of abertas) {
       const dias = diasEntre(f.vencimento, hoje);
@@ -275,11 +293,8 @@ export function escolherCobrancas({ faturas, contratos, cadastros, perfis, envio
         || (etapa.risco_min != null && score < Number(etapa.risco_min)) || (etapa.risco_max != null && score > Number(etapa.risco_max))) { fora(f, etapa, dias, trilha, 'perfil'); continue; }
 
       // quem já está bloqueado não pode ler "para evitar o bloqueio"
-      const preso = sit === 'bloqueado' && dias > 0;
-      const daIa = modo && (preso && etapa.bloqueados.length ? sortear(etapa.bloqueados, f.id, etapa.dias) : etapa.normais.length ? sortear(etapa.normais, f.id, etapa.dias) : null);
-      const proprio = preso && (daIa ? daIa.situacao === 'bloqueado' : String(etapa.tpl_bloqueado || '').trim());
-      const tpl = daIa ? daIa.texto : proprio ? etapa.tpl_bloqueado : etapa.tpl;
-      if (preso && !proprio && /bloque/i.test(String(tpl))) { fora(f, etapa, dias, trilha, 'ja_bloqueado'); continue; }
+      const { daIa, tpl, errado } = textoPara(etapa, f, dias, modo);
+      if (errado) { fora(f, etapa, dias, trilha, 'ja_bloqueado'); continue; }
       if (dias !== -1 && /vence\s+amanh/i.test(String(tpl))) continue;      // o aviso da véspera não serve no dia
       const intervalo = modo ? { cooldown_dias: modo.intervalo } : cfg, maximo = modo ? modo.max : Number(cfg.max_por_cliente_mes ?? 6);
 
@@ -289,28 +304,20 @@ export function escolherCobrancas({ faturas, contratos, cadastros, perfis, envio
       if (ult[chave] && (agora.ms - ult[chave]) / 864e5 < esperaEntre(intervalo, dias)) { fora(f, etapa, dias, trilha, 'intervalo'); continue; }
       if (maximo > 0 && (noMes[chave] || 0) >= maximo) { fora(f, etapa, dias, trilha, 'limite_mes'); break; }
       if (atendendo(cli, fone)) { fora(f, etapa, dias, trilha, 'em_atendimento'); break; }
-      if (!janelaAberta(etapa, cfg, agora, soDia)) break;
-
-      // mais de um contrato com fatura: a mensagem diz de qual é (senão o cliente
-      // recebe duas parecidas e acha que é repetida)
-      const varios = (doCliente.get(cli) || []).length > 1, rotulo = varios || usaRotulo ? rotuloContrato(ctr, planoDe.get(ctr)) : '';
-      const montar = valor => {
-        const t = textoDaEtapa(tpl, nome, { valor, vencimento: f.vencimento, rotulo }, dias);
-        return varios && !/{contrato}/.test(String(tpl)) ? `${t}\n\n📄 ${ctr ? 'Contrato ' : 'Fatura '}${rotulo}` : t;
-      };
-      enviar.push({ fatura: String(f.id), cliente: cli, contrato: ctr, nome, fone, trilha, dias, situacao: sit, bloqueado: sit === 'bloqueado',
-        etapa, valor: f.aberto, face: f.valor, vencimento: String(f.vencimento).slice(0, 10), montar, chave, faixa: modo ? modo.faixa : null, texto_id: daIa ? daIa.id ?? null : null });
+      // fora do dia ou da hora de enviar: fica pronta, mas não sai agora
+      (janelaAberta(etapa, cfg, agora, soDia) ? enviar : adiadas).push({ fatura: String(f.id), cliente: cli, contrato: ctr, nome, fone, trilha, dias, situacao: sit, bloqueado: sit === 'bloqueado',
+        etapa, valor: f.aberto, face: f.valor, vencimento: String(f.vencimento).slice(0, 10), montar: valor => escrever(tpl, f, dias, valor), chave, faixa: modo ? modo.faixa : null, texto_id: daIa ? daIa.id ?? null : null });
       break;                                   // uma por contrato a cada rodada
     }
   }
-  return { enviar, segurar, clientes: doCliente.size, contratos: grupos.size };
+  return { enviar, segurar, adiadas, clientes: doCliente.size, contratos: grupos.size };
 }
 
 /* Os próximos dias, supondo que ninguém pague até lá: é o máximo que pode sair.
    Cada dia conta com o que os anteriores já teriam mandado. */
 export function ensaiarDias(base, { dias = 7, feriados = [] } = {}) {
   const { cfg } = base, saida = [], envios = [...(base.envios || [])], etapas = (base.regua || []).filter(e => e.ativo !== false);
-  const teto = Number(cfg.limite_diario ?? 150); let segurar = [];
+  const teto = Number(cfg.limite_diario ?? 150); let segurar = [], presas = [];
   for (let i = 0; i < dias; i++) {
     const dia = somaDias(base.agora.iso, i), semana = diaDaSemana(dia);
     const agora = { iso: dia, semana, hm: i ? '12:00' : base.agora.hm, ms: base.agora.ms + i * 864e5 };
@@ -321,8 +328,10 @@ export function ensaiarDias(base, { dias = 7, feriados = [] } = {}) {
     const r = escolherCobrancas({ ...base, envios, agora, soDia: true, atendendo: i ? () => false : base.atendendo });
     if (!i) segurar = r.segurar;
     const cabe = feriado || encerrado ? [] : r.enviar.slice(0, Math.max(0, i ? teto : teto - (base.enviadasHoje || 0)));
+    // as de hoje que estão prontas e não saem: feriado, fora da hora ou limite do dia
+    if (!i) presas = r.enviar.slice(cabe.length).map(x => ({ ...x, motivo: feriado ? 'feriado' : encerrado ? 'fora_da_hora' : 'limite_dia' })).concat(r.adiadas.map(x => ({ ...x, motivo: 'fora_da_hora' })));
     cabe.forEach(x => envios.push({ fatura_id: x.fatura, etapa_id: x.etapa.etapa_id, cliente_ixc_id: x.cliente, contrato_ixc_id: x.contrato, enviado_em: new Date(agora.ms).toISOString(), faixa: x.faixa }));
     saida.push({ dia, semana, feriado, sem_expediente: semExpediente, encerrado, enviar: cabe, passam_do_limite: feriado || encerrado ? 0 : r.enviar.length - cabe.length });
   }
-  return { dias: saida, segurar };
+  return { dias: saida, segurar, presas };
 }
