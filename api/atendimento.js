@@ -10089,7 +10089,13 @@ async function handler(req, res) {
       if (!(await tokenDoMonitorConfere(e, req))) return res.status(401).json({ ok: false });
       const r = await ensaioCobranca(e, { dias: body.dias, ajustes: body.ajustes });
       const motivos = {}; r.segurar.forEach(x => { motivos[x.motivo] = (motivos[x.motivo] || 0) + 1; });
-      return res.status(200).json({ ok: true, hoje: r.hoje, enviadas_hoje: r.enviadas_hoje, faturas_de: r.faturas_de, lido_em: r.lido_em, segurar: motivos,
+      // ixc: n → o que o IXC responde agora sobre as n primeiras (a consulta feita antes de cada envio)
+      const ixcAgora = [];
+      for (const y of r.dias.flatMap(x => x.enviar).slice(0, Math.min(Math.max(Number(body.ixc) || 0, 0), 10))) {
+        const t0 = Date.now(), c = await conferirFatura(e, y.fatura).catch(() => ({ motivo: 'sem resposta' }));
+        ixcAgora.push([y.fatura, !c.aberta ? c.motivo : c.vencimento !== y.vencimento ? 'vencimento mudou' : c.aberto === y.valor ? 'em aberto' : 'outro valor', Date.now() - t0]);
+      }
+      return res.status(200).json({ ok: true, hoje: r.hoje, enviadas_hoje: r.enviadas_hoje, faturas_de: r.faturas_de, lido_em: r.lido_em, segurar: motivos, ixc: ixcAgora,
         dias: r.dias.map(x => ({ dia: x.dia, feriado: x.feriado, sem_expediente: x.sem_expediente, encerrado: x.encerrado, passam: x.passam_do_limite, enviar: x.enviar.map(y => [y.fatura, y.etapa, y.dias, y.bloqueado ? 1 : 0]) })) });
     }
 
