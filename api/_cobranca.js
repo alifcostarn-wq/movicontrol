@@ -279,6 +279,7 @@ export function escolherCobrancas({ faturas, contratos, cadastros, perfis, envio
       const proprio = preso && (daIa ? daIa.situacao === 'bloqueado' : String(etapa.tpl_bloqueado || '').trim());
       const tpl = daIa ? daIa.texto : proprio ? etapa.tpl_bloqueado : etapa.tpl;
       if (preso && !proprio && /bloque/i.test(String(tpl))) { fora(f, etapa, dias, trilha, 'ja_bloqueado'); continue; }
+      if (dias !== -1 && /vence\s+amanh/i.test(String(tpl))) continue;      // o aviso da véspera não serve no dia
       const intervalo = modo ? { cooldown_dias: modo.intervalo } : cfg, maximo = modo ? modo.max : Number(cfg.max_por_cliente_mes ?? 6);
 
       // daqui para baixo o impedimento é do cliente (ou do contrato), não da fatura

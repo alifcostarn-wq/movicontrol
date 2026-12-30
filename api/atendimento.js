@@ -8067,9 +8067,12 @@ async function conferirScoreComIxc(e) {
    pessoa aprovar na tela vai para cliente. */
 async function criarTextosDoModo(e, faixa, userId) {
   const [modo, c, ja] = await Promise.all([sbUm(e, `atend_cobranca_modos?faixa=eq.${Number(faixa) || 0}&select=faixa,passos`), sbUm(e, 'atend_cobranca_config?id=eq.1&select=dados,previsao'),
-    sb(e, `atend_cobranca_textos?faixa=eq.${Number(faixa) || 0}&status=neq.recusado&select=texto&order=id.desc&limit=40`)]);
+    sb(e, `atend_cobranca_textos?faixa=eq.${Number(faixa) || 0}&status=neq.recusado&select=dias,situacao,texto&order=id.desc&limit=80`)]);
   if (!modo || !(modo.passos || []).length) throw new Error('Este modo não tem avisos.');
-  const r = await escreverTextos({ faixa: Number(modo.faixa), passos: modo.passos, previsao: c && c.previsao, bloqueiaEm: c && c.dados && c.dados.bloqueia_em, evitar: (ja || []).map(x => x.texto), chave: e.GROQ });
+  // primeiro o que ainda não tem texto nenhum; com tudo escrito, faz outra versão de todos
+  const falta = sit => modo.passos.filter(p => (sit === 'normal' || p.dias > 0) && !(ja || []).some(t => Number(t.dias) === Number(p.dias) && t.situacao === sit));
+  const normais = falta('normal'), presos = falta('bloqueado'), so = normais.length + presos.length > 0;
+  const r = await escreverTextos({ faixa: Number(modo.faixa), passos: modo.passos, ...(so ? { normais, presos } : {}), previsao: c && c.previsao, bloqueiaEm: c && c.dados && c.dados.bloqueia_em, evitar: (ja || []).map(x => x.texto), chave: e.GROQ });
   const criados = r.certos.length ? await sb(e, 'atend_cobranca_textos', { method: 'POST', headers: { Prefer: 'return=representation' }, body: r.certos.map(t => ({ ...t, origem: 'ia', status: 'rascunho', criado_por: userId })) }) : [];
   return { criados: criados || [], recusados: r.recusados };
 }

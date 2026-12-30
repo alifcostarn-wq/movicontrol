@@ -15,18 +15,22 @@ import { FAIXAS } from './_score.js';
 
 export const CAMPOS = ['primeiro_nome', 'valor', 'vencimento', 'atraso', 'dias'];
 export const ASSINATURA = '— MoviOn Internet';
-const JA_PAGOU = 'Se já pagou, desconsidere.';
+const JA_PAGOU = 'Se já pagou, desconsidere.', MANDE = 'Se já pagou, me mande o comprovante por aqui.';
 
 // o que muda de um modo para o outro, em palavras para a IA
 const JEITO = {
   1: { quem: 'PAGA EM DIA. Quase nunca atrasa; quando atrasa, foi esquecimento.', tom: 'leve, de quem confia e agradece. Não pode soar como cobrança, nem depois do vencimento. Mensagens bem curtas. Pode usar um emoji simpático em algumas.',
-    ex: ['Oi, {primeiro_nome}! Tudo bem? Sua fatura de {valor} vence em {vencimento}. Já deixei tudo pronto aqui embaixo para facilitar 😊', '{primeiro_nome}, a fatura de {valor} passou do dia {vencimento} e ainda está aberta. Deve ter escapado na correria, né?'] },
+    ex: ['Oi, {primeiro_nome}! Tudo bem? Sua fatura de {valor} vence em {vencimento}. Já deixei tudo pronto aqui embaixo para facilitar 😊', '{primeiro_nome}, a fatura de {valor} passou do dia {vencimento} e ainda está aberta. Deve ter escapado na correria, né?'],
+    preso: 'Oi, {primeiro_nome}! Sua internet está bloqueada por causa da fatura de {valor}, que venceu em {vencimento}. Assim que pagar, me manda o comprovante aqui, tá?' },
   2: { quem: 'ÀS VEZES ESQUECE. Paga, mas deixa passar alguns dias.', tom: 'amigável e prático: lembrar e facilitar. Pode usar um emoji em algumas.',
-    ex: ['{primeiro_nome}, passando para lembrar da sua fatura de {valor}, que vence em {vencimento}. Se quiser já resolver agora, leva um minutinho.', 'Oi, {primeiro_nome}! A fatura de {valor} está com {atraso} de atraso. Conseguiu ver o Pix que mandei?'] },
+    ex: ['{primeiro_nome}, passando para lembrar da sua fatura de {valor}, que vence em {vencimento}. Se quiser já resolver agora, leva um minutinho.', 'Oi, {primeiro_nome}! A fatura de {valor} está com {atraso} de atraso. Conseguiu ver o Pix que mandei?'],
+    preso: 'Oi, {primeiro_nome}. A internet ficou bloqueada porque a fatura de {valor} ainda está aberta, com {atraso} de atraso. É só pagar e me mandar o comprovante por aqui.' },
   3: { quem: 'COSTUMA ATRASAR cerca de uma semana quase todo mês.', tom: 'direto e educado, sem rodeio e sem bronca. Sem emoji.',
-    ex: ['{primeiro_nome}, sua fatura de {valor} vence em {vencimento}. Pagando até lá você não precisa se preocupar com mais nada este mês.', '{primeiro_nome}, a fatura de {valor} continua aberta, com {atraso} de atraso. Dá para resolver hoje pelo Pix?'] },
+    ex: ['{primeiro_nome}, sua fatura de {valor} vence em {vencimento}. Pagando até lá você não precisa se preocupar com mais nada este mês.', '{primeiro_nome}, a fatura de {valor} continua aberta, com {atraso} de atraso. Dá para resolver hoje pelo Pix?'],
+    preso: '{primeiro_nome}, sua internet está bloqueada por causa da fatura de {valor}, que venceu em {vencimento}. Pague e mande o comprovante aqui para a gente conferir.' },
   4: { quem: 'RISCO ALTO: atrasa muito e às vezes passa de um mês.', tom: 'firme, sério e respeitoso. Frases curtas. Depois do vencimento, chame para responder e combinar uma saída. Sem emoji.',
-    ex: ['{primeiro_nome}, sua fatura de {valor} vence em {vencimento}. Estou mandando com antecedência para você se organizar.', '{primeiro_nome}, a fatura de {valor} está com {atraso} de atraso. Consegue acertar hoje? Se não der, me responde aqui para a gente ver o que dá para fazer.'] },
+    ex: ['{primeiro_nome}, sua fatura de {valor} vence em {vencimento}. Estou mandando com antecedência para você se organizar.', '{primeiro_nome}, a fatura de {valor} está com {atraso} de atraso. Consegue acertar hoje? Se não der, me responde aqui para a gente ver o que dá para fazer.'],
+    preso: '{primeiro_nome}, a internet está bloqueada e a fatura de {valor} continua aberta há {atraso}. Me diz por aqui em que dia você consegue pagar.' },
 };
 const PASSO = d => (d < 0 ? `${-d} dia(s) ANTES do vencimento` : d === 0 ? 'NO DIA do vencimento' : `${d} dia(s) DEPOIS do vencimento, sem pagar`);
 // cada aviso tem o seu assunto: sem isso todos saem iguais
@@ -45,45 +49,58 @@ function ideia(d) {
   if (d <= 28) return 'perguntar se a pessoa quer continuar com a internet e como a gente pode ajudar';
   return 'já faz bastante tempo; chamar para resolver de vez nesta conversa';
 }
+function ideiaPreso(d) {
+  if (d <= 4) return 'explicar com calma por que a internet parou';
+  if (d <= 8) return 'dizer o que falta fazer, em uma frase';
+  if (d <= 12) return 'perguntar se ficou alguma dúvida ou se precisa de ajuda para pagar';
+  if (d <= 18) return 'pedir para a pessoa dizer em que dia consegue pagar';
+  return 'perguntar se a pessoa ainda quer a internet e chamar para resolver nesta conversa';
+}
 
-export function pedidoParaIa({ faixa, passos, previsao = null, bloqueiaEm = null, evitar = [] }) {
-  const f = ((previsao && previsao.faixas) || []).find(x => x.faixa === faixa), depois = passos.filter(p => p.dias > 0), j = JEITO[faixa];
+/* O pedido. `normais` e `presos` são os avisos a escrever para quem está com a
+   internet funcionando e para quem já está bloqueado. `corrigir` são os que a
+   conferência recusou, com o motivo: a IA reescreve só esses. */
+export function pedidoParaIa({ faixa, normais = [], presos = [], previsao = null, bloqueiaEm = null, evitar = [], corrigir = null }) {
+  const f = ((previsao && previsao.faixas) || []).find(x => x.faixa === faixa), j = JEITO[faixa];
   const desde = Number(bloqueiaEm) > 0 ? Math.max(1, bloqueiaEm - 3) : 5;
+  const limpo = t => t.replace(/ (Se já pagou, [^.]*\. )?— MoviOn Internet$/, '');
+  const antes = (dias, sit) => { const x = (corrigir || []).find(y => y.dias === dias && y.situacao === sit); return x && x.texto ? ` A anterior foi recusada (${x.motivo}): "${x.texto}"` : ''; };
   return [
-    { role: 'system', content: `Você escreve mensagens de WhatsApp para os clientes da MoviOn, um provedor de internet do interior do Rio Grande do Norte. Escreva como uma pessoa da empresa que atende bem: português do Brasil simples e natural, frases curtas. Leia em voz alta: se parecer robô ou carta de cobrança, escreva de novo.
+    { role: 'system', content: `Você escreve mensagens de WhatsApp para os clientes da MoviOn, um provedor de internet do interior do Rio Grande do Norte. Escreva como uma pessoa da equipe que atende bem, falando em primeira pessoa ("deixei aqui", "me manda", "te ajudo"): português do Brasil simples e natural, frases curtas. Leia em voz alta: se parecer robô ou carta de cobrança, escreva de novo.
 
 REGRAS (valem para toda mensagem)
 1. De uma a três frases curtas, entre 80 e 260 caracteres.
 2. Campos, escritos exatamente assim, com chaves: {primeiro_nome}, {valor} (já vem com "R$"), {vencimento} (a data, como 05/01/2027) e {atraso} (já vem escrito "1 dia" ou "7 dias"; é o atraso DA FATURA).
 3. Toda mensagem tem {primeiro_nome} e {valor}. Antes do vencimento e no dia, use também {vencimento}. Depois do vencimento, use {atraso} ou {vencimento}.
-4. NÃO escreva nenhum número, nem por extenso, nem data, telefone ou link.
-5. NÃO prometa desconto, parcelamento, prazo, nem que a internet volta na hora. Pode convidar a responder.
-6. NÃO ameace e NÃO fale em negativação, SPC, Serasa, protesto, justiça, juros, multa, cancelamento, nem em "piorar" ou "complicar".
-7. Só fale em bloqueio nas mensagens a partir de ${desde} dias depois do vencimento, e como possibilidade: "pode ser bloqueada".
-8. NÃO use "bom dia", "boa tarde" nem "boa noite", nem "ontem": a mensagem pode sair em outra hora ou no dia seguinte. "Amanhã" só na mensagem de 1 dia antes.
-9. O QR Code e o código do Pix chegam sozinhos logo depois. Fale do Pix em no máximo metade das mensagens, cada vez de um jeito.
-10. NÃO assine e NÃO escreva "se já pagou, desconsidere": o sistema põe.
-11. NÃO use: prezado, identificamos, regularizar, débito, pendência, inadimplência, gentilmente, informamos, efetuar, quitar, alinhar, entre em contato.
-12. As mensagens chegam uma depois da outra para a mesma pessoa: comece cada uma de um jeito diferente e siga a ideia de cada momento.
+4. {atraso} só pode aparecer em "{atraso} de atraso" ou "há {atraso}". Certo: "está com {atraso} de atraso", "venceu há {atraso}". Errado: "está com {atraso}".
+5. NÃO escreva nenhum número, nem por extenso, nem data, telefone ou link.
+6. NÃO prometa desconto, parcelamento, prazo, nem que a internet volta na hora. Pode convidar a responder.
+7. NÃO ameace e NÃO fale em negativação, SPC, Serasa, protesto, justiça, juros, multa, cancelamento, nem em "piorar" ou "complicar".
+8. Só fale em bloqueio nas mensagens a partir de ${desde} dias depois do vencimento, e como possibilidade: "pode ser bloqueada".
+9. NÃO use "bom dia", "boa tarde" nem "boa noite", nem "ontem": a mensagem pode sair em outra hora ou no dia seguinte. "Amanhã" só na mensagem de 1 dia antes.
+10. O QR Code e o código do Pix chegam sozinhos logo depois. Fale do Pix em no máximo metade das mensagens, cada vez de um jeito.
+11. NÃO assine e NÃO escreva "se já pagou, desconsidere": o sistema põe.
+12. NÃO use: prezado, identificamos, percebemos, consta, regularizar, débito, pendência, inadimplência, gentilmente, informamos, efetuar, realizar, encaminhar, quitar, alinhar, devido a, entre em contato.
+13. As mensagens chegam uma depois da outra para a mesma pessoa: comece cada uma de um jeito diferente e siga a ideia de cada momento.
 
 Responda SOMENTE com JSON válido, sem comentário.` },
     { role: 'user', content: `PARA QUEM: cliente que ${j.quem}${f && f.d3 != null ? ` (de cada 100 faturas, ${f.d3} passam de 3 dias de atraso.)` : ''}
 TOM: ${j.tom}
 EXEMPLOS DO JEITO DE ESCREVER (não copie, só siga o jeito):
-${j.ex.map(t => '- ' + t).join('\n')}
-
-Escreva uma mensagem para cada momento:
-${passos.map(p => `- "dias": ${p.dias} → ${PASSO(p.dias)}. Ideia: ${ideia(p.dias)}.${p.boleto ? ' (o boleto em PDF vai junto)' : ''}`).join('\n')}
-${depois.length ? `
-E, para quem JÁ ESTÁ COM A INTERNET BLOQUEADA por causa desta fatura, escreva outra para cada momento abaixo. Diga que a internet está bloqueada (use a palavra "bloqueada") por causa da fatura, e que é só pagar e mandar o comprovante aqui. Não diga há quanto tempo está bloqueada (não sabemos), nem "para evitar o bloqueio", nem que volta na hora:
-${depois.map(p => `- "dias": ${p.dias} → ${PASSO(p.dias)}`).join('\n')}
-` : ''}${evitar.length ? `\nJá existem estes textos. Escreva outros, com ideias e começos diferentes:\n${evitar.slice(0, 14).map(t => '- ' + t.replace(/ (Se já pagou, desconsidere\. )?— MoviOn Internet$/, '')).join('\n')}\n` : ''}
-Formato: {"mensagens":[{"dias":${passos[0].dias},"texto":"..."}],"bloqueado":[{"dias":${depois.length ? depois[0].dias : 0},"texto":"..."}]}` },
+${j.ex.concat(presos.length ? [j.preso] : []).map(t => '- ' + t).join('\n')}
+${corrigir ? '\nEstas são as que faltaram. Leia por que a anterior foi recusada e escreva outra do zero.\n' : ''}${normais.length ? `
+Escreva em "mensagens" uma para cada momento:
+${normais.map(p => `- "dias": ${p.dias} → ${PASSO(p.dias)}. Ideia: ${ideia(p.dias)}.${p.boleto ? ' (o boleto em PDF vai junto)' : ''}${antes(p.dias, 'normal')}`).join('\n')}
+` : ''}${presos.length ? `
+Escreva em "bloqueado" uma para cada momento abaixo, para quem JÁ ESTÁ COM A INTERNET BLOQUEADA por causa desta fatura. Diga que a internet está bloqueada (use a palavra "bloqueada") por causa da fatura e peça o comprovante aqui depois de pagar. Não diga há quanto tempo está bloqueada (não sabemos), nem "para evitar o bloqueio", nem que volta na hora:
+${presos.map(p => `- "dias": ${p.dias} → ${PASSO(p.dias)}. Ideia: ${ideiaPreso(p.dias)}.${antes(p.dias, 'bloqueado')}`).join('\n')}
+` : ''}${evitar.length ? `\nJá existem estes textos. Escreva outros, com ideias e começos diferentes:\n${evitar.slice(0, 14).map(t => '- ' + limpo(t)).join('\n')}\n` : ''}
+Formato: {"mensagens":[${normais.length ? `{"dias":${normais[0].dias},"texto":"..."}` : ''}],"bloqueado":[${presos.length ? `{"dias":${presos[0].dias},"texto":"..."}` : ''}]}` },
   ];
 }
 
 const PROIBIDAS = /\b(spc|serasa|negativa\w*|protest\w*|judicia\w*|justi[çc]a|advogad\w*|processo|cart[óo]rio|pol[íi]cia|calote\w*|devedor\w*|inadimpl\w*|juros|multa|cancela\w*|desconto\w*|gr[áa]tis|parcel\w*|promo[çc]\w*|garant\w*|pior\w*|complic\w*)\b/i;
-const DE_ROBO = /\b(prezad\w*|identificamos|regulariz\w*|d[ée]bitos?|pend[êe]nci\w*|gentil\w*|informamos|efetu\w*|quitar|quita[çc]\w*|alinhar\w*|entre em contato)\b/i;
+const DE_ROBO = /\b(prezad\w*|identificamos|percebemos|verificamos|constam?|regulariz\w*|d[ée]bitos?|pend[êe]nci\w*|gentil\w*|informamos|efetu\w*|realiz\w*|encaminh\w*|quitar|quita[çc]\w*|alinhar\w*|continuidade|devido (?=(?:a|à|ao|às|aos)\s)|entre em contato)/i;
 const POR_EXTENSO = /\b(um|uma|dois|duas|tr[êe]s|quatro|cinco|seis|sete|oito|nove|dez|quinze|vinte|trinta)\s+(dias?|semanas?|m[êe]s|meses|horas?|reais)\b/i;
 /* O texto pode ir para um cliente? Devolve a lista do que está errado (vazia = pode). */
 export function conferirTexto(texto, { dias, situacao = 'normal' }) {
@@ -92,8 +109,12 @@ export function conferirTexto(texto, { dias, situacao = 'normal' }) {
   const estranhos = (t.match(/\{[^{}]*\}/g) || []).filter(c => !CAMPOS.includes(c.slice(1, -1))); if (estranhos.length) erros.push('campo que não existe: ' + estranhos[0]);
   if (/[{}]/.test(semCampos)) erros.push('chave solta');
   if (!tem('primeiro_nome')) erros.push('sem o nome'); if (!tem('valor')) erros.push('sem o valor');
-  if (dias <= 0 && !tem('vencimento')) erros.push('sem o vencimento'); if (dias > 0 && !tem('dias') && !tem('atraso') && !tem('vencimento')) erros.push('sem o atraso nem o vencimento');
+  // "vence hoje" e "vence amanhã" já dizem a data
+  if (dias <= 0 && !tem('vencimento') && !(dias === 0 && /\bhoje\b/i.test(semCampos)) && !(dias === -1 && /amanh[ãa]/i.test(semCampos))) erros.push('sem o vencimento'); if (dias > 0 && !tem('dias') && !tem('atraso') && !tem('vencimento')) erros.push('sem o atraso nem o vencimento');
   if (dias <= 0 && (tem('dias') || tem('atraso'))) erros.push('dias de atraso antes de vencer');
+  // "está com 7 dias" não diz nada: tem de ser "7 dias de atraso" ou "há 7 dias"
+  if (/\{atraso\}/.test(t.replace(/\{atraso\} (de atraso|em aberto)|(h[áa]|faz|mais de|passaram|passou) \{atraso\}/gi, ''))) erros.push('{atraso} solto na frase');
+  if (/h[áa] \{atraso\} de atraso/i.test(t)) erros.push('"há" junto com "de atraso"');
   if (/\d/.test(semCampos.replace(/[\u20e3\ufe0f]/g, ''))) erros.push('número escrito à mão');
   if (/https?:|www\.|\.com\b|@/i.test(t)) erros.push('link ou e-mail');
   const p = t.match(PROIBIDAS); if (p) erros.push('palavra que não pode: ' + p[0].toLowerCase());
@@ -111,32 +132,50 @@ export function conferirTexto(texto, { dias, situacao = 'normal' }) {
   if (/[A-ZÁÉÍÓÚÂÊÔÃÕÇ]{5,}/.test(semCampos.replace(/MoviO[nN]|MOVION/g, ''))) erros.push('palavra gritada em maiúsculas');
   return erros;
 }
-// como vai para o cliente: com o "se já pagou" e a assinatura
-export function acabamento(texto, dias) {
+// como vai para o cliente: com o "se já pagou" e a assinatura. Quem está bloqueado e
+// já pagou não pode "desconsiderar": precisa mandar o comprovante para a internet voltar
+export function acabamento(texto, dias, situacao = 'normal') {
   const t = String(texto || '').replace(/\s+/g, ' ').replace(/\s*[—–-]\s*(a\s+)?(equipe\s+)?MoviOn( Internet)?\.?\s*$/i, '').replace(/se j[áa] (pagou|efetuou)[^.!]*[.!]\s*/ig, '').trim();
-  return `${/[.!?…]$|\p{Extended_Pictographic}\uFE0F?$/u.test(t) ? t : t + '.'} ${dias > 0 ? JA_PAGOU + ' ' : ''}${ASSINATURA}`;
+  const fim = dias <= 0 ? '' : situacao !== 'bloqueado' ? JA_PAGOU + ' ' : /comprovante/i.test(t) ? '' : MANDE + ' ';
+  return `${/[.!?…]$|\p{Extended_Pictographic}\uFE0F?$/u.test(t) ? t : t + '.'} ${fim}${ASSINATURA}`;
 }
 export function lerResposta(bruto) {
   const s = String(bruto || ''), i = s.indexOf('{'), j = s.lastIndexOf('}'); if (i < 0 || j <= i) return null;
   try { const d = JSON.parse(s.slice(i, j + 1)); const l = x => (Array.isArray(x) ? x : []).filter(m => m && Number.isInteger(Number(m.dias)) && typeof m.texto === 'string').map(m => ({ dias: Number(m.dias), texto: m.texto.trim() })); return { normal: l(d.mensagens), bloqueado: l(d.bloqueado) }; } catch { return null; }
 }
 
-/* Escreve os textos de um modo. Volta os que podem ser usados e o que foi
-   recusado, com o motivo. Não grava nada. */
-export async function escreverTextos({ faixa, passos, previsao, bloqueiaEm, evitar = [], chave, pedir = groqChat }) {
+/* Escreve os textos de um modo e devolve os que podem ser usados e o que foi
+   recusado, com o motivo. Não grava nada. O que a conferência recusa volta para a
+   IA uma vez, com o motivo, para ela reescrever só aquilo.
+     normais, presos: os avisos a escrever (sem dizer, todos os de `passos`) */
+export async function escreverTextos({ faixa, passos, normais, presos, previsao, bloqueiaEm, evitar = [], chave, pedir = groqChat }) {
   if (!FAIXAS.some(f => f.faixa === faixa)) throw new Error('modo que não existe');
-  const lista = [...passos].sort((a, b) => a.dias - b.dias), certos = [], recusados = [];
-  const r = await pedir({ messages: pedidoParaIa({ faixa, passos: lista, previsao, bloqueiaEm, evitar }), chave, maxTokens: 2600, temperature: 0.8, raciocinio: 'medium', prazoMs: 50000, origem: 'cobranca' });
-  const d = lerResposta(r && r.texto);
-  if (!d) throw new Error('a IA não devolveu os textos no formato certo. Tente de novo.');
-  const vistos = new Set(evitar.map(t => t.toLowerCase()));
-  for (const situacao of ['normal', 'bloqueado']) for (const p of lista.filter(x => situacao === 'normal' || x.dias > 0)) {
-    const m = d[situacao].find(x => x.dias === p.dias);
-    if (!m) { recusados.push({ dias: p.dias, situacao, motivo: 'a IA não escreveu' }); continue; }
-    const erros = conferirTexto(m.texto, { dias: p.dias, situacao }), texto = acabamento(m.texto, p.dias);
-    if (vistos.has(texto.toLowerCase())) erros.push('repetido');
-    if (erros.length) recusados.push({ dias: p.dias, situacao, motivo: erros.join(', '), texto: m.texto.slice(0, 300) });
-    else { vistos.add(texto.toLowerCase()); certos.push({ faixa, dias: p.dias, situacao, texto }); }
+  const ordem = l => [...l].sort((a, b) => a.dias - b.dias), inicio = Date.now(), certos = [], vistos = new Set(evitar.map(t => t.toLowerCase()));
+  let modelo = null;
+  const rodada = async ({ normais, presos, corrigir = null }) => {
+    const n = normais.length + presos.length;
+    const r = await pedir({ messages: pedidoParaIa({ faixa, normais, presos, previsao, bloqueiaEm, evitar: corrigir ? [] : evitar, corrigir }), chave, origem: 'cobranca', temperature: 0.8,
+      maxTokens: Math.min(2600, 300 + n * 130), raciocinio: corrigir ? 'low' : 'medium', prazoMs: Math.max(5000, 54000 - (Date.now() - inicio)) });
+    const d = lerResposta(r && r.texto);
+    if (!d) throw new Error('a IA não devolveu os textos no formato certo. Tente de novo.');
+    modelo = r.modelo; const recusados = [];
+    for (const [situacao, lista, l] of [['normal', normais, d.normal], ['bloqueado', presos, d.bloqueado]]) for (const p of lista) {
+      const m = l.find(x => x.dias === p.dias);
+      if (!m) { recusados.push({ dias: p.dias, situacao, motivo: 'a IA não escreveu' }); continue; }
+      const erros = conferirTexto(m.texto, { dias: p.dias, situacao }), texto = acabamento(m.texto, p.dias, situacao);
+      if (vistos.has(texto.toLowerCase())) erros.push('repetido');
+      if (erros.length) recusados.push({ dias: p.dias, situacao, motivo: erros.join(', '), texto: m.texto.slice(0, 300) });
+      else { vistos.add(texto.toLowerCase()); certos.push({ faixa, dias: p.dias, situacao, texto }); }
+    }
+    return recusados;
+  };
+  const todos = ordem(passos || []), pedido = { normais: ordem(normais || todos), presos: ordem((presos || todos).filter(p => p.dias > 0)) };
+  let recusados = await rodada(pedido);
+  // a segunda volta é um extra: se a IA estiver no limite, fica o que já deu certo
+  if (recusados.length && Date.now() - inicio < 38000) {
+    const de = sit => recusados.filter(x => x.situacao === sit).map(x => (sit === 'normal' ? pedido.normais : pedido.presos).find(p => p.dias === x.dias));
+    try { recusados = await rodada({ normais: de('normal'), presos: de('bloqueado'), corrigir: recusados }); }
+    catch (err) { console.error('[cobrança] textos, segunda volta: ' + err.message); }
   }
-  return { certos, recusados, modelo: r.modelo, usage: r.usage };
+  return { certos: certos.sort((a, b) => a.dias - b.dias), recusados, modelo };
 }
