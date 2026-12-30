@@ -2327,6 +2327,14 @@ html:has(#auth-screen.visible),html:has(#auth-screen.visible) body{overflow:hidd
 .au-ponto{grid-column:1/-1;display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:10px 12px;color:white;text-decoration:none}
 .au-ponto span:last-child{margin-left:auto}
 .au-ponto:hover,.au-ponto:focus-visible{background:rgba(255,255,255,.16)}
+/* Os dois atalhos de sistemas independentes dividem a última linha. */
+.au-apps>.au-ponto{grid-column:auto;min-width:0;gap:8px}
+.au-apps>.au-ponto>span:last-child{display:flex;flex-shrink:0}
+@media(max-width:860px){
+  .au-apps>.au-ponto{gap:6px;padding:9px;min-height:46px}
+  .au-apps>.au-ponto small{display:none}
+}
+@media(max-width:350px){.au-apps>.au-ponto>span:last-child{display:none}}
 @media(min-width:861px) and (max-height:745px){
  .au-marca{padding-block:22px}.au-meio{padding:14px 0}.au-meio h2{font-size:27px}
  .au-apps>div,.au-ponto{padding-block:7px}.au-apps{gap:8px}
@@ -2691,7 +2699,7 @@ body.dark-mode .hub-ico{color:color-mix(in srgb,var(--c) 55%,#fff)}
   .hub-nm,.hub-sair span{display:none}
 }
 @media (max-width:700px){
-  .hub-app[data-app=ponto] .hub-cab{gap:8px}.hub-app[data-app=ponto] h3{white-space:nowrap}
+  .hub-app:is([data-app=ponto],[data-app=moviradar]) .hub-cab{gap:8px}.hub-app:is([data-app=ponto],[data-app=moviradar]) h3{white-space:nowrap}
 }
 @media (min-width:341px) and (max-width:400px){
  .hub-app{padding:10px}.hub-ico{width:32px;height:32px}.hub-app h3{font-size:14px}.hub-cab{gap:7px}
@@ -3951,6 +3959,7 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
         <div><img class="au-logo" src="/movitec-icon.svg" alt="" width="22" height="22"><span><b>moviTec</b><small>Ordens de serviço</small></span></div>
         <div><img class="au-logo" src="/movifiber-icon.svg" alt="" width="22" height="22"><span><b>MoviFiber</b><small>Projetos FTTH</small></span></div>
         <a class="au-ponto" href="/nexoponto.html" target="ponto" title="Abrir NexoPonto em outra aba"><img class="au-logo" src="/nexoponto-icon.svg" alt="" width="22" height="22"><span><b>NexoPonto</b><small>Controle de ponto e jornadas</small></span><span aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3h7v7m0-7L10 14M9 5H4v15h15v-5"/></svg></span></a>
+        <a class="au-ponto au-moviradar" href="/moviradar.html" target="moviradar" title="Abrir MoviRadar em outra aba"><img class="au-logo" src="/moviradar-icon.svg" alt="" width="22" height="22"><span><b>MoviRadar</b><small>Monitoramento externo</small></span><span aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3h7v7m0-7L10 14M9 5H4v15h15v-5"/></svg></span></a>
       </div>
     </div>
     <div class="au-pe">© 2026 MoviOn Internet</div>
@@ -4126,6 +4135,11 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
     <button class="nav-item" id="nav-ponto" data-tooltip="NexoPonto · Controle de ponto" onclick="window.open('/nexoponto.html','ponto')" style="display:none">
       <img class="nav-logo" src="/nexoponto-icon.svg" alt="" width="16" height="16">
       <span class="nav-label">NexoPonto</span>
+      <span class="nav-badge" style="background:var(--accent-fill);color:white"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3h7v7m0-7L10 14M9 5H4v15h15v-5"/></svg></span>
+    </button>
+    <button class="nav-item" id="nav-moviradar" data-tooltip="MoviRadar · Monitoramento externo" onclick="window.open('/moviradar.html','moviradar')" style="display:none">
+      <img class="nav-logo" src="/moviradar-icon.svg" alt="" width="16" height="16">
+      <span class="nav-label">MoviRadar</span>
       <span class="nav-badge" style="background:var(--accent-fill);color:white"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3h7v7m0-7L10 14M9 5H4v15h15v-5"/></svg></span>
     </button>
     <button class="nav-item active" data-page="painel" data-tooltip="Painel de Controle" onclick="navTo('painel',this)">
@@ -20453,6 +20467,7 @@ function authLembrarEmail(email){
 
 const destinoMovi = new URLSearchParams(location.search).get('abrir');
 if(destinoMovi==='nexoponto') location.replace('/nexoponto.html');
+if(destinoMovi==='moviradar') location.replace('/moviradar.html');
 function authMostrarTela(){
   document.getElementById('auth-screen').classList.add('visible');
   if(document.getElementById('auth-login-page').classList.contains('ativa')){
@@ -20540,6 +20555,7 @@ function temTelaFinanceira(u){
    se TODAS as telas 💲 da pessoa forem "só ver", o banco recusa as alterações financeiras. */
 const TELAS_SO_VER = [...TELAS_FINANCEIRAS, 'cp-estoque', 'clientes', 'cp-registros', 'cp-tecnicos', 'cp-movimentacoes', 'modelos-doc', 'cobranca', 'metricas', 'frota'];
 function podeEditarTela(page, u){
+  if(page==='moviradar') return false;  // módulo de consulta
   u = u || window._usuario; if(!u) return false;
   if(u.perfil==='admin') return true;
   if(u.perfil!=='operador') return false;
@@ -20598,7 +20614,7 @@ function podeTela(page, u){
   if(u.perfil==='admin') return true;
   const p = modTela(page);
   if(p==='usuarios') return false;
-  if(p==='ponto') return ['operador','visualizador'].includes(u.perfil) && Array.isArray(u.modulos) && u.modulos.includes('ponto');
+  if(p==='ponto'||p==='moviradar') return ['operador','visualizador'].includes(u.perfil) && Array.isArray(u.modulos) && u.modulos.includes(p);
   if(p==='frota' && !['operador','visualizador'].includes(u.perfil)) return false;
   if(p==='roteadores') return !!u.roteadores;           // a chave própria
   if(!Array.isArray(u.modulos)) return true;             // padrão do perfil: como sempre foi
@@ -20612,6 +20628,7 @@ function primeiraTela(u, prefixo){
    esconde: o que o perfil e as chaves já escondem continua escondido. */
 function aplicarModulosNoMenu(u){
   document.getElementById('nav-ponto').style.display = podeTela('ponto',u) ? '' : 'none';
+  document.getElementById('nav-moviradar').style.display = podeTela('moviradar',u) ? '' : 'none';
   document.querySelectorAll('.nav-item[data-page]').forEach(b=>{
     if(!podeTela(b.dataset.page, u)) b.style.display='none';
   });
@@ -20645,7 +20662,7 @@ function modulosNaEntrada(u){
   if(podeTela('painel', u)){ renderPainel(); aplicarSoVer(); return 'painel'; }
   const prim=primeiraTela(u);
   if(prim){ navTo(prim); return prim; }
-  if(podeTela('ponto',u)){
+  if(podeTela('ponto',u)||podeTela('moviradar',u)){
     document.querySelectorAll('.page.active,.nav-item.active').forEach(el=>el.classList.remove('active'));
     return null;
   }
@@ -20827,7 +20844,7 @@ async function entrarNoSistema(user){
     showToast('Somente administradores podem gerenciar usuários.',true);
     return;
   }
-  if(!hubVisto || (!primeiraTela(user) && podeTela('ponto',user))) hubAbrir();
+  if(!hubVisto || (!primeiraTela(user) && (podeTela('ponto',user)||podeTela('moviradar',user)))) hubAbrir();
 }
 
 // ============================================================
@@ -20858,6 +20875,7 @@ const HUB_APPS=[
   { id:'movitalk',   nome:'MoviTalk',   desc:'Atendimento pelo WhatsApp',                  cor:'#00A859', ico:'chat',     logo:'/movitalk-icon.svg', url:'/atendimento.html', pode:u=>u.perfil==='admin'||u.atendimento },
   { id:'movitec',    nome:'moviTec',    desc:'Assinaturas, fotos, técnicos e estoque do campo',  cor:'#004E98', ico:'chave',    logo:'/movitec-icon.svg', abre:'cp-registros', pode:u=>!!primeiraTela(u,'cp-') },
   { id:'movifiber',  nome:'MoviFiber',  desc:'Projetos e viabilidade FTTH',                cor:'#3C9D23', ico:'antena',   logo:'/movifiber-icon.svg', url:'/movifiber.html', pode:u=>u.perfil==='admin'||u.movifiber, semSelo:true },
+  { id:'moviradar',  nome:'MoviRadar', desc:'Tráfego, latência e alertas de serviços externos', cor:'#009E85', ico:'antena', logo:'/moviradar-icon.svg', url:'/moviradar.html', somenteExterno:true, pode:u=>podeTela('moviradar',u), semSelo:true },
   { id:'roteadores', nome:'Roteadores', desc:'Equipamentos dos clientes (TR-069)',         cor:'#FF8C2E', ico:'roteador', abre:'roteadores', pode:u=>u.perfil==='admin'||u.roteadores },
   { id:'moviapp',    nome:'MoviApp',    desc:'App do assinante (abre como o cliente vê)',   cor:'#7B4FC7', ico:'celular',  url:'/moviapp.html' },
 ];
@@ -21654,7 +21672,7 @@ function modResumo(u){
   if(!Array.isArray(u.modulos)) return 'Todas as telas';
   const n = u.modulos.filter(p=>MOD_TELAS.includes(p)).length;
   const k = Array.isArray(u.modulos_ver) ? u.modulos_ver.filter(p=>MOD_TELAS.includes(p) && u.modulos.includes(p)).length : 0;
-  return `${n} de ${MOD_TELAS.length} telas${k?` · ${k} só ver`:''}${podeTela('ponto',u)?' · NexoPonto':''}`;
+  return `${n} de ${MOD_TELAS.length} telas${k?` · ${k} só ver`:''}${podeTela('ponto',u)?' · NexoPonto':''}${podeTela('moviradar',u)?' · MoviRadar':''}`;
 }
 function abrirModulosUsuario(id){
   const u=_usuariosLista.find(x=>x.id===id); if(!u) return;
@@ -21683,7 +21701,12 @@ function abrirModulosUsuario(id){
         <option value="">Sem acesso</option>
         <option value="ver" ${podeTela('ponto',u)&&!podeEditarTela('ponto',u)?'selected':''}>Só ver</option>
         ${soVerOk?`<option value="editar" ${podeEditarTela('ponto',u)?'selected':''}>Ver e editar</option>`:''}
-      </select><span class="mod-dica">Abrange todas as empresas do ponto</span></label>`:''}
+      </select><span class="mod-dica">Abrange todas as empresas do ponto</span></label>
+    <label class="mod-tela" style="flex-wrap:wrap"><img src="/moviradar-icon.svg" width="20" height="20" alt=""> MoviRadar
+      <select id="mod-sis-moviradar" aria-label="Permissão do MoviRadar" onchange="modAtualizar()" style="width:auto;min-height:40px">
+        <option value="">Sem acesso</option>
+        <option value="ver" ${podeTela('moviradar',u)?'selected':''}>Só ver</option>
+      </select><span class="mod-dica">Monitoramento de serviços externos</span></label>`:''}
 
     <label class="mod-tela"><input type="checkbox" id="mod-sis-movifiber" ${u.movifiber?'checked':''}> MoviFiber <span class="mod-dica">projetos e viabilidade FTTH</span></label>
     <label class="mod-tela"><input type="checkbox" id="mod-sis-roteadores" ${u.roteadores?'checked':''}> Roteadores (TR-069) <span class="mod-dica">ver e mexer nos roteadores dos clientes</span></label>
@@ -21693,6 +21716,7 @@ function abrirModulosUsuario(id){
 }
 const modEscolher = () => document.querySelector('input[name="mod-modo"]:checked')?.value==='escolher';
 const modPonto = () => document.getElementById('mod-sis-ponto')?.value || '';
+const modRadar = () => document.getElementById('mod-sis-moviradar')?.value==='ver';
 const modSelecionadas = () => [...document.querySelectorAll('#mod-lista .mod-t:checked')].map(i=>i.value);
 // "só ver" só conta para tela marcada
 const modSoVer = () => { const sel=modSelecionadas(); return [...document.querySelectorAll('#mod-lista .mod-v:checked')].map(i=>i.dataset.t).filter(t=>sel.includes(t)); };
@@ -21720,10 +21744,12 @@ function modAtualizar(){
   const ver=modSoVer();
   if(modEscolher()){
     cont.textContent = sel.length ? `${sel.length} de ${MOD_TELAS.length} telas${ver.length?` · ${ver.length} só ver`:''}` : 'Marque pelo menos uma tela';
-    if(!sel.length && modPonto()) cont.textContent='Acesso ao NexoPonto sem telas do MoviOne';
-    btn.disabled = !sel.length && !modPonto();
+    const sistemas = [modPonto() && 'NexoPonto',modRadar() && 'MoviRadar'].filter(Boolean);
+    if(!sel.length && sistemas.length) cont.textContent='Acesso ao '+sistemas.join(' e ao ')+' sem telas do MoviOne';
+    btn.disabled = !sel.length && !sistemas.length;
   }else{ cont.textContent='Todas as telas do perfil'; btn.disabled=false; }
-  modMostrarTrava(modPonto()?[...sel,'ponto']:sel, ver);
+  if(modRadar() && (!modEscolher() || sel.length)) cont.textContent+=' · MoviRadar';
+  modMostrarTrava([...sel,...(modPonto()?['ponto']:[]),...(modRadar()?['moviradar']:[])], ver);
 }
 // o que o BANCO entrega para esta seleção (a mesma regra de pode_modulo no Supabase)
 function modMostrarTrava(sel, ver){
@@ -21744,13 +21770,17 @@ function modMostrarTrava(sel, ver){
 }
 async function salvarModulosUsuario(){
   const u=_modUsr; if(!u) return;
-  const ponto=modPonto();
-  // A lista nula mantém o padrão do perfil e nunca concede acesso implícito ao ponto.
-  const sel = modEscolher() ? modSelecionadas() : ponto ? [...MOD_TELAS] : null;
+  const ponto=modPonto(), radar=modRadar();
+  // A lista nula mantém o padrão do perfil. Os dois sistemas exigem liberação explícita.
+  const sel = modEscolher() ? modSelecionadas() : (ponto||radar) ? [...MOD_TELAS] : null;
   const ver = modEscolher() && u.perfil==='operador' ? modSoVer() : [];
   if(ponto) sel.push('ponto');
   if(ponto==='ver' && u.perfil==='operador') ver.push('ponto');
-  if(sel && !sel.length){ showToast('Marque pelo menos uma tela ou libere o NexoPonto.', true); return; }
+  if(radar){
+    sel.push('moviradar');
+    if(u.perfil==='operador') ver.push('moviradar');
+  }
+  if(sel && !sel.length){ showToast('Marque pelo menos uma tela ou libere o NexoPonto ou o MoviRadar.', true); return; }
   const btn=document.getElementById('mod-btn-salvar'); btn.disabled=true;
   try{
     const { error } = await sbClient.rpc('admin_set_modulos', { p_id:u.id, p_modulos:sel, p_ver: ver.length ? ver : null });
