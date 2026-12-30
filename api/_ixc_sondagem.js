@@ -13,6 +13,9 @@ import { CAMPO_SENSIVEL } from './_ixc_espelho.js';
 // mesmos nomes de campo que a localização trata como pessoais
 const PESSOAL = /cpf|cnpj|rg|identidade|ie_|inscricao|^im$|fone|telefone|celular|whatsapp|ramal|email|skype|facebook|website|nome|razao|fantasia|contato|responsavel|endereco|numero|bairro|cep|complemento|referencia|bloco|apartamento|cidade|uf|nascimento|pai|mae|conjuge|dependentes|representante|titular|contador|ref_|emp_|profissao|nacionalidade|naturalidade|sexo|estado_civil|moradia|obs|alerta|conta|agencia|deb_|^pis$|foto|idx|indicado|crm|latitude|longitude|login|cif|mensagem|descricao|historico|linha_digitavel|codigo_barras|nosso_numero|pix/i;
 const TABELA = /^[a-z][a-z0-9_]{2,40}$/;
+// recursos do IXC que EXECUTAM uma ação em qualquer chamada: listar um deles já seria mandar gravar
+// (o "comodato na finalização da OS" respondeu com os campos que faltavam para incluir)
+export const ACAO_DO_IXC = /(_novo|_fechar|_executar|_reagendar|_reagendamento|_analisar|_alterar_setor|_alterar|_ativar_cliente|_encaminhar|_cancelar|_devolver|_devolucao|_baixar|_estornar|_autorizar|_desautorizar|_transferir|_\d{4,})$|_btn_|^(botao|desbloqueio|desconectar|liberacao|liberar|gerar|get|imprimir|enviar|cancelar|devolver|devolucao|baixar|estornar|ativar|autorizar|limpar|su_transf|requisicao_devolucao)_/;
 export const MAX_TABELAS = 6;
 const MAX_PAGINAS = 5;                  // 5 mil registros por tabela no máximo
 
@@ -430,6 +433,7 @@ export async function sondarIxc(io, pedido, { agora = new Date() } = {}) {
     }
     const t = String((it && it.tabela) || '');
     if (!TABELA.test(t)) { tabelas[t || '?'] = { erro: 'nome de tabela inválido' }; continue; }
+    if (ACAO_DO_IXC.test(t)) { tabelas[t] = { erro: 'é uma ação do IXC, não uma lista: não consulto' }; continue; }
     const f = it.filtro && typeof it.filtro === 'object' ? it.filtro : null;
     const filtro = f && /^[a-z0-9_.]{3,80}$/.test(String(f.qtype || '')) && ['=', '>', '<', '>=', '<=', '!=', 'L'].includes(f.oper || '=')
       ? { qtype: String(f.qtype), query: String(f.query ?? '').slice(0, 40), oper: f.oper || '=' }
