@@ -10192,6 +10192,16 @@ async function handler(req, res) {
         dias: r.dias.map(x => ({ dia: x.dia, feriado: x.feriado, sem_expediente: x.sem_expediente, encerrado: x.encerrado, passam: x.passam_do_limite, enviar: x.enviar.map(y => [y.fatura, y.etapa, y.dias, y.bloqueado ? 1 : 0, y.faixa || 0]) })) });
     }
 
+    /* A rodada da cobrança, chamada pelo banco a cada 2 minutos dentro do horário de
+       envio (cobranca_pulso, em infra/cobranca-pulso.sql). Antes ela só andava de
+       carona: com o MoviTalk fechado e nenhuma mensagem chegando, nada saía. As
+       travas são as mesmas (uma rodada por vez, etapa única, limite do dia). */
+    if (acao === 'cobranca.rodada') {
+      if (!(await tokenDoMonitorConfere(e, req))) return res.status(401).json({ ok: false });
+      const r = await cobrancaAutomatica(e);      // só números na resposta: o banco guarda por algumas horas
+      return res.status(200).json({ ok: true, auto: r.auto, enviados: r.enviados || 0, duplicados: r.duplicados || 0, sem_ixc: r.sem_ixc || 0, continua: r.continua === true });
+    }
+
     /* Ponto (NexoPonto): a batida do moviTec que entra no ponto, o resumo do dia e
        os lembretes. O banco chama a cada batida e, para os avisos, só quando há o
        que mandar (ponto_pulso). O código do ponto só é carregado nessa hora. */
