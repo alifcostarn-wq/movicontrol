@@ -98,8 +98,9 @@ module.exports = async function handler(req, res) {
       } catch(e) {}
     }
 
-    // Upsert subscription
-    const ri = await fetch(`${SUPA_URL}/rest/v1/push_subscriptions`, {
+    // O aparelho que já estava cadastrado atualiza a linha dele. Sem dizer por qual
+    // chave juntar, o banco recusava a repetida e o cliente via um erro ao ativar de novo.
+    const ri = await fetch(`${SUPA_URL}/rest/v1/push_subscriptions?on_conflict=user_id,endpoint`, {
       method: 'POST',
       headers: { ...srvH, 'Prefer': 'resolution=merge-duplicates,return=minimal' },
       body: JSON.stringify({ user_id: userId, cliente_id: clienteId, ixc_id: ixcId, endpoint, p256dh, auth, user_agent, updated_at: new Date().toISOString() })
