@@ -55,6 +55,7 @@ import { linhaClienteDoIxc, linhaContratoDoIxc, idValido, ehHoraIxc, linhaClient
   gravarClientesAlterados, ALTERADOS_RP } from './_ixc_espelho.js';
 import { desbloquearEmConfianca, pedirPelaCentral } from './_ixc_confianca.js';
 import { corpoAbrirOs, osDoClienteNoPainel, textoIxc } from './_ixc_os.js';
+import { escolherCobrancas, ensaiarDias, feriadoDoDia, janelaAberta, MOTIVOS as MOTIVOS_COBRANCA } from './_cobranca.js';
 import { abrirMensagem, ehAvisoTecnico, textoDoCliente, tipoDaMensagem, descreverMensagem, nomeDoTipo, edicaoTrancada, abrirEdicao, versaoEmAlta, precisaMandarAberta } from './_wa_conteudo.js';
 
 export const config = { api: { bodyParser: { sizeLimit: '4mb' } }, maxDuration: 60 };
@@ -7683,13 +7684,6 @@ async function avisarFrota(e, { forcar = false } = {}) {
   return { frota: 'ok', enviados, falhas, ja_enviados: jaEnviados, vencidos, proximos: linhas.length - vencidos };
 }
 
-function cobDiasEntre(a, b) {
-  const d1 = parseDataIXC(a), d2 = parseDataIXC(b);
-  if (!d1 || !d2) return null;
-  return Math.round((new Date(d2.getFullYear(), d2.getMonth(), d2.getDate())
-                   - new Date(d1.getFullYear(), d1.getMonth(), d1.getDate())) / 86400000);
-}
-
 /* QUE HORAS SÃO PARA QUEM VAI RECEBER
 
    O servidor da Vercel roda em UTC. `new Date().getHours()` lá devolve 08
@@ -7711,73 +7705,188 @@ function janelaAgoraISP(agora) {
       + String(p.minutos % 60).padStart(2, '0'),
   };
 }
-
-function cobJanelaOkSrv(etapa, cfg, agora) {
-  const ini = etapa.hora_inicio || cfg.hora_inicio || '00:00';
-  const fim = etapa.hora_fim || cfg.hora_fim || '23:59';
-  const dias = (Array.isArray(etapa.dias_semana) && etapa.dias_semana.length)
-    ? etapa.dias_semana : (cfg.dias_semana || [0, 1, 2, 3, 4, 5, 6]);
-  const { semana, hm } = janelaAgoraISP(agora);
-  if (!dias.includes(semana)) return false;
-  return hm >= String(ini).slice(0, 5) && hm <= String(fim).slice(0, 5);
+// o "agora" das regras de cobrança (api/_cobranca.js), no fuso de quem recebe
+function agoraDaCobranca(quando) {
+  const d = quando || new Date(), p = partesNoFuso(d, TZ_ISP);
+  return { iso: p.iso, semana: p.semana, hm: minParaHm(p.minutos), ms: d.getTime() };
 }
-
-// Mesmas regras da tela — mantidas em paralelo de propósito: o servidor não
-// pode confiar em cálculo que veio do navegador para decidir enviar.
-function cobEmRiscoSrv(p, cfg) {
-  if (!p) return false;
-  if ((p.seq_em_dia || 0) >= 6 && p.tendencia !== 'piora') return false;
-  if (cfg.risco_tendencia !== false && p.tendencia === 'piora') return true;
-  if ((p.prob_atraso ?? 0) >= Number(cfg.risco_prob_min ?? 55)) return true;
-  if ((p.freq_atraso ?? 0) >= Number(cfg.risco_freq_min ?? 0.35)) return true;
-  if ((p.score ?? 100) <= Number(cfg.risco_score_max ?? 55)) return true;
-  return false;
-}
-
-function cobFolgaSrv(p, cfg) {
-  if (cfg.ajustar_por_habito === false || !p || !p.n_pagas) return 0;
-  if ((p.score ?? 100) <= Number(cfg.risco_score_max ?? 55)) return 0;
-  if ((p.freq_atraso ?? 0) >= 0.7) return 0;
-  const h = Math.round(p.mediana_atraso || 0);
-  if (h <= 0) return 0;
-  return Math.min(Number(cfg.habito_folga_teto ?? 5), h + Number(cfg.habito_folga_dias ?? 1));
-}
-
-function cobTexto(tpl, p, fat, dias) {
-  const venc = fat.data_vencimento ? String(fat.data_vencimento).slice(0, 10).split('-').reverse().join('/') : '—';
-  const nome = p.nome || 'cliente';
-  return String(tpl)
-    .replace(/{nome}/g, nome)
-    .replace(/{primeiro_nome}/g, nome.split(' ')[0])
-    .replace(/{valor}/g, 'R$ ' + Number(fat.valor || 0).toFixed(2).replace('.', ','))
-    .replace(/{vencimento}/g, venc)
-    .replace(/{dias}/g, String(Math.abs(dias)))
-    .replace(/{contrato}/g, fat.contrato_rotulo || '');
-}
+const inicioDoDiaISP = iso => new Date(iso + 'T00:00:00-03:00').toISOString();
 
 /* Fatura → contrato do IXC ('' = avulsa, fora de contrato). */
 const contratoDaFatura = f => { const c = String((f && f.id_contrato) || '').trim(); return c && c !== '0' ? c : ''; };
-/* "nº 2151 (30MB)" — o que a mensagem diz quando o cliente tem mais de um. */
-function rotuloContrato(ctr, plano) {
-  if (!ctr) return 'avulsa (fora dos contratos)';
-  return `nº ${ctr}${plano ? ` (${String(plano).trim()})` : ''}`;
+
+const COB_TRILHAS_AUTO = ['faturamento', 'risco', 'recuperacao'];
+async function configDaCobranca(e) {
+  const [linha, horario] = await Promise.all([
+    sbUm(e, 'atend_cobranca_config?id=eq.1&select=dados'),
+    // feriados municipais e estaduais: os mesmos cadastrados no horário do MoviTalk
+    sbUm(e, 'atend_horario_config?id=eq.1&select=dados').catch(() => null),
+  ]);
+  return { cfg: (linha && linha.dados) || {}, feriados: (horario && horario.dados && horario.dados.feriados) || [] };
 }
 
+/* OS TÍTULOS EM ABERTO
+   Vêm do espelho do IXC (ixc_areceber, atualizado a cada 15 min): escolher quem
+   recebe não custa uma ida ao IXC com milhares de faturas. Se o espelho parou,
+   lê direto do IXC. Nos dois casos cada fatura é reconferida no IXC na hora de
+   mandar (conferirFatura): quem pagou há 5 minutos não é cobrado. */
+const ESPELHO_VELHO_MS = 3 * 3600e3;
+async function faturasEmAberto(e, inicio, fim) {
+  const c = await sbUm(e, 'ixc_sync_config?select=receber_em&limit=1').catch(() => null);
+  const lida = Date.parse((c && c.receber_em) || '');
+  if (Number.isFinite(lida) && Date.now() - lida < ESPELHO_VELHO_MS) {
+    const l = await sb(e, `ixc_areceber?status=in.(A,P)&removido=is.false&aberto=gt.0&vencimento=gte.${inicio}&vencimento=lte.${fim}`
+      + '&select=id,ixc_cliente_id,ixc_contrato_id,vencimento,valor,aberto&order=vencimento.asc,id.asc&limit=1000');
+    return { origem: 'espelho', lido_em: c.receber_em, faturas: (l || []).map(f => ({ id: String(f.id), cliente: String(f.ixc_cliente_id || ''),
+      contrato: String(f.ixc_contrato_id || ''), vencimento: f.vencimento, valor: Number(f.valor), aberto: Number(f.aberto) })) };
+  }
+  const d = await ixc(e, 'fn_areceber', {
+    qtype: 'fn_areceber.data_vencimento', query: inicio, oper: '>=',
+    sortname: 'fn_areceber.data_vencimento', sortorder: 'asc', rp: '5000',
+  });
+  return { origem: 'ixc', lido_em: new Date().toISOString(), faturas: (d.registros || [])
+    .filter(f => /^\d+$/.test(String(f.id)) && !['R', 'C'].includes(String(f.status || '').toUpperCase()) && String(f.data_vencimento || '').slice(0, 10) <= fim)
+    .map(f => ({ id: String(f.id), cliente: String(f.id_cliente || ''), contrato: contratoDaFatura(f), vencimento: String(f.data_vencimento).slice(0, 10), valor: numeroIXC(f.valor), aberto: valorEmAbertoIXC(f) })) };
+}
+
+/* Tudo o que as regras precisam, só dos clientes com fatura na janela. Pedir a
+   base inteira não serve: a API devolve no máximo 1.000 linhas por vez, e o
+   cliente que ficava depois delas não tinha telefone e era pulado calado. */
+async function dadosDaCobranca(e, { cfg, regua, agora, ate = 0 }) {
+  const diasRegua = regua.map(x => Number(x.dias) || 0);
+  const folga = Number(cfg.habito_folga_teto ?? 5) + Number(cfg.habito_folga_dias ?? 1);
+  const diaMais = n => new Date(Date.parse(agora.iso + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+  const janela = [diaMais(-(Math.max(0, ...diasRegua) + folga + 2)), diaMais(1 - Math.min(0, ...diasRegua) + ate)];
+  const { faturas, origem, lido_em } = await faturasEmAberto(e, janela[0], janela[1]);
+  const ids = [...new Set(faturas.map(f => f.cliente))].filter(x => /^\d+$/.test(x));
+  const por = async (n, caminho) => {
+    const lotes = []; for (let i = 0; i < ids.length; i += n) lotes.push(ids.slice(i, i + n).join(','));
+    return (await Promise.all(lotes.map(l => sb(e, caminho(l))))).flat().filter(Boolean);
+  };
+  const desde90 = new Date(agora.ms - 90 * 864e5).toISOString();
+  const [contratos, clientes, perfis, envios, optout, abertas] = await Promise.all([
+    por(150, l => `clientes_contratos?ixc_cliente_id=in.(${l})&select=ixc_id,ixc_cliente_id,status_contrato,status_acesso,plano&limit=1000`),
+    por(150, l => `clientes?ixc_id=in.(${l})&select=ixc_id,nome,razao,nome_social,whatsapp,tel1&limit=1000`),
+    por(150, l => `atend_cobranca_perfis?ixc_id=in.(${l})&select=*&limit=1000`),
+    por(50, l => `atend_cobranca_envios?cliente_ixc_id=in.(${l})&status=eq.enviado&enviado_em=gte.${desde90}&select=fatura_id,etapa_id,cliente_ixc_id,contrato_ixc_id,enviado_em&order=enviado_em.desc&limit=1000`),
+    sb(e, 'atend_cobranca_optout?select=contato_fone'),
+    // com alguém da equipe na conversa, a cobrança espera
+    sb(e, 'atend_conversas?coluna=in.(fila,atendimento)&deleted_at=is.null&select=contato_fone,cliente_ixc_id&limit=1000'),
+  ]);
+  // nas DUAS formas do número: o envio troca para o número da conversa (sem o
+  // 9º dígito, como o WhatsApp entrega) e é esse que vai para o bloqueio — o
+  // cadastro tem o 9
+  const formas = l => new Set((l || []).flatMap(x => variantesFone(x.contato_fone)).filter(Boolean));
+  const fora = formas(optout), falando = formas(abertas), falandoId = new Set((abertas || []).map(x => String(x.cliente_ixc_id || '')).filter(Boolean));
+  return {
+    origem, lido_em, janela,
+    base: {
+      faturas, contratos, regua, cfg, agora, envios,
+      cadastros: new Map(clientes.map(c => [String(c.ixc_id), { nome: nomeCliente(c), fone: normalizarFone(c.whatsapp || c.tel1 || '') }])),
+      perfis: new Map(perfis.map(p => [String(p.ixc_id), { ...p, fone: normalizarFone(p.fone || '') }])),
+      bloqueado: fone => variantesFone(fone).some(v => fora.has(v)),
+      atendendo: (cli, fone) => falandoId.has(cli) || variantesFone(fone).some(v => falando.has(v)),
+    },
+  };
+}
+
+/* A fatura AGORA, no IXC: ainda está em aberto, quanto falta e quando vence.
+   Vale para qualquer envio (automático, em lote ou um a um): a tela pode estar
+   aberta desde cedo e o cliente ter pago no caminho. */
+async function conferirFatura(e, id, ms = 12000) {
+  const d = await ixc(e, 'fn_areceber', { qtype: 'fn_areceber.id', query: String(id), oper: '=', rp: '1' }, 'listar', ms);
+  const f = ((d && d.registros) || [])[0];
+  if (!f) { if (d && d.registros === undefined && d.total === undefined) throw new Error('resposta do IXC sem a fatura'); return { aberta: false, motivo: 'nao_encontrada' }; }
+  const st = String(f.status || '').toUpperCase();
+  if (st === 'R') return { aberta: false, motivo: 'paga', em: String(f.pagamento_data || '').slice(0, 10) || null };
+  if (st !== 'A' && st !== 'P') return { aberta: false, motivo: 'cancelada' };
+  return { aberta: true, aberto: valorEmAbertoIXC(f), face: numeroIXC(f.valor), vencimento: String(f.data_vencimento || '').slice(0, 10) };
+}
+
+/* RESERVAS ÓRFÃS
+   A linha nasce 'enviado' porque o índice único uq_cobranca_envio_ok
+   (fatura_id, etapa_id) WHERE status='enviado' é o mutex contra envio duplo.
+   O preço é este: se a execução morrer entre a reserva e o envio — a função
+   tem 60 segundos e a régua pausa 8 entre clientes —, sobra uma linha dizendo
+   "enviado" sem wa_id e sem mensagem nenhuma na conversa. E a trava então
+   impede PARA SEMPRE que aquela fatura seja cobrada de novo: o cliente nunca
+   recebe o lembrete nem o boleto, e o livro jura que recebeu. Três clientes
+   ficaram exatamente assim.
+   Uma execução dura menos de um minuto; passados 15, quem não tem wa_id não
+   está em voo — morreu. Vira erro explícito, o que abre a trava para a próxima
+   rodada tentar de novo.
+   Só as automáticas: um registro manual ("já cobrei por telefone") é gravado
+   de propósito sem wa_id e não pode ser reaberto.
+   A ausência de wa_id sozinha não basta como prova. Se um dia a resposta da
+   Evolution mudar de formato e idDaEvolution passar a devolver vazio, TODA
+   linha viraria "órfã" e a régua recobraria a base inteira. A prova que vale é
+   a conversa: envio que aconteceu deixou mensagem lá. Sem mensagem na janela do
+   registro, não saiu nada mesmo. */
+async function liberarReservasOrfas(e, regua) {
+  const corteOrfa = new Date(Date.now() - 15 * 60000).toISOString();
+  const suspeitas = await sb(e,
+    `atend_cobranca_envios?status=eq.enviado&canal=eq.automatico&wa_id=is.null&anexo_erro=is.null` +
+    `&enviado_em=lt.${corteOrfa}&select=id,conversa_id,enviado_em,etapa_id,texto&limit=50`);
+  const orfas = [];
+  for (const x of (suspeitas || [])) {
+    if (!x.conversa_id) { orfas.push(x.id); continue; }   // nem conversa houve
+    const de = new Date(new Date(x.enviado_em).getTime() - 120000).toISOString();
+    const ate = new Date(new Date(x.enviado_em).getTime() + 120000).toISOString();
+    const msgs = await sb(e,
+      `atend_mensagens?conversa_id=eq.${x.conversa_id}&direcao=eq.out` +
+      `&created_at=gte.${de}&created_at=lte.${ate}&select=wa_id,tipo,conteudo&order=id.asc&limit=20`);
+    if (!msgs || !msgs.length) { orfas.push(x.id); continue; }
+    // A cobrança saiu e a rodada morreu antes de fechar o livro. Não se cobra
+    // de novo; o livro passa a dizer o que a conversa prova, e o que faltou
+    // aparece no painel (📄✕ / 💠✕) para alguém reenviar.
+    const et = regua.find(r => String(r.etapa_id) === String(x.etapa_id)) || {};
+    const boleto = et.anexar_boleto === true ? msgs.some(m => m.tipo === 'documento') : null;
+    const pix = et.anexar_pix === true ? msgs.some(m => /^000201/.test(String(m.conteudo || ''))) : null;
+    const faltou = [boleto === false && 'boleto', pix === false && 'Pix'].filter(Boolean).join(' e ');
+    await sb(e, `atend_cobranca_envios?id=eq.${x.id}`, {
+      method: 'PATCH', prefer: 'return=minimal',
+      body: {
+        wa_id: (msgs.find(m => m.conteudo === x.texto) || msgs[0]).wa_id || null, anexo_boleto: boleto, anexo_pix: pix,
+        anexo_erro: faltou ? `Rodada interrompida no meio: ${faltou} sem confirmação de envio. Confira a conversa e reenvie se faltar.` : null,
+      },
+    });
+    if (faltou) console.error(`[cobranca auto] envio ${x.id} interrompido no meio: ${faltou} sem confirmação`);
+  }
+  if (!orfas.length) return 0;
+  await sb(e, `atend_cobranca_envios?id=in.(${orfas.join(',')})`, {
+    method: 'PATCH', prefer: 'return=minimal',
+    body: {
+      status: 'erro',
+      erro: 'Execução interrompida antes do envio: a cobrança foi reservada e nada saiu. Liberada para nova tentativa.',
+    },
+  });
+  console.error(`[cobranca auto] ${orfas.length} reserva(s) órfã(s) liberada(s) para nova tentativa`);
+  return orfas.length;
+}
+
+/* A RODADA AUTOMÁTICA
+   Quem recebe, em que etapa e com que texto sai de escolherCobrancas (a mesma
+   função do ensaio que a tela mostra). Aqui fica o que é da entrega: horário,
+   feriado, teto do dia, ritmo, reconferir o pagamento e registrar. */
 async function cobrancaAutomatica(e, { forcar = false } = {}) {
-  const cfgRow = await sbUm(e, 'atend_cobranca_config?id=eq.1&select=dados');
-  const cfg = (cfgRow && cfgRow.dados) || {};
-  const trilhas = ['faturamento', 'risco', 'recuperacao'].filter(k => cfg['auto_' + k] === true);
+  const { cfg, feriados } = await configDaCobranca(e);
+  const trilhas = COB_TRILHAS_AUTO.filter(k => cfg['auto_' + k] === true);
   if (!trilhas.length) return { ok: true, auto: 'desligado' };
   if (cfg.pausar_tudo) return { ok: true, auto: 'pausado' };
 
-  const agora = new Date();
-  const hojeISO = agora.toISOString().slice(0, 10);
+  const agora = agoraDaCobranca();
+  const feriado = cfg.feriados_pausa === false ? null : feriadoDoDia(agora.iso, feriados);
+  if (feriado) return { ok: true, auto: 'feriado', feriado };
+
+  const regua = (await sb(e, 'atend_cobranca_regua?ativo=eq.true&select=*&order=dias.asc')) || [];
+  if (!regua.length) return { ok: true, auto: 'sem régua' };
+  // Fora do horário de TODAS as etapas nada sairia. Antes, chegava-se a essa
+  // conclusão depois de baixar a base inteira — a cada 2 minutos, a noite toda.
+  if (!regua.some(et => janelaAberta(et, cfg, agora))) return { ok: true, auto: 'fora do horário' };
 
   // Retrato velho = classificação de risco desatualizada. Isso derruba a trilha
-  // de RISCO, que é a única que decide por score — antes derrubava tudo, e a
-  // cobrança inteira parava em silêncio uma semana depois de alguém abrir a
-  // tela pela última vez. Lembrete, vencimento e recuperação dependem só da
-  // data de vencimento da fatura, que é lida do IXC na hora.
+  // de RISCO, que é a única que decide por score; as outras dependem só da data
+  // de vencimento.
   const maisNovo = await sbUm(e, 'atend_cobranca_perfis?select=atualizado_em&order=atualizado_em.desc&limit=1');
   const idadeDias = maisNovo ? (Date.now() - new Date(maisNovo.atualizado_em).getTime()) / 86400000 : 999;
   const retratoVelho = idadeDias > Number(cfg.auto_max_dias_perfil ?? 7);
@@ -7786,205 +7895,43 @@ async function cobrancaAutomatica(e, { forcar = false } = {}) {
     return { ok: true, auto: 'só a trilha de risco está ligada e o retrato está velho', idade_dias: Math.round(idadeDias) };
   }
 
-  const regua = (await sb(e, 'atend_cobranca_regua?ativo=eq.true&select=*&order=dias.asc')) || [];
-  if (!regua.length) return { ok: true, auto: 'sem régua' };
-
-  // Fora do horário de TODAS as etapas nada sairia: a régua só envia dentro da
-  // janela de cada etapa (cobJanelaOkSrv, lá embaixo). Antes, chegava-se a essa
-  // conclusão depois de baixar até 5.000 faturas do IXC e a base inteira — a
-  // cada 2 minutos, a noite toda e o domingo inteiro.
-  if (!regua.some(et => cobJanelaOkSrv(et, cfg, agora))) return { ok: true, auto: 'fora do horário' };
-
   // teto diário conta o que JÁ saiu hoje, por qualquer via (lote ou manual)
-  const hojeEnv = await sb(e, `atend_cobranca_envios?status=eq.enviado&enviado_em=gte.${hojeISO}&select=id`);
+  const hojeEnv = await sb(e, `atend_cobranca_envios?status=eq.enviado&enviado_em=gte.${inicioDoDiaISP(agora.iso)}&select=id&limit=1000`);
   let restanteHoje = Number(cfg.limite_diario ?? 150) - ((hojeEnv || []).length);
   if (restanteHoje <= 0) return { ok: true, auto: 'limite diário atingido' };
 
   // Uma rodada por vez, contando todas as instâncias. Rodada que não achou nada
   // para enviar espera COB_OCIOSA_S para olhar de novo (lá no fim); com
-  // trabalho na fila, a próxima vem na varredura seguinte, como sempre. O
-  // botão "executar agora" (forcar) passa direto.
+  // trabalho na fila, a próxima vem na varredura seguinte. O botão "executar
+  // agora" (forcar) passa direto.
   if (!forcar && !(await pegarTrava(e, 'cobranca', COB_TRAVA_S))) return { ok: true, auto: 'aguardando a próxima rodada' };
+  const descansar = async () => { if (!forcar) await definirTrava(e, 'cobranca', COB_OCIOSA_S); };
+  // sem WhatsApp cada tentativa viraria uma linha de erro, para cada cliente, a cada rodada
+  if (await whatsappForaDoAr(e)) { await descansar(); return { ok: true, auto: 'WhatsApp fora do ar' }; }
 
-  const optout = new Set(((await sb(e, 'atend_cobranca_optout?select=contato_fone')) || []).map(o => normalizarFone(o.contato_fone)).filter(Boolean));
-  const perfis = (await sb(e, 'atend_cobranca_perfis?select=*')) || [];
-  const porId = new Map(perfis.map(p => [String(p.ixc_id), p]));
-
-  // ---- QUEM ENTRA NA RÉGUA -------------------------------------------------
-  // Antes o universo era a lista de perfis: um retrato de risco que só é
-  // regravado quando alguém abre a tela de cobrança do MoviOne. Isso amarrava
-  // a cobrança de TODA a base a alguém lembrar de abrir uma tela — e cobria
-  // 331 de 1.921 clientes. Agora quem manda é a FATURA EM ABERTO no IXC, que
-  // é a verdade do momento; o perfil, quando existe, segue decidindo risco e
-  // folga por hábito. Uma consulta só para a base inteira, no lugar de uma
-  // por cliente.
-  const diasRegua = regua.map(x => Number(x.dias) || 0);
-  const maisCedo = Math.min(...diasRegua);        // ex.: -3 (antes de vencer)
-  const maisTarde = Math.max(...diasRegua);       // ex.: 30 (bem atrasada)
-  const folgaTeto = Number(cfg.habito_folga_teto ?? 5) + Number(cfg.habito_folga_dias ?? 1);
-  const diaISO = d => new Date(d).toISOString().slice(0, 10);
-  const inicioJanela = diaISO(Date.now() - (maisTarde + folgaTeto + 2) * 864e5);
-  const fimJanela = diaISO(Date.now() - (maisCedo - 1) * 864e5);
-
-  let faturasBase = [];
-  try {
-    const d = await ixc(e, 'fn_areceber', {
-      qtype: 'fn_areceber.data_vencimento', query: inicioJanela, oper: '>=',
-      sortname: 'fn_areceber.data_vencimento', sortorder: 'asc', rp: '5000',
-    });
-    faturasBase = (d.registros || []).filter(f =>
-      /^\d+$/.test(String(f.id))
-      && !['R', 'C'].includes(String(f.status || '').toUpperCase())
-      && String(f.data_vencimento || '').slice(0, 10) <= fimJanela);
-  } catch (err) {
-    console.error('[cobranca auto] faturas:', err.message);
-    return { ok: true, auto: 'erro ao ler faturas do IXC', erro: err.message };
-  }
-  if (!faturasBase.length) {
-    if (!forcar) await definirTrava(e, 'cobranca', COB_OCIOSA_S);
-    return { ok: true, auto: 'nenhuma fatura na janela', janela: [inicioJanela, fimJanela] };
-  }
-
-  // agrupa por cliente, da mais antiga para a mais nova (é a que se cobra primeiro)
-  const porCliente = new Map();
-  for (const f of faturasBase) {
-    const k = String(f.id_cliente || '');
-    if (!k) continue;
-    if (!porCliente.has(k)) porCliente.set(k, []);
-    porCliente.get(k).push(f);
-  }
-  // ...e por CONTRATO. Cliente com 2 contratos tem 2 faturas, e cada uma segue
-  // a régua dela. Antes o cliente era uma coisa só: saía o lembrete do 1º
-  // contrato e o intervalo entre mensagens travava o do 2º por 3 dias — que
-  // perdia o lembrete e o aviso do vencimento.
-  const porContrato = new Map();          // "cliente#contrato" → { cliente, contrato, abertas }
-  for (const [cli, lista] of porCliente) {
-    for (const f of lista) {
-      const k = cli + '#' + contratoDaFatura(f);
-      if (!porContrato.has(k)) porContrato.set(k, { cliente: cli, contrato: contratoDaFatura(f), abertas: [] });
-      porContrato.get(k).abertas.push(f);
-    }
-  }
-  const nContratos = new Map();           // cliente → quantos contratos têm fatura na janela
-  for (const g of porContrato.values()) nContratos.set(g.cliente, (nContratos.get(g.cliente) || 0) + 1);
-  // o nome do plano, para a mensagem dizer de qual contrato é a fatura
-  const usaRotulo = regua.some(et => /{contrato}/.test(String(et.tpl || '')));
-  const ctrsRotulo = [...new Set([...porContrato.values()]
-    .filter(g => g.contrato && (usaRotulo || nContratos.get(g.cliente) > 1)).map(g => g.contrato))].filter(x => /^\d+$/.test(x));
-  const planoDoCtr = new Map();
-  if (ctrsRotulo.length) {
-    try {
-      for (const x of (await sb(e, `clientes_contratos?ixc_id=in.(${ctrsRotulo.join(',')})&select=ixc_id,plano`)) || []) planoDoCtr.set(String(x.ixc_id), x.plano);
-    } catch (err) { console.error('[cobranca auto] planos:', err.message); }
-  }
-
-  // telefone: o espelho do MoviOne tem WhatsApp de 1.915 dos 1.921 clientes,
-  // e ler daqui evita uma ida ao IXC por cliente
-  const cadastros = (await sb(e,
-    'clientes?ixc_id=not.is.null&select=ixc_id,nome,razao,whatsapp,tel1')) || [];
-  const cadPorIxc = new Map(cadastros.map(c => [String(c.ixc_id), c]));
-
-  // ---- RESERVAS ÓRFÃS ------------------------------------------------------
-  // A linha nasce 'enviado' porque o índice único uq_cobranca_envio_ok
-  // (fatura_id, etapa_id) WHERE status='enviado' é o mutex contra envio duplo.
-  // O preço é este: se a execução morrer entre a reserva e o envio — a função
-  // tem 60 segundos e a régua pausa 8 entre clientes —, sobra uma linha
-  // dizendo "enviado" sem wa_id e sem mensagem nenhuma na conversa. E a trava
-  // então impede PARA SEMPRE que aquela fatura seja cobrada de novo: o cliente
-  // nunca recebe o lembrete nem o boleto, e o livro jura que recebeu. Três
-  // clientes ficaram exatamente assim.
-  // Uma execução dura menos de um minuto; passados 15, quem não tem wa_id não
-  // está em voo — morreu. Vira erro explícito, o que abre a trava para a
-  // próxima rodada tentar de novo.
-  // Só as automáticas: um registro manual ("já cobrei por telefone") é gravado
-  // de propósito sem wa_id e não pode ser reaberto.
-  // A ausência de wa_id sozinha não basta como prova. Se um dia a resposta da
-  // Evolution mudar de formato e idDaEvolution passar a devolver vazio, TODA
-  // linha viraria "órfã" e a régua recobraria a base inteira. A prova que vale
-  // é a conversa: envio que aconteceu deixou mensagem lá. Sem mensagem na
-  // janela do registro, não saiu nada mesmo.
   let orfasLiberadas = 0;
-  try {
-    const corteOrfa = new Date(Date.now() - 15 * 60000).toISOString();
-    const suspeitas = await sb(e,
-      `atend_cobranca_envios?status=eq.enviado&canal=eq.automatico&wa_id=is.null&anexo_erro=is.null` +
-      `&enviado_em=lt.${corteOrfa}&select=id,conversa_id,enviado_em,etapa_id,texto&limit=50`);
-    const orfas = [];
-    for (const x of (suspeitas || [])) {
-      if (!x.conversa_id) { orfas.push(x.id); continue; }   // nem conversa houve
-      const de = new Date(new Date(x.enviado_em).getTime() - 120000).toISOString();
-      const ate = new Date(new Date(x.enviado_em).getTime() + 120000).toISOString();
-      const msgs = await sb(e,
-        `atend_mensagens?conversa_id=eq.${x.conversa_id}&direcao=eq.out` +
-        `&created_at=gte.${de}&created_at=lte.${ate}&select=wa_id,tipo,conteudo&order=id.asc&limit=20`);
-      if (!msgs || !msgs.length) { orfas.push(x.id); continue; }
-      // A cobrança saiu e a rodada morreu antes de fechar o livro. Não se cobra
-      // de novo; o livro passa a dizer o que a conversa prova, e o que faltou
-      // aparece no painel (📄✕ / 💠✕) para alguém reenviar.
-      const et = regua.find(r => String(r.etapa_id) === String(x.etapa_id)) || {};
-      const boleto = et.anexar_boleto === true ? msgs.some(m => m.tipo === 'documento') : null;
-      const pix = et.anexar_pix === true ? msgs.some(m => /^000201/.test(String(m.conteudo || ''))) : null;
-      const faltou = [boleto === false && 'boleto', pix === false && 'Pix'].filter(Boolean).join(' e ');
-      await sb(e, `atend_cobranca_envios?id=eq.${x.id}`, {
-        method: 'PATCH', prefer: 'return=minimal',
-        body: {
-          wa_id: (msgs.find(m => m.conteudo === x.texto) || msgs[0]).wa_id || null, anexo_boleto: boleto, anexo_pix: pix,
-          anexo_erro: faltou ? `Rodada interrompida no meio: ${faltou} sem confirmação de envio. Confira a conversa e reenvie se faltar.` : null,
-        },
-      });
-      if (faltou) console.error(`[cobranca auto] envio ${x.id} interrompido no meio: ${faltou} sem confirmação`);
-    }
-    if (orfas.length) {
-      await sb(e, `atend_cobranca_envios?id=in.(${orfas.join(',')})`, {
-        method: 'PATCH', prefer: 'return=minimal',
-        body: {
-          status: 'erro',
-          erro: 'Execução interrompida antes do envio: a cobrança foi reservada e nada saiu. Liberada para nova tentativa.',
-        },
-      });
-      orfasLiberadas = orfas.length;
-      console.error(`[cobranca auto] ${orfas.length} reserva(s) órfã(s) liberada(s) para nova tentativa`);
-    }
-  } catch (err) { console.error('[cobranca auto] órfãs:', err.message); }
+  try { orfasLiberadas = await liberarReservasOrfas(e, regua); }
+  catch (err) { console.error('[cobranca auto] órfãs:', err.message); }
 
-  // histórico recente: dedupe, cooldown e teto por cliente
-  const desde90 = new Date(Date.now() - 90 * 864e5).toISOString();
-  const envs = (await sb(e, `atend_cobranca_envios?status=eq.enviado&enviado_em=gte.${desde90}&select=fatura_id,etapa_id,cliente_ixc_id,contrato_ixc_id,enviado_em`)) || [];
-  const feitas = new Set(envs.map(x => x.fatura_id + '|' + x.etapa_id));
-  // intervalo entre mensagens e limite do mês: POR CONTRATO. De qual contrato
-  // era cada envio: o registro diz (desde que passou a guardar); nos antigos,
-  // a fatura que ainda está aberta diz; se o cliente só tem um contrato com
-  // fatura agora, é dele. Sem como saber, não trava contrato nenhum.
-  const ctrPorFatura = new Map(faturasBase.map(f => [String(f.id), contratoDaFatura(f)]));
-  const unicoDoCliente = new Map([...porContrato.values()].filter(g => nContratos.get(g.cliente) === 1).map(g => [g.cliente, g.contrato]));
-  const ult = {}, noMes = {}, nCobCli = {};
-  const ini30 = Date.now() - 30 * 864e5;
-  envs.forEach(x => {
-    const cli = String(x.cliente_ixc_id || '');
-    if (!cli) return;
-    nCobCli[cli] = (nCobCli[cli] || 0) + 1;
-    const ctr = x.contrato_ixc_id != null ? String(x.contrato_ixc_id)
-      : ctrPorFatura.has(String(x.fatura_id)) ? ctrPorFatura.get(String(x.fatura_id)) : unicoDoCliente.get(cli);
-    if (ctr === undefined) return;
-    const k = cli + '#' + ctr;
-    const q = new Date(x.enviado_em).getTime();
-    if (!ult[k] || q > ult[k]) ult[k] = q;
-    if (q >= ini30) noMes[k] = (noMes[k] || 0) + 1;
-  });
+  let d;
+  try { d = await dadosDaCobranca(e, { cfg, regua, agora }); }
+  catch (err) {
+    console.error('[cobranca auto] faturas:', err.message);
+    return { ok: true, auto: 'erro ao ler as faturas', erro: err.message };
+  }
+  const { enviar, segurar, clientes, contratos } = escolherCobrancas({ ...d.base, trilhas: trilhasAtivas });
 
-  const enviados = [];
-  const parciais = [];       // cobradas pelo saldo, não pelo face — para conferir
-  let duplicados = 0;
+  const enviados = [], parciais = [], mudaram = [];   // parciais: cobradas pelo saldo, não pelo face
+  let duplicados = 0, semIxc = 0, semWhats = 0;
   const pausa = ms => new Promise(r => setTimeout(r, ms));
   const intervalo = Math.max(1, Number(cfg.intervalo_segundos ?? 8)) * 1000;
   const prazo = Date.now() + COB_ORCAMENTO_MS;
   let faltouTempo = false, maiorEntrega = 0;
 
-  for (const [chave, grupo] of porContrato) {
-    const { cliente: cli, contrato: ctr, abertas } = grupo;
+  for (const x of enviar) {
     if (restanteHoje <= 0) break;
     // acabou o tempo desta execução: para limpo e continua na próxima. As
-    // travas de repetição (fatura+etapa, cooldown, teto do dia) garantem que
+    // travas de repetição (fatura+etapa, intervalo, teto do dia) garantem que
     // recomeçar do início não cobra ninguém duas vezes.
     // O primeiro envio da rodada sempre passa: se a pausa entrasse na conta já
     // na largada, um orçamento menor que o intervalo travaria a régua em zero
@@ -7993,121 +7940,79 @@ async function cobrancaAutomatica(e, { forcar = false } = {}) {
     // E só se couber uma entrega como a mais demorada desta rodada: com PDF, QR e
     // código, uma entrega passa dos 8 s da pausa, e começar a última em cima do
     // prazo deixava o cliente com a cobrança pela metade.
-    if (enviados.length && Date.now() + Math.max(intervalo, maiorEntrega) > prazo) { faltouTempo = true; break; }
-    const p = porId.get(cli) || null;
-    // sem perfil não dá para saber que é cancelado; com perfil, respeita
-    if (p && p.grupo === 'cancelado') continue;
-    const cad = cadPorIxc.get(cli) || null;
-    const fone = normalizarFone((p && p.fone) || (cad && (cad.whatsapp || cad.tel1)) || '');
-    if (!fone) continue;
-    // nas DUAS formas do número: o envio troca para o número da conversa (sem o
-    // 9º dígito, como o WhatsApp entrega) e é esse que vai para o bloqueio — o
-    // cadastro tem o 9. Comparando só a forma do cadastro, o número sem
-    // WhatsApp nunca batia com o bloqueio e era tentado de novo a cada rodada.
-    if (cfg.respeitar_optout !== false && variantesFone(fone).some(v => optout.has(v))) continue;
-
-    if (Number(cfg.cooldown_dias ?? 3) > 0 && ult[chave] &&
-        (Date.now() - ult[chave]) / 864e5 < Number(cfg.cooldown_dias)) continue;
-    if (Number(cfg.max_por_cliente_mes ?? 6) > 0 &&
-        (noMes[chave] || 0) >= Number(cfg.max_por_cliente_mes)) continue;
-
-    // nome para a mensagem: perfil, senão cadastro do MoviOne, senão o do IXC
-    const nomeCli = (p && p.nome) || nomeCliente(cad)
-      || (abertas[0] && abertas[0].razao) || 'cliente';
-    // o resto da máquina de decisão continua esperando um "perfil"; sem
-    // retrato, entra um vazio — que é lido como "sem risco conhecido"
-    const perfil = p || { ixc_id: cli, nome: nomeCli, fone };
-    // mais de um contrato com fatura: a mensagem diz de qual é (senão o
-    // cliente recebe duas cobranças parecidas e acha que é repetida)
-    const varios = nContratos.get(cli) > 1;
-    const rotulo = (varios || usaRotulo) ? rotuloContrato(ctr, planoDoCtr.get(ctr)) : '';
-
-    for (const f of abertas) {
-      if (restanteHoje <= 0) break;
-      const dias = cobDiasEntre(f.data_vencimento, hojeISO);
-      if (dias === null) continue;
-      // mesmas regras da tela: cancelado fora, negativado em trilha própria
-      if (perfil.grupo === 'cancelado') continue;
-      let trilha;
-      if (perfil.grupo === 'negativado') trilha = 'negativacao';
-      else if (dias > 0) {
-        // negativação olha o CLIENTE: todos os contratos dele
-        const vencTot = (porCliente.get(cli) || []).filter(x => (cobDiasEntre(x.data_vencimento, hojeISO) || 0) > 0)
-          .reduce((acc, x) => acc + valorEmAbertoIXC(x), 0);
-        const nCob = nCobCli[cli] || 0;
-        const eleg = dias >= Number(cfg.neg_dias_min ?? 60)
-          && vencTot >= Number(cfg.neg_valor_min ?? 50)
-          && nCob >= Number(cfg.neg_min_cobrancas ?? 3);
-        trilha = eleg ? 'negativacao' : 'recuperacao';
-      }
-      else if (dias === 0) trilha = 'faturamento';
-      else trilha = cobEmRiscoSrv(perfil, cfg) ? 'risco' : 'faturamento';
-      if (!trilhasAtivas.includes(trilha)) continue;
-
-      const diasEf = dias - (trilha === 'recuperacao' ? cobFolgaSrv(perfil, cfg) : 0);
-      const cand = regua.filter(et => (et.trilha || 'recuperacao') === trilha && diasEf >= et.dias);
-      if (!cand.length) continue;
-      const etapa = cand[cand.length - 1];
-
-      if (feitas.has(f.id + '|' + etapa.etapa_id)) continue;
-      // O que se cobra é o que FALTA pagar, não o valor de face: título com
-      // baixa ou cancelamento parcial anunciava o total ao cliente. Os
-      // filtros de valor da etapa também olham o saldo.
-      const aberto = valorEmAbertoIXC(f);
-      if (!(aberto > 0)) continue;
-      if (aberto < Number(etapa.valor_min ?? cfg.valor_minimo ?? 0)) continue;
-      if (etapa.valor_max != null && aberto > Number(etapa.valor_max)) continue;
-      // filtro por grupo/score só faz sentido com retrato; sem ele, a etapa
-      // que exige grupo ou faixa de risco simplesmente não se aplica
-      if (Array.isArray(etapa.grupos) && etapa.grupos.length && !etapa.grupos.includes(perfil.grupo)) continue;
-      if (etapa.risco_min != null && (perfil.score ?? 0) < Number(etapa.risco_min)) continue;
-      if (etapa.risco_max != null && (perfil.score ?? 0) > Number(etapa.risco_max)) continue;
-      if (!cobJanelaOkSrv(etapa, cfg, agora)) continue;
-
-      const face = numeroIXC(f.valor);
-      if (aberto < face) {
-        parciais.push({ fatura: String(f.id), cliente: nomeCli, face, aberto });
-        console.log(`[cobranca auto] fatura ${f.id} (${nomeCli}): face ${fmtMoeda(face)}, em aberto ${fmtMoeda(aberto)} — cobrando o em aberto`,
-          JSON.stringify(camposDeValorIXC(f)));
-      }
-      let texto = cobTexto(etapa.tpl, perfil, { ...f, valor: aberto, contrato_rotulo: rotulo }, dias);
-      if (varios && !/{contrato}/.test(String(etapa.tpl || ''))) texto += `\n\n📄 ${ctr ? 'Contrato ' : 'Fatura '}${rotulo}`;
-      try {
-        const inicioEntrega = Date.now();
-        const rc = await entregarCobranca(e, {
-          fone, texto, faturaId: String(f.id), etapaId: etapa.etapa_id, etapaNome: etapa.nome,
-          ixcId: cli, contratoId: ctr, nome: nomeCli, valor: aberto, vencimento: f.data_vencimento,
-          anexarBoleto: etapa.anexar_boleto === true, anexarPix: etapa.anexar_pix === true,
-          canal: 'automatico', userId: null,
-          limiteQr: prazo + 2e3,        // a imagem do QR não passa do fim da rodada
-        });
-        maiorEntrega = Math.max(maiorEntrega, Date.now() - inicioEntrega);
-        feitas.add(f.id + '|' + etapa.etapa_id);
-        // outra execução já tinha reservado esta etapa: nada saiu daqui, então
-        // não gasta cota do dia nem a pausa entre mensagens
-        if (rc && rc.duplicado) { duplicados++; break; }
-        enviados.push({ cliente: nomeCli, contrato: ctr || null, etapa: etapa.nome, trilha });
-        ult[chave] = Date.now();
-        noMes[chave] = (noMes[chave] || 0) + 1;
-        restanteHoje--;
-        // o registro do envio já foi gravado por entregarCobranca: se a
-        // função morrer durante esta espera, ninguém é cobrado de novo
-        await pausa(intervalo);          // ritmo humano: rajada queima o número
-      } catch (err) {
-        console.error('[cobranca auto]', err.message);
-      }
-      break;                             // no máximo 1 cobrança por contrato por execução
+    if (Date.now() + (enviados.length ? Math.max(intervalo, maiorEntrega) : 0) > prazo) { faltouTempo = true; break; }
+    const inicioEntrega = Date.now();
+    let agoraNoIxc;
+    try { agoraNoIxc = await conferirFatura(e, x.fatura); }
+    catch (err) {
+      // sem resposta do IXC não dá para saber se foi paga: não manda. Duas
+      // seguidas é o IXC fora: para e volta na próxima rodada
+      console.error(`[cobranca auto] conferir a fatura ${x.fatura}:`, err.message);
+      if (++semIxc >= 2) break;
+      continue;
+    }
+    if (!agoraNoIxc.aberta || agoraNoIxc.vencimento !== x.vencimento || !(agoraNoIxc.aberto > 0)) {
+      mudaram.push({ fatura: x.fatura, motivo: agoraNoIxc.motivo || 'vencimento mudou' });
+      continue;                          // o espelho alcança em até 15 min
+    }
+    const aberto = agoraNoIxc.aberto;
+    if (aberto < agoraNoIxc.face) {
+      parciais.push({ fatura: x.fatura, cliente: x.nome, face: agoraNoIxc.face, aberto });
+      console.log(`[cobranca auto] fatura ${x.fatura}: face ${fmtMoeda(agoraNoIxc.face)}, em aberto ${fmtMoeda(aberto)} — cobrando o em aberto`);
+    }
+    try {
+      const rc = await entregarCobranca(e, {
+        fone: x.fone, texto: x.montar(aberto), faturaId: x.fatura, etapaId: x.etapa.etapa_id, etapaNome: x.etapa.nome,
+        ixcId: x.cliente, contratoId: x.contrato, nome: x.nome, valor: aberto, vencimento: x.vencimento,
+        anexarBoleto: x.etapa.anexar_boleto === true, anexarPix: x.etapa.anexar_pix === true,
+        canal: 'automatico', userId: null,
+        limiteQr: prazo + 2e3,           // a imagem do QR não passa do fim da rodada
+      });
+      maiorEntrega = Math.max(maiorEntrega, Date.now() - inicioEntrega);
+      // outra execução já tinha reservado esta etapa: nada saiu daqui, então
+      // não gasta cota do dia nem a pausa entre mensagens
+      if (rc && rc.duplicado) { duplicados++; continue; }
+      enviados.push({ cliente: x.nome, contrato: x.contrato || null, etapa: x.etapa.nome, trilha: x.trilha });
+      restanteHoje--; semWhats = 0;
+      // o registro do envio já foi gravado por entregarCobranca: se a função
+      // morrer durante esta espera, ninguém é cobrado de novo
+      await pausa(intervalo);            // ritmo humano: rajada queima o número
+    } catch (err) {
+      console.error('[cobranca auto]', err.message);
+      // número sem WhatsApp é problema daquele cliente; o resto é da conexão
+      if (!/"exists"\s*:\s*false/.test(String(err.message)) && ++semWhats >= 2) break;
     }
   }
   // nada para enviar agora: a próxima olhada completa fica para daqui a
   // COB_OCIOSA_S. O que muda nesse meio-tempo (prazo entre mensagens que vence,
   // fatura nova) espera no máximo isso.
-  if (!forcar && !enviados.length && !faltouTempo && !duplicados) await definirTrava(e, 'cobranca', COB_OCIOSA_S);
-  return { ok: true, auto: 'ok', enviados: enviados.length, detalhe: enviados.slice(0, 20),
-           cobradas_pelo_saldo: parciais.slice(0, 20),
-           orfas_liberadas: orfasLiberadas,
-           duplicados, clientes_na_janela: porCliente.size, contratos_na_janela: porContrato.size, retrato_dias: Math.round(idadeDias),
+  if (!enviados.length && !faltouTempo && !duplicados) await descansar();
+  const porMotivo = {}; segurar.forEach(s => { porMotivo[s.motivo] = (porMotivo[s.motivo] || 0) + 1; });
+  return { ok: true, auto: 'ok', enviados: enviados.length, detalhe: enviados.slice(0, 20), segurados: porMotivo, mudaram: mudaram.slice(0, 20),
+           cobradas_pelo_saldo: parciais.slice(0, 20), orfas_liberadas: orfasLiberadas, sem_ixc: semIxc,
+           duplicados, clientes_na_janela: clientes, contratos_na_janela: contratos, faturas_de: d.origem, retrato_dias: Math.round(idadeDias),
            retrato_velho: retratoVelho, continua: faltouTempo };
+}
+
+/* O ENSAIO: o que sairia nos próximos dias se ninguém pagasse até lá, e o que
+   fica de fora hoje e por quê. Nada é enviado nem gravado. `ajustes` responde
+   "e se eu ligar?" sem mexer na configuração. */
+const COB_AJUSTES = ['auto_faturamento', 'auto_risco', 'auto_recuperacao', 'lembrete_todos', 'recuperacao_desde', 'ajustar_por_habito'];
+async function ensaioCobranca(e, { dias = 7, ajustes = {} } = {}) {
+  const { cfg: atual, feriados } = await configDaCobranca(e), cfg = { ...atual };
+  for (const k of COB_AJUSTES) if (ajustes && k in ajustes) cfg[k] = ajustes[k];
+  const n = Math.min(Math.max(Number(dias) || 7, 1), 14), agora = agoraDaCobranca();
+  const regua = (await sb(e, 'atend_cobranca_regua?ativo=eq.true&select=*&order=dias.asc')) || [];
+  if (!regua.length) return { hoje: agora.iso, dias: [], segurar: [] };
+  const [d, hojeEnv] = await Promise.all([dadosDaCobranca(e, { cfg, regua, agora, ate: n }),
+    sb(e, `atend_cobranca_envios?status=eq.enviado&enviado_em=gte.${inicioDoDiaISP(agora.iso)}&select=id&limit=1000`)]);
+  const r = ensaiarDias({ ...d.base, trilhas: COB_TRILHAS_AUTO.filter(k => cfg['auto_' + k] === true), enviadasHoje: (hojeEnv || []).length }, { dias: n, feriados });
+  return {
+    hoje: agora.iso, hora: agora.hm, enviadas_hoje: (hojeEnv || []).length, faturas_de: d.origem, lido_em: d.lido_em, pausado: cfg.pausar_tudo === true,
+    dias: r.dias.map(x => ({ ...x, enviar: x.enviar.map(y => ({ fatura: y.fatura, cliente: y.cliente, contrato: y.contrato || null, nome: y.nome, trilha: y.trilha,
+      dias: y.dias, etapa: y.etapa.etapa_id, etapa_nome: y.etapa.nome, valor: y.valor, vencimento: y.vencimento, bloqueado: y.bloqueado, texto: y.montar(y.valor) })) })),
+    segurar: r.segurar.map(x => ({ ...x, motivo_texto: MOTIVOS_COBRANCA[x.motivo] || x.motivo })),
+  };
 }
 
 // ============================================================================
@@ -10178,6 +10083,16 @@ async function handler(req, res) {
       }
     }
 
+    /* Ensaio da cobrança pelo banco, com o token do monitor: só códigos, etapas e
+       motivos (sem nome, telefone nem texto). Nada é enviado. */
+    if (acao === 'cobranca.conferir') {
+      if (!(await tokenDoMonitorConfere(e, req))) return res.status(401).json({ ok: false });
+      const r = await ensaioCobranca(e, { dias: body.dias, ajustes: body.ajustes });
+      const motivos = {}; r.segurar.forEach(x => { motivos[x.motivo] = (motivos[x.motivo] || 0) + 1; });
+      return res.status(200).json({ ok: true, hoje: r.hoje, enviadas_hoje: r.enviadas_hoje, faturas_de: r.faturas_de, lido_em: r.lido_em, segurar: motivos,
+        dias: r.dias.map(x => ({ dia: x.dia, feriado: x.feriado, sem_expediente: x.sem_expediente, encerrado: x.encerrado, passam: x.passam_do_limite, enviar: x.enviar.map(y => [y.fatura, y.etapa, y.dias, y.bloqueado ? 1 : 0]) })) });
+    }
+
     /* Ponto (NexoPonto): a batida do moviTec que entra no ponto, o resumo do dia e
        os lembretes. O banco chama a cada batida e, para os avisos, só quando há o
        que mandar (ponto_pulso). O código do ponto só é carregado nessa hora. */
@@ -11947,7 +11862,14 @@ async function handler(req, res) {
         }
         // remove só o que saiu; não apaga tudo antes, para não deixar a régua
         // vazia se o insert falhar no meio
-        const atuais = await sb(e, 'atend_cobranca_regua?select=etapa_id');
+        const atuais = await sb(e, 'atend_cobranca_regua?select=*');
+        // Campo que a tela NÃO mandou fica como está no banco. Uma tela que só
+        // conhecia dias, nome e texto gravava o resto no padrão: o lembrete e o
+        // "vence hoje" virariam cobrança de vencido, sem boleto e sem Pix.
+        const antes = new Map((atuais || []).map(a => [String(a.etapa_id), a]));
+        const campo = (x, k, padrao) => (k in x ? x[k] : (antes.get(String(x.etapa_id)) || {})[k] ?? padrao);
+        const numero = v => (v != null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : null);
+        const lista = v => (Array.isArray(v) && v.length ? v : null);
         const mantidos = new Set(etapas.map(x => String(x.etapa_id)));
         for (const a of (atuais || [])) {
           if (!mantidos.has(String(a.etapa_id))) {
@@ -11962,17 +11884,16 @@ async function handler(req, res) {
             etapa_id: String(x.etapa_id), dias: Number(x.dias) || 0,
             nome: String(x.nome), tpl: String(x.tpl),
             cor: x.cor || null, ativo: x.ativo !== false,
-            canal: x.canal || 'whatsapp',
-            valor_min: x.valor_min != null && x.valor_min !== '' ? Number(x.valor_min) : null,
-            valor_max: x.valor_max != null && x.valor_max !== '' ? Number(x.valor_max) : null,
-            grupos: Array.isArray(x.grupos) && x.grupos.length ? x.grupos : null,
-            risco_min: x.risco_min != null && x.risco_min !== '' ? Number(x.risco_min) : null,
-            risco_max: x.risco_max != null && x.risco_max !== '' ? Number(x.risco_max) : null,
-            hora_inicio: x.hora_inicio || null, hora_fim: x.hora_fim || null,
-            dias_semana: Array.isArray(x.dias_semana) && x.dias_semana.length ? x.dias_semana : null,
-            observacao: x.observacao || null, ordem: i,
-            anexar_boleto: x.anexar_boleto === true, anexar_pix: x.anexar_pix === true,
-            trilha: ['faturamento','risco','recuperacao'].includes(x.trilha) ? x.trilha : 'recuperacao',
+            tpl_bloqueado: String(campo(x, 'tpl_bloqueado', '') || '').trim() || null,
+            canal: campo(x, 'canal', null) || 'whatsapp',
+            valor_min: numero(campo(x, 'valor_min', null)), valor_max: numero(campo(x, 'valor_max', null)),
+            grupos: lista(campo(x, 'grupos', null)),
+            risco_min: numero(campo(x, 'risco_min', null)), risco_max: numero(campo(x, 'risco_max', null)),
+            hora_inicio: campo(x, 'hora_inicio', null) || null, hora_fim: campo(x, 'hora_fim', null) || null,
+            dias_semana: lista(campo(x, 'dias_semana', null)),
+            observacao: campo(x, 'observacao', null) || null, ordem: i,
+            anexar_boleto: campo(x, 'anexar_boleto', false) === true, anexar_pix: campo(x, 'anexar_pix', false) === true,
+            trilha: ['faturamento', 'risco', 'recuperacao', 'negativacao'].includes(campo(x, 'trilha', null)) ? campo(x, 'trilha', null) : 'recuperacao',
             updated_at: new Date().toISOString(), updated_by: user.id,
           })),
         });
@@ -12093,9 +12014,16 @@ async function handler(req, res) {
       case 'cobranca.envios.listar': {
         const desde = String(body.desde || '').trim();
         const filtro = desde ? `&enviado_em=gte.${encodeURIComponent(desde)}` : '';
-        const itens = await sb(e,
-          `atend_cobranca_envios?select=*${filtro}&order=enviado_em.desc&limit=${Number(body.limite) || 2000}`);
-        return res.status(200).json({ ok: true, envios: itens || [] });
+        // De 1.000 em 1.000 (o máximo que o banco devolve por vez), sem o texto, que
+        // a tela não usa, e sem as tentativas a números sem WhatsApp: estão em "Não perturbe".
+        const limite = Math.min(Math.max(Number(body.limite) || 2000, 1), 6000), itens = [];
+        for (let de = 0; de < limite; de += 1000) {
+          const l = await sb(e, 'atend_cobranca_envios?select=id,fatura_id,etapa_id,etapa_nome,cliente_nome,cliente_ixc_id,contrato_ixc_id,contato_fone,canal,enviado_em,valor,status,erro,anexo_boleto,anexo_pix,anexo_erro'
+            + `&status=neq.sem_whatsapp${filtro}&order=enviado_em.desc,id.desc&limit=${Math.min(1000, limite - de)}&offset=${de}`) || [];
+          itens.push(...l);
+          if (l.length < 1000) break;
+        }
+        return res.status(200).json({ ok: true, envios: itens });
       }
 
       // Entrega de uma cobrança já decidida pelo MoviOn
@@ -12115,6 +12043,21 @@ async function handler(req, res) {
           `&etapa_id=eq.${encodeURIComponent(etapaId)}&status=eq.enviado&select=id,enviado_em`);
         if (jaFoi && !body.forcar) {
           return res.status(200).json({ ok: true, duplicado: true, enviado_em: jaFoi.enviado_em });
+        }
+        // A tela pode estar aberta desde cedo: quem pagou no caminho não é cobrado.
+        // (registro do que já foi mandado por fora e reenvio pedido de propósito passam)
+        if (body.somente_registrar !== true && body.forcar !== true && /^\d+$/.test(faturaId)) {
+          let c;
+          try { c = await conferirFatura(e, faturaId); }
+          catch (err) {
+            console.error('[cobranca] conferir a fatura:', err.message);
+            return res.status(200).json({ ok: false, sem_conferencia: true, error: 'O IXC não respondeu, e sem ele não dá para saber se a fatura já foi paga. Nada foi enviado. Tente de novo em instantes.' });
+          }
+          if (!c.aberta) {
+            const quando = c.em ? ` em ${c.em.split('-').reverse().join('/')}` : '';
+            return res.status(200).json({ ok: false, fechada: true, motivo: c.motivo,
+              error: c.motivo === 'paga' ? `Esta fatura já foi paga${quando}. Nada foi enviado.` : 'Esta fatura não está mais em aberto no IXC. Nada foi enviado.' });
+          }
         }
         try {
           const r = await entregarCobranca(e, {
@@ -12138,6 +12081,10 @@ async function handler(req, res) {
           return res.status(200).json({ ok: false, error: String(err.message).slice(0, 250) });
         }
       }
+
+      // o que sairia nos próximos dias, sem enviar nada
+      case 'cobranca.ensaio':
+        return res.status(200).json({ ok: true, ...(await ensaioCobranca(e, { dias: body.dias, ajustes: body.ajustes })) });
 
       // dispara a cobrança automática sob demanda (ou pelo cron)
       case 'cobranca.auto.executar': {

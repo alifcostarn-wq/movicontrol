@@ -1,0 +1,266 @@
+// ============================================================================
+// COBRANÇA — quem recebe, em que etapa e por que não (só as regras)
+// ----------------------------------------------------------------------------
+// A mesma função decide a rodada automática e o ensaio que a tela mostra: o que
+// o ensaio diz que vai sair é o que sai. Aqui nada é lido nem gravado: quem
+// chama (api/atendimento.js) traz os dados e faz o envio.
+//
+// Quem é cobrado sai do CONTRATO (clientes_contratos), não do retrato de risco:
+// o retrato só é refeito quando alguém abre a tela de Cobrança.
+// ============================================================================
+
+const iso = (a, m, d) => new Date(Date.UTC(a, m - 1, d)).toISOString().slice(0, 10);
+const somaDias = (dia, n) => new Date(Date.parse(dia + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+export const diasEntre = (de, ate) => {
+  const a = Date.parse(String(de || '').slice(0, 10) + 'T12:00:00Z'), b = Date.parse(String(ate || '').slice(0, 10) + 'T12:00:00Z');
+  return Number.isFinite(a) && Number.isFinite(b) ? Math.round((b - a) / 864e5) : null;
+};
+export const diaDaSemana = dia => new Date(dia + 'T12:00:00Z').getUTCDay();
+
+/* ---------- feriados ---------- */
+// domingo de Páscoa (algoritmo de Meeus): dele sai a Sexta-feira Santa
+export function pascoa(ano) {
+  const a = ano % 19, b = Math.floor(ano / 100), c = ano % 100, d = Math.floor(b / 4), e = b % 4;
+  const g = Math.floor((8 * b + 13) / 25), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 19 * l) / 433);
+  const mes = Math.floor((h + l - 7 * m + 90) / 25), dia = (h + l - 7 * m + 33 * mes + 19) % 32;
+  return iso(ano, mes, dia);
+}
+export function feriadosNacionais(ano) {
+  return new Map([
+    [iso(ano, 1, 1), 'Ano-Novo'], [somaDias(pascoa(ano), -2), 'Sexta-feira Santa'], [iso(ano, 4, 21), 'Tiradentes'],
+    [iso(ano, 5, 1), 'Dia do Trabalho'], [iso(ano, 9, 7), 'Independência'], [iso(ano, 10, 12), 'Nossa Senhora Aparecida'],
+    [iso(ano, 11, 2), 'Finados'], [iso(ano, 11, 15), 'Proclamação da República'], [iso(ano, 11, 20), 'Consciência Negra'],
+    [iso(ano, 12, 25), 'Natal'],
+  ]);
+}
+// extras: os feriados cadastrados no horário do MoviTalk (municipais, estaduais)
+export function feriadoDoDia(dia, extras) {
+  const nacional = feriadosNacionais(Number(String(dia).slice(0, 4))).get(dia);
+  if (nacional) return nacional;
+  const x = (Array.isArray(extras) ? extras : []).find(f => String((f && f.data) ?? f ?? '').slice(0, 10) === dia);
+  return x ? String((x && x.nome) || 'feriado') : null;
+}
+
+/* ---------- cliente ---------- */
+/* A situação vem de TODOS os contratos: com um contrato vivo, o cliente é ativo
+   mesmo tendo outros encerrados. "Bloqueado" olha o contrato da fatura (na
+   avulsa, todos os vivos). null = a cópia do IXC ainda não tem contrato dele. */
+export function situacaoDoCliente(contratos, idContrato) {
+  const l = contratos || [];
+  if (!l.length) return null;
+  const vivos = l.filter(c => c.status_contrato === 'A');
+  if (vivos.length) {
+    const cortado = c => /^C[AM]$/.test(String(c.status_acesso || ''));
+    const dela = idContrato ? vivos.filter(c => String(c.ixc_id) === String(idContrato)) : vivos;
+    return (dela.length ? dela : vivos).every(cortado) ? 'bloqueado' : 'ativo';
+  }
+  return l.some(c => c.status_contrato === 'N') ? 'negativado' : 'cancelado';
+}
+
+// "em risco": ainda não deve, mas o histórico diz que tende a atrasar
+export function emRisco(p, cfg) {
+  if (!p) return false;
+  if ((p.seq_em_dia || 0) >= 6 && p.tendencia !== 'piora') return false;
+  if (cfg.risco_tendencia !== false && p.tendencia === 'piora') return true;
+  if ((p.prob_atraso ?? 0) >= Number(cfg.risco_prob_min ?? 55)) return true;
+  if ((p.freq_atraso ?? 0) >= Number(cfg.risco_freq_min ?? 0.35)) return true;
+  if ((p.score ?? 100) <= Number(cfg.risco_score_max ?? 55)) return true;
+  return false;
+}
+
+// folga para quem paga sempre com poucos dias de atraso
+export function folgaDoHabito(p, cfg) {
+  if (cfg.ajustar_por_habito === false || !p || !p.n_pagas) return 0;
+  if ((p.score ?? 100) <= Number(cfg.risco_score_max ?? 55)) return 0;
+  if ((p.freq_atraso ?? 0) >= 0.7) return 0;
+  const h = Math.round(p.mediana_atraso || 0);
+  if (h <= 0) return 0;
+  return Math.min(Number(cfg.habito_folga_teto ?? 5), h + Number(cfg.habito_folga_dias ?? 1));
+}
+
+/* ---------- etapa ---------- */
+// soDia: no ensaio dos próximos dias só a semana conta, a hora ainda não chegou
+export function janelaAberta(etapa, cfg, { semana, hm }, soDia = false) {
+  const ini = etapa.hora_inicio || cfg.hora_inicio || '00:00', fim = etapa.hora_fim || cfg.hora_fim || '23:59';
+  const dias = (Array.isArray(etapa.dias_semana) && etapa.dias_semana.length) ? etapa.dias_semana : (cfg.dias_semana || [0, 1, 2, 3, 4, 5, 6]);
+  return dias.includes(semana) && (soDia || (hm >= String(ini).slice(0, 5) && hm <= String(fim).slice(0, 5)));
+}
+
+export function textoDaEtapa(tpl, nome, fat, dias) {
+  const venc = fat.vencimento ? String(fat.vencimento).slice(0, 10).split('-').reverse().join('/') : '—', quem = nome || 'cliente';
+  return String(tpl)
+    .replace(/{nome}/g, quem)
+    .replace(/{primeiro_nome}/g, quem.split(' ')[0])
+    .replace(/{valor}/g, 'R$ ' + Number(fat.valor || 0).toFixed(2).replace('.', ','))
+    .replace(/{vencimento}/g, venc)
+    .replace(/{dias}/g, String(Math.abs(dias)))
+    .replace(/{contrato}/g, fat.rotulo || '');
+}
+/* "nº 2151 (30MB)" — o que a mensagem diz quando o cliente tem mais de um. */
+export function rotuloContrato(ctr, plano) {
+  if (!ctr) return 'avulsa (fora dos contratos)';
+  return `nº ${ctr}${plano ? ` (${String(plano).trim()})` : ''}`;
+}
+
+/* Em qual trilha a fatura cai hoje. Quem tende a atrasar vai para "risco" antes
+   do vencimento SÓ quando essa trilha tem o que mandar; senão recebe o lembrete
+   de todo mundo. Sem isso, justamente quem mais atrasa ficava sem lembrete
+   (dezembro de 2026: 160 deviam 3 dias antes, 10 receberam, 120 atrasaram).
+   lembrete_todos liga essa regra; desligado, vale a antiga. */
+export function trilhaDaFatura({ dias, situacao, perfil, cfg, riscoAtivo, elegivelNegativar }) {
+  if (situacao === 'negativado') return 'negativacao';
+  if (dias > 0) return elegivelNegativar ? 'negativacao' : 'recuperacao';
+  if (dias === 0) return 'faturamento';
+  if (!emRisco(perfil, cfg)) return 'faturamento';
+  return riscoAtivo || cfg.lembrete_todos !== true ? 'risco' : 'faturamento';
+}
+
+/* ---------- a escolha ---------- */
+export const MOTIVOS = {
+  sem_telefone: 'Cliente sem telefone no cadastro',
+  nao_perturbe: 'Está na lista "não perturbe"',
+  sem_contrato: 'Não tem contrato ativo (ex-cliente)',
+  negativado: 'Contrato negativado no IXC',
+  em_atendimento: 'Está sendo atendido no MoviTalk agora',
+  intervalo: 'Recebeu mensagem há poucos dias',
+  limite_mes: 'Chegou ao limite de mensagens em 30 dias',
+  valor: 'Valor fora da faixa da etapa',
+  perfil: 'A etapa não se aplica a este cliente',
+  antes_do_inicio: 'Venceu antes da data de início',
+  ja_bloqueado: 'Já está bloqueado, e a etapa não tem texto para isso',
+  sem_etapa_risco: 'Costuma atrasar, e o lembrete para esse grupo está desligado',
+  desligado: 'Este tipo de aviso está desligado',
+  fim_da_regua: 'Passou da última etapa',
+};
+
+/* Recebe tudo pronto e devolve o que enviar e o que ficou de fora, com o motivo.
+   No máximo uma mensagem por contrato a cada rodada, da fatura mais antiga para
+   a mais nova.
+     faturas:    [{id, cliente, contrato, vencimento, valor, aberto}] em aberto
+     contratos:  linhas de clientes_contratos dos clientes acima
+     cadastros:  Map cliente → {nome, fone}
+     perfis:     Map cliente → retrato de risco (atend_cobranca_perfis)
+     envios:     o que já saiu (90 dias)
+     bloqueado:  fone → está no "não perturbe"?
+     atendendo:  (cliente, fone) → está sendo atendido agora?
+     agora:      {iso, semana, hm, ms} no fuso de quem recebe
+     soDia:      ensaio: não olha a hora, só o dia da semana */
+export function escolherCobrancas({ faturas, contratos, cadastros, perfis, envios, bloqueado, atendendo, regua, cfg, trilhas, agora, soDia = false }) {
+  const hoje = agora.iso, ligadas = new Set(trilhas), etapas = [...(regua || [])].filter(e => e.ativo !== false).sort((a, b) => a.dias - b.dias);
+  const daTrilha = t => etapas.filter(e => (e.trilha || 'recuperacao') === t);
+  const riscoAtivo = ligadas.has('risco') && daTrilha('risco').length > 0;
+  const ultimaEtapa = Math.max(0, ...etapas.map(e => Number(e.dias) || 0)) + Number(cfg.habito_folga_teto ?? 5) + Number(cfg.habito_folga_dias ?? 1) + 2;
+  const inicio = /^\d{4}-\d{2}-\d{2}$/.test(String(cfg.recuperacao_desde || '')) ? cfg.recuperacao_desde : null;
+
+  const ctrs = new Map();
+  for (const c of contratos || []) { const k = String(c.ixc_cliente_id); if (!ctrs.has(k)) ctrs.set(k, []); ctrs.get(k).push(c); }
+  const planoDe = new Map((contratos || []).map(c => [String(c.ixc_id), c.plano]));
+
+  // por contrato: cliente com 2 contratos tem 2 faturas, e cada uma segue a régua dela
+  const lista = [...(faturas || [])].sort((a, b) => String(a.vencimento).localeCompare(String(b.vencimento)) || Number(a.id) - Number(b.id));
+  const grupos = new Map(), doCliente = new Map();
+  for (const f of lista) {
+    if (!f.cliente || !f.vencimento) continue;
+    const k = f.cliente + '#' + (f.contrato || '');
+    if (!grupos.has(k)) { grupos.set(k, []); doCliente.set(f.cliente, (doCliente.get(f.cliente) || []).concat(k)); }
+    grupos.get(k).push(f);
+  }
+
+  // o que já saiu: não repete a etapa, respeita o intervalo e o limite do mês POR CONTRATO.
+  // De qual contrato era o envio: o registro diz; nos antigos, a fatura ainda aberta diz;
+  // cliente de um contrato só, é dele. Sem como saber, não trava contrato nenhum.
+  const feitas = new Set(), ult = {}, noMes = {}, nCob = {}, ctrDaFatura = new Map(lista.map(f => [String(f.id), f.contrato || '']));
+  for (const x of envios || []) {
+    feitas.add(x.fatura_id + '|' + x.etapa_id);
+    const cli = String(x.cliente_ixc_id || ''); if (!cli) continue;
+    nCob[cli] = (nCob[cli] || 0) + 1;
+    const um = doCliente.get(cli), ctr = x.contrato_ixc_id != null ? String(x.contrato_ixc_id)
+      : ctrDaFatura.has(String(x.fatura_id)) ? ctrDaFatura.get(String(x.fatura_id)) : um && um.length === 1 ? um[0].split('#')[1] : undefined;
+    if (ctr === undefined) continue;
+    const k = cli + '#' + ctr, q = Date.parse(x.enviado_em);
+    if (!(ult[k] >= q)) ult[k] = q;
+    if (q >= agora.ms - 30 * 864e5) noMes[k] = (noMes[k] || 0) + 1;
+  }
+
+  const usaRotulo = etapas.some(e => /{contrato}/.test(String(e.tpl || '')));
+  const enviar = [], segurar = [];
+  for (const [chave, abertas] of grupos) {
+    const cli = abertas[0].cliente, ctr = abertas[0].contrato || '';
+    const p = perfis.get(cli) || null, cad = cadastros.get(cli) || {}, sit = situacaoDoCliente(ctrs.get(cli), ctr);
+    const nome = (p && p.nome) || cad.nome || 'cliente', fone = cad.fone || (p && p.fone) || '';
+    const fora = (f, etapa, dias, trilha, motivo) => segurar.push({ fatura: String(f.id), cliente: cli, contrato: ctr || null, nome, etapa: etapa ? etapa.etapa_id : null, etapa_nome: etapa ? etapa.nome : null, trilha, dias, valor: f.aberto, vencimento: f.vencimento, motivo });
+
+    for (const f of abertas) {
+      const dias = diasEntre(f.vencimento, hoje);
+      if (dias === null || !(f.aberto > 0) || dias > ultimaEtapa) continue;
+      const vencido = dias > 0 ? abertas.concat((doCliente.get(cli) || []).filter(k => k !== chave).flatMap(k => grupos.get(k)))
+        .filter(x => diasEntre(x.vencimento, hoje) > 0).reduce((s, x) => s + Number(x.aberto || 0), 0) : 0;
+      const elegivelNegativar = dias >= Number(cfg.neg_dias_min ?? 60) && vencido >= Number(cfg.neg_valor_min ?? 50) && (nCob[cli] || 0) >= Number(cfg.neg_min_cobrancas ?? 3);
+      const trilha = trilhaDaFatura({ dias, situacao: sit, perfil: p, cfg, riscoAtivo, elegivelNegativar });
+
+      // a etapa que cabe hoje: a mais avançada já alcançada (sem as da frente)
+      const alvo = trilha === 'risco' && !riscoAtivo ? 'faturamento' : sit === 'negativado' ? (dias > 0 ? 'recuperacao' : 'faturamento') : trilha;
+      const efetivo = dias - (trilha === 'recuperacao' ? folgaDoHabito(p, cfg) : 0);
+      const etapa = daTrilha(alvo).filter(e => efetivo >= e.dias).pop();
+      if (!etapa || feitas.has(f.id + '|' + etapa.etapa_id)) continue;
+
+      if (sit === 'cancelado') { fora(f, etapa, dias, trilha, 'sem_contrato'); continue; }
+      if (sit === 'negativado') { fora(f, etapa, dias, trilha, 'negativado'); continue; }
+      if (trilha === 'risco' && !riscoAtivo) { fora(f, etapa, dias, trilha, 'sem_etapa_risco'); continue; }
+      // sem contrato na cópia (cadastro novo): recebe lembrete, mas não cobrança
+      if (!sit && dias > 0) { fora(f, etapa, dias, trilha, 'sem_contrato'); continue; }
+      if (trilha === 'recuperacao' && inicio && String(f.vencimento).slice(0, 10) < inicio) { fora(f, etapa, dias, trilha, 'antes_do_inicio'); continue; }
+      if (!ligadas.has(trilha)) { fora(f, etapa, dias, trilha, 'desligado'); continue; }
+      if (f.aberto < Number(etapa.valor_min ?? cfg.valor_minimo ?? 0) || (etapa.valor_max != null && f.aberto > Number(etapa.valor_max))) { fora(f, etapa, dias, trilha, 'valor'); continue; }
+      const score = (p && p.score) ?? 0, grupo = sit === 'bloqueado' ? 'bloqueado' : (p && p.grupo) || sit;
+      if ((Array.isArray(etapa.grupos) && etapa.grupos.length && !etapa.grupos.includes(grupo))
+        || (etapa.risco_min != null && score < Number(etapa.risco_min)) || (etapa.risco_max != null && score > Number(etapa.risco_max))) { fora(f, etapa, dias, trilha, 'perfil'); continue; }
+
+      // quem já está bloqueado não pode ler "para evitar o bloqueio"
+      const tpl = sit === 'bloqueado' && dias > 0 && String(etapa.tpl_bloqueado || '').trim() ? etapa.tpl_bloqueado : etapa.tpl;
+      if (sit === 'bloqueado' && dias > 0 && tpl === etapa.tpl && /bloque/i.test(String(tpl))) { fora(f, etapa, dias, trilha, 'ja_bloqueado'); continue; }
+
+      // daqui para baixo o impedimento é do cliente (ou do contrato), não da fatura
+      if (!fone) { fora(f, etapa, dias, trilha, 'sem_telefone'); break; }
+      if (cfg.respeitar_optout !== false && bloqueado(fone)) { fora(f, etapa, dias, trilha, 'nao_perturbe'); break; }
+      if (Number(cfg.cooldown_dias ?? 3) > 0 && ult[chave] && (agora.ms - ult[chave]) / 864e5 < Number(cfg.cooldown_dias ?? 3)) { fora(f, etapa, dias, trilha, 'intervalo'); break; }
+      if (Number(cfg.max_por_cliente_mes ?? 6) > 0 && (noMes[chave] || 0) >= Number(cfg.max_por_cliente_mes ?? 6)) { fora(f, etapa, dias, trilha, 'limite_mes'); break; }
+      if (atendendo(cli, fone)) { fora(f, etapa, dias, trilha, 'em_atendimento'); break; }
+      if (!janelaAberta(etapa, cfg, agora, soDia)) break;
+
+      // mais de um contrato com fatura: a mensagem diz de qual é (senão o cliente
+      // recebe duas parecidas e acha que é repetida)
+      const varios = (doCliente.get(cli) || []).length > 1, rotulo = varios || usaRotulo ? rotuloContrato(ctr, planoDe.get(ctr)) : '';
+      const montar = valor => {
+        const t = textoDaEtapa(tpl, nome, { valor, vencimento: f.vencimento, rotulo }, dias);
+        return varios && !/{contrato}/.test(String(tpl)) ? `${t}\n\n📄 ${ctr ? 'Contrato ' : 'Fatura '}${rotulo}` : t;
+      };
+      enviar.push({ fatura: String(f.id), cliente: cli, contrato: ctr, nome, fone, trilha, dias, situacao: sit, bloqueado: sit === 'bloqueado',
+        etapa, valor: f.aberto, face: f.valor, vencimento: String(f.vencimento).slice(0, 10), montar, chave });
+      break;                                   // uma por contrato a cada rodada
+    }
+  }
+  return { enviar, segurar, clientes: doCliente.size, contratos: grupos.size };
+}
+
+/* Os próximos dias, supondo que ninguém pague até lá: é o máximo que pode sair.
+   Cada dia conta com o que os anteriores já teriam mandado. */
+export function ensaiarDias(base, { dias = 7, feriados = [] } = {}) {
+  const { cfg } = base, saida = [], envios = [...(base.envios || [])], etapas = (base.regua || []).filter(e => e.ativo !== false);
+  const teto = Number(cfg.limite_diario ?? 150); let segurar = [];
+  for (let i = 0; i < dias; i++) {
+    const dia = somaDias(base.agora.iso, i), semana = diaDaSemana(dia);
+    const agora = { iso: dia, semana, hm: i ? '12:00' : base.agora.hm, ms: base.agora.ms + i * 864e5 };
+    const feriado = cfg.feriados_pausa === false ? null : feriadoDoDia(dia, feriados);
+    const semExpediente = !etapas.some(e => janelaAberta(e, cfg, agora, true));
+    // a janela de hoje já fechou: o que faltou fica para o próximo dia
+    const encerrado = !i && !semExpediente && etapas.every(e => base.agora.hm > String(e.hora_fim || cfg.hora_fim || '23:59').slice(0, 5));
+    const r = escolherCobrancas({ ...base, envios, agora, soDia: true, atendendo: i ? () => false : base.atendendo });
+    if (!i) segurar = r.segurar;
+    const cabe = feriado || encerrado ? [] : r.enviar.slice(0, Math.max(0, i ? teto : teto - (base.enviadasHoje || 0)));
+    cabe.forEach(x => envios.push({ fatura_id: x.fatura, etapa_id: x.etapa.etapa_id, cliente_ixc_id: x.cliente, contrato_ixc_id: x.contrato, enviado_em: new Date(agora.ms).toISOString() }));
+    saida.push({ dia, semana, feriado, sem_expediente: semExpediente, encerrado, enviar: cabe, passam_do_limite: feriado || encerrado ? 0 : r.enviar.length - cabe.length });
+  }
+  return { dias: saida, segurar };
+}
