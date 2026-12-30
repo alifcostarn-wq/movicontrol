@@ -2372,6 +2372,19 @@ body.dark-mode{--meter-ok:#4ade80;--meter-ok-track:#12382a;--meter-warn:#fbbf24;
 .ms-pend.b{border-color:var(--blue-line);background:var(--blue-soft);} .ms-pend.b .pi{background:var(--card);color:var(--blue-txt);}
 .ms-pend:hover{filter:brightness(.98);}
 .ms-ok{font-size:12px;font-weight:600;color:var(--green-deep);background:var(--green-soft);border-radius:10px;padding:9px 11px;line-height:1.45;}
+/* score de pagamento do cliente: o mesmo número da Cobrança do MoviOne */
+.sc-bloco{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 13px;align-items:center;font-size:12px;line-height:1.5;color:var(--text-mid);}
+.sc-rosca{position:relative;width:62px;height:62px;display:grid;place-items:center;font-size:19px;font-weight:800;color:var(--text);font-variant-numeric:tabular-nums;}
+.sc-rosca::before{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(var(--sc) calc(var(--v)*1%),color-mix(in srgb,var(--text-low) 24%,transparent) 0);
+  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 7px),#000 calc(100% - 6px));mask:radial-gradient(farthest-side,transparent calc(100% - 7px),#000 calc(100% - 6px));}
+.sc-nome{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:700;color:var(--text);margin-bottom:2px;}
+.sc-nome i{width:9px;height:9px;border-radius:50%;background:var(--sc);flex:none;}
+.sc-bloco b{color:var(--text);}
+.sc-bloco details{grid-column:1/-1;margin-top:7px;border-top:1px solid var(--line);padding-top:5px;}
+.sc-bloco summary{cursor:pointer;font-weight:700;color:var(--text);padding:5px 0;}
+.sc-bloco ul{list-style:none;margin:2px 0 6px;padding:0;}
+.sc-bloco li{display:flex;gap:9px;padding:3px 0;} .sc-bloco li b{flex:none;min-width:28px;text-align:right;font-variant-numeric:tabular-nums;}
+.sc-pe{grid-column:1/-1;font-size:11px;color:var(--text-low);margin-top:4px;}
 /* abrir chamado técnico pela aba Suporte */
 .ch-abrir{font-family:inherit;width:100%;}
 .ch-novo{border:1px solid var(--line);border-radius:12px;padding:11px 12px;background:var(--card);display:flex;flex-direction:column;gap:7px;}
@@ -2405,6 +2418,7 @@ body.dark-mode{--meter-ok:#4ade80;--meter-ok-track:#12382a;--meter-warn:#fbbf24;
 .pill.ok{background:var(--green-soft);color:var(--green-deep);}
 .pill.warn{background:var(--orange-soft);color:var(--amber-txt);}
 .pill.bad{background:var(--red-soft);color:var(--red);}
+.pill.sc{background:var(--blue-soft);color:var(--blue-txt);}
 .pill{border-radius:14px;padding:10px 4px;}
 .igrid{display:grid;grid-template-columns:1fr 1fr;gap:7px;}
 .icell{background:var(--card-2);border:1px solid var(--line);border-radius:9px;padding:8px 10px;}
@@ -4779,10 +4793,12 @@ body.dark-mode #board.painel-lista .vinc-box{background:linear-gradient(160deg,r
 #board.painel-lista .pill.ok{background:linear-gradient(160deg,#d9fbe9,#bff0d9);}
 #board.painel-lista .pill.warn{background:linear-gradient(160deg,#fef3c7,#fde68a);}
 #board.painel-lista .pill.bad{background:linear-gradient(160deg,#fee2e2,#fecaca);}
+#board.painel-lista .pill.sc{background:linear-gradient(160deg,#e0ecff,#c7dcfe);}
 body.dark-mode #board.painel-lista .pill{border-color:var(--av-borda);}
 body.dark-mode #board.painel-lista .pill.ok{background:linear-gradient(160deg,rgba(0,143,80,.35),rgba(0,143,80,.18));}
 body.dark-mode #board.painel-lista .pill.warn{background:linear-gradient(160deg,rgba(120,80,10,.45),rgba(120,80,10,.2));}
 body.dark-mode #board.painel-lista .pill.bad{background:linear-gradient(160deg,rgba(127,29,29,.45),rgba(127,29,29,.2));}
+body.dark-mode #board.painel-lista .pill.sc{background:linear-gradient(160deg,rgba(30,64,120,.5),rgba(30,64,120,.22));}
 #board.painel-lista .ms-trilho{align-self:flex-start;max-height:100%;width:66px;padding:8px 5px;gap:4px;border:1px solid var(--av-borda);border-radius:22px;background:var(--av-vidro-f);
   -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);box-shadow:var(--av-sombra);}
 #board.painel-lista .ms-tr{width:56px;border-radius:16px;color:var(--av-tx2);}
@@ -13210,13 +13226,14 @@ function openModal(id){
         </div>
       `}
     </div>
-    <div class="ms-sec"><div class="pills">${pillCont}${pillFin}${pillBloq}</div></div>
+    <div class="ms-sec"><div class="pills">${pillCont}${pillFin}${pillBloq}${cl.lead?'':pillScore(c)}</div></div>
     ${cl.lead?'':`
     <div class="ms-sec">
       <h3>O que precisa de atenção</h3>
       ${pendenciasCliente(c)}
       <button class="vinc-btn" id="mRecarregarPainel" style="width:100%;margin-top:9px;">🔄 Atualizar dados do IXC</button>
-    </div>`}
+    </div>
+    ${blocoScore(c)}`}
     </div>
     ${cl.lead?'':`
     <div class="ms-aba" data-aba="financeiro">
@@ -14392,6 +14409,35 @@ function pendenciasCliente(c){
     <span class="pi">${ICO_FICHA[i.aba]}</span>
     <span class="grow"><span class="pt">${esc(i.titulo)}</span>${i.sub?`<span class="pd">${esc(i.sub)}</span>`:''}</span>
     <span class="seta" aria-hidden="true">›</span></button>`).join('');
+}
+
+/* Score de pagamento (0 a 100), o mesmo da Cobrança do MoviOne, refeito todo dia.
+   Ajuda quem atende a saber como tratar uma fatura atrasada. Só a equipe vê. */
+const SCORE_GRUPO = {
+  1:['Paga em dia','#2F9E44','ok','Se atrasar, foi esquecimento: basta lembrar.'],
+  2:['Às vezes esquece','#3B82F6','sc','Um lembrete costuma resolver. Ofereça o Pix na hora.'],
+  3:['Costuma atrasar','#F08C00','warn','Combine um dia para o pagamento.'],
+  4:['Risco alto','#E03131','bad','Combine o dia e o valor antes de encerrar a conversa.'],
+};
+function scoreDaFicha(c){ const d = c.painel && c.painel.score; return d && SCORE_GRUPO[d.faixa] ? d : null; }
+function pillScore(c){
+  const d = scoreDaFicha(c); if(!d) return '';
+  const [nome,,cor] = SCORE_GRUPO[d.faixa];
+  return `<div class="pill ${cor}" title="Score de pagamento: ${nome}"><div class="pl">Score</div><div class="pv">${Number(d.score)||0}</div></div>`;
+}
+function blocoScore(c){
+  const d = scoreDaFicha(c); if(!d) return '';
+  const [nome,cor,,dica] = SCORE_GRUPO[d.faixa], n = Number(d.score)||0, t = Number(d.atraso_tipico)||0;
+  const costuma = !d.n_pagas ? 'Cliente novo, ainda sem pagamentos para analisar.' : `Costuma pagar <b>${Number(d.freq_atraso) < .1 ? 'em dia' : `uns ${plural(t,'dia','dias')} depois`}</b>.`;
+  const em = d.atualizado_em ? new Date(d.atualizado_em).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}).replace(', ',' às ') : '';
+  return `<div class="ms-sec"><h3>Score de pagamento</h3>
+    <div class="sc-bloco" style="--sc:${cor};--v:${n}">
+      <div class="sc-rosca" role="img" aria-label="Score ${n} de 100">${n}</div>
+      <div><div class="sc-nome"><i></i>${nome}</div>${costuma} ${dica}</div>
+      <details><summary>Por que este score</summary><ul>${(d.fatores||[]).map(([p,x])=>`<li><b>${p>0?'+':''}${esc(String(p))}</b><span>${esc(String(x))}</span></li>`).join('') || '<li><b>✓</b><span>Nenhum ponto perdido: histórico sem atraso.</span></li>'}</ul>
+        ${d.chance_3==null?'':`De cada 100 faturas de clientes com este score, <b>${Number(d.chance_3)}</b> passam de 3 dias de atraso.`}</details>
+      <div class="sc-pe">Vai de 0 a 100.${em?` Atualizado em ${em}.`:''} Só a equipe vê.</div>
+    </div></div>`;
 }
 
 // quem rola: na tela cheia o painel inteiro, no normal só o conteúdo da aba

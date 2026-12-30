@@ -2613,12 +2613,14 @@ async function chamadosAoVivo(e, ixcId) {
 // Uma consulta lenta ou um endpoint indisponível não pode derrubar o painel
 // inteiro: cada bloco falha sozinho e o front mostra o que conseguiu ler.
 async function montarPainelCliente(e, ixcId) {
-  const [fin, ctr, cx, ch, ins] = await Promise.allSettled([
+  const [fin, ctr, cx, ch, ins, sco] = await Promise.allSettled([
     financeiroAoVivo(e, ixcId),
     contratosAoVivo(e, ixcId),
     conexaoAoVivo(e, ixcId),
     chamadosAoVivo(e, ixcId),
     instabilidadeDoIxcId(e, ixcId),
+    // o score de pagamento, o mesmo da Cobrança (refeito todo dia). Só para a equipe
+    /^\d+$/.test(ixcId) ? sbUm(e, `atend_cobranca_perfis?ixc_id=eq.${ixcId}&faixa=not.is.null&select=score,faixa,chance_3,atraso_tipico,freq_atraso,n_pagas,fatores,atualizado_em`) : null,
   ]);
   const ok = r => (r.status === 'fulfilled' ? r.value : null);
   const erro = r => (r.status === 'rejected' ? String(r.reason?.message || r.reason).slice(0, 180) : null);
@@ -2630,6 +2632,7 @@ async function montarPainelCliente(e, ixcId) {
     // queda que o MoviFiber já marcou para a região dele: o atendente precisa
     // ver isso ANTES de mandar reiniciar o roteador
     instabilidade: ok(ins),
+    score: ok(sco) || null,
     erros: { financeiro: erro(fin), contratos: erro(ctr), conexao: erro(cx), chamados: erro(ch) },
     lido_em: new Date().toISOString(),
   };

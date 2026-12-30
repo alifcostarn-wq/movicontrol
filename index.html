@@ -3996,6 +3996,16 @@ body.dark-mode .cob-kpi-num{color:color-mix(in srgb,var(--kc) 45%,#fff)}
   .cl-ficha{position:fixed;top:0;right:0;bottom:0;width:min(500px,100vw);max-height:none;border-radius:0;z-index:900;box-shadow:-12px 0 40px rgba(0,0,0,.28)}
 }
 @media (max-width:560px){ .clf-grid2,.clf-resumo{grid-template-columns:1fr} }
+/* score de pagamento no cadastro do cliente: o mesmo número da Cobrança */
+.clsc{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;align-items:center}
+.clsc .cbi-rosca{width:68px;height:68px}.clsc .cbi-rosca::after{inset:7px;background:var(--surface2)}.clsc .cbi-rosca b{font-size:21px}
+.clsc p{margin:6px 0 0;font-size:12.5px;line-height:1.5;color:var(--text2)}.clsc p b{color:var(--text)}
+.clsc details{grid-column:1/-1;margin-top:8px;border-top:1px solid var(--border);padding-top:8px}
+.clsc summary{cursor:pointer;font-size:12.5px;font-weight:600;color:var(--text);padding:3px 0}
+.clsc .cbi-fatos{margin-top:4px}
+.clsc-pe{margin:8px 0 0;font-size:11px;color:var(--text3)}
+#cli-score-box .clf-card{margin-bottom:14px}
+.cl-pill.k-sc{background:color-mix(in srgb,var(--mc) 14%,var(--surface));color:var(--text)}.cl-pill.k-sc .cbi-p{width:7px;height:7px}
 
 /* Ficha do cliente: mini-tabelas com zebra e hover */
 .cli-mini-table tbody tr:nth-child(even){background:color-mix(in srgb, var(--surface2) 45%, transparent)}
@@ -7590,6 +7600,7 @@ body.dark-mode [style*="; color: rgb(123, 79, 199)"]):not(:where(.pdf-fixo *)){c
         <span style="font-size:12px;color:var(--info)">Cliente importado do IXC</span>
         <span class="ix-id" id="cli-ixc-id">#—</span>
         <span id="cli-ixc-status" class="cli-status-pill" style="background:rgba(99,153,34,0.2);color:var(--accent)">—</span>
+        <span id="cli-ixc-score"></span>
       </div>
       <div class="cli-tabs">
         <div class="cli-tab active" data-pane="dados" onclick="cliTab('dados')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>Cliente</div>
@@ -7691,6 +7702,7 @@ body.dark-mode [style*="; color: rgb(123, 79, 199)"]):not(:where(.pdf-fixo *)){c
 
       <!-- PANE: Financeiro (MoviControl interno + Faturas IXC somente leitura) -->
       <div class="cli-pane" id="cli-pane-financeiro">
+        <div id="cli-score-box"></div>
         <div class="fatixc-sec-title">💼 Financeiro MoviControl <span class="fatixc-sec-sub">lançamentos internos</span></div>
         <div id="cli-financ-content"></div>
         <div class="fatixc-sec-title" style="margin-top:18px">🌐 Faturas IXC <span class="fatixc-sec-sub">somente leitura — análise</span></div>
@@ -16366,6 +16378,9 @@ async function cliFichaCarregar(cli, force){
       _ixcFinCache[ixcId] = { registros: resp?.registros || [], quando: Date.now() };
     })().catch(e => { _ixcFinCache['erro:'+ixcId] = String(e.message||e); }));
   }
+  // score de pagamento
+  if(ixcId && (force || !_cliScore[ixcId] || _cliScore[ixcId].erro || Date.now() - _cliScore[ixcId].quando > 600000))
+    tarefas.push(cliScoreLer(ixcId, true).catch(e => { _cliScore[ixcId] = { d:null, quando:0, erro:String(e.message||e) }; }));
   // equipamentos em comodato
   if(cli.id && (force || !_cliComodatoCache[cli.id])){
     tarefas.push((async () => {
@@ -16383,6 +16398,40 @@ async function cliFichaCarregar(cli, force){
 // re-render leve depois da conexão ao vivo (não mexe na ficha de novo)
 function renderClientesSoTabela(){ const f = _cliFichaIdx; _cliFichaIdx = null; renderClientes(); _cliFichaIdx = f;
   document.querySelectorAll('#cli-tbody .cl-row').forEach(tr => tr.classList.toggle('sel', +tr.dataset.idx === f)); }
+
+/* ---------- SCORE DE PAGAMENTO NO CADASTRO ----------
+   O número é o da Cobrança: atend_cobranca_perfis, refeito todo dia pelo servidor.
+   É só da equipe: o banco não entrega a linha para quem não atende. */
+const _cliScore = {};           // ixcId → { d: linha ou null, quando, erro }
+const CLI_SCORE_DICA = { 1:'Se atrasar, foi esquecimento: basta lembrar.', 2:'Um lembrete costuma resolver. Ofereça o Pix na hora.', 3:'Combine um dia para o pagamento.', 4:'Combine o dia e o valor antes de encerrar a conversa.' };
+async function cliScoreLer(ixcId, force){
+  const id = String(ixcId||''); if(!/^\d+$/.test(id)) return null;
+  const g = _cliScore[id]; if(g && !g.erro && !force && Date.now()-g.quando < 600000) return g.d;
+  const { data, error } = await sbClient.from('atend_cobranca_perfis').select('score,faixa,chance_3,atraso_tipico,freq_atraso,n_pagas,fatores,atualizado_em').eq('ixc_id', id).not('faixa','is',null).maybeSingle();
+  _cliScore[id] = { d: data||null, quando: Date.now(), erro: error ? String(error.message||error) : '' };
+  return data||null;
+}
+const cliScorePill = d => d ? `<span class="cl-pill k-sc" style="--mc:${CBI_COR[d.faixa]}" title="Score de pagamento: ${d.score} de 100"><i class="cbi-p"></i>Score ${d.score} · ${CBI_NOME[d.faixa]}</span>` : '';
+function cliScoreCard(g){
+  if(!g) return '<div class="clf-vazio"><span class="diag-spinner"></span> Buscando o score…</div>';
+  if(g.erro) return `<div class="clf-vazio">Não consegui ler o score: ${_fxEsc(g.erro)}</div>`;
+  const d = g.d; if(!d) return '<div class="clf-vazio">Este cliente ainda não tem score. Ele aparece depois da primeira fatura, para quem tem contrato.</div>';
+  const em = new Date(d.atualizado_em).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}).replace(', ',' às ');
+  return `<div class="clsc"><div class="cbi-rosca" style="--mc:${CBI_COR[d.faixa]};--v:${d.score}" role="img" aria-label="Score ${d.score} de 100"><b>${d.score}</b></div>
+    <div>${cbiChip(d.faixa)}<p>${d.n_pagas ? `Costuma pagar <b>${cbiCostuma(d)}</b>. ` : 'Cliente novo, ainda sem pagamentos para analisar. '}${CLI_SCORE_DICA[d.faixa]}</p></div>
+    <details><summary>Por que este score</summary><ul class="cbi-fatos">${(d.fatores||[]).map(([p,x])=>`<li><b>${p>0?'+':''}${_fxEsc(p)}</b><span>${_fxEsc(x)}</span></li>`).join('') || '<li><b>✓</b><span>Nenhum ponto perdido: histórico sem atraso.</span></li>'}</ul>
+      ${d.chance_3==null ? '' : `<p>De cada 100 faturas de clientes com este score, <b>${d.chance_3}</b> passam de 3 dias de atraso.</p>`}</details></div>
+    <p class="clsc-pe">Vai de 0 a 100. Atualizado em ${em}. Só a equipe vê.</p>`;
+}
+async function cliScoreNaJanela(cli){
+  const pill = document.getElementById('cli-ixc-score'), box = document.getElementById('cli-score-box'); if(!pill || !box) return;
+  const id = cli && cli.ixcId ? String(cli.ixcId) : ''; pill.innerHTML = '';
+  box.innerHTML = id ? `<section class="clf-card"><h4>Score de pagamento</h4>${cliScoreCard(_cliScore[id])}</section>` : '';
+  if(!id) return;
+  try{ await cliScoreLer(id); }catch(e){ _cliScore[id] = { d:null, quando:0, erro:String(e.message||e) }; }
+  if(String(window._cliAtual?.ixcId||'') !== id) return;            // já abriu outro cliente
+  pill.innerHTML = cliScorePill(_cliScore[id].d); box.innerHTML = `<section class="clf-card"><h4>Score de pagamento</h4>${cliScoreCard(_cliScore[id])}</section>`;
+}
 
 function cliRenderFicha(){
   const el = document.getElementById('cli-ficha');
@@ -16475,7 +16524,8 @@ function cliRenderFicha(){
         <button class="clf-x" title="Fechar (Esc)" onclick="cliFecharFicha()">${CLI_IC.x}</button></div>
       <div class="clf-pills">${i.status ? `<span class="cl-pill k-${i.tom}">${E(i.status)}</span>` : ''}
         ${acesso && acesso !== i.status ? `<span class="cl-pill k-${CLI_TOM[acesso] || (acesso==='Ativo'?'ok':'in')}">Acesso: ${E(acesso)}</span>` : ''}
-        ${i.logs.length ? `<span class="cl-pill ${i.online?'k-ok':'k-in'}"><span class="cl-dot${i.online?' on':''}"></span>${i.online?'Online':'Offline'}</span>` : ''}</div>
+        ${i.logs.length ? `<span class="cl-pill ${i.online?'k-ok':'k-in'}"><span class="cl-dot${i.online?' on':''}"></span>${i.online?'Online':'Offline'}</span>` : ''}
+        ${c.ixcId ? cliScorePill(_cliScore[String(c.ixcId)]?.d) : ''}</div>
       <div class="clf-acts">
         ${wa ? `<button class="clf-ab wa" onclick="cliFichaWa()">${CLI_IC.wa}WhatsApp</button>` : ''}
         <button class="clf-ab" onclick="asnAbrirCliente(${_cliFichaIdx})">${CLI_IC.asn}Assinatura</button>
@@ -16490,6 +16540,7 @@ function cliRenderFicha(){
       </div>
     </div>
     <div class="clf-corpo">
+      ${c.ixcId ? `<section class="clf-card"><h4>Score de pagamento</h4>${cliScoreCard(_cliScore[String(c.ixcId)])}</section>` : ''}
       <section class="clf-card"><h4>Contrato${i.ctrs.length>1?'s ('+i.ctrs.length+')':''}</h4>${ctrHtml}</section>
       <section class="clf-card"><h4>Conexão</h4>${conHtml}</section>
       <section class="clf-card"><h4>Financeiro no IXC ${c.ixcId ? `<button class="clf-link" onclick="cliFichaModal('financeiro')">Ver todas</button>` : ''}</h4>${finHtml}</section>
@@ -17796,6 +17847,7 @@ function abrirModalCliente(idx=null){
   const _fx=document.getElementById('cli-fatixc-content');
   if(_fx)_fx.innerHTML='<div class="cli-empty-pane"><span class="diag-spinner"></span> Carregando faturas do IXC…</div>';
   _autoCarregarIxcCliente(cli);
+  cliScoreNaJanela(cli);
   cosAoAbrirCliente(cli);
 
   // Atualiza hint do botão de mapa conforme coordenadas
