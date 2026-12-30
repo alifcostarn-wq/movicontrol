@@ -720,7 +720,9 @@ end $$;
 -- ============================================================================
 /* Tudo o que a tela Contas a Receber precisa, numa chamada: títulos e recebimentos
    dos últimos 12 meses e tudo o que está em aberto, de qualquer data. Vem enxuto
-   (listas sem nome de campo, dinheiro em centavos), porque a lista é grande. Com
+   (listas sem nome de campo, dinheiro em centavos), porque a lista é grande. O título
+   leva no fim a forma da baixa (M à mão, R retorno do banco) e cada recebimento o tipo
+   (P Pix, B boleto, D dinheiro, CD cartão). Com
    p_versao igual à que a tela já tem, ou 'estado', volta só o estado da leitura. */
 create or replace function public.ixc_receber_ler(p_versao text default null)
 returns jsonb language plpgsql stable security definer set search_path = public as $$
@@ -730,7 +732,8 @@ declare
   v_versao text; v jsonb;
 begin
   if not public.ixc_receber_pode_ler() then raise exception 'Seu usuário não pode ver o Contas a Receber' using errcode = '42501'; end if;
-  v_versao := md5(concat_ws('|', v_hoje, (select max(mudou_em) from ixc_areceber), (select max(mudou_em) from ixc_areceber_baixas),
+  -- 'f2': a forma de pagamento e a baixa à mão ou automática entraram (30/12/2026); muda a versão de quem já tinha a tela aberta
+  v_versao := md5(concat_ws('|', 'f2', v_hoje, (select max(mudou_em) from ixc_areceber), (select max(mudou_em) from ixc_areceber_baixas),
     (select max(mudou_em) from ixc_areceber_tarifas), (select count(*) from ixc_receber_bancos),
     (select count(*) || ':' || sum(l.a_receber) from lancamentos l where l.origem = 'ixc' and not l.deletado and l.origem_chave like 'c|%')));
   select jsonb_build_object('versao', v_versao, 'hoje', v_hoje, 'desde', v_desde, 'modo', c.receber_modo, 'lido_em', c.receber_em, 'inteira_em', c.receber_completo_em,
@@ -765,9 +768,9 @@ begin
                  where x.banco_id is null and x.banco_ixc is not null group by x.banco_ixc) z), '[]'::jsonb),
       'clientes', coalesce((select jsonb_object_agg(cl.ixc_id, jsonb_build_array(cl.nome, cl.bairro, cl.net)) from cl), '{}'::jsonb),
       'titulos', coalesce((select jsonb_agg(jsonb_build_array(ti.id, ti.ixc_cliente_id, ti.vencimento, ti.emissao, round(ti.valor * 100)::bigint, round(ti.aberto * 100)::bigint,
-          ti.status, right(ti.codigo, 1), case when ti.proporcional then 1 else 0 end, ti.ixc_contrato_id) order by ti.vencimento, ti.id) from ti), '[]'::jsonb),
+          ti.status, right(ti.codigo, 1), case when ti.proporcional then 1 else 0 end, ti.ixc_contrato_id, ti.forma) order by ti.vencimento, ti.id) from ti), '[]'::jsonb),
       'baixas', coalesce((select jsonb_agg(jsonb_build_array(ba.titulo_id, ba.dia, coalesce(ba.banco_id, -ba.banco_ixc, 0), round(ba.valor * 100)::bigint,
-          round(ba.acrescimo * 100)::bigint, round(ba.desconto * 100)::bigint) order by ba.dia, ba.id) from ba), '[]'::jsonb),
+          round(ba.acrescimo * 100)::bigint, round(ba.desconto * 100)::bigint, ba.tipo_recebimento) order by ba.dia, ba.id) from ba), '[]'::jsonb),
       'tarifas', coalesce((select jsonb_agg(jsonb_build_array(x.dia, coalesce(k.banco_id, -x.banco_ixc), round(x.valor * 100)::bigint) order by x.dia, x.id)
           from ixc_areceber_tarifas x left join ixc_receber_bancos k on k.ixc_contas_id = x.banco_ixc where not x.removido and x.dia >= v_desde), '[]'::jsonb),
       -- a previsão pelos contratos: dia, quantos contratos e quanto

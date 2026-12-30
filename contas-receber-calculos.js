@@ -199,7 +199,41 @@
     return { atraso, aVencer, antiga, clientes: por.size, ponderado: atraso ? peso / atraso : 0, parte: atraso + aVencer ? atraso / (atraso + aVencer) : 0, dez, parteDez: atraso ? dez / atraso : 0 };
   }
 
-  const api = { KMIN, KMAX, GERAL, GRUPOS, num, data, mesMais, fimDoMes, semanaDe, abate, quitadoAte, conta, previsivel, curvas, resta, pagoAte, abertos, semana, prever, doDia, testar, cenarios, indicadores, carteira };
+  // ---------- painel, calendário e extrato (etapa 2) ----------
+  /* O plano de contas de cada recebimento, como no Livro Diário (ixc_receber_movimento):
+     mensalidade paga num mês depois do mês em que venceu é 3.1.4; o resto segue o tipo. */
+  const planoDe = (t, dia) => ((t.tipo || '1') === '1' && t.venc.slice(0, 7) < dia.slice(0, 7) ? '3.1.4' : '3.1.' + (t.tipo || '1'));
+  const mediana = l => { if (!l.length) return 0; const s = [...l].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+  // recebido em cada um dos n meses que acabam em `ate`; só os meses que a tela guarda inteiros (desde)
+  function meses(titulos, ate, n, desde) {
+    const l = []; for (let i = n - 1; i >= 0; i--) { const m = mesMais(ate, -i); if (!desde || m >= desde.slice(0, 7)) l.push({ mes: m, valor: 0, n: 0 }); }
+    const por = new Map(l.map(x => [x.mes, x]));
+    for (const t of titulos) for (const b of t.baixas) { const x = por.get(b.dia.slice(0, 7)); if (x) { x.valor += b.valor; x.n++; } }
+    return l;
+  }
+  // o mês m somado dia a dia, do dia 1 até `ate` (o dia do mês) ou até o fim
+  function acumulado(titulos, m, ate) {
+    const fim = +fimDoMes(m).slice(8), lim = ate ? Math.min(fim, +ate) : fim, v = new Float64Array(fim + 1);
+    for (const t of titulos) for (const b of t.baixas) if (b.dia.startsWith(m)) v[+b.dia.slice(8)] += b.valor;
+    const l = []; let s = 0; for (let d = 1; d <= lim; d++) { s += v[d]; l.push({ dia: d, valor: v[d], somado: s }); }
+    return l;
+  }
+  // quem pesa no atraso de hoje (sem a dívida de mais de 1 ano): os n maiores devedores e o bairro com mais atraso
+  function concentracao(titulos, hoje, n = 3) {
+    const H = num(hoje), cli = new Map(), bai = new Map(); let total = 0;
+    for (const t of titulos) {
+      const a = emAberto(t); if (!a || !conta(t)) continue;
+      const d = H - num(t.venc); if (d <= 0 || d > KMAX) continue;
+      total += a; cli.set(t.cli.id, (cli.get(t.cli.id) || 0) + a);
+      const nome = (t.cli && t.cli.bairro) || '', x = bai.get(nome) || { nome, valor: 0, clientes: new Set() }; x.valor += a; x.clientes.add(t.cli.id); bai.set(nome, x);
+    }
+    const top = [...cli.values()].sort((x, y) => y - x).slice(0, n), maiores = top.reduce((x, y) => x + y, 0), b = [...bai.values()].sort((x, y) => y.valor - x.valor)[0];
+    return { total, clientes: cli.size, n: top.length, maiores, parte: total ? maiores / total : 0, bairros: bai.size,
+      bairro: b ? { nome: b.nome, valor: b.valor, clientes: b.clientes.size, parte: total ? b.valor / total : 0 } : null };
+  }
+
+  const api = { KMIN, KMAX, GERAL, GRUPOS, num, data, mesMais, fimDoMes, semanaDe, abate, quitadoAte, conta, previsivel, curvas, resta, pagoAte, abertos, semana, prever, doDia, testar, cenarios, indicadores, carteira,
+    planoDe, mediana, meses, acumulado, concentracao };
   raiz.ReceberCalculos = api;
   if (typeof module === 'object' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

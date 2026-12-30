@@ -42,10 +42,15 @@
     Target: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
     TrendingUp: '<path d="M16 7h6v6"/><path d="m22 7-8.5 8.5-5-5L2 17"/>',
     ShieldCheck: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
+    TrendingDown: '<path d="M16 17h6v-6"/><path d="m22 17-8.5-8.5-5 5L2 7"/>',
+    CreditCard: '<rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/>',
+    CalendarRange: '<rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M3 10h18"/><path d="M8 2v4"/><path d="M17 14h-6"/><path d="M13 18H7"/><path d="M7 14h.01"/><path d="M17 18h.01"/>',
+    MapPin: '<path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/>',
+    Briefcase: '<path d="M12 12h.01"/><path d="M16 6V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/><path d="M22 13a18.15 18.15 0 0 1-20 0"/><rect width="20" height="14" x="2" y="6" rx="2"/>',
     Calculator: '<rect width="16" height="20" x="4" y="2" rx="2"/><line x1="8" x2="16" y1="6" y2="6"/><line x1="16" x2="16" y1="14" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/>',
   };
-  const ABAS = [['Dashboard', 'LayoutDashboard'], ['Títulos', 'ReceiptText'], ['Recebimentos', 'CalendarCheck'], ['Em atraso', 'CircleAlert'], ['Projeção', 'ChartSpline'], ['Indicadores', 'Gauge'], ['Lançados à mão', 'Pencil']];
-  const [PAINEL, TITULOS, DIAS, ATRASO, PROJ, KPI, MANUAL] = ABAS.keys();
+  const ABAS = [['Dashboard', 'LayoutDashboard'], ['Títulos', 'ReceiptText'], ['Recebimentos', 'CalendarCheck'], ['Calendário', 'CalendarRange'], ['Em atraso', 'CircleAlert'], ['Projeção', 'ChartSpline'], ['Indicadores', 'Gauge'], ['Lançados à mão', 'Pencil']];
+  const [PAINEL, TITULOS, DIAS, CAL, ATRASO, PROJ, KPI, MANUAL] = ABAS.keys();
   // a última faixa (dívida com mais de 1 ano) não entra no total "Em atraso"
   const UM_ANO = 365, FAIXAS = [['1 a 15 dias', 1, 15], ['16 a 30 dias', 16, 30], ['31 a 60 dias', 31, 60], ['Mais de 60 dias', 61, UM_ANO], ['Mais de 1 ano', UM_ANO + 1, 1e6]], ANTIGA = FAIXAS.length - 1;
   const TOM = { Recebido: 'verde', 'Em atraso': 'verm', 'Vence hoje': 'lar', 'Em parte': 'azul', 'A vencer': 'cinza', Cancelado: 'cinza' };
@@ -53,11 +58,20 @@
   // cada banco com o nome curto, como o dinheiro chega por ele e a cor; banco novo cai no último
   const BANCOS = [[/modo/i, 'modo', 'ModoBank', 'Pix', 'QrCode', 'roxo'], [/lytex/i, 'lytex', 'Lytex', 'Boleto', 'Barcode', 'verde'], [/ita[uú]/i, 'itau', 'Itaú', 'Pix ou transferência', 'Landmark', 'azul'],
     [/caixa di|dinheiro/i, 'caixa', 'Dinheiro', 'Caixa da loja', 'Banknote', 'lar'], [/./, 'outro', '', 'Outra conta', 'Landmark', 'cinza']];
+  const FORMAS = { P: ['Pix', 'QrCode', 'roxo', 'var(--cr-modo)'], B: ['Boleto', 'Barcode', 'verde', 'var(--cr-lytex)'], D: ['Dinheiro', 'Banknote', 'lar', 'var(--cr-caixa)'], CD: ['Cartão', 'CreditCard', 'azul', 'var(--cr-itau)'] };
+  const formaDe = b => FORMAS[b.tipo] || [b.tipo ? `Outra (${b.tipo})` : 'Não informada', 'Wallet', 'cinza', 'var(--cr-outro)'], BAIXA = { M: 'Baixa à mão', R: 'Baixa automática' };
+  // plano de contas de cada recebimento: o nome vem do plano do MoviOne, como no Livro Diário
+  const PLANOS = [['3.1.1', 'Mensalidade de Internet', '#6059ed'], ['3.1.4', 'Mensalidade Meses Anterior', '#ef7098'], ['3.1.2', 'Taxa Comodato', '#1eb8a4'], ['3.1.3', 'Vendas', '#ffb455']];
+  function nomePlano(c) {
+    try { for (const g of (typeof PLANO_DATA !== 'undefined' && PLANO_DATA) || []) for (const i of g.itens || []) if (String(i.c || '').trim() === c && String(i.n || '').trim()) return String(i.n).trim(); } catch (e) { /* plano ainda não carregou */ }
+    return (PLANOS.find(x => x[0] === c) || [c, c])[1];
+  }
   const VIRADA = '2026-12-29';                                              // o dia em que o IXC passou a mandar (vale o do banco, em F.diario_desde)
   const LER_CADA_MS = 5 * 60e3;                                             // com a tela aberta, confere se o IXC trouxe algo
 
   let F = null, jan = null, HOJE = '', falha = '', pedindo = null;
-  const E = { aba: 0, mes: '', busca: '', sit: 'Todas', banco: '', venc: ['', ''], pago: ['', ''], linhas: 40, tudo: false, ord: 'venc', desce: true, faixa: -1, buscaA: '', ordemA: 'valor', linhasA: 25, lendo: false, dias: 30, pDia: '', fora: new Set() };
+  const E = { aba: 0, mes: '', busca: '', sit: 'Todas', banco: '', venc: ['', ''], pago: ['', ''], linhas: 40, tudo: false, ord: 'venc', desce: true, faixa: -1, buscaA: '', ordemA: 'valor', linhasA: 25, lendo: false, dias: 30, pDia: '', fora: new Set(),
+    porOnde: 'banco', cal: 'rec', rv: 'dias', per: ['', ''], forma: '', plano: '', baixa: '', extra: '', ordR: 'dia', linhasR: 50 };
 
   // ---------- peças ----------
   const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -100,10 +114,10 @@
     const bancos = v.bancos.map(([id, nome]) => { const [, cor, curto, como, icone, tom] = BANCOS.find(([r]) => r.test(nome)); return { id, nome: curto || nome, inteiro: nome, cor, como, icone, tom, ordem: BANCOS.findIndex(b => b[1] === cor) }; }).sort((a, b) => a.ordem - b.ordem || a.id - b.id);
     const porBanco = new Map(bancos.map(b => [b.id, b])); if (!porBanco.has(0)) porBanco.set(0, { id: 0, nome: 'Sem conta', inteiro: 'Sem conta no IXC', cor: 'outro', como: 'Outra conta', icone: 'Landmark', tom: 'cinza', ordem: 9 });
     const clientes = new Map(Object.entries(v.clientes).map(([id, [nome, bairro, net]]) => [id, { id, nome: nomeBom(nome), bairro: nomeBom(bairro) || 'Sem bairro', internet: NET[net] || NET.D }]));
-    const titulos = v.titulos.map(([n, c, venc, emissao, valor, falta, sit, tipo, prop, contrato]) => ({ n: String(n), cli: clientes.get(String(c)) || { id: String(c), nome: 'Cliente ' + c, bairro: 'Sem bairro', internet: NET.D }, venc, emissao, valor, falta, sit, contrato: contrato || '',
-      que: tipo === '1' ? `${prop ? 'Proporcional' : TIPOS[1]} ${venc.slice(5, 7)}/${venc.slice(0, 4)}` : tipo === '2' ? 'Instalação ou mudança' : TIPOS[3], tipo, prop: !!prop, baixas: [] })), porN = new Map(titulos.map(t => [t.n, t]));
-    for (const [n, dia, b, valor, acr, desc] of v.baixas) { const t = porN.get(String(n)); if (t) t.baixas.push({ dia, banco: b, valor, acr, desc, t }); }
-    return { ...v, previsao: (v.previsao || []).map(([dia, qtd, valor]) => ({ dia, qtd, valor })), bancos: bancos.concat(v.baixas.some(b => b[2] === 0) ? [porBanco.get(0)] : []), porBanco, titulos, porN };
+    const titulos = v.titulos.map(([n, c, venc, emissao, valor, falta, sit, tipo, prop, contrato, forma]) => ({ n: String(n), cli: clientes.get(String(c)) || { id: String(c), nome: 'Cliente ' + c, bairro: 'Sem bairro', internet: NET.D }, venc, emissao, valor, falta, sit, contrato: contrato || '',
+      que: tipo === '1' ? `${prop ? 'Proporcional' : TIPOS[1]} ${venc.slice(5, 7)}/${venc.slice(0, 4)}` : tipo === '2' ? 'Instalação ou mudança' : TIPOS[3], tipo, prop: !!prop, forma: forma || '', baixas: [] })), porN = new Map(titulos.map(t => [t.n, t]));
+    for (const [n, dia, b, valor, acr, desc, forma] of v.baixas) { const t = porN.get(String(n)); if (t) t.baixas.push({ dia, banco: b, valor, acr, desc, tipo: forma || '', plano: C.planoDe(t, dia), t }); }
+    return { ...v, previsao: (v.previsao || []).map(([dia, qtd, valor]) => ({ dia, qtd, valor })), bancos: bancos.concat(v.baixas.some(b => b[2] === 0) ? [porBanco.get(0)] : []), porBanco, titulos, porN, temForma: v.baixas.some(b => b[6]) };
   }
   /* Lê do banco do MoviOne (não é o IXC): inteiro na primeira vez; depois manda a versão que
      tem e, se nada mudou, volta só a hora da leitura. */
@@ -136,7 +150,7 @@
   // listas que se abrem ao tocar num número
   let guardados = [];
   const guarda = (nome, itens) => guardados.push({ nome, itens }) - 1;
-  const abre = (nome, itens, miolo, cls = '', extra = '') => (itens.length ? bt('lista', guarda(nome, itens), miolo, cls, extra) : `<span class="cpg-b cpg-parado ${cls}">${miolo}</span>`);
+  const abre = (nome, itens, miolo, cls = '', extra = '') => (itens.length ? bt('lista', guarda(nome, itens), miolo, cls, extra) : `<span class="cpg-b cpg-parado ${cls}" ${extra}>${miolo}</span>`);
 
   // ---------- moldura ----------
   function topo() {
@@ -154,7 +168,7 @@
     if (E.aba === MANUAL) { el.innerHTML = topo() + `<section class="cpg-corpo">${manual()}</section>`; return centra(el); }
     if (!F) { el.innerHTML = topo() + `<section class="cpg-corpo"><article class="cpg-cx">${falha ? `<div class="cpg-vazio">${ic('CircleAlert', 24)}<span>Não deu para abrir: ${esc(falha)}</span>${bt('denovo', '', 'Tentar de novo', 'cpg-claro')}</div>` : `<div class="cpg-vazio cr-abrindo">${ic('RefreshCw', 24)}<span>Abrindo os recebimentos…</span></div>`}</article></section>`; return centra(el); }
     const ativo = el.contains(document.activeElement) ? document.activeElement : null, foco = ativo ? ativo.dataset.f : '', cur = ativo && ativo.type === 'search' ? ativo.selectionStart : null;
-    el.innerHTML = topo() + `<section class="cpg-corpo">${[painel, titulos, porDia, emAtraso, projecao, indicadores][E.aba]()}</section>`;
+    el.innerHTML = topo() + `<section class="cpg-corpo">${[painel, titulos, porDia, calendario, emAtraso, projecao, indicadores][E.aba]()}</section>`;
     centra(el);
     const volta = foco ? el.querySelector(`[data-f="${CSS.escape(foco)}"]`) : null;
     if (volta) { volta.focus({ preventScroll: true }); if (cur != null) volta.setSelectionRange(cur, cur); }
@@ -165,20 +179,122 @@
     const desde = F ? F.diario_desde : VIRADA, antes = hoje() < desde, dia = br(desde), vespera = br(diaMais(desde, -1));
     return `<div class="cpg-aviso">${ic('Info', 20)}<span>${antes ? `<b>Até ${vespera}, continue lançando aqui, como hoje.</b> A partir de ${dia}, os recebimentos dos clientes vêm do IXC sozinhos.` : `<b>Use só para o que não passa pelo IXC.</b> Desde ${dia}, os recebimentos dos clientes entram sozinhos: lançar aqui contaria duas vezes.`}</span></div>`;
   }
-  function ir(aba, muda = {}) { Object.assign(E, { aba, busca: '', sit: 'Todas', banco: '', venc: ['', ''], pago: ['', ''], linhas: 40, tudo: false, faixa: -1, buscaA: '' }, muda); fechar(); if (aba === MANUAL && typeof renderContas === 'function') try { renderContas(); } catch (e) { console.warn('contas', e); } desenhar(); window.scrollTo(0, 0); }
+  function ir(aba, muda = {}) { Object.assign(E, { aba, busca: '', sit: 'Todas', banco: '', venc: ['', ''], pago: ['', ''], linhas: 40, tudo: false, faixa: -1, buscaA: '', per: ['', ''], forma: '', plano: '', baixa: '', extra: '', linhasR: 50 }, muda); fechar(); if (aba === MANUAL && typeof renderContas === 'function') try { renderContas(); } catch (e) { console.warn('contas', e); } desenhar(); window.scrollTo(0, 0); }
 
   // ---------- dashboard ----------
   const ONDA = Array.from({ length: 16 }, (_, k) => `<path d="M1 ${58 + k * 1.5} C45 ${65 - k * 2} 60 ${3 + k * 4} 96 ${21 + k * 2} S141 ${5 + k * 5} 154 ${2 + k * 2}" stroke="currentColor" stroke-opacity="${(.42 - k * .021).toFixed(3)}" stroke-width="1.25"/>`).join('');
-  const cartao = (acao, v, icone, tom, nome, valor, sub) => bt(acao, v, `<span class="cpg-cart-t">${bola(icone, tom, 20)}${nome}</span><strong>${din(valor)}</strong><small>${sub}</small><svg class="cpg-onda" viewBox="0 0 135 66" fill="none" aria-hidden="true">${ONDA}</svg>`, 'cpg-cart cpg-' + tom);
+  const cartao = (acao, v, icone, tom, nome, valor, sub, fundo = '') => bt(acao, v, `<span class="cpg-cart-t">${bola(icone, tom, 20)}${nome}</span><strong>${din(valor)}</strong><small>${sub}</small>${fundo || `<svg class="cpg-onda" viewBox="0 0 135 66" fill="none" aria-hidden="true">${ONDA}</svg>`}`, 'cpg-cart cpg-' + tom);
   function painel() {
     const bx = doMes(), rec = soma(bx, b => b.valor), prev = validos().filter(t => t.venc.startsWith(E.mes)), vPrev = soma(prev, t => t.valor), vEnt = soma(prev, t => Math.min(t.valor, recebido(t)));
-    const av = prev.filter(t => aberto(t) > 0 && t.venc >= HOJE), at = atrasados(), cli = new Set(at.map(t => t.cli.id)).size;
+    const av = prev.filter(t => aberto(t) > 0 && t.venc >= HOJE), at = atrasados(), cli = new Set(at.map(t => t.cli.id)).size, cart = C.carteira(F.titulos, HOJE);
     const pv = previsto(), ate = diaMais(HOJE, 7), prox = validos().filter(t => aberto(t) > 0 && t.venc >= HOJE && t.venc <= ate), atual = E.mes === HOJE.slice(0, 7);
-    return `<div class="cpg-g4">${cartao('aba', DIAS, 'CircleCheck', 'verde', 'Recebido', rec, qt(bx.length, 'recebimento', 'recebimentos'))}${cartao('sit', 'A vencer', 'CalendarClock', 'roxo', 'A vencer', soma(av, aberto), av.length ? qt(av.length, 'título', 'títulos') + ' neste mês' : 'nenhum neste mês')}${cartao('aba', ATRASO, 'CircleAlert', 'verm', 'Em atraso', soma(at, aberto), `${qt(at.length, 'título', 'títulos')} · ${qt(cli, 'cliente', 'clientes')}`)}${cartao('sit', 'Todas', 'Wallet', 'azul', 'Previsto no mês', vPrev + pv.valor, pv.qtd ? qt(pv.qtd, 'contrato ainda sem boleto', 'contratos ainda sem boleto') : vPrev ? pct(vEnt, vPrev) + ' já recebido' : 'nenhum título')}</div>
+    if (atual) perfis();                                                    // a previsão entra no gráfico e na leitura quando chegar
+    return `<div class="cpg-g4 cr-g5">${cartao('aba', DIAS, 'CircleCheck', 'verde', 'Recebido', rec, qt(bx.length, 'recebimento', 'recebimentos'), miniMeses())}${cartao('sit', 'A vencer', 'CalendarClock', 'roxo', 'A vencer', soma(av, aberto), av.length ? qt(av.length, 'título', 'títulos') + ' neste mês' : 'nenhum neste mês')}${cartao('aba', ATRASO, 'CircleAlert', 'verm', 'Em atraso', soma(at, aberto), `${qt(at.length, 'título', 'títulos')} · ${qt(cli, 'cliente', 'clientes')}`)}${cartao('sit', 'Todas', 'Wallet', 'azul', 'Previsto no mês', vPrev + pv.valor, pv.qtd ? qt(pv.qtd, 'contrato ainda sem boleto', 'contratos ainda sem boleto') : vPrev ? pct(vEnt, vPrev) + ' já recebido' : 'nenhum título')}${cartao('carteira', '', 'Briefcase', 'lar', 'Carteira', cart.atraso + cart.aVencer, cart.antiga ? `${reais(cart.antiga)} há mais de 1 ano, à parte` : 'tudo o que está em aberto')}</div>
       ${pendente()}
       ${atual && prox.length ? `<div class="cpg-prox"><div><b>${din(soma(prox, aberto))} vencem nos próximos 7 dias</b><small>${curta(HOJE)} a ${curta(ate)} · ${qt(prox.length, 'título', 'títulos')}</small></div>${bt('prox', '', ic('ReceiptText') + 'Ver títulos', 'cpg-branco')}</div>` : ''}
-      <div class="cpg-g2 cr-g">${caixa('Recebido por dia', colunas(bx), comparado(rec))}${caixa('Por onde entrou', porBanco(bx, rec))}</div>
-      <div class="cpg-g2">${caixa('Há quanto tempo está em atraso', faixas(deve()), elo('aba', ATRASO, 'Ver clientes'))}${caixa('Últimos recebimentos', ultimos(), elo('aba', DIAS, 'Ver todos'))}</div>`;
+      <div class="cpg-g2 cpg-gproj">${caixa('Recebido somado no mês', linhaAcum(bx), comparado(rec))}${caixa('Leitura de ' + nomeMes(E.mes), frases(bx, rec))}</div>
+      <div class="cpg-g2 cr-g">${caixa('Recebido por dia', colunas(bx))}${caixa('Por onde entrou', porOnde(bx, rec), segOnde())}</div>
+      <div class="cpg-g2">${caixa('Há quanto tempo está em atraso', faixas(deve()), elo('aba', ATRASO, 'Ver clientes'))}${caixa('Últimos recebimentos', ultimos(), elo('rv', 'lista', 'Ver todos'))}</div>`;
+  }
+  // o recebido dos últimos 6 meses, no cartão (o mês atual vai até hoje)
+  function miniMeses() {
+    const l = C.meses(F.titulos, E.mes, 6, F.desde); if (l.length < 2) return '';
+    const m = Math.max(1, ...l.map(x => x.valor)), atual = HOJE.slice(0, 7);
+    return `<span class="cr-mini" aria-hidden="true">${l.map(x => `<i class="${x.mes === E.mes ? 'on' : ''}${x.mes === atual ? ' cr-parcial' : ''}" style="height:${Math.max(4, x.valor / m * 100).toFixed(1)}%" title="${rotulo(x.mes)}${x.mes === atual ? ' até hoje' : ''}: ${reais(x.valor)}"></i>`).join('')}</span>`;
+  }
+  /* O mês somado dia a dia contra o mês anterior, nos mesmos dias. No mês atual, a linha
+     pontilhada é a previsão até o fim do mês; a meta, quando há, é a linha laranja. */
+  function linhaAcum(bx) {
+    const atual = E.mes === HOJE.slice(0, 7), ant = mesMais(E.mes, -1), fim = +C.fimDoMes(E.mes).slice(8), ate = atual ? +HOJE.slice(8) : fim;
+    if (E.mes > HOJE.slice(0, 7) || (!bx.length && !atual)) return vazio('Nenhum recebimento neste mês.');
+    const a = C.acumulado(F.titulos, E.mes, ate), temAnt = ant >= F.desde.slice(0, 7), b = temAnt ? C.acumulado(F.titulos, ant) : [], noAnt = d => (b.length ? b[Math.min(d, b.length) - 1].somado : 0);
+    let vem = null;
+    if (atual && ate < fim && P && P.dia === HOJE) { let s = a.length ? a[a.length - 1].somado : 0; vem = [[ate, s], ...prevista(fim - ate).p.dias.map((x, i) => [ate + 1 + i, (s += x.valor)])]; }
+    const mt = metaDe(E.mes), topo = passo(Math.max(1, ...a.map(x => x.somado), temAnt ? noAnt(fim) : 0, vem ? vem[vem.length - 1][1] : 0, mt ? mt.valor : 0)) * 4;
+    const X = d => (d - 1) / (fim - 1) * 100, Y = v => 100 - v / topo * 100, risco = l => l.map(([d, v], i) => (i ? 'L' : 'M') + X(d).toFixed(2) + ' ' + Y(v).toFixed(2)).join(' ');
+    const nA = MESES[+E.mes.slice(5) - 1], nB = MESES[+ant.slice(5) - 1], marcas = new Set([1, 5, 10, 15, 20, 25, fim]);
+    const pontos = Array.from({ length: fim }, (_, i) => {
+      const d = i + 1, dia = `${E.mes}-${String(d).padStart(2, '0')}`, x = a[i], p = vem && d > ate ? vem.find(z => z[0] === d) : null, v = x ? x.somado : p ? p[1] : null;
+      const linhas = [x ? `${nA}: ${din(x.somado)}${x.valor ? ` (${reais(x.valor)} no dia)` : ''}` : p ? `Pela previsão: ${din(p[1])}` : '', temAnt ? `${nB}: ${din(noAnt(d))}` : ''].filter(Boolean);
+      if (!linhas.length) return marcas.has(d) ? `<span class="cpg-tique" style="left:${X(d)}%">${d}</span>` : '';
+      const hoje = atual && d === ate;
+      return abre(`Recebido em ${br(dia)}`, x ? bx.filter(y => y.dia === dia) : [], `${v != null ? `<i style="top:${Y(v)}%;${hoje ? '' : 'opacity:0'}"></i>` : ''}<span class="cpg-dica ${i < fim * .31 ? 'ini' : i > fim * .7 ? 'fim' : ''}"><b>Dia ${d} (${diaSem(dia)})</b>${linhas.join('<br>')}</span>`, `cpg-ponto${hoje ? ' on' : ''}`, `style="left:${X(d)}%;width:${100 / fim}%" aria-label="Dia ${d}: ${esc(linhas.join('; ').replace(/<[^>]+>/g, ''))}"`)
+        + (marcas.has(d) ? `<span class="cpg-tique" style="left:${X(d)}%">${d}</span>` : '');
+    }).join('');
+    return `<div class="cpg-chave cpg-linhas"><span>${nA}${atual ? ' (até hoje)' : ''}</span>${temAnt ? `<span>${nB}</span>` : ''}${vem ? '<span class="cr-leg-vem">Pela previsão</span>' : ''}${mt ? '<span class="cpg-res">Meta</span>' : ''}</div>
+      <div class="cpg-linha cpg-alta cr-linha-acum">${[0, 1, 2, 3, 4].map(i => `<u style="top:${Y(topo * i / 4)}%"><span class="val-monetario">${eixo(topo * i / 4)}</span></u>`).join('')}
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${mt ? `<path d="M0 ${Y(mt.valor).toFixed(2)} L100 ${Y(mt.valor).toFixed(2)}" fill="none" stroke="#d57b18" stroke-dasharray="5 4" stroke-width="1.6" vector-effect="non-scaling-stroke"/>` : ''}${temAnt ? `<path d="${risco(Array.from({ length: fim }, (_, k) => [k + 1, noAnt(k + 1)]))}" fill="none" stroke="#20b5a3" stroke-dasharray="6 4" stroke-width="2.2" vector-effect="non-scaling-stroke"/>` : ''}${vem ? `<path d="${risco(vem)}" fill="none" stroke="#6a5ff0" stroke-dasharray="1 5" stroke-linecap="round" stroke-width="3" vector-effect="non-scaling-stroke"/>` : ''}${a.length ? `<path d="${risco(a.map(x => [x.dia, x.somado]))}" fill="none" stroke="#6a5ff0" stroke-width="2.8" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>` : ''}</svg>${pontos}</div>`;
+  }
+  /* Frases de leitura do mês, por regra e com os números do momento (nenhum texto fixo
+     sobre cliente): cada uma leva para onde está o detalhe. Vão até 4, na ordem de peso. */
+  function frases(bx, rec) {
+    const atual = E.mes === HOJE.slice(0, 7), ant = mesMais(E.mes, -1), temAnt = ant >= F.desde.slice(0, 7), l = [];
+    const frase = (icone, tom, texto, acao, v = '') => bt(acao, v, `${bola(icone, tom)}<span>${texto.replace(/R\$ /g, 'R$\u00a0')}</span>${ic('ChevronRight', 16)}`, 'cr-frase');
+    const regras = [
+      () => { // ritmo contra o mês anterior, nos mesmos dias
+        const lim = atual ? HOJE.slice(8) : '31', antes = temAnt ? soma(doMes(ant).filter(b => b.dia.slice(8) <= lim), b => b.valor) : 0; if (!rec && !antes) return '';
+        const d = antes ? rec / antes - 1 : null, sobe = d == null || d >= 0;
+        return frase(sobe ? 'TrendingUp' : 'TrendingDown', sobe ? 'verde' : 'verm', `${atual ? 'Até hoje entraram' : `Em ${nomeMes(E.mes)} entraram`} <b>${reais(rec)}</b>${d == null ? '' : `, <b>${pc(Math.abs(d))} ${sobe ? 'a mais' : 'a menos'}</b> que ${atual ? 'nos mesmos dias de ' : 'em '}${nomeMes(ant)}`}.`, 'aba', DIAS);
+      },
+      () => { // meta
+        const mt = metaDe(E.mes); if (!mt) return '';
+        const p = rec / mt.valor, fim = C.fimDoMes(E.mes), resto = C.num(fim) - C.num(HOJE) + 1;
+        if (p >= 1) return frase('Target', 'verde', `Meta de ${nomeMes(E.mes)} batida: <b>${pc(p)}</b>${rec > mt.valor ? `, com ${reais(rec - mt.valor)} a mais` : ''}.`, 'aba', KPI);
+        return frase('Target', 'roxo', atual ? `Faltam <b>${reais(mt.valor - rec)}</b> para a meta de ${nomeMes(E.mes)}: <b>${reais((mt.valor - rec) / resto)}</b> por dia até ${curta(fim)}.` : `${MESES[+E.mes.slice(5) - 1]} fechou com <b>${pc(p)}</b> da meta (${reais(rec)} de ${reais(mt.valor)}).`, 'aba', KPI);
+      },
+      () => { // o que a previsão diz dos próximos 7 dias
+        if (!atual || !P || P.dia !== HOJE) return ''; const c = prevista(7); if (c.p.total < 100) return '';
+        return frase('ChartSpline', 'roxo', `Pela previsão, entram <b>${reais(c.p.total)}</b> nos próximos 7 dias, contando quem está atrasado.${c.venc ? ` Vencem ${reais(c.venc)} nesse período.` : ''}`, 'proj7');
+      },
+      () => { // quem pesa no atraso
+        if (!atual) return ''; const k = C.concentracao(F.titulos, HOJE, 3); if (k.clientes < 4 || k.parte < .25) return '';
+        return frase('Users', 'verm', `Os 3 maiores devedores somam <b>${pc(k.parte)}</b> do atraso: ${reais(k.maiores)}.`, 'aba', ATRASO);
+      },
+      () => { // o bairro com mais atraso
+        if (!atual) return ''; const k = C.concentracao(F.titulos, HOJE, 3), b = k.bairro;
+        if (!b || k.bairros < 3 || b.parte < .25 || b.clientes < 2 || b.nome === 'Sem bairro') return '';
+        return frase('MapPin', 'lar', `${esc(b.nome)} concentra <b>${pc(b.parte)}</b> do atraso: ${reais(b.valor)} de ${qt(b.clientes, 'cliente', 'clientes')}.`, 'bairro', b.nome);
+      },
+      () => { // por onde o dinheiro chegou
+        if (!F.temForma || !rec) return ''; const g = agrupa(bx, b => formaDe(b)[0]).filter(x => x.v / rec >= .01).slice(0, 3); if (!g.length) return '';
+        const f = formaDe(g[0].l[0]);
+        return frase(f[1], f[2], `${g.map((x, i) => (i ? `${x.nome.toLowerCase()}, ${pc(x.v / rec)}` : `<b>${esc(x.nome)}</b> trouxe <b>${pc(x.v / rec)}</b> do recebido`)).join('; ')}.`, 'porOnde', 'forma');
+      },
+      () => { // mensalidades de meses que já passaram
+        const v = soma(bx.filter(b => b.plano === '3.1.4'), b => b.valor); if (!rec || v / rec < .05) return '';
+        return frase('CalendarClock', 'azul', `<b>${reais(v)}</b> (${pc(v / rec)}) vieram de mensalidades vencidas em meses anteriores.`, 'porOnde', 'plano');
+      },
+      () => { // pago até o vencimento, contra o mês anterior
+        const k = C.indicadores(F.titulos, E.mes, HOJE); if (!k.venceu) return ''; const k0 = temAnt ? C.indicadores(F.titulos, ant, HOJE) : null;
+        return frase('CircleCheck', 'verde', `<b>${pct(k.emDia, k.venceu)}</b> do que venceu${atual ? ' até ontem' : ''} foi pago até o vencimento${k0 && k0.venceu ? ` (em ${nomeMes(ant)}, ${pct(k0.emDia, k0.venceu)})` : ''}.`, 'aba', KPI);
+      },
+    ];
+    for (const r of regras) { if (l.length >= 4) break; const x = r(); if (x) l.push(x); }
+    return l.length ? `<div class="cr-frases">${l.join('')}</div>` : vazio('Nada a destacar neste mês.');
+  }
+  // soma por uma chave: [{ nome, l, v }], do maior para o menor
+  function agrupa(l, chave) {
+    const g = new Map(); for (const x of l) { const k = chave(x), y = g.get(k) || { nome: k, l: [], v: 0 }; y.l.push(x); y.v += x.valor; g.set(k, y); }
+    return [...g.values()].sort((a, b) => b.v - a.v);
+  }
+  const ONDE = [['banco', 'Banco'], ['forma', 'Forma'], ['plano', 'Plano']];
+  const segOnde = () => `<div class="cpg-seg cr-seg-p">${ONDE.filter(([k]) => k !== 'forma' || F.temForma).map(([k, t]) => bt('porOnde', k, t, E.porOnde === k ? 'on' : '', `aria-pressed="${E.porOnde === k}"`)).join('')}</div>`;
+  function porOnde(bx, rec) {
+    if (!bx.length) return vazio('Nenhum recebimento neste mês.');
+    if (E.porOnde === 'forma' && F.temForma) return porForma(bx, rec);
+    if (E.porOnde === 'plano') return porPlano(bx, rec);
+    return porBanco(bx, rec);
+  }
+  const barrasDe = (g, rec) => `<div class="cpg-barras cr-bancos">${g.map(x => abre(`${x.nome} em ${rotulo(E.mes)}`, x.l, `<span>${esc(x.nome)}<small>${x.sub} · ${x.l.length}</small></span><b>${din(x.v)}</b><small>${pct(x.v, rec)}</small><em><i style="width:${100 * x.v / g[0].v}%;background:${x.cor}"></i></em>`, 'cpg-barra')).join('')}</div>`;
+  const bancosDe = l => [...new Set(l.map(b => banco(b.banco).nome))].join(', ');
+  function porForma(bx, rec) {
+    const g = agrupa(bx, b => formaDe(b)[0]).map(x => ({ ...x, sub: esc(bancosDe(x.l)), cor: formaDe(x.l[0])[3] }));
+    const auto = soma(bx.filter(b => b.t.forma === 'R'), b => b.valor), mao = soma(bx.filter(b => b.t.forma === 'M'), b => b.valor);
+    return barrasDe(g, rec) + (auto + mao ? `<p class="cpg-nota cr-tarifa">Baixa automática, pelo retorno do banco: <b>${din(auto)}</b> (${pct(auto, rec)}). Baixa à mão: <b>${din(mao)}</b> (${pct(mao, rec)}).</p>` : '');
+  }
+  function porPlano(bx, rec) {
+    const g = agrupa(bx, b => b.plano).map(x => ({ ...x, nome: nomePlano(x.nome), sub: x.nome, cor: (PLANOS.find(p => p[0] === x.nome) || [0, 0, 'var(--cr-outro)'])[2] }));
+    return barrasDe(g, rec) + `<p class="cpg-nota cr-tarifa">Como no Livro Diário: a mensalidade paga num mês depois do mês em que venceu vai para meses anteriores.</p>`;
   }
   // o que o IXC tem e não entrou no Livro Diário, e por quê
   function pendente() {
@@ -207,11 +323,12 @@
       return abre(`Recebido em ${br(g.d)}`, g.itens, `<span class="cr-torre" style="height:${g.v / topoV * 100}%">${partes.map(([b, v]) => `<i class="cr-${b.cor}" style="flex:${v}"></i>`).join('')}</span><span class="cpg-eixox">${n === 1 || n % 5 === 0 ? n : ''}</span>${g.v ? `<span class="cpg-dica"><b>${curta(g.d)} (${diaSem(g.d)}) · ${din(g.v)}</b>${partes.map(([b, v]) => `${esc(b.nome)} · ${din(v)}`).join('<br>')}</span>` : ''}`, 'cpg-col', `aria-label="${br(g.d)}: ${reais(g.v)}"`);
     }).join('')}</div></div>`;
   }
+  const formasDe = l => { const n = agrupa(l, b => formaDe(b)[0]).map((x, i) => (i ? x.nome.toLowerCase() : x.nome)); return n.length > 1 ? n.slice(0, -1).join(', ') + ' e ' + n[n.length - 1] : n[0] || ''; };
   const tarifaDe = quando => soma(F.tarifas.filter(x => x[0].startsWith(quando)), x => x[2]);      // de um mês ou de um dia
   function porBanco(bx, rec) {
     if (!bx.length) return vazio('Nenhum recebimento neste mês.');
     const g = F.bancos.map(b => { const l = bx.filter(x => x.banco === b.id); return { b, l, v: soma(l, x => x.valor) }; }).filter(x => x.l.length).sort((a, b) => b.v - a.v), tar = tarifaDe(E.mes);
-    return `<div class="cpg-barras cr-bancos">${g.map(x => abre(`${x.b.nome} em ${rotulo(E.mes)}`, x.l, `<span>${esc(x.b.nome)}<small>${x.b.como} · ${x.l.length}</small></span><b>${din(x.v)}</b><small>${pct(x.v, rec)}</small><em><i class="cr-${x.b.cor}" style="width:${100 * x.v / g[0].v}%"></i></em>`, 'cpg-barra')).join('')}</div>
+    return `<div class="cpg-barras cr-bancos">${g.map(x => abre(`${x.b.nome} em ${rotulo(E.mes)}`, x.l, `<span>${esc(x.b.nome)}<small>${(f => (F.temForma && f !== x.b.nome ? esc(f) : x.b.como))(formasDe(x.l))} · ${x.l.length}</small></span><b>${din(x.v)}</b><small>${pct(x.v, rec)}</small><em><i class="cr-${x.b.cor}" style="width:${100 * x.v / g[0].v}%"></i></em>`, 'cpg-barra')).join('')}</div>
       ${tar ? `<p class="cpg-nota cr-tarifa">Tarifa dos boletos no mês: <b>${din(tar)}</b>. O IXC lança sozinho e ela vem junto.</p>` : ''}`;
   }
   function faixas(at) {
@@ -244,7 +361,7 @@
     return `${prev}<article class="cpg-cx" id="crc-lista"><div class="cpg-cx-t"><h2>Títulos</h2><div class="cpg-lado">${bt('planilha', '', ic('FileSpreadsheet', 17) + 'Excel', 'cpg-claro')}</div></div>
       <div class="cpg-filtros">${procura('busca', E.busca, 'Cliente, nº do título ou contrato')}${sel('sit', ['Todas', 'Em aberto', 'A vencer', 'Vence hoje', 'Em atraso', 'Em parte', 'Recebido', 'Cancelado'], E.sit, 'Situação')}${sel('banco', [['', 'Todos os bancos'], ...F.bancos.map(b => [b.id, b.nome])], E.banco, 'Banco')}${sel('tudo', [['', 'Só o mês'], ['1', 'Todos os meses']], E.tudo ? '1' : '', 'Quais meses')}</div>
       <div class="cpg-filtros">${entre('venc', 'Vencimento', E.venc)}${entre('pago', 'Pagamento', E.pago)}${filtrando ? elo('limpar', '', 'Limpar') : ''}</div>
-      <div class="cpg-resumo">${qt(l.length, 'título', 'títulos')} · Em aberto <b>${din(soma(l, aberto))}</b> · Recebido <b>${din(soma(l, recebido))}</b></div>${v.length ? tabela(v) : vazio('Nenhum título com esses filtros.')}
+      <div class="cpg-resumo">${qt(l.length, 'título', 'títulos')} · Em aberto <b>${din(soma(l, aberto))}</b>${(v => (v ? ` (${reais(v)} há mais de 1 ano)` : ''))(soma(l.filter(t => aberto(t) > 0 && antiga(t)), aberto))} · Recebido <b>${din(soma(l, recebido))}</b></div>${v.length ? tabela(v) : vazio('Nenhum título com esses filtros.')}
       ${l.length > v.length ? `<div class="cpg-centro cr-mais">${bt('mais', '', `Mostrar mais ${Math.min(40, l.length - v.length)} de ${l.length - v.length}`, 'cpg-claro')}</div>` : ''}</article>`;
   }
   const pagoEm = t => (t.baixas.length ? t.baixas[t.baixas.length - 1].dia : '');
@@ -258,7 +375,12 @@
   }
 
   // ---------- recebimentos: dia × banco ----------
+  const segR = () => `<div class="cpg-topo cr-linha"><div class="cpg-seg">${[['dias', 'Por dia e banco'], ['lista', 'Extrato']].map(([k, t]) => bt('rv', k, t, E.rv === k ? 'on' : '', `aria-pressed="${E.rv === k}"`)).join('')}</div></div>`;
   function porDia() {
+    if (E.rv === 'lista') return segR() + extrato();
+    return segR() + quadroDias();
+  }
+  function quadroDias() {
     const bx = doMes(), ds = [...new Set(bx.map(b => b.dia))].sort().reverse(), tar = tarifaDe(E.mes), bs = F.bancos.filter(b => bx.some(x => x.banco === b.id));
     const cel = (l, nome) => (l.length ? abre(nome, l, din(soma(l, b => b.valor)), 'cpg-elo') : '<span class="cr-zero">—</span>');
     return `${pendente() || recado()}
@@ -272,6 +394,73 @@
     const antes = HOJE < F.diario_desde;
     return `<div class="cpg-aviso ${antes ? '' : 'cr-ok'}">${ic(antes ? 'Info' : 'CircleCheck', 20)}<span>${antes ? `<b>A partir de ${br(F.diario_desde)}, a equipe deixa de digitar os recebimentos.</b> Eles vão sozinhos daqui para o Livro Diário, o Fluxo de Caixa e o saldo dos bancos. Até ${br(diaMais(F.diario_desde, -1))}, continue digitando como hoje.`
       : `<b>Desde ${br(F.diario_desde)}, a equipe não digita mais os recebimentos.</b> Eles vêm do IXC e já estão no Livro Diário, no Fluxo de Caixa e no saldo dos bancos. A transferência entre bancos feita no IXC também aparece sozinha.`}</span></div>`;
+  }
+
+  // ---------- extrato: os recebimentos em lista, com período livre ----------
+  const temPer = () => !!(E.per[0] || E.per[1]);
+  const ATALHOS = [['mes', 'Este mês'], ['7', '7 dias'], ['30', '30 dias'], ['ano', 'No ano']];
+  const atalho = k => { const h = HOJE; return k === '7' ? [diaMais(h, -6), h] : k === '30' ? [diaMais(h, -29), h] : k === 'ano' ? [h.slice(0, 4) + '-01-01', h] : [h.slice(0, 8) + '01', h]; };
+  function recebimentos() {
+    const [de, ate] = E.per, q = semAcento(E.busca.trim()), noPer = temPer() ? d => (!de || d >= de) && (!ate || d <= ate) : d => d.startsWith(E.mes);
+    return F.titulos.flatMap(t => t.baixas).filter(b => noPer(b.dia) && (!E.banco || String(b.banco) === E.banco) && (!E.forma || (FORMAS[E.forma] ? b.tipo === E.forma : !FORMAS[b.tipo]))
+        && (!E.plano || b.plano === E.plano) && (!E.baixa || b.t.forma === E.baixa) && (E.extra !== 'juros' || b.acr > 0) && (E.extra !== 'desconto' || b.desc > 0)
+        && (!q || semAcento(b.t.cli.nome).includes(q) || b.t.n.includes(q) || String(b.t.contrato).includes(q)))
+      .sort((a, b) => (E.ordR === 'valor' ? b.valor - a.valor : b.dia.localeCompare(a.dia)) || b.valor - a.valor || a.t.cli.nome.localeCompare(b.t.cli.nome));
+  }
+  function extrato() {
+    const l = recebimentos(), v = l.slice(0, E.linhasR), total = soma(l, b => b.valor), juros = soma(l, b => b.acr), desc = soma(l, b => b.desc), [de] = E.per;
+    const filtrando = E.busca || E.banco || E.forma || E.plano || E.baixa || E.extra || temPer(), outras = F.temForma && F.titulos.some(t => t.baixas.some(b => b.tipo && !FORMAS[b.tipo]));
+    const formas = [['', 'Todas as formas'], ...Object.entries(FORMAS).map(([k, f]) => [k, f[0]]), ...(outras ? [['?', 'Outra']] : [])];
+    return `<article class="cpg-cx" id="crc-lista"><div class="cpg-cx-t"><h2>Extrato de recebimentos</h2><div class="cpg-lado">${bt('planilha', '', ic('FileSpreadsheet', 17) + 'Excel', 'cpg-claro')}</div></div>
+      <div class="cpg-filtros">${procura('busca', E.busca, 'Cliente, nº do título ou contrato')}${sel('banco', [['', 'Todos os bancos'], ...F.bancos.map(b => [b.id, b.nome])], E.banco, 'Banco')}${F.temForma ? sel('forma', formas, E.forma, 'Forma de pagamento') : ''}${sel('plano', [['', 'Todos os planos'], ...PLANOS.map(([c]) => [c, nomePlano(c)])], E.plano, 'Plano de contas')}${F.temForma ? sel('baixa', [['', 'À mão e automática'], ['M', 'Só baixa à mão'], ['R', 'Só baixa automática']], E.baixa, 'Como foi a baixa') : ''}${sel('extra', [['', 'Com e sem juros'], ['juros', 'Só com juros ou multa'], ['desconto', 'Só com desconto']], E.extra, 'Juros e desconto')}${sel('ordR', [['dia', 'Mais recentes'], ['valor', 'Maiores valores']], E.ordR, 'Ordem')}</div>
+      <div class="cpg-filtros">${entre('per', 'Período', E.per)}<div class="cpg-seg cr-atalhos">${ATALHOS.map(([k, t]) => { const on = temPer() && atalho(k).join() === E.per.join(); return bt('per', k, t, on ? 'on' : '', `aria-pressed="${on}"`); }).join('')}</div>${filtrando ? elo('limparR', '', 'Limpar') : ''}</div>
+      <div class="cpg-resumo">${temPer() ? '' : `${rotulo(E.mes)} · `}${qt(l.length, 'recebimento', 'recebimentos')} · Total <b>${din(total)}</b>${l.length ? ` · Média <b>${din(total / l.length)}</b> · Mediana <b>${din(C.mediana(l.map(b => b.valor)))}</b>` : ''}${juros ? ` · Juros e multa <b>${din(juros)}</b>` : ''}${desc ? ` · Descontos <b>${din(desc)}</b>` : ''}</div>
+      ${de && de < F.desde ? `<p class="cpg-nota cr-antigas">A tela guarda os recebimentos desde ${br(F.desde)}. O que veio antes disso não aparece aqui.</p>` : ''}
+      ${v.length ? tabelaR(v) : vazio('Nenhum recebimento com esses filtros.')}
+      ${l.length > v.length ? `<div class="cpg-centro cr-mais">${bt('maisR', '', `Mostrar mais ${Math.min(50, l.length - v.length)} de ${l.length - v.length}`, 'cpg-claro')}</div>` : ''}</article>`;
+  }
+  function tabelaR(l) {
+    return `<div class="cpg-rola"><table class="cpg-tab cr-ext"><thead><tr><th class="c-dia">Dia</th><th class="c-quem">Cliente</th><th class="c-cat">Banco</th><th class="c-forma">Forma</th><th class="c-plano">Plano de contas</th><th class="n c-valor">Recebido</th></tr></thead><tbody>${l.map(b => {
+      const t = b.t, f = formaDe(b), o = b.acr ? `com ${reais(b.acr)} de juros` : b.desc ? `com ${reais(b.desc)} de desconto` : '';
+      return `<tr data-cr="titulo" data-v="${t.n}" tabindex="0"><td class="c-dia"><span class="cr-so-pc">${br(b.dia)}</span><span class="cr-so-cel">${curta(b.dia)}</span><small>${b.dia === HOJE ? 'hoje' : diaSem(b.dia)}</small></td><td class="c-quem"><div class="cpg-dono">${bolaBanco(b.banco)}<div><b>${esc(t.cli.nome)}</b><small>${esc(t.que)} · nº ${t.n}<span class="cr-so-cel"> · ${esc(banco(b.banco).nome)}${F.temForma && f[0] !== banco(b.banco).nome ? ' · ' + esc(f[0]) : ''}</span></small></div></div></td><td class="c-cat">${esc(banco(b.banco).nome)}</td><td class="c-forma">${F.temForma ? esc(f[0]) : '—'}${BAIXA[t.forma] ? `<small>${BAIXA[t.forma]}</small>` : ''}</td><td class="c-plano">${esc(nomePlano(b.plano))}<small>venc. ${br(t.venc)}</small></td><td class="n c-valor"><b>${din(b.valor)}</b>${o ? `<small>${o}</small>` : ''}</td></tr>`;
+    }).join('')}</tbody></table></div>`;
+  }
+
+  // ---------- calendário: o mês em grade, pelo recebido ou pelos vencimentos em aberto ----------
+  const curtoR = c => (c >= 1e5 ? (c / 1e5).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mil' : Math.round(c / 100).toLocaleString('pt-BR'));
+  function diasDoMes(m, rec) {
+    const fim = +C.fimDoMes(m).slice(8), bx = rec ? doMes(m) : [], ab = rec ? [] : validos().filter(t => aberto(t) > 0 && t.venc.startsWith(m)), pv = rec ? [] : F.previsao.filter(x => x.dia.startsWith(m) && x.valor > 0);
+    return Array.from({ length: fim }, (_, i) => {
+      const d = `${m}-${String(i + 1).padStart(2, '0')}`, x = { d, n: i + 1 };
+      if (rec) { x.itens = bx.filter(b => b.dia === d); x.vt = soma(x.itens, b => b.valor); x.prev = []; x.vp = 0; }
+      else { x.itens = ab.filter(t => t.venc === d); x.vt = soma(x.itens, aberto); x.prev = pv.filter(p => p.dia === d); x.vp = soma(x.prev, p => p.valor); }
+      x.v = x.vt + x.vp; x.qp = soma(x.prev, p => p.qtd); return x;
+    });
+  }
+  function calendario() {
+    const m = E.mes, rec = E.cal !== 'venc', ds = diasDoMes(m, rec), vago = new Date(m + '-01T12:00:00Z').getUTCDay(), max = Math.max(1, ...ds.map(x => x.v));
+    const nivel = v => (v ? 1 + Math.min(3, Math.floor(v / max * 4 - 1e-9)) : 0), conta = x => (rec ? qt(x.itens.length, 'recebimento', 'recebimentos') : [x.itens.length ? qt(x.itens.length, 'título', 'títulos') : '', x.qp ? qt(x.qp, 'contrato', 'contratos') : ''].filter(Boolean).join(' + '));
+    const nomeDia = x => (rec ? `Recebido em ${br(x.d)}` : `Em aberto, ${x.d < HOJE ? 'venceu' : 'vence'} em ${br(x.d)}`);
+    const cel = x => {
+      const cls = `cr-n${nivel(x.v)}${rec ? '' : x.d < HOJE ? ' cr-vencido' : ' cr-venc'}${x.d === HOJE ? ' hoje' : ''}`, rot = `aria-label="${br(x.d)}: ${x.v ? reais(x.v) + ', ' + conta(x) : 'nada'}"`;
+      const miolo = `<span class="cr-d">${x.n}</span>${x.v ? `<b class="cr-v"><span class="cr-so-pc">${reais(x.v)}</span><span class="cr-so-cel">${curtoR(x.v)}</span></b><small>${conta(x)}</small>` : ''}`;
+      return !rec && !x.itens.length && x.prev.length ? bt('previsao', m, miolo, cls, rot) : abre(nomeDia(x), x.itens, miolo, cls, rot);
+    };
+    const tot = soma(ds, x => x.v), com = ds.filter(x => x.v), maior = ds.reduce((a, x) => (x.v > a.v ? x : a), { v: 0 });
+    const numeros = rec ? [['Recebido no mês', din(tot)], ['Dias com entrada', com.length], ['Média por dia com entrada', com.length ? din(tot / com.length) : '—'], [`Maior dia${maior.v ? ': ' + curta(maior.d) : ''}`, maior.v ? din(maior.v) : '—']]
+      : [['Em aberto no mês', din(tot)], ['Já venceu', din(soma(ds.filter(x => x.d < HOJE), x => x.vt))], ['A vencer', din(soma(ds.filter(x => x.d >= HOJE), x => x.vt))], ['Contratos sem boleto', din(soma(ds, x => x.vp))]];
+    // as semanas são as linhas do calendário
+    const sem = []; for (const x of ds) { const k = Math.floor((x.n - 1 + vago) / 7); (sem[k] ||= { k, l: [] }).l.push(x); }
+    const semanas = sem.map(w => ({ nome: `Semana ${w.k + 1}`, sub: `${curta(w.l[0].d)} a ${curta(w.l[w.l.length - 1].d)}`, v: soma(w.l, x => x.v), itens: w.l.flatMap(x => x.itens) })), mS = Math.max(1, ...semanas.map(w => w.v));
+    const maiores = com.slice().sort((a, b) => b.v - a.v).slice(0, 5);
+    return `<div class="cpg-topo cr-linha"><div class="cpg-seg">${[['rec', 'Recebido'], ['venc', 'Vencimentos em aberto']].map(([k, t]) => bt('cal', k, t, (rec ? 'rec' : 'venc') === k ? 'on' : '', `aria-pressed="${(rec ? 'rec' : 'venc') === k}"`)).join('')}</div></div>
+      <article class="cpg-cx"><div class="cpg-numeros">${numeros.map(([n, v]) => dado(n, v)).join('')}</div></article>
+      <article class="cpg-cx"><div class="cpg-cx-t"><h2>${rotulo(m)}</h2><div class="cpg-lado">${bt('planilha', '', ic('FileSpreadsheet', 17) + 'Excel', 'cpg-claro')}</div></div>
+        <div class="cpg-cal cr-cal${rec ? '' : ' cr-cal-v'}">${['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'].map(d => `<b>${d}</b>`).join('')}${'<span></span>'.repeat(vago)}${ds.map(cel).join('')}</div>
+        <div class="cr-cal-leg"><span>Menos</span>${[1, 2, 3, 4].map(n => `<i class="cr-n${n}${rec ? '' : ' cr-venc'}"></i>`).join('')}<span>Mais</span>${rec ? '' : `<span class="cr-cal-tom"><i class="cr-n3 cr-vencido"></i>Já venceu</span><span class="cr-cal-tom"><i class="cr-n3 cr-venc"></i>A vencer</span>`}</div>
+        ${rec ? '' : `<p class="cpg-nota cr-cal-n">Os contratos que ainda não têm boleto entram com o valor do último boleto de cada um. Toque num dia para ver quem vence.</p>`}</article>
+      <div class="cpg-g2">${caixa('Por semana do mês', tot ? `<div class="cpg-barras cr-bancos">${semanas.map(w => abre(`${w.nome}, ${w.sub}`, w.itens, `<span>${w.nome}<small>${w.sub}</small></span><b>${din(w.v)}</b><small>${pct(w.v, tot)}</small><em><i style="width:${100 * w.v / mS}%;background:${rec ? '#16a37f' : 'var(--cr-modo)'}"></i></em>`, 'cpg-barra')).join('')}</div>` : vazio(rec ? 'Nenhum recebimento neste mês.' : 'Nada em aberto neste mês.'))}
+        ${caixa(rec ? 'Dias de maior entrada' : 'Dias com mais vencimento', maiores.length ? `<div class="cr-ultimos">${maiores.map(x => { const miolo = `${bola(rec ? 'CircleCheck' : x.d < HOJE ? 'CircleAlert' : 'CalendarClock', rec ? 'verde' : x.d < HOJE ? 'verm' : 'roxo')}<span><b>${br(x.d)} · ${diaSem(x.d)}</b><small>${conta(x)}</small></span><span class="cr-dir"><b>${din(x.v)}</b><small>${pct(x.v, tot)} do mês</small></span>`; return !rec && !x.itens.length ? bt('previsao', m, miolo, 'cpg-item') : abre(nomeDia(x), x.itens, miolo, 'cpg-item'); }).join('')}</div>` : vazio(rec ? 'Nenhum recebimento neste mês.' : 'Nada em aberto neste mês.'))}</div>`;
   }
 
   // ---------- em atraso: por cliente ----------
@@ -302,7 +491,7 @@
     pedindoP = (async () => {
       try { const { data, error } = await sbClient.rpc('ixc_receber_perfis'); if (error) throw error; P = { ...(data || {}), dia: HOJE, ok: true }; }
       catch (e) { P = { perfis: {}, dia: HOJE, ok: false, erro: String((e && e.message) || e).slice(0, 140) }; }
-      pedindoP = null; memo.clear(); if (naTela() && (E.aba === PROJ || E.aba === KPI)) desenhar();
+      pedindoP = null; memo.clear(); if (naTela() && (E.aba === PROJ || E.aba === KPI || E.aba === PAINEL)) desenhar();
     })();
     return null;
   }
@@ -311,10 +500,14 @@
   const memo = new Map();
   function prevista(H) {
     const chave = ['p', F.versao, H, P ? P.dia + P.ok : '', [...E.fora].sort().join(',')].join('|'); if (memo.has(chave)) return memo.get(chave);
-    const hj = C.num(HOJE), A = hj + 1, curva = C.curvas(F.titulos, hj, grupoDe, F.desde), us = C.abertos(F.titulos, A, grupoDe).filter(u => !E.fora.has(u.t.n));
+    const hj = C.num(HOJE), A = hj + 1, curva = curvaHoje(), us = C.abertos(F.titulos, A, grupoDe).filter(u => !E.fora.has(u.t.n));
     for (const x of F.previsao) if (x.dia > HOJE && x.valor > 0) us.push({ prev: x, v: C.num(x.dia), valor: x.valor, g: C.GERAL });
     const p = C.prever(curva, us, A, H, C.semana(F.titulos, hj)), r = { A, H, curva, us, p, venc: soma(p.dias, d => d.vence) };
     if (memo.size > 12) memo.clear(); memo.set(chave, r); return r;
+  }
+  function curvaHoje() {
+    const chave = ['c', F.versao, P ? P.dia + P.ok : ''].join('|'); if (!memo.has(chave)) memo.set(chave, C.curvas(F.titulos, C.num(HOJE), grupoDe, F.desde));
+    return memo.get(chave);
   }
   function testes(H) {
     const chave = ['t', F.versao, H, P ? P.dia + P.ok : ''].join('|'); if (memo.has(chave)) return memo.get(chave);
@@ -440,14 +633,16 @@
     const t = F.porN.get(String(n)); if (!t) return; const st = situacao(t), a = aberto(t), acr = soma(t.baixas, b => b.acr), desc = soma(t.baixas, b => b.desc);
     janela('Título nº ' + t.n, `<div class="cpg-tit"><div><h3>${esc(t.cli.nome)}</h3><small>${esc(t.que)}${t.contrato ? ' · contrato ' + esc(t.contrato) : ''} · ${esc(t.cli.bairro)}</small></div>${selo(st, TOM[st])}</div>
       <div class="cpg-dados">${dado('Vencimento', br(t.venc))}${dado('Emissão', br(t.emissao))}${dado('Valor', din(t.valor))}${a ? dado('Em aberto', din(a)) : t.sit === 'C' ? dado('Situação', 'Cancelado no IXC') : dado('Recebido', din(recebido(t)))}${acr ? dado('Juros e multa', din(acr)) : ''}${desc ? dado('Desconto', din(desc)) : ''}${a && t.venc < HOJE ? dado('Em atraso há', qt(dias(t.venc, HOJE), 'dia', 'dias')) : ''}${dado('Internet', selo(t.cli.internet, TOM_NET[t.cli.internet]))}</div>
-      ${t.baixas.length ? `<h3 class="cpg-sub">${t.sit === 'P' ? 'Recebido em parte' : t.baixas.length > 1 ? 'Recebimentos' : 'Recebimento'}</h3>${t.baixas.map(b => `<div class="cpg-pagto">${bolaBanco(b.banco)}<span><b>${din(b.valor)}</b><small>${br(b.dia)} · ${esc(banco(b.banco).nome)}</small></span></div>`).join('')}` : ''}
+      ${t.baixas.length ? `<h3 class="cpg-sub">${t.sit === 'P' ? 'Recebido em parte' : t.baixas.length > 1 ? 'Recebimentos' : 'Recebimento'}</h3>${t.baixas.map(b => `<div class="cpg-pagto">${bolaBanco(b.banco)}<span><b>${din(b.valor)}</b><small>${br(b.dia)} · ${esc(banco(b.banco).nome)}${F.temForma ? ' · ' + esc(formaDe(b)[0]) : ''} · ${esc(nomePlano(b.plano))}</small></span></div>`).join('')}${BAIXA[t.forma] ? `<p class="cpg-nota">${BAIXA[t.forma]}${t.forma === 'R' ? ', pelo retorno do banco' : ', feita pela equipe no IXC'}.</p>` : ''}` : ''}
       <div class="cpg-aviso cr-fim">${ic('Info', 19)}<span>Para mudar, dar baixa ou estornar, use o IXC. A mudança aparece aqui na leitura seguinte.</span></div>`);
   }
   // a lista atrás de um número: recebimentos (têm o título em .t) ou títulos em aberto
   function verLista(i) {
     const g = guardados[+i]; if (!g || !g.itens.length) return;
-    const receb = !!g.itens[0].t, l = [...g.itens].sort((a, b) => (receb ? b.valor - a.valor : a.venc.localeCompare(b.venc))), v = x => (receb ? x.valor : aberto(x)), c = l[0].cli;
-    janela(g.nome, `<p class="cpg-nota cr-cima">${receb ? qt(l.length, 'recebimento', 'recebimentos') : qt(l.length, 'título', 'títulos')} · <b>${din(soma(l, v))}</b>${receb ? '' : ` · ${esc(c.bairro)} · internet ${c.internet.toLowerCase()}`}</p>${l.slice(0, 80).map(x => { const t = receb ? x.t : x; return bt('titulo', t.n, `${receb ? bolaBanco(x.banco) : bola('ReceiptText', TOM[situacao(t)])}<span><b>${esc(receb ? t.cli.nome : t.que)}</b><small>${receb ? `${esc(t.que)} · venc. ${curta(t.venc)}` : `venceu ${br(t.venc)} · ${qt(dias(t.venc, HOJE), 'dia', 'dias')}`}</small></span><b>${din(v(x))}</b>`, 'cpg-item'); }).join('')}${l.length > 80 ? `<p class="cpg-nota cr-cima">E mais ${l.length - 80}. A planilha traz todos.</p>` : ''}`);
+    const receb = !!g.itens[0].t, l = [...g.itens].sort((a, b) => (receb ? b.valor - a.valor : a.venc.localeCompare(b.venc) || aberto(b) - aberto(a))), v = x => (receb ? x.valor : aberto(x)), c = l[0].cli;
+    // a lista de um cliente (Em atraso: a janela tem o nome dele) ou de quem vence num dia (calendário)
+    const varios = !receb && (g.nome !== c.nome || new Set(l.map(t => t.cli.id)).size > 1), quando = t => (t.venc < HOJE ? `venceu ${br(t.venc)} · ${qt(dias(t.venc, HOJE), 'dia', 'dias')}` : t.venc === HOJE ? 'vence hoje' : `vence ${br(t.venc)}`);
+    janela(g.nome, `<p class="cpg-nota cr-cima">${receb ? qt(l.length, 'recebimento', 'recebimentos') : qt(l.length, 'título', 'títulos')} · <b>${din(soma(l, v))}</b>${receb || varios ? '' : ` · ${esc(c.bairro)} · internet ${c.internet.toLowerCase()}`}</p>${l.slice(0, 80).map(x => { const t = receb ? x.t : x; return bt('titulo', t.n, `${receb ? bolaBanco(x.banco) : bola('ReceiptText', TOM[situacao(t)])}<span><b>${esc(receb || varios ? t.cli.nome : t.que)}</b><small>${receb ? `${esc(t.que)} · venc. ${curta(t.venc)}${F.temForma ? ' · ' + esc(formaDe(x)[0]) : ''}` : varios ? `${esc(t.que)} · ${quando(t)}` : quando(t)}</small></span><b>${din(v(x))}</b>`, 'cpg-item'); }).join('')}${l.length > 80 ? `<p class="cpg-nota cr-cima">E mais ${l.length - 80}. A planilha traz todos.</p>` : ''}`);
   }
   /* Os contratos por trás da previsão do mês, por dia de vencimento (lidos do banco na hora). */
   async function verPrevisao(mes) {
@@ -486,6 +681,12 @@
     if (E.aba === TITULOS) {
       const l = filtrados(); p = { titulo: 'Títulos a receber', descricao: E.tudo ? 'Todos os meses' : temData() ? 'Com os filtros da tela' : 'Vencimento em ' + rotulo(E.mes), arquivo: 'titulos', cab: ['Nº', 'Cliente', 'Bairro', 'O que é', 'Contrato', 'Vencimento', 'Pagamento', 'Banco', 'Valor', 'Recebido', 'Em aberto', 'Situação'], tipos: ['s', 's', 's', 's', 's', 'd', 'd', 's', 'm', 'm', 'm', 's'],
         linhas: l.map(t => [t.n, t.cli.nome, t.cli.bairro, t.que, t.contrato, t.venc, pagoEm(t), t.baixas.length ? banco(t.baixas.at(-1).banco).nome : '', t.valor, recebido(t), aberto(t), situacao(t)]), rodape: ['', '', '', '', '', '', '', '', soma(l, t => t.valor), soma(l, recebido), soma(l, aberto), ''] };
+    } else if (E.aba === DIAS && E.rv === 'lista') {
+      const l = recebimentos(); p = { titulo: 'Extrato de recebimentos', descricao: temPer() ? `${E.per[0] ? br(E.per[0]) : 'Início'} a ${E.per[1] ? br(E.per[1]) : 'hoje'}` : rotulo(E.mes), arquivo: 'extrato', cab: ['Dia', 'Cliente', 'Bairro', 'O que é', 'Nº do título', 'Vencimento', 'Banco', 'Forma', 'Baixa', 'Plano de contas', 'Juros e multa', 'Desconto', 'Recebido'], tipos: ['d', 's', 's', 's', 's', 'd', 's', 's', 's', 's', 'm', 'm', 'm'],
+        linhas: l.map(b => [b.dia, b.t.cli.nome, b.t.cli.bairro, b.t.que, b.t.n, b.t.venc, banco(b.banco).nome, F.temForma ? formaDe(b)[0] : '', BAIXA[b.t.forma] || '', `${b.plano} ${nomePlano(b.plano)}`, b.acr, b.desc, b.valor]), rodape: ['', '', '', '', '', '', '', '', '', '', soma(l, b => b.acr), soma(l, b => b.desc), soma(l, b => b.valor)] };
+    } else if (E.aba === CAL) {
+      const r = diasDoMes(E.mes, true), a = diasDoMes(E.mes, false); p = { titulo: 'Calendário do Contas a Receber', descricao: rotulo(E.mes), arquivo: 'calendario', cab: ['Dia', 'Dia da semana', 'Recebido', 'Recebimentos', 'Em aberto (títulos)', 'Títulos em aberto', 'Contratos sem boleto', 'Contratos'], tipos: ['d', 's', 'm', 'n', 'm', 'n', 'm', 'n'],
+        linhas: r.map((x, i) => [x.d, diaSem(x.d), x.vt, x.itens.length, a[i].vt, a[i].itens.length, a[i].vp, a[i].qp]), rodape: ['', '', soma(r, x => x.vt), soma(r, x => x.itens.length), soma(a, x => x.vt), soma(a, x => x.itens.length), soma(a, x => x.vp), soma(a, x => x.qp)] };
     } else if (E.aba === DIAS) {
       const l = doMes().sort((a, b) => a.dia.localeCompare(b.dia) || a.banco - b.banco); p = { titulo: 'Recebimentos do IXC', descricao: rotulo(E.mes), arquivo: 'recebimentos', cab: ['Dia', 'Banco', 'Cliente', 'O que é', 'Nº do título', 'Vencimento', 'Juros e multa', 'Desconto', 'Recebido'], tipos: ['d', 's', 's', 's', 's', 'd', 'm', 'm', 'm'],
         linhas: l.map(b => [b.dia, banco(b.banco).nome, b.t.cli.nome, b.t.que, b.t.n, b.t.venc, b.acr, b.desc, b.valor]), rodape: ['', '', '', '', '', '', soma(l, b => b.acr), soma(l, b => b.desc), soma(l, b => b.valor)] };
@@ -496,7 +697,7 @@
       const l = quemDeve().flatMap(x => x.l.map(t => [x.cli.nome, x.cli.bairro, x.cli.internet, t.que, t.n, t.venc, dias(t.venc, HOJE), aberto(t)])); p = { titulo: 'Clientes em atraso', descricao: 'Posição de ' + br(HOJE), arquivo: 'em-atraso', cab: ['Cliente', 'Bairro', 'Internet', 'O que é', 'Nº do título', 'Vencimento', 'Dias', 'Em aberto'], tipos: ['s', 's', 's', 's', 's', 'd', 'n', 'm'], linhas: l, rodape: ['', '', '', '', '', '', '', soma(l, x => x[7])] };
     }
     if (!p.linhas.length) return avisa('Não há linhas para exportar.', true);
-    baixar(D.planilha(p), `MoviOne-receber-${p.arquivo}-${E.aba === ATRASO || E.aba === PROJ ? HOJE : E.mes}.xlsx`);
+    baixar(D.planilha({ ...p, aba: 'Contas a receber' }), `MoviOne-receber-${p.arquivo}-${E.aba === ATRASO || E.aba === PROJ ? HOJE : E.aba === DIAS && E.rv === 'lista' && temPer() ? (E.per[0] || F.desde) + '-a-' + (E.per[1] || HOJE) : E.mes}.xlsx`);
   }
 
   // ---------- comandos ----------
@@ -508,16 +709,19 @@
     mais: () => { E.linhas += 40; desenhar(); }, maisA: () => { E.linhasA += 25; desenhar(); }, limpar: () => ir(TITULOS), limpaData: k => { E[k] = ['', '']; desenhar(); },
     dias: v => { E.dias = +v; E.pDia = ''; desenhar(); }, pDia: v => { E.pDia = v; desenhar(); }, tira: n => { E.fora.add(String(n)); desenhar(); avisa('Título fora da previsão. Para voltar, toque em “Voltar todos”.'); }, volta: () => { E.fora.clear(); desenhar(); },
     meta: verMeta, salvaMeta: m => salvaMeta(m), metaPlan: m => salvaMeta(m, true),
+    porOnde: v => { E.porOnde = v; desenhar(); }, cal: v => { E.cal = v; desenhar(); }, carteira: () => ir(TITULOS, { sit: 'Em aberto', tudo: true }), bairro: b => ir(ATRASO, { buscaA: b }),
+    rv: v => { if (E.aba !== DIAS) return ir(DIAS, { rv: v }); E.rv = v; E.linhasR = 50; desenhar(); }, per: k => { E.per = atalho(k); E.linhasR = 50; desenhar(); }, limparR: () => ir(DIAS, { rv: 'lista' }), maisR: () => { E.linhasR += 50; desenhar(); },
+    proj7: () => { E.dias = 7; E.pDia = ''; ir(PROJ); },
   };
   function clique(e) { const b = e.target.closest('[data-cr]'); if (!b || b.disabled) return; ACOES[b.dataset.cr]?.(b.dataset.v); }
   // data digitada: vale quando está completa; a lista se refaz sem tirar a pessoa do campo
   let esperaData = 0;
-  function mudaData(c) { const k = c.dataset.crd.slice(0, -1), i = +c.dataset.crd.slice(-1); if (c.value === E[k][i] || (c.value && c.value < '2000-01-01')) return; E[k][i] = c.value; E.linhas = 40; clearTimeout(esperaData); esperaData = setTimeout(desenhar, document.activeElement === c ? 700 : 0); }
+  function mudaData(c) { const k = c.dataset.crd.slice(0, -1), i = +c.dataset.crd.slice(-1); if (c.value === E[k][i] || (c.value && c.value < '2000-01-01')) return; E[k][i] = c.value; E.linhas = 40; E.linhasR = 50; clearTimeout(esperaData); esperaData = setTimeout(desenhar, document.activeElement === c ? 700 : 0); }
   function ouvir(el) {
     el.addEventListener('click', clique);
     el.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('tr[data-cr]')) { e.preventDefault(); clique(e); } });
-    el.addEventListener('input', e => { const k = e.target.dataset.cri; if (k) { E[k] = e.target.value; E.linhas = 40; E.linhasA = 25; desenhar(); } });
-    el.addEventListener('change', e => { const k = e.target.dataset.crm; if (k) { E[k] = k === 'tudo' ? e.target.value === '1' : e.target.value; E.linhas = 40; desenhar(); } else if (e.target.dataset.crd) mudaData(e.target); });
+    el.addEventListener('input', e => { const k = e.target.dataset.cri; if (k) { E[k] = e.target.value; E.linhas = 40; E.linhasA = 25; E.linhasR = 50; desenhar(); } });
+    el.addEventListener('change', e => { const k = e.target.dataset.crm; if (k) { E[k] = k === 'tudo' ? e.target.value === '1' : e.target.value; E.linhas = 40; E.linhasR = 50; desenhar(); } else if (e.target.dataset.crd) mudaData(e.target); });
     el.addEventListener('keyup', e => { if (e.target.dataset.crd) mudaData(e.target); });                 // apagar pelo teclado não dispara o change
     el.addEventListener('focusout', e => { const c = e.target; if (c.dataset.crd) { if (c.validity && c.validity.badInput) c.value = ''; mudaData(c); } });
   }
@@ -546,5 +750,5 @@
     if (oque === 'Recebidos') ir(DIAS); else if (oque === 'Hoje') ir(TITULOS, { sit: 'Em aberto', venc: [h, h] }); else if (oque === 'Semana') ir(TITULOS, { sit: 'Em aberto', venc: [diaMais(h, 1), diaMais(h, 7)] }); else if (oque === 'Atraso') ir(ATRASO); else ir(TITULOS, { sit: 'Em aberto' });
     E.mes = m; desenhar();
   }
-  window.ContasReceber = { abrir, ir, ver, carregar, nomeBom, redesenhar: () => { if (!naTela()) return; if (E.aba === MANUAL && typeof renderContas === 'function') renderContas(); }, abas: { PAINEL, TITULOS, DIAS, ATRASO, PROJ, KPI, MANUAL } };
+  window.ContasReceber = { abrir, ir, ver, carregar, nomeBom, redesenhar: () => { if (!naTela()) return; if (E.aba === MANUAL && typeof renderContas === 'function') renderContas(); }, abas: { PAINEL, TITULOS, DIAS, CAL, ATRASO, PROJ, KPI, MANUAL } };
 })();

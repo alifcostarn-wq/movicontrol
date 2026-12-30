@@ -16,3 +16,8 @@ begin
 end $$;
 revoke all on function public.ixc_receber_perfis() from public, anon;
 grant execute on function public.ixc_receber_perfis() to authenticated, service_role;
+
+-- Etapa 2 (migração movione_receber_analise_2, 30/12/2026): ixc_receber_ler passou a mandar a forma de
+-- pagamento de cada recebimento (tipo_recebimento: P Pix, B boleto, D dinheiro, CD cartão) e, em cada
+-- título, se a baixa foi à mão (M) ou pelo retorno do banco (R). A função continua em infra/ixc-receber.sql
+-- (parte 3); a migração foi só o "create or replace" dela, sem mudar quem pode chamar.
