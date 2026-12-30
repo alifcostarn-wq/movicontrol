@@ -69,7 +69,7 @@
      if(!window.iniciarRadar){
        await new Promise((resolve,reject)=>{
          const script=document.createElement('script');
-         script.src='/radar/tela.js';script.onload=resolve;script.onerror=reject;
+         script.src='/radar/tela.js?v=4.1';script.onload=resolve;script.onerror=reject;
          document.head.append(script);
        });
      }
