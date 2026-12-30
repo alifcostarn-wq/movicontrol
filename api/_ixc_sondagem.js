@@ -351,7 +351,7 @@ export async function sondarComodatosComPatrimonio(io) {
     io.ixcListar('patrimonio', { qtype: 'patrimonio.id', query: '0', oper: '>', sortorder: 'asc' }, { paginas: 5, rp: 1000 })]);
   const movs = (mv && mv.registros) || [], pats = new Map(((pv && pv.registros) || []).map(p => [String(p.id), p]));
   const limpo = v => String(v ?? '').trim().toUpperCase(), vazio = v => !limpo(v) || /^0+$/.test(limpo(v));
-  const pares = [['numero_serie', 'serial'], ['numero_serie', 'serial_fornecedor'], ['mac', 'id_mac'], ['mac', 'serial'], ['numero_patrimonial', 'nro_patrimonio'], ['numero_patrimonial', 'cod_patrimonio'], ['numero_patrimonial', 'id'], ['patrimonio', 'id'], ['patrimonio', 'serial'], ['patrimonio', 'descricao']];
+  const pares = [['numero_patrimonial', 'serial'], ['numero_serie', 'serial'], ['numero_serie', 'serial_fornecedor'], ['mac', 'id_mac'], ['mac', 'serial'], ['numero_patrimonial', 'nro_patrimonio'], ['numero_patrimonial', 'cod_patrimonio'], ['numero_patrimonial', 'id'], ['patrimonio', 'id'], ['patrimonio', 'serial'], ['patrimonio', 'descricao']];
   const conta = {}, situacoes = {}, soma = (o, k) => { o[k] = (o[k] || 0) + 1; };
   const emprestimos = movs.filter(m => limpo(m.tipo) === 'S');
   for (const m of emprestimos) {

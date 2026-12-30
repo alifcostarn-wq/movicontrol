@@ -23,7 +23,10 @@
 //   · incluir uma linha de devolução é recusado: devolver é mudar a situação;
 //   · apagar não existe: cada inclusão precisa sair certa de primeira.
 // Os valores são os que a equipe sempre usou: preço e unidade do cadastro do
-// produto, almoxarifado 1, filial 1, classificação tributária 1.
+// produto, almoxarifado 1, filial 1, classificação tributária 1. Item de tipo P: a
+// série do cadastro do patrimônio vai em numero_patrimonial, e numero_serie e mac ficam
+// vazios (assim estão os 144 da equipe; sem isso o IXC recusa: "Serial não corresponde
+// ao patrimônio"). A série de verdade da ONU fica no MoviOne.
 //
 // Cuidados: incluir duas vezes criaria dois comodatos, e não dá para apagar.
 //   · antes de incluir, o que já existe na OS e no contrato é relido;
@@ -118,7 +121,8 @@ function leitorDeProduto(io, agora) {
 }
 
 // ---------- corpos ----------
-export function corpoInclusao({ os, contrato, login, produto, qtd, patrimonio, serial, mac, data }) {
+export function corpoInclusao({ os, contrato, login, produto, qtd, patrimonio, codigoPatrimonio, serial, mac, data }) {
+  const p = produto.tipo === 'P';
   const casas = Math.min(6, Math.max(2, (String(produto.preco).split('.')[1] || '').length));
   return {
     id_oss_mensagem: '', id_saida: '', id_oss_chamado: os || '', id_contrato: String(contrato), id_login: login || '',
@@ -126,7 +130,7 @@ export function corpoInclusao({ os, contrato, login, produto, qtd, patrimonio, s
     id_unidade: produto.unidade || '1', unidade_sigla: produto.sigla || 'UND', id_almox: ALMOX, filial_id: FILIAL,
     qtde_saida: String(qtd), valor_unitario: virgula(produto.preco, casas), pcomissao: '0.00', pdesconto: '', vdesconto: '',
     valor_total: virgula(produto.preco * qtd), valor_total2: virgula(produto.preco * qtd),
-    patrimonio: '', numero_serie: texto(serial).slice(0, 25), numero_patrimonial: '', mac: texto(mac).slice(0, 100),
+    patrimonio: '', numero_serie: p ? '' : texto(serial).slice(0, 25), numero_patrimonial: patrimonio ? texto(codigoPatrimonio).slice(0, 25) : '', mac: p ? '' : texto(mac).slice(0, 100),
     garantia_oss: 'N', id_terceiro_oss: '', id_su_oss_kit_equipamento: '', id_classificacao_tributaria: CLASSIFICACAO,
     tipo: 'S', estoque: 'S', fator_conversao: '1.000000000', tipo_produto: produto.tipo, status_comodato: 'E',
   };
@@ -230,6 +234,11 @@ export async function incluirNoIxc(io, item, ctx) {
   let id = antes, resp = null;
   if (!id) {
     const via = pelaOs(item) ? 'su_oss_mov_comodato_wiz_novo' : 'cliente_contrato_comodato';
+    if (idValido(item.patrimonio) && item.codigoPatrimonio === undefined) {
+      const p = await um(io, 'patrimonio', 'patrimonio.id', item.patrimonio);
+      if (!p) throw recusa('o patrimônio deste aparelho não existe no IXC');
+      item.codigoPatrimonio = texto(p.serial);
+    }
     if (ctx.anotar && !item.tentou) { item.tentou = { data: item.data, contrato: String(item.contrato), ultimo: ultimoMov(await guardada(ctx.cache, 'ct' + item.contrato, () => movsDoContrato(io, item.contrato))) }; await ctx.anotar(item.tentou); }
     try { resp = { via, ...(await gravar(io, 'POST', via, corpoInclusao({ ...item, produto }))) }; }
     catch (err) {
