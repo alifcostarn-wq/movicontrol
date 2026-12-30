@@ -4778,7 +4778,7 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
             <div class="form-group"><label class="form-label">Qtd Mínima</label><input class="cp-form-input" type="number" id="peca-min" placeholder="0" min="0"></div>
             <div class="form-group"><label class="form-label">Valor Unit. R$</label><input class="cp-form-input" type="number" id="peca-valor" placeholder="0.00" step="0.01" min="0"></div>
           </div>
-          <div id="peca-serial-aviso" style="display:none;font-size:11.5px;color:var(--text3);margin-top:2px">📟 Peças serializadas devem entrar com quantidade 0 aqui — registre as unidades pela Entrada, informando os seriais.</div>
+          <div id="peca-serial-aviso" style="display:none;font-size:11.5px;color:var(--text3);margin-top:2px">📟 A quantidade inicial pode entrar aqui. O número de série é opcional: dá para ler as etiquetas depois, na Entrada.</div>
         </div>
         <div class="modal-footer"><button class="btn" onclick="fecharModal('modal-peca')">Cancelar</button><button class="btn btn-primary" onclick="salvarPeca()">Salvar</button></div>
       </div>
@@ -4893,8 +4893,8 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
             <div class="form-group"><label class="form-label">Custo unitário R$<span>*</span></label><input class="cp-form-input" type="number" id="ent-custo" placeholder="0.00" step="0.01" min="0" oninput="entResumoCusto()"></div>
           </div>
           <div id="ent-serial-box" style="display:none">
-            <label class="form-label" style="display:block;margin-bottom:5px">📟 Serial e MAC de cada unidade<span style="color:var(--danger)">*</span></label>
-            <div style="font-size:11.5px;color:var(--text3);margin-bottom:8px">Cada equipamento fica vinculado ao próprio serial. Enter pula ao próximo campo — ideal com leitor de código de barras.</div>
+            <label class="form-label" style="display:block;margin-bottom:5px">📟 Número de série e MAC de cada unidade (opcional)</label>
+            <div style="font-size:11.5px;color:var(--text3);margin-bottom:8px">Pode deixar em branco: a unidade entra pela quantidade e ganha o número quando for instalada. Se ler agora, cada aparelho já entra com o dele.</div>
             <button type="button" class="btn perm-edit" id="ent-btn-camera" onclick="entAbrirCamera()" style="width:100%;margin-bottom:8px;justify-content:center">📷 Ler com a câmera do celular</button>
             <div class="est4-ser-rows" id="ent-ser-rows"><div style="font-size:11.5px;color:var(--text3);text-align:center;padding:12px">Informe a quantidade ou leia com a câmera: cada número de série lido soma uma unidade.</div></div>
             <div class="est4-ser-prog" id="ent-ser-prog" style="display:none">
@@ -4917,12 +4917,12 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
           <button class="modal-close" onclick="fecharModal('modal-transfer')">✕</button>
         </div>
         <div class="modal-body">
-          <div class="cp-info-box info">Move peças entre o Principal e o estoque dos técnicos, nos dois sentidos. Peça com número de série: marque quais unidades vão.</div>
+          <div class="cp-info-box info">Move peças entre o Principal e o estoque dos técnicos, nos dois sentidos.</div>
           <div class="form-grid full"><div class="form-group"><label class="form-label">Peça<span>*</span></label><select class="cp-form-select" id="etr-peca" onchange="trAtualizaSaldo()"></select></div></div>
           <div class="form-grid"><div class="form-group"><label class="form-label">Origem<span>*</span></label><select class="cp-form-select" id="etr-origem" onchange="trAtualizaSaldo()"></select></div><div class="form-group"><label class="form-label">Destino<span>*</span></label><select class="cp-form-select" id="etr-destino"></select></div></div>
           <div style="font-size:12px;color:var(--text3);margin:-4px 0 10px" id="etr-saldo">Saldo na origem: —</div>
           <div id="etr-serial-box" style="display:none">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><label class="form-label" style="margin:0">Números de série que vão<span>*</span></label><span style="font-size:11.5px;font-weight:600;color:var(--text2)" id="etr-ser-cont">nenhum marcado</span></div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><label class="form-label" style="margin:0">Etiquetas lidas neste local (marque se souber quais vão)</label><span style="font-size:11.5px;font-weight:600;color:var(--text2)" id="etr-ser-cont">nenhum marcado</span></div>
             <div id="etr-serial-lista" style="max-height:180px;overflow-y:auto;margin-bottom:12px"></div>
           </div>
           <div class="form-grid full" id="etr-qtd-group"><div class="form-group"><label class="form-label">Quantidade<span>*</span></label><input class="cp-form-input" type="number" id="etr-qtd" placeholder="0" min="1"></div></div>
@@ -4980,7 +4980,7 @@ body.dark-mode .fatixc-saldo{color:#7FB8F0}
           <div class="form-grid full"><div class="form-group"><label class="form-label">De qual local<span>*</span></label><select class="cp-form-select" id="sai-sub" onchange="saiAtualiza()"></select></div></div>
           <div style="font-size:12px;color:var(--text3);margin:-4px 0 10px" id="sai-saldo">Saldo no local: —</div>
           <div id="sai-serial-box" style="display:none">
-            <label class="form-label" style="display:block;margin-bottom:6px">📟 Marque os seriais que saem<span style="color:var(--danger)">*</span></label>
+            <label class="form-label" style="display:block;margin-bottom:6px">📟 Etiquetas lidas neste local (marque se souber quais saem)</label>
             <div id="sai-serial-lista" style="max-height:180px;overflow-y:auto;margin-bottom:12px"></div>
           </div>
           <div class="form-grid">
@@ -22517,9 +22517,12 @@ async function regCarregarFotos(o){
 }
 async function regCarregarEquip(o){
   let l = REG.equip.get(o.id);
-  if(!l){ try{ const { data } = await sbClient.from('campo_os_equipamentos').select('mac,serial,modelo,peca_id,campo_estoque(nome)').eq('os_id', o.id).order('id'); l = data || []; REG.equip.set(o.id, l); }catch(e){ l = []; } }
+  if(!l){ try{ const { data } = await sbClient.from('campo_os_equipamentos').select('mac,serial,modelo,peca_id,acao,recebido_em,campo_estoque(nome)').eq('os_id', o.id).order('id'); l = data || []; REG.equip.set(o.id, l); }catch(e){ l = []; } }
   const el = document.getElementById('reg-equip'); if(!el || REG.sel !== o.id || !l.length) return;
-  el.innerHTML = `<div class="reg-sec"><div class="reg-sec-t">Equipamentos instalados (${l.length})</div><dl class="reg-dl">${l.map(e => `<dt>${regEsc(e.campo_estoque && e.campo_estoque.nome ? e.campo_estoque.nome : (e.peca_id ? 'Do estoque' : 'Do cliente'))}</dt><dd>${[e.mac ? 'MAC ' + regEsc(e.mac) : '', e.serial ? 'série ' + regEsc(e.serial) : '', e.modelo ? regEsc(e.modelo) : ''].filter(Boolean).join(' · ') || '—'}</dd>`).join('')}</dl></div>`;
+  const bloco = (tit, li, nome) => li.length ? `<div class="reg-sec"><div class="reg-sec-t">${tit} (${li.length})</div><dl class="reg-dl">${li.map(e => `<dt>${regEsc(nome(e))}</dt><dd>${[e.mac ? 'MAC ' + regEsc(e.mac) : '', e.serial ? 'série ' + regEsc(e.serial) : '', e.modelo ? regEsc(e.modelo) : '', e.acao === 'retirado' ? (e.recebido_em ? 'já entrou no estoque' : 'falta dar entrada no estoque') : ''].filter(Boolean).join(' · ') || '—'}</dd>`).join('')}</dl></div>` : '';
+  const doItem = e => e.campo_estoque && e.campo_estoque.nome;
+  el.innerHTML = bloco('Equipamentos instalados', l.filter(e => e.acao !== 'retirado'), e => doItem(e) || (e.peca_id ? 'Do estoque' : 'Do cliente'))
+    + bloco('Equipamentos retirados', l.filter(e => e.acao === 'retirado'), e => doItem(e) || 'Equipamento');
 }
 // a movimentação de estoque aponta para a visita: abre aqui, já escolhida
 function regAbrirOS(osId){
@@ -22799,7 +22802,6 @@ async function salvarPeca(){
     if(error){ showToast('Erro: '+error.message, true); return; }
   } else {
     const qtdIni = parseInt(document.getElementById('peca-qtd').value)||0;
-    if(serializado && qtdIni>0){ showToast('Peça serializada: cadastre com qtd 0 e registre as unidades pela Entrada (com os seriais).', true); return; }
     const { data: nova, error } = await sbClient.from('campo_estoque').insert(obj).select('id').single();
     if(error){ showToast('Erro: '+error.message, true); return; }
     if(qtdIni>0){
@@ -23057,24 +23059,25 @@ async function salvarEntrada(){
   const p = _cpEstoque.find(x=>x.id==peca);
   let seriais = null;
   if(p && p.serializado){
+    // o número de série é opcional: só vai a unidade que foi lida ou digitada
     const rows=[...document.querySelectorAll('#ent-ser-rows .est4-ser-row')];
-    if(rows.length!==qtd){ showToast('Gere as linhas de serial informando a quantidade.', true); return; }
     seriais=[];
     for(let i=0;i<rows.length;i++){
-      const sn=rows[i].querySelector('.i-sn').value.trim().toUpperCase();
       const mac=rows[i].querySelector('.i-mac').value.trim().toUpperCase();
-      if(!sn){ showToast(`Linha ${i+1}: informe o número de série.`, true); rows[i].querySelector('.i-sn').focus(); return; }
+      const sn=rows[i].querySelector('.i-sn').value.trim().toUpperCase() || mac;
+      if(!sn) continue;
       if(seriais.some(x=>x.serial===sn)){ showToast(`Linha ${i+1}: serial ${sn} repetido.`, true); return; }
       if(_cpSeriais.some(s=>(s.serial||'').toUpperCase()===sn)){ showToast(`Linha ${i+1}: serial ${sn} já cadastrado${_cpSeriais.some(s=>(s.serial||'').toUpperCase()===sn && s.status==='baixado')?' (baixado)':''}.`, true); return; }
       seriais.push({serial:sn, mac});
     }
+    if(!seriais.length) seriais = null;
   }
   const { error } = await sbClient.rpc('entrada_estoque_v2', { p_peca_id:peca, p_sub_estoque_id:sub, p_qtd:qtd, p_custo_unitario:custo, p_motivo:document.getElementById('ent-motivo').value.trim()||null, p_seriais:seriais });
   if(error){ showToast('Erro: '+error.message, true); return; }
   fecharModal('modal-entrada');
   await carregarCampo();
   renderEstoque();
-  showToast(`+${qtd} em ${cpSubNome(sub)}!${seriais?' '+seriais.length+' seriais registrados.':''}`);
+  showToast(`+${qtd} em ${cpSubNome(sub)}!${seriais?` ${seriais.length} com número de série.`:''}`);
 }
 
 // ---------- ESTOQUE V4: SAÍDA ----------
@@ -23093,15 +23096,9 @@ function saiAtualiza(){
   const p = _cpEstoque.find(x=>x.id==pid);
   const el = document.getElementById('sai-saldo');
   el.textContent = (p&&sub) ? `Saldo em ${cpSubNome(sub)}: ${cpSaldo(pid,sub)} ${p.unidade||''} · ${estFmtBRL(cpSaldo(pid,sub)*(parseFloat(p.valor_unitario)||0))}` : 'Saldo no local: —';
-  const box = document.getElementById('sai-serial-box');
-  const qg  = document.getElementById('sai-qtd-group');
-  if(p && p.serializado){
-    box.style.display=''; qg.style.display='none';
-    const disp = _cpSeriais.filter(s=>s.peca_id==pid && s.sub_estoque_id==sub && s.status==='disponivel');
-    document.getElementById('sai-serial-lista').innerHTML = disp.length
-      ? disp.map(s=>`<label style="display:flex;align-items:center;gap:8px;font-size:12.5px;margin-bottom:6px;cursor:pointer"><input type="checkbox" class="sai-ser-chk" value="${s.serial}" style="accent-color:var(--accent)"> <span class="est4-ser-sn">${s.serial}</span> <span class="est4-ser-mac">${s.mac||''}</span></label>`).join('')
-      : '<div style="font-size:11.5px;color:var(--text3)">Nenhum serial disponível neste local.</div>';
-  } else { box.style.display='none'; qg.style.display=''; }
+  const lidas = (p && p.serializado && sub) ? serLidas(pid, sub) : [];
+  document.getElementById('sai-serial-box').style.display = lidas.length ? '' : 'none';
+  document.getElementById('sai-serial-lista').innerHTML = serListaMarcar(lidas, 'sai-ser-chk', "serMarcou('sai-ser-chk','sai-qtd')");
 }
 async function salvarSaida(){
   if(soVerBarra()) return;
@@ -23111,17 +23108,12 @@ async function salvarSaida(){
   if(!pid){ showToast('Selecione a peça.', true); return; }
   if(!sub){ showToast('Selecione o local.', true); return; }
   if(!motivo){ showToast('Motivo é obrigatório em saídas.', true); return; }
-  const p = _cpEstoque.find(x=>x.id==pid);
-  let qtd, seriais=null;
-  if(p && p.serializado){
-    seriais = [...document.querySelectorAll('.sai-ser-chk:checked')].map(c=>c.value);
-    if(!seriais.length){ showToast('Selecione ao menos um serial.', true); return; }
-    qtd = seriais.length;
-  } else {
-    qtd = parseInt(document.getElementById('sai-qtd').value)||0;
-    if(qtd<=0){ showToast('Informe uma quantidade válida.', true); return; }
-    if(qtd>cpSaldo(pid,sub)){ showToast('Saldo insuficiente no local.', true); return; }
-  }
+  const qtd = parseInt(document.getElementById('sai-qtd').value)||0;
+  if(qtd<=0){ showToast('Informe uma quantidade válida.', true); return; }
+  if(qtd>cpSaldo(pid,sub)){ showToast('Saldo insuficiente no local.', true); return; }
+  const marcadas = [...document.querySelectorAll('.sai-ser-chk:checked')].map(c=>c.value);
+  if(marcadas.length>qtd){ showToast(`Há ${marcadas.length} números de série marcados para ${qtd} unidade${qtd>1?'s':''}.`, true); return; }
+  const seriais = marcadas.length ? marcadas : null;
   const { error } = await sbClient.rpc('saida_estoque', { p_peca_id:pid, p_sub_estoque_id:sub, p_qtd:qtd, p_tipo_saida:document.getElementById('sai-tipo').value, p_motivo:motivo, p_seriais:seriais });
   if(error){ showToast('Erro: '+error.message, true); return; }
   fecharModal('modal-saida');
@@ -23261,7 +23253,7 @@ function serMontarFiltro(sel){
 function renderSeriaisPeca(){
   const busca = document.getElementById('ser-busca').value.toLowerCase();
   const fil = document.getElementById('ser-fil')?.value || '';
-  const lista = _cpSeriais.filter(s=>s.peca_id==_serPecaId && (!fil || s.status===fil) && (!busca || (s.serial||'').toLowerCase().includes(busca) || (s.mac||'').toLowerCase().includes(busca)));
+  const lista = _cpSeriais.filter(s=>s.peca_id==_serPecaId && (!fil || s.status===fil) && (!busca || [s.serial, s.serial_fabrica, s.mac].some(t=>(t||'').toLowerCase().includes(busca))));
   const el = document.getElementById('ser-lista');
   el.innerHTML = lista.length ? lista.map(s=>{
     let cls='est4-ser-disp', lbl='DISPONÍVEL', loc=cpSubNome(s.sub_estoque_id);
@@ -23276,7 +23268,7 @@ function renderSeriaisPeca(){
       ? `<button class="btn perm-edit" style="padding:3px 9px;font-size:11px;color:var(--text3)" onclick="serManutAbrir(${s.id},'enviar')" title="Com defeito: sai do saldo e fica em manutenção">🔧 Manutenção</button>`
       : '';
     return `<div class="est4-ser-item">
-      <div><div class="est4-ser-sn">${escHtml(s.serial)}</div><div class="est4-ser-mac">${escHtml(s.mac||'sem MAC')} · ${escHtml(loc)}</div></div>
+      <div><div class="est4-ser-sn">${escHtml(serRotulo(s))}</div><div class="est4-ser-mac">${escHtml(serSoIxc(s) ? 'código do IXC, etiqueta não lida' : (s.mac||'sem MAC') + (s.serial_fabrica ? ' · IXC '+s.serial : ''))} · ${escHtml(loc)}</div></div>
       <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end">${acoes}<span class="est4-ser-st ${cls}">${lbl}</span></div>
     </div>`;
   }).join('') : (_cpSeriais.some(s=>s.peca_id==_serPecaId)
@@ -23367,9 +23359,26 @@ function estImprimirContagem(doInv){
       <tbody>${rows}</tbody>
     </table>
     <div class="psign"><div>Responsável pela contagem</div><div>Conferido por</div></div>
-    <div class="pfoot">📟 = item serializado: conferir também os números de série individualmente. Após a contagem, lançar os valores no módulo Inventário do MoviControl.</div>
+    <div class="pfoot">📟 = aparelho: conte a quantidade, o número de série é opcional. Após a contagem, lançar os valores no Inventário do MoviOne.</div>
   `;
   window.print();
+}
+
+// ---------- NÚMERO DE SÉRIE OPCIONAL ----------
+// Na carga do IXC, cada aparelho veio com um código de 5 letras que não está na etiqueta. Quem só tem
+// esse código não precisa ser marcado: o banco leva qualquer um. Marcar vale para a etiqueta lida.
+const serSoIxc = x => !!x.ixc_patrimonio_id && !x.mac && !x.serial_fabrica;
+const serLidas = (peca, sub) => _cpSeriais.filter(x=>x.peca_id==peca && x.sub_estoque_id==sub && x.status==='disponivel' && !serSoIxc(x));
+const serRotulo = x => x.serial_fabrica || x.serial;
+function serListaMarcar(lidas, cls, aoMudar){
+  return lidas.map(x=>`<label style="display:flex;align-items:center;gap:8px;font-size:12.5px;margin-bottom:6px;cursor:pointer"><input type="checkbox" class="${cls}" value="${escHtml(x.serial).replace(/"/g,'&quot;')}" onchange="${aoMudar}" style="accent-color:var(--accent)"> <span class="est4-ser-sn">${escHtml(serRotulo(x))}</span>${x.mac?`<span class="est4-ser-mac">${escHtml(x.mac)}</span>`:''}</label>`).join('');
+}
+// marcou mais do que a quantidade: a quantidade acompanha
+function serMarcou(cls, qtdId, contId){
+  const n = document.querySelectorAll('.'+cls+':checked').length, q = document.getElementById(qtdId);
+  if(n > (parseInt(q.value)||0)) q.value = n;
+  const c = contId && document.getElementById(contId);
+  if(c) c.textContent = n ? `${n} marcado${n>1?'s':''}` : 'nenhum marcado';
 }
 
 // ---------- TRANSFERÊNCIA ----------
@@ -23402,19 +23411,14 @@ function trAtualizaSaldo(){
   const el = document.getElementById('etr-saldo');
   if(peca && orig){ el.textContent = `Saldo na origem: ${cpSaldo(peca,orig)} ${p?.unidade||''}`; }
   else el.textContent = 'Saldo na origem: —';
-  // peça com número de série: escolhe as unidades (a quantidade é o que for marcado)
-  const disp = (p && p.serializado) ? _cpSeriais.filter(x=>x.peca_id==peca && x.sub_estoque_id==orig && x.status==='disponivel') : [];
-  const box = document.getElementById('etr-serial-box'), qg = document.getElementById('etr-qtd-group');
-  if(disp.length){
-    box.style.display=''; qg.style.display='none';
-    document.getElementById('etr-serial-lista').innerHTML = disp.map(x=>`<label style="display:flex;align-items:center;gap:8px;font-size:12.5px;margin-bottom:6px;cursor:pointer"><input type="checkbox" class="etr-ser-chk" value="${escHtml(x.serial).replace(/"/g,'&quot;')}" onchange="trContaSeriais()" style="accent-color:var(--accent)"> <span class="est4-ser-sn">${escHtml(x.serial)}</span> <span class="est4-ser-mac">${escHtml(x.mac||'')}</span></label>`).join('');
-    trContaSeriais();
-  } else { box.style.display='none'; qg.style.display=''; }
+  // só a unidade com a etiqueta lida aparece para marcar; o resto vai pela quantidade
+  const lidas = (p && p.serializado && orig) ? serLidas(peca, orig) : [];
+  const box = document.getElementById('etr-serial-box');
+  box.style.display = lidas.length ? '' : 'none';
+  document.getElementById('etr-serial-lista').innerHTML = serListaMarcar(lidas, 'etr-ser-chk', 'trContaSeriais()');
+  trContaSeriais();
 }
-function trContaSeriais(){
-  const n = document.querySelectorAll('.etr-ser-chk:checked').length;
-  document.getElementById('etr-ser-cont').textContent = n ? `${n} marcado${n>1?'s':''}` : 'nenhum marcado';
-}
+function trContaSeriais(){ serMarcou('etr-ser-chk', 'etr-qtd', 'etr-ser-cont'); }
 async function salvarTransfer(){
   if(soVerBarra()) return;
   const peca = parseInt(document.getElementById('etr-peca').value);
@@ -23423,15 +23427,11 @@ async function salvarTransfer(){
   if(!peca){ showToast('Selecione a peça.', true); return; }
   if(!orig||!dest){ showToast('Selecione origem e destino.', true); return; }
   if(orig===dest){ showToast('Origem e destino não podem ser iguais.', true); return; }
-  let qtd, seriais = null;
-  if(document.getElementById('etr-serial-box').style.display!=='none'){
-    seriais = [...document.querySelectorAll('.etr-ser-chk:checked')].map(c=>c.value);
-    if(!seriais.length){ showToast('Marque os números de série que vão para o destino.', true); return; }
-    qtd = seriais.length;
-  } else {
-    qtd = parseInt(document.getElementById('etr-qtd').value)||0;
-    if(qtd<=0){ showToast('Informe uma quantidade válida.', true); return; }
-  }
+  const qtd = parseInt(document.getElementById('etr-qtd').value)||0;
+  if(qtd<=0){ showToast('Informe uma quantidade válida.', true); return; }
+  const marcadas = [...document.querySelectorAll('.etr-ser-chk:checked')].map(c=>c.value);
+  if(marcadas.length>qtd){ showToast(`Há ${marcadas.length} números de série marcados para ${qtd} unidade${qtd>1?'s':''}.`, true); return; }
+  const seriais = marcadas.length ? marcadas : null;
   if(qtd>cpSaldo(peca,orig)){ showToast('Saldo insuficiente na origem.', true); return; }
   const { error } = await sbClient.rpc('transferir_estoque_v2', { p_peca_id:peca, p_sub_origem:orig, p_sub_destino:dest, p_qtd:qtd, p_motivo:document.getElementById('etr-motivo').value.trim()||null, p_seriais:seriais });
   if(error){ showToast('Erro: '+error.message, true); return; }
@@ -23777,7 +23777,7 @@ function renderEstoque(){
 
   const ehPrincipal = geral || _cpSubEstoques.find(s=>s.id==subId)?.tipo==='principal';
 
-  const serMatch = p => p.serializado && _cpSeriais.some(s=>s.peca_id==p.id && ((s.serial||'').toLowerCase().includes(busca)||(s.mac||'').toLowerCase().includes(busca)));
+  const serMatch = p => p.serializado && _cpSeriais.some(s=>s.peca_id==p.id && [s.serial, s.serial_fabrica, s.mac].some(t=>(t||'').toLowerCase().includes(busca)));
   const lista = pecas.filter(p=>{
     const q = geral ? cpSaldoTotal(p.id) : cpSaldo(p.id,subId);
     const mb = !busca || p.nome.toLowerCase().includes(busca) || (p.sku||'').toLowerCase().includes(busca) || serMatch(p);
@@ -23847,6 +23847,7 @@ const MOV_CL = { entrada:'cp-st-concluido', transferencia:'cp-st-atribuido', con
 // "Defeito / Descarte" do escritório é o mesmo inutilizável.
 function movTipo(m){
   if(m.tipo==='entrada' && /^devolu[çc][ãa]o de comodato/i.test(m.motivo||'')) return 'devolucao';
+  if(m.tipo==='ajuste' && /^\[\+1\] retirada na os/i.test(m.motivo||'')) return 'devolucao';   // retirado do cliente, sem comodato no sistema
   if(m.tipo==='saida'){
     const mo = m.motivo||'';
     if(/^comodato manual/i.test(mo)) return 'comodato';
@@ -25164,8 +25165,8 @@ function cmpEntRender(){
     const p = cmpPeca(i.peca_id), ser = p && p.serializado;
     const custo = (+i.preco||0)*t.fator;
     return `<tr><td>${i.pi||i.peca_id?`<span class="t1">${escHtml(i.descricao)}</span>`:`<input class="cmp-mini" maxlength="200" value="${cmpA(i.descricao)}" placeholder="Descrição" oninput="_cmpEnt.itens[${ix}].descricao=this.value">`}
-        <span class="t2">${i.peca_id?`📦 entra no estoque${ser?' · 📟 com número de série':''}`:'fora do estoque (só no contas a pagar)'}</span>
-        ${ser?`<textarea class="cmp-mini cmp-ser" id="cmp-ent-sertxt-${ix}" placeholder="Um número de série por linha" oninput="_cmpEnt.itens[${ix}].seriais=this.value;cmpEntCalc()" aria-label="Números de série">${escHtml(i.seriais)}</textarea><button class="btn" type="button" style="margin:4px 0;padding:5px 10px;font-size:12px" onclick="cmpEntAbrirCamera(${ix})">📷 Ler com a câmera</button><span class="t2" id="cmp-ent-ser-${ix}"></span>`:''}</td>
+        <span class="t2">${i.peca_id?`📦 entra no estoque${ser?' · 📟 número de série opcional':''}`:'fora do estoque (só no contas a pagar)'}</span>
+        ${ser?`<textarea class="cmp-mini cmp-ser" id="cmp-ent-sertxt-${ix}" placeholder="Um número de série por linha (opcional)" oninput="_cmpEnt.itens[${ix}].seriais=this.value;cmpEntCalc()" aria-label="Números de série">${escHtml(i.seriais)}</textarea><button class="btn" type="button" style="margin:4px 0;padding:5px 10px;font-size:12px" onclick="cmpEntAbrirCamera(${ix})">📷 Ler com a câmera</button><span class="t2" id="cmp-ent-ser-${ix}"></span>`:''}</td>
       ${e.ped?`<td class="num">${cmpN(i.qtdPed)}</td><td class="num">${cmpN(i.rec)}</td>`:''}
       <td class="num"><input class="cmp-mini num" style="width:84px" type="number" min="0" ${e.ped?`max="${i.qtdPed-i.rec}"`:''} step="1" value="${cmpA(String(i.qtd))}" oninput="_cmpEnt.itens[${ix}].qtd=this.value;cmpEntCalc(true)" aria-label="${cmpA('Quantidade recebida de '+i.descricao)}"></td>
       <td class="num"><input class="cmp-mini num" style="width:104px" type="number" min="0" step="0.01" value="${cmpA(String(i.preco))}" oninput="_cmpEnt.itens[${ix}].preco=this.value;cmpEntCalc(true)" aria-label="${cmpA('Preço na nota de '+i.descricao)}"></td>
@@ -25317,7 +25318,7 @@ function cmpEntCalc(totaisMudaram){
   e.itens.forEach((i,ix)=>{
     const cu = cmpEl('cmp-ent-cu-'+ix); if(cu) cu.textContent = cmpR4((+i.preco||0)*t.fator);
     const st = cmpEl('cmp-ent-st-'+ix); if(st) st.textContent = cmpR((+i.qtd||0)*(+i.preco||0));
-    const se = cmpEl('cmp-ent-ser-'+ix); if(se){ const ss = cmpEntSeriais(i), n = ss.length, q = +i.qtd||0, nm = ss.filter(x=>(i.macs||{})[x]).length; se.textContent = `${n} de ${q} números de série${nm?` · ${nm} com MAC`:''}`; se.style.color = n===q ? 'var(--accent)' : 'var(--danger)'; }
+    const se = cmpEl('cmp-ent-ser-'+ix); if(se){ const ss = cmpEntSeriais(i), n = ss.length, q = +i.qtd||0, nm = ss.filter(x=>(i.macs||{})[x]).length; se.textContent = `${n} de ${q} números de série${nm?` · ${nm} com MAC`:''}`; se.style.color = n===q ? 'var(--accent)' : n>q ? 'var(--danger)' : 'var(--text3)'; }
   });
   const pag = cmpEl('cmp-ent-pag');
   if(pag){
@@ -25363,7 +25364,7 @@ function cmpEntFalta(t){
     if(q>0 && !(+i.preco>=0)) return `Preço inválido em "${i.descricao}".`;
     if(q>0 && !String(i.descricao||'').trim()) return 'Há um item sem descrição.';
     const p = cmpPeca(i.peca_id);
-    if(q>0 && p && p.serializado){ const s = cmpEntSeriais(i); if(s.length!==q) return `"${i.descricao}": informe ${q} número(s) de série.`; if(new Set(s).size!==s.length) return `"${i.descricao}": número de série repetido.`; }
+    if(q>0 && p && p.serializado){ const s = cmpEntSeriais(i); if(s.length>q) return `"${i.descricao}": ${s.length} números de série para ${q} unidade(s).`; if(new Set(s).size!==s.length) return `"${i.descricao}": número de série repetido.`; }
   }
   if(t.total<0) return 'O desconto é maior que a nota.';
   if(!e.sub) return 'Escolha onde entra no estoque.';
@@ -25891,7 +25892,7 @@ function estBiCarregar(force){
       const [movs, comodatos, equip] = await Promise.all([
         _ebiTodas(()=>{ let q = sbClient.from('campo_estoque_mov').select('id,peca_id,tipo,qtd,sub_origem_id,sub_destino_id,os_id,tecnico_id,motivo,custo_unitario,created_at'); if(desde) q = q.gte('created_at', desde); return q.order('id'); }),
         _ebiTodas(()=>sbClient.from('campo_comodato').select('id,peca_id,qtd,status,os_id,tecnico_id,serial,mac,created_at').order('id')),
-        _ebiTodas(()=>{ let q = sbClient.from('campo_os_equipamentos').select('id,os_id,peca_id,created_at'); if(iniJan) q = q.gte('created_at', iniJan); return q.order('id'); }),
+        _ebiTodas(()=>{ let q = sbClient.from('campo_os_equipamentos').select('id,os_id,peca_id,created_at').eq('acao','instalado'); if(iniJan) q = q.gte('created_at', iniJan); return q.order('id'); }),
       ]);
       _ebi = { movs, comodatos, equip, dias, em:Date.now(), velho:false };
       return true;
