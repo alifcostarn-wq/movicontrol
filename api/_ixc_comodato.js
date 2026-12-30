@@ -129,10 +129,14 @@ async function gravar(io, metodo, caminho, corpo) {
 const mesmoItem = (m, { produto, qtd, patrimonio }) => texto(m.tipo).toUpperCase() === 'S' && String(m.id_produto) === String(produto)
   && num(m.qtde_saida) === Number(qtd) && (idValido(m.id_patrimonio) || null) === (idValido(patrimonio) || null);
 
+const pelaOs = item => !!item.os && item.via !== 'contrato';
+// OS fechada no IXC não aceita mais comodato por ela (conferido em 29/12 na OS 20147): vai pelo contrato
+const OS_FECHADA = /j[áa] finalizada|n[ãa]o permite altera/i;
+
 /* Já está lá? Procura na OS (ou, sem OS, no contrato, na mesma data) um empréstimo
    igual que ainda não esteja ligado a outra linha do MoviOne. */
 async function procurar(io, item, usados) {
-  const movs = item.os ? await movsDaOs(io, item.os) : (await movsDoContrato(io, item.contrato)).filter(m => dataParaGravar(texto(m.data)) === item.data);
+  const movs = pelaOs(item) ? await movsDaOs(io, item.os) : (await movsDoContrato(io, item.contrato)).filter(m => dataParaGravar(texto(m.data)) === item.data);
   const cand = movs.filter(m => mesmoItem(m, item) && texto(m.status_comodato).toUpperCase() !== 'D').map(m => String(m.id));
   if (!cand.length) return { id: null, movs: movs.length };
   const livres = await usados(cand);
@@ -146,8 +150,12 @@ export async function incluirNoIxc(io, item, { produtoDe, usados }) {
   const antes = await procurar(io, item, usados);
   let id = antes.id, resp = null;
   if (!id) {
-    const via = item.via === 'contrato' || !item.os ? 'cliente_contrato_comodato' : 'su_oss_mov_comodato_wiz_novo';
-    resp = await gravar(io, 'POST', via, corpoInclusao({ ...item, produto }));
+    const via = pelaOs(item) ? 'su_oss_mov_comodato_wiz_novo' : 'cliente_contrato_comodato';
+    try { resp = await gravar(io, 'POST', via, corpoInclusao({ ...item, produto })); }
+    catch (err) {
+      if (!pelaOs(item) || !err.recusou || !OS_FECHADA.test(msg(err))) throw err;
+      return incluirNoIxc(io, { ...item, via: 'contrato' }, { produtoDe, usados });
+    }
     id = resp.id || (await procurar(io, item, usados)).id;
     resp = { via, ...resp };
     if (!id) throw Object.assign(new Error('o IXC respondeu, mas o comodato não apareceu'), { recusou: true, resposta: resp });

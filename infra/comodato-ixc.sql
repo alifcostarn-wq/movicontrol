@@ -41,3 +41,8 @@ do $$ begin
   end if;
 end $$;
 create index if not exists ixc_acoes_comodato_id on public.ixc_acoes ((resposta->>'id')) where acao = 'comodato' and status = 'feita';
+
+-- ---------- parte 3: ações da fila ----------
+alter table public.ixc_acoes
+  drop constraint ixc_acoes_acao_check,
+  add constraint ixc_acoes_acao_check check (acao = any (array['abrir', 'encaminhar', 'agendar', 'reagendamento', 'assumir', 'executar', 'fechar', 'localizacao', 'fibra_vinculo', 'comodato', 'comodato_devolver', 'comodato_apagar']::text[]));
