@@ -15,36 +15,39 @@ import { FAIXAS } from './_score.js';
 
 export const CAMPOS = ['primeiro_nome', 'valor', 'vencimento', 'atraso', 'dias'];
 export const ASSINATURA = '— MoviOn Internet';
-const JA_PAGOU = 'Se já pagou, desconsidere.', MANDE = 'Se já pagou, me mande o comprovante por aqui.';
+const JA_PAGOU = 'Se já pagou, desconsidere.', NO_DIA = 'Se já pagou, pode desconsiderar.', MANDE = 'Se já pagou, me mande o comprovante por aqui.';
 
 // o que muda de um modo para o outro, em palavras para a IA
 const JEITO = {
   1: { quem: 'PAGA EM DIA. Quase nunca atrasa; quando atrasa, foi esquecimento.', tom: 'leve, de quem confia e agradece. Não pode soar como cobrança, nem depois do vencimento. Mensagens bem curtas. Pode usar um emoji simpático em algumas.',
-    ex: ['Oi, {primeiro_nome}! Tudo bem? Sua fatura de {valor} vence em {vencimento}. Já deixei tudo pronto aqui embaixo para facilitar 😊', '{primeiro_nome}, a fatura de {valor} passou do dia {vencimento} e ainda está aberta. Deve ter escapado na correria, né?'],
+    ex: ['{primeiro_nome}, a fatura de {valor} passou do dia {vencimento} e ainda está aberta. Deve ter escapado na correria, né?'],
     preso: 'Oi, {primeiro_nome}. Vi que a sua internet está bloqueada e que a fatura de {valor}, que venceu em {vencimento}, ainda está aberta. Quando pagar, me manda o comprovante aqui, tá?' },
   2: { quem: 'ÀS VEZES ESQUECE. Paga, mas deixa passar alguns dias.', tom: 'amigável e prático: lembrar e facilitar. Pode usar um emoji em algumas.',
-    ex: ['{primeiro_nome}, passando para lembrar da sua fatura de {valor}, que vence em {vencimento}. Se quiser já resolver agora, leva um minutinho.', 'Oi, {primeiro_nome}! A fatura de {valor} está com {atraso} de atraso. Conseguiu ver o Pix que mandei?'],
+    ex: ['Oi, {primeiro_nome}! A fatura de {valor} está com {atraso} de atraso. Conseguiu ver o Pix que mandei?'],
     preso: 'A sua internet continua bloqueada, {primeiro_nome}. A fatura de {valor} está com {atraso} de atraso. Quer que eu te ajude a resolver hoje? Depois de pagar, me manda o comprovante.' },
   3: { quem: 'COSTUMA ATRASAR cerca de uma semana quase todo mês.', tom: 'direto e educado, sem rodeio e sem bronca. Sem emoji.',
-    ex: ['{primeiro_nome}, sua fatura de {valor} vence em {vencimento}. Já deixei tudo aqui embaixo, é só pagar.', 'Oi, {primeiro_nome}. Vi aqui que a fatura de {valor} venceu em {vencimento} e ainda está aberta. Dá para resolver hoje?', 'Conseguiu ver a fatura de {valor}, {primeiro_nome}? Ela venceu há {atraso}. Se aconteceu alguma coisa, me fala aqui.'],
+    ex: ['Oi, {primeiro_nome}. Vi aqui que a fatura de {valor} venceu em {vencimento} e ainda está aberta. Dá para resolver hoje?', 'Conseguiu ver a fatura de {valor}, {primeiro_nome}? Ela venceu há {atraso}. Se aconteceu alguma coisa, me fala aqui.'],
     preso: 'Oi, {primeiro_nome}. A sua internet está bloqueada e a fatura de {valor}, que venceu em {vencimento}, também está aberta. Pagou? Manda o comprovante aqui que a gente confere.' },
   4: { quem: 'RISCO ALTO: atrasa muito e às vezes passa de um mês.', tom: 'firme, sério e respeitoso. Frases curtas. Depois do vencimento, chame para responder e combinar uma saída. Sem emoji.',
-    ex: ['{primeiro_nome}, sua fatura de {valor} vence em {vencimento}. Estou mandando com antecedência para você se organizar.', '{primeiro_nome}, a fatura de {valor} está com {atraso} de atraso. Consegue acertar hoje? Se não der, me responde aqui para a gente ver o que dá para fazer.', 'Oi, {primeiro_nome}. Preciso de um retorno seu sobre a fatura de {valor}, que venceu em {vencimento}. Em que dia você consegue pagar?'],
+    ex: ['{primeiro_nome}, a fatura de {valor} está com {atraso} de atraso. Consegue acertar hoje? Se não der, me responde aqui para a gente ver o que dá para fazer.', 'Oi, {primeiro_nome}. Preciso de um retorno seu sobre a fatura de {valor}, que venceu em {vencimento}. Em que dia você consegue pagar?'],
     preso: '{primeiro_nome}, a internet está bloqueada e a fatura de {valor} continua aberta há {atraso}. Me diz por aqui em que dia você consegue pagar.' },
 };
+/* Até o dia do vencimento a mensagem é só um LEMBRETE, igual para quem paga em dia
+   e para quem atrasa: ninguém está devendo ainda. Cobrar fica para depois. */
+const LEMBRETE = ['Oi, {primeiro_nome}! Só um lembrete: a sua fatura de {valor} vence em {vencimento}. O boleto e o Pix estão aqui embaixo, para quando você quiser.',
+  'Olá, {primeiro_nome}. Passando só para lembrar que a sua fatura de {valor} vence hoje. O Pix está aqui embaixo.'];
 const PASSO = d => (d < 0 ? `${-d} dia(s) ANTES do vencimento` : d === 0 ? 'NO DIA do vencimento' : `${d} dia(s) DEPOIS do vencimento, sem pagar`);
 // cada aviso tem o seu assunto: sem isso todos saem iguais
 // ...e o seu começo, na ordem em que as mensagens chegam para a mesma pessoa
 const COMECO = {
-  antes: ['"Oi, {primeiro_nome}"', '"{primeiro_nome}, passando para"', '"{primeiro_nome}, a sua fatura"', '"Olá, {primeiro_nome}"'],
+  antes: ['"Oi, {primeiro_nome}! Só um lembrete"', '"Olá, {primeiro_nome}! Passando para lembrar"', '"Oi, {primeiro_nome}! Lembrando"', '"Olá, {primeiro_nome}! Este é só um lembrete"'],
   depois: ['"{primeiro_nome}, vi aqui que"', '"Oi, {primeiro_nome}. A fatura"', '"Conseguiu ver a fatura de {valor}, {primeiro_nome}?"', '"{primeiro_nome}, preciso te avisar"', '"{primeiro_nome}, vamos conversar"', '"{primeiro_nome}, me diz uma coisa"', '"Olá, {primeiro_nome}. Ainda"', '"Oi, {primeiro_nome}, é da MoviOn"'],
   preso: ['"Oi, {primeiro_nome}. Sua internet"', '"{primeiro_nome}, a internet está bloqueada"', '"A sua internet continua bloqueada, {primeiro_nome}"', '"Olá, {primeiro_nome}. A fatura"', '"Precisa de ajuda para pagar, {primeiro_nome}?"', '"{primeiro_nome}, sua internet"'],
 };
 function ideia(d) {
-  if (d <= -5) return 'avisar cedo, com calma, para a pessoa se organizar';
-  if (d < -1) return 'lembrar que a data está chegando e deixar fácil';
-  if (d === -1) return 'dizer que é amanhã';
-  if (d === 0) return 'dizer que é hoje e que é rápido';
+  if (d < -1) return 'só lembrar em que dia a fatura vence';
+  if (d === -1) return 'só lembrar que vence amanhã';
+  if (d === 0) return 'só lembrar que vence hoje';
   if (d <= 2) return 'a data passou; supor que foi esquecimento';
   if (d <= 4) return 'perguntar se aconteceu alguma coisa';
   if (d <= 8) return 'mostrar que dá para resolver em um minuto pelo Pix';
@@ -95,7 +98,10 @@ REGRAS (valem para toda mensagem)
 
 Responda SOMENTE com JSON válido, sem comentário.` },
     { role: 'user', content: `PARA QUEM: cliente que ${j.quem}${f && f.d3 != null ? ` (de cada 100 faturas, ${f.d3} passam de 3 dias de atraso.)` : ''}
-TOM: ${j.tom}
+${normais.some(p => p.dias <= 0) ? `ANTES DO VENCIMENTO E NO DIA: é só um LEMBRETE, gentil e curto, igual ao que se manda para quem sempre paga certo. Diga que é um lembrete, qual é a fatura, quando vence e que o boleto ou o Pix está embaixo. NÃO peça para pagar, NÃO pergunte se a pessoa consegue, NÃO fale em resolver, evitar, separar dinheiro, se organizar, pressa ou atraso.
+EXEMPLOS DE LEMBRETE (não copie, só siga o jeito):
+${LEMBRETE.map(t => '- ' + t).join('\n')}
+` : ''}DEPOIS DO VENCIMENTO, O TOM: ${j.tom}
 EXEMPLOS DO JEITO DE ESCREVER (não copie, só siga o jeito):
 ${j.ex.concat(presos.length ? [j.preso] : []).map(t => '- ' + t).join('\n')}
 ${corrigir ? '\nEstas são as que faltaram. Leia por que a anterior foi recusada e escreva outra do zero.\n' : ''}${normais.length ? `
@@ -115,6 +121,8 @@ const POR_EXTENSO = /\b(um|uma|dois|duas|tr[êe]s|quatro|cinco|seis|sete|oito|no
 /* O texto pode ir para um cliente? Devolve a lista do que está errado (vazia = pode). */
 // pagar esta fatura não deixa em dia quem tem outra mais antiga aberta
 const PROMETE = /\b(?:fi(?:ca|que|car)|deix|volt|segu|continu|est[áa])\p{L}*[^.!?]{0,30}\bem dia\b|\blivre\b|n[ãa]o (?:vai )?precisa\p{L}* (?:mais )?se preocupar|\bsem (?:se )?preocup|\b(?:fi(?:ca|que|car)|deix|est[áa])\p{L}* (?:com )?tudo (?:certo|resolvido|em ordem|pago)|\bnada (?:pendente|em aberto)/iu;
+// o que transforma um lembrete em cobrança
+const COBRANDO = /(?<!\p{L})(?:consegu\p{L}*|resolv\p{L}*|acert(?:ar|e|a)|pague|evit\p{L}*|correria|separ(?:ar|ad\p{L}*|e|a)|organiz\p{L}*|juntar|n[ãa]o (?:deixe|esque[çc]a)|falta(?:m)? (?:s[óo]|pouco|poucos|apenas)|[úu]ltim\p{L}* (?:dia|chance)|prazo|atras\p{L}*|em aberto|cobran\p{L}*|r[áa]pid\p{L}*|rapidinho|minut\p{L}*)|[ée] s[óo] (?:copiar|pagar)|(?:para|pode|quer|d[áa] para) (?:j[áa] )?pagar|pagar (?:agora|logo|antes|j[áa]|at[ée])/iu;
 export function conferirTexto(texto, { dias, situacao = 'normal', boleto = null }) {
   const t = String(texto || '').trim(), erros = [], tem = c => t.includes(`{${c}}`), semCampos = t.replace(/\{[^{}]*\}/g, '');
   if (t.length < 60) erros.push('curto demais'); if (t.length > 420) erros.push('comprido demais');
@@ -138,6 +146,7 @@ export function conferirTexto(texto, { dias, situacao = 'normal', boleto = null 
   if (dias !== -1 && /amanh[ãa]/i.test(t)) erros.push('diz "amanhã" fora do dia');
   if (/bloquead\w*\s+(h[áa]|faz|desde)\s/i.test(t)) erros.push('diz há quanto tempo está bloqueada');
   if (dias < 0 && /venceu|atras|em aberto h[áa]|vencida/i.test(semCampos)) erros.push('fala em atraso antes de vencer');
+  if (dias <= 0) { if (!/lembr/i.test(semCampos)) erros.push('não diz que é um lembrete'); const k = semCampos.match(COBRANDO); if (k) erros.push('lembrete com cara de cobrança: ' + k[0].toLowerCase()); }
   if (dias < 0 && /\bhoje\b/i.test(semCampos)) erros.push('diz "hoje" antes do dia');
   if (dias === 0 && !/\bhoje\b/i.test(semCampos)) erros.push('não diz que vence hoje');
   if (dias > 0 && /vence (hoje|amanh)/i.test(semCampos)) erros.push('diz que ainda vai vencer');
@@ -151,7 +160,7 @@ export function conferirTexto(texto, { dias, situacao = 'normal', boleto = null 
 // já pagou não pode "desconsiderar": precisa mandar o comprovante para a internet voltar
 export function acabamento(texto, dias, situacao = 'normal') {
   const t = String(texto || '').replace(/\s+/g, ' ').replace(/\s*[—–-]\s*(a\s+)?(equipe\s+)?MoviOn( Internet)?\.?\s*$/i, '').replace(/se j[áa] (pagou|efetuou)[^.!]*[.!]\s*/ig, '').trim();
-  const fim = dias <= 0 ? '' : situacao !== 'bloqueado' ? JA_PAGOU + ' ' : /comprovante/i.test(t) ? '' : MANDE + ' ';
+  const fim = dias < 0 ? '' : dias === 0 ? NO_DIA + ' ' : situacao !== 'bloqueado' ? JA_PAGOU + ' ' : /comprovante/i.test(t) ? '' : MANDE + ' ';
   return `${/[.!?…]$|\p{Extended_Pictographic}\uFE0F?$/u.test(t) ? t : t + '.'} ${fim}${ASSINATURA}`;
 }
 // as primeiras palavras, sem o nome: a mesma pessoa não pode ler o mesmo começo toda vez

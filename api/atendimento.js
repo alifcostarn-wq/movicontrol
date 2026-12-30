@@ -12210,6 +12210,7 @@ async function handler(req, res) {
         if (![1, 2, 3, 4].includes(faixa)) return res.status(400).json({ ok: false, error: 'modo inválido.' });
         if (!passos.length || passos.length > 20 || passos.some(p => !Number.isInteger(p.dias) || p.dias < -15 || p.dias > 90) || new Set(passos.map(p => p.dias)).size !== passos.length)
           return res.status(400).json({ ok: false, error: 'Os avisos vão de 15 dias antes a 90 dias depois, no máximo 20, sem repetir o dia.' });
+        if (passos.filter(p => p.dias < 0).length > 1) return res.status(400).json({ ok: false, error: 'Antes do vencimento, no máximo um lembrete. Tire um dos dias de antes.' });
         const intervalo = Math.min(Math.max(Math.round(Number(body.intervalo_dias)) || 1, 1), 15), max = Math.min(Math.max(Math.round(Number(body.max_mes)) || 6, 1), 20);
         await sb(e, 'atend_cobranca_modos?on_conflict=faixa', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: { faixa, passos, intervalo_dias: intervalo, max_mes: max, updated_at: new Date().toISOString(), updated_by: user.id } });
         return res.status(200).json({ ok: true });

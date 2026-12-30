@@ -25,14 +25,15 @@ create table if not exists public.atend_cobranca_modos (
   tom text,
   updated_at timestamptz not null default now(), updated_by uuid
 );
+-- antes do vencimento, um lembrete só, para todos (pedido do usuário em 30/12/2026)
 insert into public.atend_cobranca_modos (faixa, passos, intervalo_dias, max_mes, tom) values
  (1, '[{"dias":-3,"boleto":true,"pix":true},{"dias":0,"boleto":false,"pix":true},{"dias":3,"boleto":false,"pix":true},{"dias":7,"boleto":true,"pix":true},{"dias":15,"boleto":true,"pix":true},{"dias":30,"boleto":true,"pix":true}]', 3, 5,
   'Leve e agradecido. É quem paga certo: se atrasou, foi esquecimento.'),
  (2, '[{"dias":-3,"boleto":true,"pix":true},{"dias":0,"boleto":false,"pix":true},{"dias":2,"boleto":false,"pix":true},{"dias":5,"boleto":false,"pix":true},{"dias":8,"boleto":true,"pix":true},{"dias":15,"boleto":true,"pix":true},{"dias":30,"boleto":true,"pix":true}]', 2, 7,
   'Amigável e prático. Lembrar de novo logo depois do vencimento resolve.'),
- (3, '[{"dias":-5,"boleto":true,"pix":true},{"dias":-2,"boleto":false,"pix":true},{"dias":0,"boleto":false,"pix":true},{"dias":2,"boleto":false,"pix":true},{"dias":4,"boleto":false,"pix":true},{"dias":7,"boleto":true,"pix":true},{"dias":10,"boleto":false,"pix":true},{"dias":15,"boleto":true,"pix":true},{"dias":22,"boleto":false,"pix":true},{"dias":30,"boleto":true,"pix":true}]', 2, 9,
+ (3, '[{"dias":-3,"boleto":true,"pix":true},{"dias":0,"boleto":false,"pix":true},{"dias":2,"boleto":false,"pix":true},{"dias":4,"boleto":false,"pix":true},{"dias":7,"boleto":true,"pix":true},{"dias":10,"boleto":false,"pix":true},{"dias":15,"boleto":true,"pix":true},{"dias":22,"boleto":false,"pix":true},{"dias":30,"boleto":true,"pix":true}]', 2, 9,
   'Direto e facilitador. Mostrar que o Pix resolve na hora e o que acontece se passar da data.'),
- (4, '[{"dias":-5,"boleto":true,"pix":true},{"dias":-3,"boleto":false,"pix":true},{"dias":-1,"boleto":false,"pix":true},{"dias":0,"boleto":false,"pix":true},{"dias":1,"boleto":false,"pix":true},{"dias":3,"boleto":false,"pix":true},{"dias":5,"boleto":false,"pix":true},{"dias":7,"boleto":true,"pix":true},{"dias":10,"boleto":false,"pix":true},{"dias":13,"boleto":false,"pix":true},{"dias":17,"boleto":true,"pix":true},{"dias":22,"boleto":false,"pix":true},{"dias":30,"boleto":true,"pix":true}]', 1, 12,
+ (4, '[{"dias":-3,"boleto":true,"pix":true},{"dias":0,"boleto":false,"pix":true},{"dias":1,"boleto":false,"pix":true},{"dias":3,"boleto":false,"pix":true},{"dias":5,"boleto":false,"pix":true},{"dias":7,"boleto":true,"pix":true},{"dias":10,"boleto":false,"pix":true},{"dias":13,"boleto":false,"pix":true},{"dias":17,"boleto":true,"pix":true},{"dias":22,"boleto":false,"pix":true},{"dias":30,"boleto":true,"pix":true}]', 1, 12,
   'Firme e respeitoso. Chamar para conversar e combinar uma saída antes de acumular.')
 on conflict (faixa) do nothing;
 

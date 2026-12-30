@@ -277,6 +277,8 @@ export function escolherCobrancas({ faturas, contratos, cadastros, perfis, envio
       // trocou de sequência com a fatura aberta (modo ligado, desligado ou mudado): o que
       // já foi avisado nesta data ou depois não se repete com outro nome
       if (ultima && (modo || ultima.modo) && diaDaqui(ultima.t) >= somaDias(String(f.vencimento).slice(0, 10), Number(etapa.dias))) continue;
+      // antes do vencimento, no máximo UM lembrete por fatura, mude a sequência o que mudar
+      if (dias < 0 && ultima) continue;
 
       if (sit === 'cancelado') { fora(f, etapa, dias, trilha, 'sem_contrato'); continue; }
       if (sit === 'negativado') { fora(f, etapa, dias, trilha, 'negativado'); continue; }
