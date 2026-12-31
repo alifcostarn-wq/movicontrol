@@ -7826,10 +7826,10 @@ async function configDaCobranca(e) {
    lê direto do IXC. Nos dois casos cada fatura é reconferida no IXC na hora de
    mandar (conferirFatura): quem pagou há 5 minutos não é cobrado. */
 const ESPELHO_VELHO_MS = 3 * 3600e3;
-async function faturasEmAberto(e, inicio, fim) {
+async function faturasEmAberto(e, inicio, fim, { direto = false } = {}) {      // direto: só a conferência pede, para comparar o IXC com a cópia
   const c = await sbUm(e, 'ixc_sync_config?select=receber_em&limit=1').catch(() => null);
   const lida = Date.parse((c && c.receber_em) || '');
-  if (Number.isFinite(lida) && Date.now() - lida < ESPELHO_VELHO_MS) {
+  if (!direto && Number.isFinite(lida) && Date.now() - lida < ESPELHO_VELHO_MS) {
     const l = [];
     for (let de = 0; ; de += 1000) {          // o banco devolve no máximo 1.000 por vez
       const parte = await sb(e, `ixc_areceber?status=in.(A,P)&removido=is.false&aberto=gt.0&vencimento=gte.${inicio}&vencimento=lte.${fim}`
@@ -7914,7 +7914,7 @@ async function impedeEnvio(e, { fone, cliente }) {
 /* Tudo o que as regras precisam, só dos clientes com fatura na janela. Pedir a
    base inteira não serve: a API devolve no máximo 1.000 linhas por vez, e o
    cliente que ficava depois delas não tinha telefone e era pulado calado. */
-async function dadosDaCobranca(e, { cfg, regua, agora, feriados = [], ate = 0, comAnalise = cfg.ia_lembrete === true }) {
+async function dadosDaCobranca(e, { cfg, regua, agora, feriados = [], ate = 0, comAnalise = cfg.ia_lembrete === true, direto = false }) {
   // os modos por score e os textos aprovados deles (só valem com cfg.modo_score)
   const porScore = cfg.modo_score === true;
   const [modos, textos] = porScore ? await Promise.all([sb(e, 'atend_cobranca_modos?select=faixa,passos,intervalo_dias,max_mes&order=faixa.asc'),
@@ -7923,7 +7923,7 @@ async function dadosDaCobranca(e, { cfg, regua, agora, feriados = [], ate = 0, c
   const folga = Number(cfg.habito_folga_teto ?? 5) + Number(cfg.habito_folga_dias ?? 1);
   const diaMais = n => new Date(Date.parse(agora.iso + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
   const janela = [diaMais(-(Math.max(0, ...diasRegua) + folga + 2)), diaMais(1 - Math.min(0, ...diasRegua) + ate)];
-  const { faturas, origem, lido_em } = await faturasEmAberto(e, janela[0], janela[1]);
+  const { faturas, origem, lido_em } = await faturasEmAberto(e, janela[0], janela[1], { direto });
   const ids = [...new Set(faturas.map(f => f.cliente))].filter(x => /^\d+$/.test(x));
   const por = async (n, caminho) => {
     const lotes = []; for (let i = 0; i < ids.length; i += n) lotes.push(ids.slice(i, i + n).join(','));
@@ -8396,7 +8396,7 @@ async function regrasDaCobranca(e) {
 
 /* Quem chegou ao prazo de cada processo da aba Configuração. Lê a cópia do IXC
    (contratos a cada 5 min, títulos a cada 15 min) e não muda nada em lugar nenhum. */
-async function processosDaCobranca(e) {
+async function processosDaCobranca(e, { direto = false } = {}) {
   const { cfg, feriados } = await configDaCobranca(e), hoje = agoraDaCobranca().iso, ontem = new Date(Date.parse(hoje + 'T12:00:00Z') - 864e5).toISOString().slice(0, 10);
   const [contratos, espelho, tratos, marcados, negativados] = await Promise.all([
     sb(e, 'clientes_contratos?status_contrato=eq.A&select=ixc_id,ixc_cliente_id,status_contrato,status_acesso,plano&order=ixc_id.asc&limit=1000'), sbUm(e, 'ixc_sync_config?select=receber_em&limit=1').catch(() => null),
@@ -8405,7 +8405,7 @@ async function processosDaCobranca(e) {
   const cortados = (contratos || []).filter(c => /^C[AM]$/.test(String(c.status_acesso || ''))), presos = cortados.map(c => String(c.ixc_cliente_id)), vivos = new Set((contratos || []).map(c => String(c.ixc_cliente_id)));
   const emLotes = (l, n) => { const r = []; for (let i = 0; i < l.length; i += n) r.push(l.slice(i, i + n).join(',')); return r; };
   // só quem tem contrato ativo: a dívida antiga de ex-cliente passa de mil linhas, o máximo que a API devolve
-  const lidaEm = (espelho && espelho.receber_em) || null, fresco = Date.now() - Date.parse(lidaEm || 0) < ESPELHO_VELHO_MS;
+  const lidaEm = (espelho && espelho.receber_em) || null, fresco = !direto && Date.now() - Date.parse(lidaEm || 0) < ESPELHO_VELHO_MS;
   const daCopia = async () => ({ origem: 'espelho', lido_em: lidaEm,
     faturas: (await Promise.all(emLotes([...vivos].filter(x => /^\d+$/.test(x)), 150).map(l => sb(e, `ixc_areceber?ixc_cliente_id=in.(${l})&status=in.(A,P)&removido=is.false&aberto=gt.0&vencimento=lte.${ontem}&select=id,ixc_cliente_id,ixc_contrato_id,vencimento,aberto&order=vencimento.asc,id.asc&limit=1000`))))
       .flat().filter(Boolean).map(f => ({ id: String(f.id), cliente: String(f.ixc_cliente_id || ''), contrato: String(f.ixc_contrato_id || ''), vencimento: f.vencimento, aberto: Number(f.aberto) })) });
@@ -8487,13 +8487,13 @@ async function criarTextosDoModo(e, faixa, user) {
    fica de fora hoje e por quê. Nada é enviado nem gravado. `ajustes` responde
    "e se eu ligar?" sem mexer na configuração. */
 const COB_AJUSTES = ['auto_faturamento', 'auto_risco', 'auto_recuperacao', 'lembrete_todos', 'recuperacao_desde', 'ajustar_por_habito', 'modo_score', 'ia_lembrete'];
-async function ensaioCobranca(e, { dias = 7, ajustes = {} } = {}) {
+async function ensaioCobranca(e, { dias = 7, ajustes = {}, direto = false } = {}) {
   const { cfg: atual, feriados } = await configDaCobranca(e), cfg = { ...atual };
   for (const k of COB_AJUSTES) if (ajustes && k in ajustes) cfg[k] = ajustes[k];
   const n = Math.min(Math.max(Number(dias) || 7, 1), 14), agora = agoraDaCobranca();
   const regua = (await sb(e, 'atend_cobranca_regua?ativo=eq.true&select=*&order=dias.asc')) || [];
   if (!regua.length) return { hoje: agora.iso, dias: [], segurar: [] };
-  const [d, hojeEnv, lento] = await Promise.all([dadosDaCobranca(e, { cfg, regua, agora, feriados, ate: n, comAnalise: true }),
+  const [d, hojeEnv, lento] = await Promise.all([dadosDaCobranca(e, { cfg, regua, agora, feriados, ate: n, comAnalise: true, direto }),
     sb(e, `atend_cobranca_envios?status=eq.enviado&enviado_em=gte.${inicioDoDiaISP(agora.iso)}&select=id&limit=1000`),
     sbUm(e, `api_travas?chave=eq.cobranca_anexo&ate=gt.${new Date().toISOString()}&select=ate`).catch(() => null)]);
   const conta = c => ensaiarDias({ ...d.base, cfg: c, trilhas: COB_TRILHAS_AUTO.filter(k => c['auto_' + k] === true), enviadasHoje: (hojeEnv || []).length }, { dias: n, feriados });
@@ -10594,7 +10594,7 @@ async function handler(req, res) {
       if (body.textos_do_modo) { const t = await criarTextosDoModo(e, Number(body.textos_do_modo), { id: null, nome: 'Sistema' }); return res.status(200).json({ ok: true, criados: t.criados.length, recusados: t.recusados }); }
       // quem está no prazo de cada processo e o que a Configuração avisa
       if (body.processos) {
-        const [p, g] = await Promise.all([processosDaCobranca(e), regrasDaCobranca(e)]);
+        const [p, g] = await Promise.all([processosDaCobranca(e, { direto: body.direto === true }), regrasDaCobranca(e)]);
         return res.status(200).json({ ok: true, dia: p.dia, origem: p.origem, lido_em: p.lido_em, velha: p.velha, avisos: g.avisos, antigas: p.antigas.map(x => [x.contrato, x.vencimento, x.n]), proximos: p.proximos.map(x => [x.dia, x.processo, x.contrato, x.dias]),
           hoje: Object.fromEntries(Object.entries(p.hoje).map(([k, l]) => [k, l.map(x => [x.contrato, x.dias, x.n, x.avisado ? 1 : 0, x.pagou_depois ? 1 : 0])])) });
       }
@@ -10603,7 +10603,7 @@ async function handler(req, res) {
         const ult = await sbUm(e, 'atend_cobranca_envios?status=eq.enviado&select=contato_fone&order=id.desc&limit=1'), t0 = Date.now(), responde = !!ult && await whatsappResponde(e, ult.contato_fone);
         return res.status(200).json({ ok: true, responde, ms: Date.now() - t0 });
       }
-      const r = await ensaioCobranca(e, { dias: body.dias, ajustes: body.ajustes });
+      const r = await ensaioCobranca(e, { dias: body.dias, ajustes: body.ajustes, direto: body.direto === true });
       const motivos = {}; r.segurar.forEach(x => { motivos[x.motivo] = (motivos[x.motivo] || 0) + 1; });
       // ixc: n → o que o IXC responde agora sobre as n primeiras (a consulta feita antes de cada envio)
       const ixcAgora = [];
