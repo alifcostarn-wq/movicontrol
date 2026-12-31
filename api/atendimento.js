@@ -58,7 +58,7 @@ import { corpoAbrirOs, osDoClienteNoPainel, textoIxc } from './_ixc_os.js';
 import { escolherCobrancas, ensaiarDias, feriadoDoDia, janelaAberta, FALA_DE_BLOQUEIO, MOTIVOS as MOTIVOS_COBRANCA } from './_cobranca.js';
 import { escreverTextos, conferirTexto } from './_cobranca_ia.js';
 import { analisar, historicoDe, LOTE as ANALISE_LOTE, REFAZ_DIAS, VALE_DIAS } from './_cobranca_analista.js';
-import { processosDe, diaDoBloqueio, aplicarRegras, aplicarAutomatico, oQueMudou, filaDosProcessos, conferirRegras, LEI, CONFERIDO_EM, ORDEM as COB_PROCESSOS } from './_cobranca_regras.js';
+import { processosDe, diaDoBloqueio, aplicarRegras, aplicarAutomatico, oQueMudou, filaDosProcessos, cobrancasQueContam, conferirRegras, LEI, CONFERIDO_EM, ORDEM as COB_PROCESSOS } from './_cobranca_regras.js';
 import { mudouNaRegua, mudouNoModo, mudouNosTextos, textoNovo, rascunhosDaIa, mudouNoCliente, mudouNoFone, mudouNoNaoPerturbe, mudouNaNegativacao, mudouNoProcesso } from './_cobranca_hist.js';
 import { FAIXAS, faturaDaBase, linhaDoIxc, perfilDoCliente, scoreDe, probAtraso, faixaDoScore, conferirComPassado, chanceNaCurva, somaMeses } from './_score.js';
 import { abrirMensagem, ehAvisoTecnico, textoDoCliente, tipoDaMensagem, descreverMensagem, nomeDoTipo, edicaoTrancada, abrirEdicao, versaoEmAlta, precisaMandarAberta } from './_wa_conteudo.js';
@@ -8329,7 +8329,7 @@ async function processosDaCobranca(e) {
   const [contratos, espelho, tratos, marcados, negativados] = await Promise.all([
     sb(e, 'clientes_contratos?status_contrato=eq.A&select=ixc_id,ixc_cliente_id,status_contrato,status_acesso,plano&order=ixc_id.asc&limit=1000'), sbUm(e, 'ixc_sync_config?select=receber_em&limit=1').catch(() => null),
     sb(e, 'atend_cobranca_clientes?combinado_ate=not.is.null&select=cliente_ixc_id,combinado_ate&limit=1000'), sb(e, 'atend_cobranca_andamentos?select=processo,contrato_ixc_id,fatura_id,feito_em,feito_por_nome&order=feito_em.desc&limit=1000'),
-    sb(e, 'atend_cobranca_negativacao?status=in.(negativado,baixado,descartado)&select=cliente_ixc_id&limit=1000')]);
+    sb(e, 'atend_cobranca_negativacao?status=in.(negativado,baixado,descartado)&select=cliente_ixc_id,status,faturas&limit=1000')]);
   const cortados = (contratos || []).filter(c => /^C[AM]$/.test(String(c.status_acesso || ''))), presos = cortados.map(c => String(c.ixc_cliente_id)), vivos = new Set((contratos || []).map(c => String(c.ixc_cliente_id)));
   const emLotes = (l, n) => { const r = []; for (let i = 0; i < l.length; i += n) r.push(l.slice(i, i + n).join(',')); return r; };
   // só quem tem contrato ativo: a dívida antiga de ex-cliente passa de mil linhas, o máximo que a API devolve
@@ -8339,7 +8339,7 @@ async function processosDaCobranca(e) {
       .flat().filter(Boolean).map(f => ({ id: String(f.id), cliente: String(f.ixc_cliente_id || ''), contrato: String(f.ixc_contrato_id || ''), vencimento: f.vencimento, aberto: Number(f.aberto) })) };
   const ids = [...new Set(faturas.map(f => String(f.cliente)).concat(presos))].filter(x => /^\d+$/.test(x) && vivos.has(x)), lotes = n => emLotes(ids, n);
   const [clientes, envios] = await Promise.all([Promise.all(lotes(150).map(l => sb(e, `clientes?ixc_id=in.(${l})&select=ixc_id,nome,razao,nome_social,cidade,bairro&limit=1000`))),
-    Promise.all(lotes(50).map(l => sb(e, `atend_cobranca_envios?cliente_ixc_id=in.(${l})&status=eq.enviado&select=fatura_id,cliente_ixc_id,enviado_em,texto&order=enviado_em.asc&limit=1000`)))]).then(r => r.map(x => x.flat().filter(Boolean)));
+    Promise.all(lotes(50).map(l => sb(e, `atend_cobranca_envios?cliente_ixc_id=in.(${l})&status=eq.enviado&select=fatura_id,etapa_id,cliente_ixc_id,enviado_em,texto&order=enviado_em.asc&limit=1000`)))]).then(r => r.map(x => x.flat().filter(Boolean)));
   // os bloqueados: quando foi o último pagamento e o último cancelamento de cada contrato
   const nCtr = new Map(); for (const c of contratos || []) { const k = String(c.ixc_cliente_id); nCtr.set(k, (nCtr.get(k) || []).concat(String(c.ixc_id))); }
   const mexidas = (await Promise.all(emLotes([...new Set(presos)].filter(x => /^\d+$/.test(x)), 25).map(l => sb(e, `ixc_areceber?ixc_cliente_id=in.(${l})&removido=is.false&status=in.(R,P,C)&vencimento=gte.${new Date(Date.parse(hoje + 'T12:00:00Z') - 400 * 864e5).toISOString().slice(0, 10)}&select=ixc_cliente_id,ixc_contrato_id,status,pago_em,cancelado_em&order=vencimento.desc,id.desc&limit=1000`)))).flat().filter(Boolean);
@@ -8350,11 +8350,32 @@ async function processosDaCobranca(e) {
     if (x.status === 'C') m.cancelou = maior(m.cancelou, String(x.cancelado_em || '').slice(0, 10)); else m.pagou = maior(m.pagou, String(x.pago_em || '').slice(0, 10));
   }
   const avisados = new Map(), cobrancas = new Map();
-  for (const x of envios) { const c = String(x.cliente_ixc_id); cobrancas.set(c, (cobrancas.get(c) || 0) + 1); if (FALA_DE_BLOQUEIO.test(String(x.texto || ''))) avisados.set(String(x.fatura_id), x.enviado_em); }
+  const vencidas = new Map(faturas.map(f => [String(f.id), f.vencimento]));
+  for (const x of cobrancasQueContam(envios, vencidas, y => agoraDaCobranca(new Date(y.enviado_em)).iso)) { const c = String(x.cliente_ixc_id); cobrancas.set(c, (cobrancas.get(c) || 0) + 1); }
+  for (const x of envios) { if (FALA_DE_BLOQUEIO.test(String(x.texto || ''))) avisados.set(String(x.fatura_id), x.enviado_em); }
   const r = filaDosProcessos({ contratos: contratos || [], vencidas: faturas, nomes: new Map(clientes.map(c => [String(c.ixc_id), nomeCliente(c)])), avisados, cobrancas, movimento, feriados, hoje, cfg,
-    feitos: new Map((marcados || []).map(m => [`${m.processo}|${m.contrato_ixc_id}|${m.fatura_id}`, m])), tratos: new Map((tratos || []).map(t => [String(t.cliente_ixc_id), t])), negativados: new Set((negativados || []).map(n => String(n.cliente_ixc_id))) });
+    feitos: new Map((marcados || []).map(m => [`${m.processo}|${m.contrato_ixc_id}|${m.fatura_id}`, m])), tratos: new Map((tratos || []).map(t => [String(t.cliente_ixc_id), t])), negativados: new Set((negativados || []).filter(n => n.status === 'negativado').map(n => String(n.cliente_ixc_id))),
+    // baixada ou descartada: não volta para a lista pela MESMA dívida; uma dívida nova conta do zero
+    tratadas: (negativados || []).filter(n => n.status !== 'negativado').reduce((m, n) => { const k = String(n.cliente_ixc_id), s = m.get(k) || new Set(); (n.faturas || []).forEach(f => s.add(String(f))); return m.set(k, s); }, new Map()) });
   const onde = new Map(clientes.map(c => [String(c.ixc_id), { cidade: c.cidade || null, bairro: c.bairro || null }])), poe = x => ({ ...x, ...(onde.get(x.cliente) || {}) });
   return { dia: hoje, processos: processosDe(cfg), origem, lido_em, hoje: Object.fromEntries(Object.entries(r.hoje).map(([k, l]) => [k, l.map(poe)])), proximos: r.proximos.map(poe), antigas: r.antigas };
+}
+
+/* A situação de cada fatura, na cópia do IXC (as pagas há mais tempo ficam em
+   ixc_areceber_antigo). A que não está em nenhuma das duas fica de fora do Map. */
+async function situacaoDasFaturas(e, ids) {
+  const l = [...new Set((ids || []).map(String))].filter(x => /^\d+$/.test(x)), por = new Map(), lotes = (a, n) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n).join(','));
+  const atual = (await Promise.all(lotes(l, 150).map(x => sb(e, `ixc_areceber?id=in.(${x})&removido=is.false&select=id,status,aberto,pago_em,cancelado_em,valor,recebido&limit=1000`)))).flat().filter(Boolean);
+  for (const f of atual) por.set(String(f.id), { aberta: ['A', 'P'].includes(f.status) && Number(f.aberto) > 0, paga: f.status === 'R' || (f.status === 'P' && !(Number(f.aberto) > 0)), em: String(f.pago_em || f.cancelado_em || '').slice(0, 10) || null, aberto: Number(f.aberto) || 0, recebido: Number(f.recebido) || 0 });
+  const antigo = (await Promise.all(lotes(l.filter(x => !por.has(x)), 150).map(x => sb(e, `ixc_areceber_antigo?id=in.(${x})&select=id,pago_em,recebido&limit=1000`)))).flat().filter(Boolean);
+  for (const f of antigo) por.set(String(f.id), { aberta: false, paga: true, em: String(f.pago_em || '').slice(0, 10) || null, aberto: 0, recebido: Number(f.recebido) || 0 });
+  return por;
+}
+/* A dívida do registro está resolvida quando nenhuma das faturas continua em aberto. */
+function dividaDoRegistro(x, situacao) {
+  const ids = (x.faturas || []).map(String), l = ids.map(id => situacao.get(id)), achadas = l.filter(Boolean), pagas = achadas.filter(f => f.paga);
+  return { faturas: ids.length, abertas: achadas.filter(f => f.aberta).length, pagas: pagas.length, sem_dado: ids.length - achadas.length,
+    resolvida: ids.length > 0 && achadas.length === ids.length && !achadas.some(f => f.aberta), resolvida_em: achadas.map(f => f.em).filter(Boolean).sort().pop() || null, recebido: Math.round(pagas.reduce((s, f) => s + f.recebido, 0) * 100) / 100 };
 }
 
 /* Os textos de um modo, escritos pela IA: entram como rascunho. Só o que uma
@@ -12335,9 +12356,13 @@ async function handler(req, res) {
       case 'cobranca.perfis.salvar':
         return res.status(200).json({ ok: true, total: 0, do_servidor: true });
 
+      /* Cada registro vem com a situação de TODAS as faturas dele, lida da cópia do
+         IXC: quem quitou precisa sair do órgão, mesmo que o contrato já tenha sido
+         cancelado ou a fatura seja antiga (a tela só conhece 24 meses). */
       case 'cobranca.negativacao.listar': {
-        const itens = await sb(e, 'atend_cobranca_negativacao?select=*&order=criado_em.desc&limit=500');
-        return res.status(200).json({ ok: true, itens: itens || [] });
+        const itens = await sb(e, 'atend_cobranca_negativacao?select=*&order=criado_em.desc&limit=500') || [];
+        const situacao = await situacaoDasFaturas(e, itens.filter(x => ['elegivel', 'avisado', 'negativado'].includes(x.status)).flatMap(x => x.faturas || []));
+        return res.status(200).json({ ok: true, itens: itens.map(x => ({ ...x, divida: ['elegivel', 'avisado', 'negativado'].includes(x.status) ? dividaDoRegistro(x, situacao) : null })) });
       }
 
       case 'cobranca.negativacao.salvar': {
@@ -12349,36 +12374,46 @@ async function handler(req, res) {
           return res.status(400).json({ ok: false, error: 'status inválido.' });
         }
         const agora = new Date().toISOString();
-        const existente = await sbUm(e,
+        const [existente, linhaCfg] = await Promise.all([sbUm(e,
           `atend_cobranca_negativacao?cliente_ixc_id=eq.${encodeURIComponent(ixcId)}` +
-          `&status=in.(elegivel,avisado,negativado)&select=*`);
-        const corpo = {
-          cliente_ixc_id: ixcId, cliente_nome: body.cliente_nome || null,
-          contato_fone: body.fone ? normalizarFone(body.fone) : null,
-          valor_total: body.valor != null ? Number(body.valor) : null,
-          dias_atraso: body.dias != null ? Number(body.dias) : null,
-          faturas: Array.isArray(body.faturas) ? body.faturas.map(String) : null,
-          status, orgao: body.orgao || null, observacao: body.observacao || null,
-          fatura_geradora: body.fatura_geradora || null,
-          venc_geradora: body.venc_geradora || null,
-          valor_geradora: body.valor_geradora != null ? Number(body.valor_geradora) : null,
-          em_fidelidade: body.em_fidelidade === true,
-          multa_estimada: body.multa_estimada != null ? Number(body.multa_estimada) : null,
-          pago_em: body.pago_em || null,
-          atualizado_em: agora,
-        };
+          `&status=in.(elegivel,avisado,negativado)&select=*`), sbUm(e, 'atend_cobranca_config?id=eq.1&select=dados')]);
+        // o que já aconteceu não volta atrás por uma tela aberta desde antes
+        if (existente && existente.status === 'negativado' && !['negativado', 'baixado'].includes(status)) {
+          return res.status(400).json({ ok: false, error: 'Este cliente já está marcado como negativado. Atualize a tela.' });
+        }
+        if (!existente && status === 'baixado') return res.status(400).json({ ok: false, error: 'Este cliente não está marcado como negativado. Atualize a tela.' });
+        /* O aviso vale para a dívida que ele citou. Se ela foi resolvida e agora é outra,
+           o registro antigo se encerra e começa um novo: a data do aviso velho não serve. */
+        const outraDivida = !!existente && existente.status !== 'negativado' && !!body.fatura_geradora && (existente.faturas || []).length > 0 && !existente.faturas.map(String).includes(String(body.fatura_geradora));
+        const vale = outraDivida ? null : existente;
+        if (status === 'negativado' && vale && vale.avisado_em) {
+          const prazo = Number(((linhaCfg && linhaCfg.dados) || {}).neg_aviso_dias ?? 10), avisado = agoraDaCobranca(new Date(vale.avisado_em)).iso, pode = new Date(Date.parse(avisado + 'T12:00:00Z') + prazo * 864e5).toISOString().slice(0, 10);
+          if (pode > agoraDaCobranca().iso) return res.status(400).json({ ok: false, error: `O prazo do aviso termina em ${pode.split('-').reverse().join('/')}. Antes disso não dá para negativar.` });
+        }
+        // só o que a tela mandou: campo que não veio fica como está (a baixa apagava o
+        // órgão, as faturas e o valor, que são a prova)
+        const corpo = { status, atualizado_em: agora };
+        const poe = (veio, campo, valor) => { if (veio in body && body[veio] !== undefined) corpo[campo] = valor(body[veio]); };
+        const txt = v => (v == null || v === '' ? null : String(v)), num = v => (v == null || v === '' ? null : Number(v));
+        poe('cliente_nome', 'cliente_nome', txt); poe('fone', 'contato_fone', v => (v ? normalizarFone(v) : null));
+        poe('valor', 'valor_total', num); poe('dias', 'dias_atraso', num); poe('faturas', 'faturas', v => (Array.isArray(v) ? v.map(String) : null));
+        poe('observacao', 'observacao', txt); poe('fatura_geradora', 'fatura_geradora', txt); poe('venc_geradora', 'venc_geradora', txt); poe('valor_geradora', 'valor_geradora', num);
+        poe('em_fidelidade', 'em_fidelidade', v => v === true); poe('multa_estimada', 'multa_estimada', num); poe('pago_em', 'pago_em', txt);
+        if (body.orgao) corpo.orgao = String(body.orgao);
         if (body.carta) corpo.carta_gerada_em = agora;
-        // carimba a data da etapa correspondente — é a trilha de auditoria que
-        // prova que houve aviso antes da inclusão no órgão
-        if (status === 'avisado')    corpo.avisado_em = agora;
-        if (status === 'negativado') corpo.negativado_em = agora;
-        if (status === 'baixado')    corpo.baixado_em = agora;
+        // carimba a data de cada passo UMA vez: é a prova de que houve aviso antes da
+        // inclusão no órgão. Avisar de novo não empurra a data do primeiro aviso
+        if (status === 'avisado' && !(vale && vale.avisado_em)) corpo.avisado_em = agora;
+        if (status === 'negativado' && !(vale && vale.negativado_em)) corpo.negativado_em = agora;
+        if (status === 'baixado' && !(vale && vale.baixado_em)) corpo.baixado_em = agora;
 
-        await mudarCobranca(e, user, mudouNaNegativacao(existente, corpo), () => (existente
-          ? sb(e, `atend_cobranca_negativacao?id=eq.${existente.id}`,
-            { method: 'PATCH', prefer: 'return=minimal', body: corpo })
-          : sb(e, 'atend_cobranca_negativacao',
-            { method: 'POST', prefer: 'return=minimal', body: { ...corpo, criado_por: user.id } })));
+        const novo = { cliente_ixc_id: ixcId, ...corpo }, fim = { status: 'descartado', observacao: 'A dívida avisada foi resolvida antes de negativar', atualizado_em: agora };
+        const mudancas = outraDivida ? [...mudouNaNegativacao(existente, { cliente_ixc_id: ixcId, cliente_nome: existente.cliente_nome, ...fim }), ...mudouNaNegativacao(null, novo)] : mudouNaNegativacao(vale, { ...novo, cliente_nome: novo.cliente_nome || (vale && vale.cliente_nome) });
+        await mudarCobranca(e, user, mudancas, async () => {
+          if (outraDivida) await sb(e, `atend_cobranca_negativacao?id=eq.${existente.id}`, { method: 'PATCH', prefer: 'return=minimal', body: fim });
+          return vale ? sb(e, `atend_cobranca_negativacao?id=eq.${vale.id}`, { method: 'PATCH', prefer: 'return=minimal', body: corpo })
+            : sb(e, 'atend_cobranca_negativacao', { method: 'POST', prefer: 'return=minimal', body: { ...novo, criado_por: user.id } });
+        });
         return res.status(200).json({ ok: true });
       }
 

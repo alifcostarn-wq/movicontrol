@@ -159,7 +159,16 @@ export function diaDeBloquear(vencimento, p, feriados = []) {
    bloqueado por centavos) e a fatura com mais de 5 anos, que nem pode ir para o
    SPC ou a Serasa (CDC, art. 43, § 1º). Essas saem em "antigas", só para saber. */
 export const cincoAnosAntes = iso => `${Number(iso.slice(0, 4)) - 5}${iso.slice(4).replace('-02-29', '-02-28')}`;
-export function filaDosProcessos({ contratos, vencidas, nomes, avisados, feitos, tratos, cfg, feriados = [], hoje, cobrancas = new Map(), negativados = new Set(), movimento = null, dias = 7 }) {
+/* O QUE CONTA COMO COBRANÇA ANTES DE NEGATIVAR
+   Só mensagem mandada DEPOIS do vencimento de uma fatura que continua em aberto. O
+   lembrete de antes não é cobrança, e a cobrança de uma fatura que já foi paga não
+   prova nada sobre a de agora. Sem isto, quem só tinha recebido lembretes aparecia
+   para negativar.
+     vencidas: Map fatura → vencimento (as em aberto) · dia: envio → o dia dele aqui */
+export function cobrancasQueContam(envios, vencidas, dia) {
+  return (envios || []).filter(x => { const v = vencidas.get(String(x.fatura_id)); return !!v && !/_negativacao$/.test(String(x.etapa_id || '')) && dia(x) > String(v).slice(0, 10); });
+}
+export function filaDosProcessos({ contratos, vencidas, nomes, avisados, feitos, tratos, cfg, feriados = [], hoje, cobrancas = new Map(), negativados = new Set(), tratadas = null, movimento = null, dias = 7 }) {
   const p = processosDe(cfg), porCtr = new Map(), ativos = (contratos || []).filter(c => c.status_contrato === 'A');
   const minimo = Number(cfg.valor_minimo ?? 0) || 0, limite = cincoAnosAntes(hoje), velhas = new Map(), somaDe = l => Math.round(l.reduce((s, x) => s + Number(x.aberto), 0) * 100) / 100;
   const doCliente = new Map(); for (const c of ativos) { const k = String(c.ixc_cliente_id); doCliente.set(k, (doCliente.get(k) || 0) + 1); }
@@ -185,7 +194,7 @@ export function filaDosProcessos({ contratos, vencidas, nomes, avisados, feitos,
     if (combinou) continue;                                   // combinou pagar: nenhum processo anda até a data
     const avisado = (avisados && avisados.get(String(f.id))) || null;
     // negativação e encerramento andam junto com o resto; a carta também
-    if (chegou('negativacao') && total >= p.negativacao.valor && (cobrancas.get(cli) || 0) >= p.negativacao.cobrancas && !negativados.has(cli)) hojeL.negativacao.push(item);
+    if (chegou('negativacao') && total >= p.negativacao.valor && (cobrancas.get(cli) || 0) >= p.negativacao.cobrancas && !negativados.has(cli) && !(tratadas && (tratadas.get(cli) || new Set()).has(String(f.id)))) hojeL.negativacao.push(item);
     if (chegou('carta') && !feito('carta')) hojeL.carta.push(item);
     if (chegou('rescisao') && !feito('rescisao')) hojeL.rescisao.push({ ...item, bloqueado });
     if (p.bloqueio.ativo && p.bloqueio.dias && !bloqueado) {

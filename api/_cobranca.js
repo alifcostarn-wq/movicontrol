@@ -232,13 +232,15 @@ export function escolherCobrancas({ faturas, contratos, cadastros, perfis, envio
   const feitas = new Set(), ult = {}, noMes = {}, nCob = {}, ctrDaFatura = new Map(lista.map(f => [String(f.id), f.contrato || '']));
   const daFatura = new Map();               // fatura → a última mensagem dela e o modo em que saiu
   const foneHoje = new Map();               // telefone → quantas cobranças já recebeu hoje
+  const vencDe = new Map(lista.map(f => [String(f.id), String(f.vencimento).slice(0, 10)]));
   for (const x of envios || []) {
     if (x.contato_fone && diaDaqui(Date.parse(x.enviado_em)) === hoje) { const k = chaveFone(x.contato_fone); foneHoje.set(k, (foneHoje.get(k) || 0) + 1); }
     feitas.add(x.fatura_id + '|' + x.etapa_id);
     const t = Date.parse(x.enviado_em), a = daFatura.get(String(x.fatura_id));
     if (!a || t >= a.t) daFatura.set(String(x.fatura_id), { t, faixa: x.faixa ?? (a && a.faixa) ?? null, modo: /^m-?\d+$/.test(String(x.etapa_id)) });
     const cli = String(x.cliente_ixc_id || ''); if (!cli) continue;
-    nCob[cli] = (nCob[cli] || 0) + 1;
+    // antes de negativar só conta a cobrança feita depois do vencimento de uma fatura ainda em aberto
+    if (vencDe.has(String(x.fatura_id)) && diaDaqui(t) > vencDe.get(String(x.fatura_id))) nCob[cli] = (nCob[cli] || 0) + 1;
     const um = doCliente.get(cli), ctr = x.contrato_ixc_id != null ? String(x.contrato_ixc_id)
       : ctrDaFatura.has(String(x.fatura_id)) ? ctrDaFatura.get(String(x.fatura_id)) : um && um.length === 1 ? um[0].split('#')[1] : undefined;
     if (ctr === undefined) continue;

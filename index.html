@@ -31202,8 +31202,13 @@ function cobElegivelNegativacao(pf,dias,cfg){
   if(dias < Number(cfg.neg_dias_min??60)) return false;
   const venc=(pf.fats||[]).filter(f=>f.tipo==='vencida'&&f.venc>=negLimite()).reduce((s,f)=>s+f.valor,0);
   if(venc < Number(cfg.neg_valor_min??50)) return false;
-  const nCob=(window.IF_COB.log||[]).filter(x=>cobSaiu(x)&&String(x.ixcId)===String(pf.ixcId)).length;
-  return nCob >= Number(cfg.neg_min_cobrancas??3);
+  return negCobrancas(pf).length >= Number(cfg.neg_min_cobrancas??3);
+}
+/* Antes de negativar só conta a mensagem mandada DEPOIS do vencimento de uma fatura
+   que continua em aberto (a mesma conta do servidor): lembrete não é cobrança. */
+function negCobrancas(pf){
+  const venc=new Map((pf.fats||[]).filter(f=>f.tipo==='vencida'&&f.venc>=negLimite()).map(f=>[String(f.id),f.venc]));
+  return (window.IF_COB.log||[]).filter(x=>cobSaiu(x)&&venc.has(String(x.fatId))&&!/_negativacao$/.test(x.etapaId||'')&&cobDiaDe(x.quando)>venc.get(String(x.fatId)));
 }
 
 /* "Cliente em risco" = ainda não deve, mas o histórico diz que provavelmente vai.
@@ -33144,9 +33149,10 @@ function negFidelidade(pf,cfg){
    É o que o operador precisa ver antes de negativar — e o que a empresa
    precisa mostrar se for questionada. */
 function negCiclo(ixcId){
+  const pf=IF_state.porId?.[String(ixcId)], conta=new Set(pf?negCobrancas(pf):[]);
   return (window.IF_COB.log||[]).filter(x=>cobSaiu(x)&&String(x.ixcId)===String(ixcId))
     .sort((a,b)=>new Date(a.quando)-new Date(b.quando))
-    .map(x=>({etapa:x.etapaNome||x.etapaId,quando:x.quando,canal:x.canal}));
+    .map(x=>({etapa:x.etapaNome||x.etapaId,quando:x.quando,canal:x.canal,conta:conta.has(x)}));
 }
 
 async function cobRenderNegativacao(){
@@ -33160,7 +33166,8 @@ async function cobRenderNegativacao(){
   const porCli={}; reg.forEach(r=>{ const k=String(r.cliente_ixc_id);
     if(!porCli[k]||new Date(r.atualizado_em)>new Date(porCli[k].atualizado_em)) porCli[k]=r; });
 
-  const perfis=ifPerfisFiltrados().filter(pf=>pf.grupo!=='cancelado');
+  // só cliente ativo, como na aba Processos (quem já está negativado no IXC não entra de novo)
+  const perfis=IF_state.perfis.filter(pf=>!['cancelado','negativado'].includes(pf.grupo));
   const hj=hoje();
 
   /* 1. CANDIDATOS — critério sobre a fatura MAIS ANTIGA em aberto */
@@ -33171,9 +33178,11 @@ async function cobRenderNegativacao(){
     const geradora=venc[0];                     // a mais antiga é a que dispara
     const dias=ifDiasEntre(geradora.venc,hj);
     const total=venc.reduce((s,f)=>s+f.valor,0);
-    const nCob=negCiclo(pf.ixcId).length;
-    const r=porCli[String(pf.ixcId)];
-    if(r&&['negativado','baixado','descartado'].includes(r.status)) return;
+    const nCob=negCobrancas(pf).length;
+    // o registro vale para a dívida que ele cita: resolvida aquela, a de agora começa do zero
+    const reg0=porCli[String(pf.ixcId)], mesma=reg0&&(!(reg0.faturas||[]).length||reg0.faturas.map(String).includes(String(geradora.id)));
+    if(reg0?.status==='negativado'||(mesma&&['baixado','descartado'].includes(reg0.status))) return;
+    const r=mesma?reg0:undefined;
     if(dias<Number(cfg.neg_dias_min??60)) return;
     if(total<Number(cfg.neg_valor_min??50)) return;
     if(nCob<Number(cfg.neg_min_cobrancas??3)) return;
@@ -33187,22 +33196,16 @@ async function cobRenderNegativacao(){
   negativados.forEach(r=>{ const m=String(r.negativado_em||r.atualizado_em).slice(0,7);
     (porMes[m]=porMes[m]||[]).push(r); });
 
-  /* 3. BAIXAR — negativado cujas faturas geradoras já foram PAGAS.
-     Detectado automaticamente: o operador não precisa lembrar de conferir. */
+  /* 3. BAIXAR — negativado cuja dívida foi resolvida. Quem confere é o servidor, em todas
+     as faturas do registro: não depende de o contrato estar ativo nem da idade delas. */
   const baixar=[];
   negativados.forEach(r=>{
-    const pf=perfis.find(p=>String(p.ixcId)===String(r.cliente_ixc_id));
-    if(!pf) return;
-    const ids=(r.faturas||[]).map(String);
-    const alvo=(pf.fats||[]).filter(f=>ids.includes(String(f.id)));
-    if(!alvo.length) return;
-    if(!alvo.every(f=>f.tipo==='paga')) return;         // só quando quitou tudo
-    const pgto=alvo.map(f=>f.pgto).filter(Boolean).sort().pop();
-    const prazo=negPrazoBaixa(pgto);
-    const atrasado=prazo&&new Date()>prazo;
-    baixar.push({reg:r,pf,pgto,prazo,atrasado,valor:alvo.reduce((s,f)=>s+f.valor,0)});
+    const d=r.divida||{}; if(!d.resolvida) return;
+    const prazo=negPrazoBaixa(d.resolvida_em), pf=IF_state.porId?.[String(r.cliente_ixc_id)];
+    baixar.push({reg:r,pf,nome:pf?.nome||r.cliente_nome||'Cliente '+r.cliente_ixc_id,fone:pf?.fone||r.contato_fone||'',pgto:d.resolvida_em,prazo,atrasado:!!prazo&&new Date()>prazo,cancelada:!d.pagas,valor:d.recebido});
   });
   baixar.sort((a,b)=>(b.atrasado-a.atrasado)||new Date(a.prazo||0)-new Date(b.prazo||0));
+  const semDado=negativados.filter(r=>r.divida?.sem_dado>0);
 
   const sub=COB_state.negSub||'negativar';
   el.innerHTML=`
@@ -33210,12 +33213,13 @@ async function cobRenderNegativacao(){
       <div class="cob-cab-ico">⚖️</div>
       <div style="flex:1"><div class="cob-cab-tit">Negativação · SPC e Serasa</div>
         <div class="cob-cab-sub">${ligada?`Critério atual: fatura mais antiga vencida há <b>${cfg.neg_dias_min} dias</b>,
-        dívida acima de <b>${negBRL(cfg.neg_valor_min)}</b> e pelo menos <b>${cfg.neg_min_cobrancas}</b> cobranças enviadas.`:'<b>Desligada na Configuração:</b> ninguém novo entra na lista.'} <button type="button" class="cba-link" style="margin:0" onclick="cobTab('config')">mudar</button>
+        dívida acima de <b>${negBRL(cfg.neg_valor_min)}</b> e pelo menos <b>${cfg.neg_min_cobrancas}</b> cobranças depois de vencer.`:'<b>Desligada na Configuração:</b> ninguém novo entra na lista.'} <button type="button" class="cba-link" style="margin:0" onclick="cobTab('config')">mudar</button>
         A inclusão no órgão é feita pela operação — aqui ficam a decisão, a carta e a prova.</div></div>
     </div>
     ${baixar.some(b=>b.atrasado)?`<div class="cob-alertas" style="background:#D00000;border-color:#D00000">
-      <div style="color:var(--danger)">🚨 <b>${baixar.filter(b=>b.atrasado).length} cliente(s) pagaram e o prazo de baixa já venceu.</b>
+      <div style="color:#fff">🚨 <b style="color:#fff">${baixar.filter(b=>b.atrasado).length} cliente(s) pagaram e o prazo de baixa já venceu.</b>
       Manter negativação de quem quitou gera indenização por dano moral. Vá em "Baixar do órgão".</div></div>`:''}
+    ${semDado.length?`<div class="cob-alertas"><div>❓ Não achei na cópia do IXC as faturas de ${semDado.map(r=>`<b>${ifH(r.cliente_nome||r.cliente_ixc_id)}</b>`).join(', ')}. Confira no IXC se já foram pagas.</div></div>`:''}
 
     <div class="neg-subabas">
       ${Object.entries(NEG_SUB).map(([k,l])=>{
@@ -33269,18 +33273,18 @@ function negCard(x,i){
         <b>#${x.geradora.id}</b><small>venc. ${negData(x.geradora.venc)} · ${negBRL(x.geradora.valor)}</small></div>
       <div class="neg-cell"><span>Atraso</span><b style="color:var(--danger)">${x.dias} dias</b>
         <small>o mínimo é ${COB_cfg().neg_dias_min} dias</small></div>
-      <div class="neg-cell"><span>Cobranças enviadas</span><b>${x.nCob}</b>
-        <small>ciclo da régua percorrido</small></div>
+      <div class="neg-cell"><span>Cobranças depois de vencer</span><b>${x.nCob}</b>
+        <small>das faturas ainda em aberto</small></div>
       <div class="neg-cell"><span>Fidelidade contratual</span>
         <b style="color:${x.fid.tem?'#C40000':'#3C9D23'}">${x.fid.tem===true?'SIM':x.fid.tem===false?'não':'—'}</b>
         <small>${x.fid.texto}${x.fid.tem?` · multa estimada ${negBRL(x.fid.multa)}`:''}</small></div>
     </div>
 
     <details class="neg-ciclo">
-      <summary>Ciclo de cobrança percorrido (${ciclo.length})</summary>
+      <summary>Todas as mensagens (${ciclo.length})</summary>
       ${ciclo.length?`<div class="neg-timeline">${ciclo.map(c=>`
         <div class="neg-tl"><span class="neg-tl-dot"></span>
-          <div><b>${ifH(c.etapa)}</b><small>${new Date(c.quando).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'})} · ${c.canal||'—'}</small></div>
+          <div><b>${ifH(c.etapa)}</b><small>${new Date(c.quando).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'})} · ${c.canal||'—'}${c.conta?' · depois de vencer':' · não conta como cobrança'}</small></div>
         </div>`).join('')}</div>`
         :'<div class="if-cli-sub">Nenhuma cobrança registrada — <b>não negative</b> antes de cobrar.</div>'}
     </details>
@@ -33339,12 +33343,12 @@ function negRenderBaixar(lista){
     ${lista.map((b,i)=>`
       <div class="neg-card ${b.atrasado?'atrasado':''}">
         <div class="neg-card-topo">
-          <div style="flex:1"><div class="neg-nome">${ifH(b.pf.nome)}</div>
+          <div style="flex:1"><div class="neg-nome">${ifH(b.nome)}</div>
             <div class="if-cli-sub">${ifH(b.reg.orgao)||'órgão não informado'} · incluído em ${b.reg.negativado_em?new Date(b.reg.negativado_em).toLocaleDateString('pt-BR'):'—'}</div></div>
-          <div class="neg-valor"><span>${negBRL(b.valor)}</span><small>quitado</small></div>
+          <div class="neg-valor"><span>${b.cancelada?negBRL(b.reg.valor_total):negBRL(b.valor)}</span><small>${b.cancelada?'cancelado no IXC':'quitado'}</small></div>
         </div>
         <div class="neg-grid">
-          <div class="neg-cell"><span>Pagou em</span><b>${negData(b.pgto)}</b></div>
+          <div class="neg-cell"><span>${b.cancelada?'Cancelada em':'Pagou em'}</span><b>${negData(b.pgto)}</b></div>
           <div class="neg-cell"><span>Prazo para baixar</span>
             <b style="color:${b.atrasado?'#D00000':'#3C9D23'}">${b.prazo?b.prazo.toLocaleDateString('pt-BR'):'—'}</b>
             <small>${b.atrasado?'🚨 PRAZO VENCIDO':'dentro do prazo'}</small></div>
@@ -33418,11 +33422,10 @@ async function negAviso(i){
 async function negBaixar(i){
   if(soVerBarra('cobranca')) return;
   const b=window._negDados.baixar[i]; if(!b) return;
-  if(!confirm(`Confirmar que a negativação de ${b.pf.nome} foi BAIXADA no órgão?\n\nSó marque depois de retirar de fato no SPC/Serasa.`)) return;
+  if(!confirm(`Confirmar que a negativação de ${b.nome} foi BAIXADA no órgão?\n\nSó marque depois de retirar de fato no SPC/Serasa.`)) return;
   try{
     await ifCobAPI('cobranca.negativacao.salvar',{
-      cliente_ixc_id:String(b.pf.ixcId),cliente_nome:b.pf.nome,status:'baixado',
-      pago_em:b.pgto,valor:b.valor});
+      cliente_ixc_id:String(b.reg.cliente_ixc_id),status:'baixado',pago_em:b.pgto});
     showToast('Baixa registrada.'); cobRenderNegativacao();
   }catch(e){ showToast('Falha: '+e.message,true); }
 }
@@ -33430,15 +33433,16 @@ async function negBaixar(i){
 async function negAvisarBaixa(i){
   if(soVerBarra('cobranca')) return;
   const b=window._negDados.baixar[i]; if(!b) return;
-  const fone=ifFoneNorm(b.pf.fone||'');
+  const fone=ifFoneNorm(b.fone);
   if(!fone){ showToast('Cliente sem telefone.',true); return; }
-  const msg=`Olá ${b.pf.nome.split(' ')[0]}! Confirmamos o pagamento e já solicitamos a retirada do seu nome `
+  if(b.cancelada){ showToast('A dívida foi cancelada no IXC, não paga: este aviso fala de pagamento.',true); return; }
+  const msg=`Olá ${b.nome.split(' ')[0]}! Confirmamos o pagamento e já solicitamos a retirada do seu nome `
     +`do órgão de proteção ao crédito. A atualização costuma levar até 5 dias úteis. Obrigado! — MoviOn Internet`;
   if(!confirm(`Enviar esta mensagem?\n\n"${msg}"`)) return;
   try{
     await ifCobAPI('cobranca.enviar',{fone,texto:msg,
       fatura_id:String((b.reg.faturas||['0'])[0]),etapa_id:'baixa_negativacao',etapa_nome:'Aviso de baixa',
-      cliente_ixc_id:String(b.pf.ixcId),cliente_nome:b.pf.nome,canal:'negativacao',forcar:true});
+      cliente_ixc_id:String(b.reg.cliente_ixc_id),cliente_nome:b.nome,canal:'negativacao',forcar:true});
     showToast('Cliente avisado.');
   }catch(e){ showToast('Falha: '+e.message,true); }
 }
