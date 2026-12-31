@@ -7819,9 +7819,34 @@ async function faturasEmAberto(e, inicio, fim) {
     qtype: 'fn_areceber.data_vencimento', query: inicio, oper: '>=',
     sortname: 'fn_areceber.data_vencimento', sortorder: 'asc', rp: '5000',
   });
-  return { origem: 'ixc', lido_em: new Date().toISOString(), faturas: (d.registros || [])
-    .filter(f => /^\d+$/.test(String(f.id)) && !['R', 'C'].includes(String(f.status || '').toUpperCase()) && String(f.data_vencimento || '').slice(0, 10) <= fim)
-    .map(f => ({ id: String(f.id), cliente: String(f.id_cliente || ''), contrato: contratoDaFatura(f), vencimento: String(f.data_vencimento).slice(0, 10), valor: numeroIXC(f.valor), aberto: valorEmAbertoIXC(f) })) };
+  return { origem: 'ixc', lido_em: new Date().toISOString(), faturas: emAbertoDoIxc(faturasDaResposta(d), fim) };
+}
+// resposta sem a lista é erro do IXC, e não "ninguém deve"
+function faturasDaResposta(d) {
+  if (Array.isArray(d && d.registros)) return d.registros;
+  if (d && String(d.total) === '0') return [];
+  throw new Error(`O IXC não devolveu as faturas${d && d.message ? `: ${String(d.message).slice(0, 120)}` : ''}.`);
+}
+const emAbertoDoIxc = (l, fim) => l.filter(f => /^\d+$/.test(String(f.id)) && !['R', 'C'].includes(String(f.status || '').toUpperCase()) && String(f.data_vencimento || '').slice(0, 10) <= fim)
+  .map(f => ({ id: String(f.id), cliente: String(f.id_cliente || ''), contrato: contratoDaFatura(f), vencimento: String(f.data_vencimento).slice(0, 10), valor: numeroIXC(f.valor), aberto: valorEmAbertoIXC(f) }))
+  .filter(f => f.aberto > 0);
+/* TODAS as vencidas, direto no IXC: só as em aberto (A) e as pagas em parte (P), página
+   por página até o total que ele informa. Pedir "vencimento desde 2010" trazia as 5 mil
+   mais antigas de mais de 7 mil: as de hoje ficavam de fora, e quem devia aparecia em
+   "Religar". Se não vier tudo, é erro: lista pela metade não serve para bloquear. */
+async function vencidasNoIxc(e, fim) {
+  const ler = async situacao => {
+    const l = new Map(); let primeira = null;
+    for (let pagina = 1; ; pagina++) {
+      const d = await ixc(e, 'fn_areceber', { qtype: 'fn_areceber.status', query: situacao, oper: '=', page: String(pagina), rp: '1000', sortname: 'fn_areceber.id', sortorder: 'asc' });
+      const r = faturasDaResposta(d), total = Number(d.total) || 0; r.forEach(f => l.set(String(f.id), f));
+      if (l.size >= total) return [...l.values()];
+      if (!r.length || String(r[0].id) === primeira || pagina >= 10) throw new Error(`O IXC entregou ${l.size} de ${total} faturas em aberto.`);
+      primeira = String(r[0].id);
+    }
+  };
+  const [a, p] = await Promise.all(['A', 'P'].map(ler));
+  return { origem: 'ixc', lido_em: new Date().toISOString(), faturas: emAbertoDoIxc(a.concat(p), fim) };
 }
 
 /* DE QUEM É O TELEFONE
@@ -8340,10 +8365,13 @@ async function processosDaCobranca(e) {
   const cortados = (contratos || []).filter(c => /^C[AM]$/.test(String(c.status_acesso || ''))), presos = cortados.map(c => String(c.ixc_cliente_id)), vivos = new Set((contratos || []).map(c => String(c.ixc_cliente_id)));
   const emLotes = (l, n) => { const r = []; for (let i = 0; i < l.length; i += n) r.push(l.slice(i, i + n).join(',')); return r; };
   // só quem tem contrato ativo: a dívida antiga de ex-cliente passa de mil linhas, o máximo que a API devolve
-  const fresco = Date.now() - Date.parse((espelho && espelho.receber_em) || 0) < ESPELHO_VELHO_MS;
-  const { faturas, origem, lido_em } = !fresco ? await faturasEmAberto(e, '2010-01-01', ontem) : { origem: 'espelho', lido_em: espelho.receber_em,
+  const lidaEm = (espelho && espelho.receber_em) || null, fresco = Date.now() - Date.parse(lidaEm || 0) < ESPELHO_VELHO_MS;
+  const daCopia = async () => ({ origem: 'espelho', lido_em: lidaEm,
     faturas: (await Promise.all(emLotes([...vivos].filter(x => /^\d+$/.test(x)), 150).map(l => sb(e, `ixc_areceber?ixc_cliente_id=in.(${l})&status=in.(A,P)&removido=is.false&aberto=gt.0&vencimento=lte.${ontem}&select=id,ixc_cliente_id,ixc_contrato_id,vencimento,aberto&order=vencimento.asc,id.asc&limit=1000`))))
-      .flat().filter(Boolean).map(f => ({ id: String(f.id), cliente: String(f.ixc_cliente_id || ''), contrato: String(f.ixc_contrato_id || ''), vencimento: f.vencimento, aberto: Number(f.aberto) })) };
+      .flat().filter(Boolean).map(f => ({ id: String(f.id), cliente: String(f.ixc_cliente_id || ''), contrato: String(f.ixc_contrato_id || ''), vencimento: f.vencimento, aberto: Number(f.aberto) })) });
+  // cópia de mais de 3 horas (de madrugada ela descansa): lê o IXC. Sem ele, vale a cópia, e a tela avisa
+  const { faturas, origem, lido_em, velha } = fresco ? await daCopia() : await vencidasNoIxc(e, ontem).then(x => ({ ...x, faturas: x.faturas.filter(f => vivos.has(f.cliente)) }))
+    .catch(async err => { console.error('[cobranca] processos, ler o IXC:', err.message); if (!lidaEm) throw err; return { ...(await daCopia()), velha: true }; });
   const ids = [...new Set(faturas.map(f => String(f.cliente)).concat(presos))].filter(x => /^\d+$/.test(x) && vivos.has(x)), lotes = n => emLotes(ids, n);
   const [clientes, envios] = await Promise.all([Promise.all(lotes(150).map(l => sb(e, `clientes?ixc_id=in.(${l})&select=ixc_id,nome,razao,nome_social,cidade,bairro&limit=1000`))),
     Promise.all(lotes(50).map(l => sb(e, `atend_cobranca_envios?cliente_ixc_id=in.(${l})&status=eq.enviado&select=fatura_id,etapa_id,cliente_ixc_id,enviado_em,texto&order=enviado_em.asc&limit=1000`)))]).then(r => r.map(x => x.flat().filter(Boolean)));
@@ -8373,7 +8401,7 @@ async function processosDaCobranca(e) {
     // baixada ou descartada: não volta para a lista pela MESMA dívida; uma dívida nova conta do zero
     tratadas: (negativados || []).filter(n => n.status !== 'negativado').reduce((m, n) => { const k = String(n.cliente_ixc_id), s = m.get(k) || new Set(); (n.faturas || []).forEach(f => s.add(String(f))); return m.set(k, s); }, new Map()) });
   const onde = new Map(clientes.map(c => [String(c.ixc_id), { cidade: c.cidade || null, bairro: c.bairro || null }])), poe = x => ({ ...x, ...(onde.get(x.cliente) || {}), ...(presoCtr.has(x.contrato) ? { bloqueado: true, bloqueado_desde: desde.get(x.contrato) || null } : {}) });
-  return { dia: hoje, processos: processosDe(cfg), origem, lido_em, hoje: Object.fromEntries(Object.entries(r.hoje).map(([k, l]) => [k, l.map(poe)])), proximos: r.proximos.map(poe), antigas: r.antigas };
+  return { dia: hoje, processos: processosDe(cfg), origem, lido_em, velha: velha === true, hoje: Object.fromEntries(Object.entries(r.hoje).map(([k, l]) => [k, l.map(poe)])), proximos: r.proximos.map(poe), antigas: r.antigas };
 }
 
 /* A situação de cada fatura, na cópia do IXC (as pagas há mais tempo ficam em
@@ -10519,7 +10547,7 @@ async function handler(req, res) {
       // quem está no prazo de cada processo e o que a Configuração avisa
       if (body.processos) {
         const [p, g] = await Promise.all([processosDaCobranca(e), regrasDaCobranca(e)]);
-        return res.status(200).json({ ok: true, dia: p.dia, origem: p.origem, lido_em: p.lido_em, avisos: g.avisos, antigas: p.antigas.map(x => [x.contrato, x.vencimento, x.n]), proximos: p.proximos.map(x => [x.dia, x.processo, x.contrato, x.dias]),
+        return res.status(200).json({ ok: true, dia: p.dia, origem: p.origem, lido_em: p.lido_em, velha: p.velha, avisos: g.avisos, antigas: p.antigas.map(x => [x.contrato, x.vencimento, x.n]), proximos: p.proximos.map(x => [x.dia, x.processo, x.contrato, x.dias]),
           hoje: Object.fromEntries(Object.entries(p.hoje).map(([k, l]) => [k, l.map(x => [x.contrato, x.dias, x.n, x.avisado ? 1 : 0])])) });
       }
       const r = await ensaioCobranca(e, { dias: body.dias, ajustes: body.ajustes });

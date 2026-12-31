@@ -32579,17 +32579,19 @@ function cprLinha(x,k){
   const ac=k==='carta'?`<button type="button" class="btn" onclick="cprCarta(${ifArg(x.contrato)})">Gerar PDF</button>${pode?`<button type="button" class="btn" onclick="cprMarcar('carta',${at},this)">Já enviei</button>`:''}`:k==='rescisao'&&pode?`<button type="button" class="btn" onclick="cprMarcar('rescisao',${at},this)">Já encerrei</button>`:k==='negativacao'?`<button type="button" class="btn" onclick="cobTab('negativacao')">Abrir</button>`:'';
   return `<div class="cpr-l">${quem}<span><b style="color:var(--text)">${cbaN(x.dias,'dia','dias')}</b> de atraso<small>${av}</small>${preso}</span><span class="v">${brlTxt(x.total)}</span><span class="ac">${ac}</span></div>`;
 }
+const cprLida=P=>P.lido_em?new Date(P.lido_em).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}).replace(', ',' às '):'—';
 function cprDesenhar(){
   const P=COB_state.processos, p=P.processos, el=cobCorpo(), ligado=k=>k==='religar'||k==='parado'||p[k]?.ativo, ks=['religar','bloqueio','reducao','carta','rescisao','negativacao','parado'].filter(ligado);
   const off=CFR_ORDEM.filter(k=>!p[k]?.ativo).map(k=>CFR_PROC[k].nome.replace(/ \(.*/,'').toLowerCase()), cheios=ks.filter(k=>P.hoje[k]?.length), porDia={};
   (P.proximos||[]).forEach(x=>(porDia[x.dia]=porDia[x.dia]||[]).push(x));
   el.innerHTML=`<div class="cfr" style="padding-bottom:20px">
     <div class="cfr-tit"><h3>Quem chegou ao prazo <small style="font-size:12px;font-weight:500;color:var(--text3)">hoje, ${cbaDia(P.dia)}</small></h3><p>Os prazos vêm da aba Configuração. A equipe faz no IXC, e o cliente sai desta lista em até 5 minutos. Quem combinou pagar fica de fora até a data.</p></div>
+    ${P.velha?`<p class="cfr-av atencao">O IXC não respondeu agora. Esta lista é da cópia lida em ${cprLida(P)}: quem pagou depois disso ainda aparece. Confira no IXC antes de bloquear ou religar.</p>`:''}
     ${cheios.map(k=>`<div class="cfr-tit" style="--mc:${CPR[k].cor}"><h3><span aria-hidden="true">${CPR[k].ico}</span> ${CPR[k].tit}<span class="cpr-n">${P.hoje[k].length}</span></h3><p>${CPR[k].txt}</p></div><div class="cpr-lista">${P.hoje[k].map(x=>cprLinha(x,k)).join('')}</div>`).join('')||'<div class="cfr-bloco"><p class="cfr-nota" style="margin:0">✓ Ninguém no prazo de nenhum processo hoje.</p></div>'}
     ${Object.keys(porDia).length?`<div class="cfr-tit"><h3>Próximos 7 dias</h3><p>Se não pagarem até lá.</p></div><div class="cba-dias">${Object.entries(porDia).map(([d,l])=>`<details class="cba-dia"><summary><b>${CBA_SEMANA[new Date(d+'T12:00:00').getDay()].replace(/^./,c=>c.toUpperCase())} <small>${cbaDia(d)}</small></b><span>${['bloqueio','reducao'].map(k=>{ const n=l.filter(x=>x.processo===k).length; return n?`${n} para ${k==='bloqueio'?'bloquear':'reduzir'}`:''; }).filter(Boolean).join(' · ')}</span></summary><div class="cba-linhas">${l.map(x=>cprLinha(x,x.processo)).join('')}</div></details>`).join('')}</div>`:''}
     ${P.antigas?.length?`<details class="cba-dia" style="margin-top:22px"><summary><b>Faturas com mais de 5 anos</b><span>${cbaN(P.antigas.length,'cliente','clientes')}, fora de todas as listas</span></summary><p class="cfr-nota" style="margin:0;padding:0 15px 11px">Pela lei, dívida com mais de 5 anos não pode ir para o SPC nem para a Serasa. Se não vai mais ser paga, cancele no IXC.</p><div class="cba-linhas">${P.antigas.map(x=>cprLinha(x,'antigas')).join('')}</div></details>`:''}
     ${off.length?`<p class="cfr-nota" style="margin-top:18px">Desligados na Configuração: ${off.join(', ')}. <button type="button" class="cba-link" onclick="cobTab('config')">Abrir a Configuração</button></p>`:''}
-    <p class="cfr-nota">Cópia do IXC lida em ${P.lido_em?new Date(P.lido_em).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}).replace(', ',' às '):'—'}.</p></div>`;
+    <p class="cfr-nota">${P.origem==='ixc'?'Lido direto no IXC em':'Cópia do IXC lida em'} ${cprLida(P)}.</p></div>`;
 }
 async function cprMarcar(processo,contrato,fatura,cliente,b,desfazer){
   if(soVerBarra('cobranca')) return; b.disabled=true;
