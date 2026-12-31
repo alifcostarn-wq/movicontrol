@@ -8330,7 +8330,7 @@ async function processosDaCobranca(e) {
     sb(e, 'clientes_contratos?status_contrato=eq.A&select=ixc_id,ixc_cliente_id,status_contrato,status_acesso,plano&order=ixc_id.asc&limit=1000'), sbUm(e, 'ixc_sync_config?select=receber_em&limit=1').catch(() => null),
     sb(e, 'atend_cobranca_clientes?combinado_ate=not.is.null&select=cliente_ixc_id,combinado_ate&limit=1000'), sb(e, 'atend_cobranca_andamentos?select=processo,contrato_ixc_id,fatura_id,feito_em,feito_por_nome&order=feito_em.desc&limit=1000'),
     sb(e, 'atend_cobranca_negativacao?status=in.(negativado,baixado,descartado)&select=cliente_ixc_id&limit=1000')]);
-  const presos = (contratos || []).filter(c => /^C[AM]$/.test(String(c.status_acesso || ''))).map(c => String(c.ixc_cliente_id)), vivos = new Set((contratos || []).map(c => String(c.ixc_cliente_id)));
+  const cortados = (contratos || []).filter(c => /^C[AM]$/.test(String(c.status_acesso || ''))), presos = cortados.map(c => String(c.ixc_cliente_id)), vivos = new Set((contratos || []).map(c => String(c.ixc_cliente_id)));
   const emLotes = (l, n) => { const r = []; for (let i = 0; i < l.length; i += n) r.push(l.slice(i, i + n).join(',')); return r; };
   // só quem tem contrato ativo: a dívida antiga de ex-cliente passa de mil linhas, o máximo que a API devolve
   const fresco = Date.now() - Date.parse((espelho && espelho.receber_em) || 0) < ESPELHO_VELHO_MS;
@@ -8340,9 +8340,18 @@ async function processosDaCobranca(e) {
   const ids = [...new Set(faturas.map(f => String(f.cliente)).concat(presos))].filter(x => /^\d+$/.test(x) && vivos.has(x)), lotes = n => emLotes(ids, n);
   const [clientes, envios] = await Promise.all([Promise.all(lotes(150).map(l => sb(e, `clientes?ixc_id=in.(${l})&select=ixc_id,nome,razao,nome_social,cidade,bairro&limit=1000`))),
     Promise.all(lotes(50).map(l => sb(e, `atend_cobranca_envios?cliente_ixc_id=in.(${l})&status=eq.enviado&select=fatura_id,cliente_ixc_id,enviado_em,texto&order=enviado_em.asc&limit=1000`)))]).then(r => r.map(x => x.flat().filter(Boolean)));
+  // os bloqueados: quando foi o último pagamento e o último cancelamento de cada contrato
+  const nCtr = new Map(); for (const c of contratos || []) { const k = String(c.ixc_cliente_id); nCtr.set(k, (nCtr.get(k) || []).concat(String(c.ixc_id))); }
+  const mexidas = (await Promise.all(emLotes([...new Set(presos)].filter(x => /^\d+$/.test(x)), 25).map(l => sb(e, `ixc_areceber?ixc_cliente_id=in.(${l})&removido=is.false&status=in.(R,P,C)&vencimento=gte.${new Date(Date.parse(hoje + 'T12:00:00Z') - 400 * 864e5).toISOString().slice(0, 10)}&select=ixc_cliente_id,ixc_contrato_id,status,pago_em,cancelado_em&order=vencimento.desc,id.desc&limit=1000`)))).flat().filter(Boolean);
+  const movimento = new Map();
+  for (const x of mexidas) {
+    const so = nCtr.get(String(x.ixc_cliente_id)) || [], k = x.ixc_contrato_id ? String(x.ixc_contrato_id) : so.length === 1 ? so[0] : null; if (!k) continue;
+    const m = movimento.get(k) || movimento.set(k, { pagou: null, cancelou: null }).get(k), maior = (a, b) => (b && (!a || b > a) ? b : a);
+    if (x.status === 'C') m.cancelou = maior(m.cancelou, String(x.cancelado_em || '').slice(0, 10)); else m.pagou = maior(m.pagou, String(x.pago_em || '').slice(0, 10));
+  }
   const avisados = new Map(), cobrancas = new Map();
   for (const x of envios) { const c = String(x.cliente_ixc_id); cobrancas.set(c, (cobrancas.get(c) || 0) + 1); if (FALA_DE_BLOQUEIO.test(String(x.texto || ''))) avisados.set(String(x.fatura_id), x.enviado_em); }
-  const r = filaDosProcessos({ contratos: contratos || [], vencidas: faturas, nomes: new Map(clientes.map(c => [String(c.ixc_id), nomeCliente(c)])), avisados, cobrancas, feriados, hoje, cfg,
+  const r = filaDosProcessos({ contratos: contratos || [], vencidas: faturas, nomes: new Map(clientes.map(c => [String(c.ixc_id), nomeCliente(c)])), avisados, cobrancas, movimento, feriados, hoje, cfg,
     feitos: new Map((marcados || []).map(m => [`${m.processo}|${m.contrato_ixc_id}|${m.fatura_id}`, m])), tratos: new Map((tratos || []).map(t => [String(t.cliente_ixc_id), t])), negativados: new Set((negativados || []).map(n => String(n.cliente_ixc_id))) });
   const onde = new Map(clientes.map(c => [String(c.ixc_id), { cidade: c.cidade || null, bairro: c.bairro || null }])), poe = x => ({ ...x, ...(onde.get(x.cliente) || {}) });
   return { dia: hoje, processos: processosDe(cfg), origem, lido_em, hoje: Object.fromEntries(Object.entries(r.hoje).map(([k, l]) => [k, l.map(poe)])), proximos: r.proximos.map(poe), antigas: r.antigas };
@@ -12470,6 +12479,10 @@ async function handler(req, res) {
         for (const x of sem) { const a = porFone.get(x.contato_fone); if (a) a.vezes++; else porFone.set(x.contato_fone, { ...x, vezes: 1 }); }
         return res.status(200).json({ ok: true, envios: itens, sem_whatsapp: [...porFone.values()] });
       }
+
+      // toda a dívida vencida, por situação do cliente e idade (só totais)
+      case 'cobranca.carteira':
+        return res.status(200).json({ ok: true, ...(await sb(e, 'rpc/cobranca_carteira', { method: 'POST', body: {} })) });
 
       // até onde chegou cada cobrança: [texto, boleto, Pix], cada um enviado, entregue ou lido
       case 'cobranca.envios.entrega': {

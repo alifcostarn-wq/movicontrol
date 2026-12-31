@@ -159,7 +159,7 @@ export function diaDeBloquear(vencimento, p, feriados = []) {
    bloqueado por centavos) e a fatura com mais de 5 anos, que nem pode ir para o
    SPC ou a Serasa (CDC, art. 43, § 1º). Essas saem em "antigas", só para saber. */
 export const cincoAnosAntes = iso => `${Number(iso.slice(0, 4)) - 5}${iso.slice(4).replace('-02-29', '-02-28')}`;
-export function filaDosProcessos({ contratos, vencidas, nomes, avisados, feitos, tratos, cfg, feriados = [], hoje, cobrancas = new Map(), negativados = new Set(), dias = 7 }) {
+export function filaDosProcessos({ contratos, vencidas, nomes, avisados, feitos, tratos, cfg, feriados = [], hoje, cobrancas = new Map(), negativados = new Set(), movimento = null, dias = 7 }) {
   const p = processosDe(cfg), porCtr = new Map(), ativos = (contratos || []).filter(c => c.status_contrato === 'A');
   const minimo = Number(cfg.valor_minimo ?? 0) || 0, limite = cincoAnosAntes(hoje), velhas = new Map(), somaDe = l => Math.round(l.reduce((s, x) => s + Number(x.aberto), 0) * 100) / 100;
   const doCliente = new Map(); for (const c of ativos) { const k = String(c.ixc_cliente_id); doCliente.set(k, (doCliente.get(k) || 0) + 1); }
@@ -169,12 +169,16 @@ export function filaDosProcessos({ contratos, vencidas, nomes, avisados, feitos,
     if (!k || !(f.aberto > 0) || !(diasEntre(f.vencimento, hoje) > 0)) continue;
     const m = f.vencimento < limite ? velhas : porCtr; if (!m.has(k)) m.set(k, []); m.get(k).push(f);
   }
-  const hojeL = { religar: [], reducao: [], bloqueio: [], carta: [], rescisao: [], negativacao: [] }, proximos = [], antigas = [];
+  /* Bloqueado e sem dívida para cobrar: ou pagou há pouco (e falta religar), ou o contrato
+     está parado (nunca teve fatura, ou a equipe cancelou as faturas). movimento: contrato →
+     { pagou, cancelou }, as últimas datas. Sem saber, fica em religar, como sempre foi. */
+  const pagouHaPouco = id => { const m = movimento.get(id) || {}; return !!m.pagou && diasEntre(m.pagou, hoje) <= 60 && !(m.cancelou && m.cancelou > m.pagou); };
+  const hojeL = { religar: [], parado: [], reducao: [], bloqueio: [], carta: [], rescisao: [], negativacao: [] }, proximos = [], antigas = [];
   for (const c of ativos) {
     const id = String(c.ixc_id), cli = String(c.ixc_cliente_id), l = (porCtr.get(id) || []).sort((a, b) => (a.vencimento < b.vencimento ? -1 : 1)), acesso = String(c.status_acesso || '');
     const bloqueado = /^C[AM]$/.test(acesso), reduzido = acesso === 'FA', trato = (tratos && tratos.get(cli)) || {}, base = { contrato: id, cliente: cli, nome: (nomes && nomes.get(cli)) || 'cliente', plano: c.plano || null, varios: doCliente.get(cli) > 1 };
     const total = somaDe(l), v = velhas.get(id); if (v) antigas.push({ ...base, dias: null, fatura: null, vencimento: v.map(x => x.vencimento).sort()[0], total: somaDe(v), n: v.length });
-    if (!l.length || total < minimo) { if (bloqueado) hojeL.religar.push({ ...base, dias: null, fatura: null, vencimento: null, total, n: l.length, antiga: !!v }); continue; }
+    if (!l.length || total < minimo) { if (bloqueado) hojeL[!movimento || pagouHaPouco(id) ? 'religar' : 'parado'].push({ ...base, dias: null, fatura: null, vencimento: null, total, n: l.length, antiga: !!v, pagou: (movimento && (movimento.get(id) || {}).pagou) || null }); continue; }
     const f = l[0], atraso = diasEntre(f.vencimento, hoje), item = { ...base, fatura: String(f.id), vencimento: f.vencimento, dias: atraso, total, n: l.length, faturas: l.map(x => ({ id: String(x.id), vencimento: x.vencimento, aberto: Number(x.aberto) })) };
     const combinou = trato.combinado_ate && String(trato.combinado_ate).slice(0, 10) >= hoje ? String(trato.combinado_ate).slice(0, 10) : null;
     const feito = k => !!(feitos && feitos.get(`${k}|${id}|${f.id}`)), chegou = k => p[k].ativo && p[k].dias && atraso >= p[k].dias;

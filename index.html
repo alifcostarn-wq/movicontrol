@@ -31840,20 +31840,32 @@ function ifChamados90d(pf){
 }
 
 // ── ANÁLISE NOVA 3: efetividade da régua (cobrança → pagamento em até 7 dias) ──
-function ifEfetividadeRegua(){
-  const log=ifCobLog(); if(!log.length) return null;
-  const porFat={}; IF_state.faturas.forEach(f=>porFat[f.id]=f);
-  const porEtapa={};
-  log.forEach(x=>{
-    const f=porFat[x.fatId]; if(!f) return;
-    const e=(porEtapa[x.etapaNome||x.etapaId]=porEtapa[x.etapaNome||x.etapaId]||{enviadas:0,pagas7d:0,valor:0});
-    e.enviadas++;
-    if(f.tipo==='paga'&&f.pgto){
-      const dias=ifDiasEntre(String(x.quando).slice(0,10), f.pgto);
-      if(dias!=null&&dias>=0&&dias<=7){ e.pagas7d++; e.valor+=(f.recebido||f.valor); }
-    }
+/* Cada fatura conta UMA vez, mesmo que tenha recebido várias mensagens: o pagamento
+   vale para a última que ela recebeu até o dia em que pagou. Só entram mensagens com
+   os 7 dias completos (a de ontem ainda não teve tempo), e a cancelada não conta. Quem
+   pagou uma parte entra com o que pagou.
+     dias: só as mensagens dos últimos N dias já completos (sem dizer, todas) */
+const COB_JANELA=7;
+const cobMais=(dia,n)=>isoLocal(new Date(Date.parse(dia+'T12:00:00')+n*864e5));
+function cobPagouDepois(dias){
+  const ate=cobMais(hoje(),-COB_JANELA), de=dias?cobMais(ate,1-dias):'', porFat=new Map((IF_state.faturas||[]).map(f=>[String(f.id),f])), msgs=new Map(), linhas=[];
+  ifCobLog().forEach(x=>{ const dia=cobDiaDe(x.quando), f=porFat.get(String(x.fatId)); if(!dia||!f||f.tipo==='ignorada'||f.tipo==='outro') return;
+    if(!msgs.has(f)) msgs.set(f,[]); msgs.get(f).push({dia,t:Date.parse(x.quando),etapa:x.etapaNome||x.etapaId}); });
+  msgs.forEach((l,f)=>{
+    const vale=x=>x.dia<=ate&&x.dia>=de, no=l.filter(vale); if(!no.length) return;
+    const pagou=f.pgto&&(f.tipo==='paga'||(f.st==='P'&&f.recebido>0)), ult=pagou?l.sort((a,b)=>a.t-b.t).filter(x=>x.dia<=f.pgto).pop():null;
+    const por=ult&&vale(ult)&&ifDiasEntre(ult.dia,f.pgto)<=COB_JANELA?ult:null;
+    linhas.push({f,msgs:no,por,quando:!por?null:f.pgto<f.venc?'antes':f.pgto===f.venc?'dia':'depois',valor:por?(f.recebido||f.valor):0});
   });
-  const arr=Object.entries(porEtapa).map(([nome,e])=>({nome,...e,taxa:e.enviadas?Math.round(e.pagas7d/e.enviadas*100):0}));
+  return {de,ate,linhas};
+}
+function ifEfetividadeRegua(){
+  const por={}, novo=()=>({enviadas:0,pagas7d:0,valor:0,antes:0,dia:0,depois:0});
+  cobPagouDepois().linhas.forEach(x=>{
+    new Set(x.msgs.map(m=>m.etapa)).forEach(n=>{ (por[n]=por[n]||novo()).enviadas++; });
+    if(x.por){ const e=por[x.por.etapa]; e.pagas7d++; e.valor+=x.valor; e[x.quando]+=x.valor; }
+  });
+  const arr=Object.entries(por).map(([nome,e])=>({nome,...e,taxa:Math.round(e.pagas7d/e.enviadas*100)}));
   return arr.length?arr.sort((a,b)=>b.taxa-a.taxa):null;
 }
 
@@ -31877,7 +31889,7 @@ const COB_ORDEM=['faturamento','risco','recuperacao','negativacao'];
 const COB_state = { tab:'auto', config:null, optout:[], prontas:false, baseOk:false };
 
 // o que veio do servidor e deixa de valer depois de uma mudança
-function cobZerar(tudo){ COB_state.ensaio=COB_state.ensaioTudo=COB_state.ensaioModo=COB_state.ensaioVem=COB_state.processos=null; if(tudo||!COB_state.regrasEd?.mudou) COB_state.regras=null; if(tudo) COB_state.intel=COB_state.modos=null; }
+function cobZerar(tudo){ COB_state.carteira=undefined; COB_state.ensaio=COB_state.ensaioTudo=COB_state.ensaioModo=COB_state.ensaioVem=COB_state.processos=null; if(tudo||!COB_state.regrasEd?.mudou) COB_state.regras=null; if(tudo) COB_state.intel=COB_state.modos=null; }
 /* alvo do conteúdo: funciona tanto no módulo novo quanto dentro da IF antiga */
 function cobCorpo(){ return document.getElementById('cob-corpo') || document.getElementById('if-corpo'); }
 
@@ -32530,7 +32542,8 @@ async function cfrSalvar(){
    aqui: a equipe reduz, bloqueia e religa lá, e o cliente sai da lista quando a
    cópia dos contratos é atualizada (a cada 5 minutos). */
 const CPR={
-  religar:{ico:'🔓',cor:'#2F9E44',tit:'Religar',txt:'Estão bloqueados sem fatura vencida para cobrar. Confira no IXC se o bloqueio tem outro motivo.'},
+  religar:{ico:'🔓',cor:'#2F9E44',tit:'Religar',txt:'Pagaram há pouco e continuam bloqueados. Religue no IXC.'},
+  parado:{ico:'⏸️',cor:'#868E96',tit:'Contrato parado',txt:'Bloqueados, sem fatura para cobrar e sem pagamento nos últimos 60 dias. Veja no IXC se é para encerrar ou religar.'},
   bloqueio:{ico:'🔒',cor:'#F08C00',tit:'Bloquear',txt:'Chegaram ao prazo de bloqueio. Quem ainda não foi avisado aparece em vermelho.'},
   reducao:{ico:'🐢',cor:'#8B5CF6',tit:'Reduzir a velocidade',txt:'Chegaram ao prazo de redução.'},
   carta:{ico:'✉️',cor:'#3B82F6',tit:'Enviar carta',txt:'Gere o PDF, envie e marque como enviada.'},
@@ -32551,14 +32564,15 @@ async function cprResumo(){
 function cprLinha(x,k){
   const quem=`<div><button type="button" class="n" onclick="cbiAbrir(${ifArg(x.cliente)})">${ifH(x.nome)}</button><small>Contrato ${ifH(x.contrato)}${x.plano?` · ${ifH(x.plano)}`:''}</small></div>`;
   if(k==='antigas') return `<div class="cpr-l">${quem}<span>${cbaN(x.n,'fatura','faturas')}, a mais antiga de ${ifH(x.vencimento.split('-').reverse().join('/'))}</span><span class="v">${brlTxt(x.total)}</span><span class="ac"></span></div>`;
-  if(k==='religar') return `<div class="cpr-l">${quem}<span>${x.total>0?`Só ${brlTxt(x.total)} vencido, menos que o mínimo para cobrar`:x.antiga?'Só deve fatura com mais de 5 anos':'Nenhuma fatura vencida'}${x.varios?'<small>tem outro contrato: veja se a dívida é dele</small>':''}</span><span class="v"></span><span class="ac"></span></div>`;
+  const br=d=>ifH(String(d).split('-').reverse().join('/'));
+  if(k==='religar'||k==='parado') return `<div class="cpr-l">${quem}<span>${k==='religar'&&x.pagou?`Pagou em <b style="color:var(--text)">${br(x.pagou)}</b>${x.total>0?`<small>só ${brlTxt(x.total)} vencido, menos que o mínimo para cobrar</small>`:''}`:x.total>0?`Só ${brlTxt(x.total)} vencido, menos que o mínimo para cobrar`:x.antiga?'Só deve fatura com mais de 5 anos':'Nenhuma fatura vencida'}${k==='parado'?`<small>${x.pagou?`último pagamento em ${br(x.pagou)}`:'sem pagamento no último ano'}</small>`:''}${x.varios?'<small>tem outro contrato: veja se a dívida é dele</small>':''}</span><span class="v"></span><span class="ac"></span></div>`;
   const av=k==='bloqueio'?(x.avisado?`Avisado do bloqueio em ${cprNoAr(x.avisado)}`:'<span class="sem">Ainda não foi avisado do bloqueio</span>'):x.n>1?`${x.n} faturas vencidas`:`Venceu em ${cbaDia(x.vencimento)}`;
   const at=[x.contrato,x.fatura,x.cliente].map(ifArg).join(','), pode=podeEditarTela('cobranca');
   const ac=k==='carta'?`<button type="button" class="btn" onclick="cprCarta(${ifArg(x.contrato)})">Gerar PDF</button>${pode?`<button type="button" class="btn" onclick="cprMarcar('carta',${at},this)">Já enviei</button>`:''}`:k==='rescisao'&&pode?`<button type="button" class="btn" onclick="cprMarcar('rescisao',${at},this)">Já encerrei</button>`:k==='negativacao'?`<button type="button" class="btn" onclick="cobTab('negativacao')">Abrir</button>`:'';
   return `<div class="cpr-l">${quem}<span><b style="color:var(--text)">${cbaN(x.dias,'dia','dias')}</b> de atraso<small>${av}</small></span><span class="v">${brlTxt(x.total)}</span><span class="ac">${ac}</span></div>`;
 }
 function cprDesenhar(){
-  const P=COB_state.processos, p=P.processos, el=cobCorpo(), ligado=k=>k==='religar'||p[k]?.ativo, ks=['religar','bloqueio','reducao','carta','rescisao','negativacao'].filter(ligado);
+  const P=COB_state.processos, p=P.processos, el=cobCorpo(), ligado=k=>k==='religar'||k==='parado'||p[k]?.ativo, ks=['religar','bloqueio','reducao','carta','rescisao','negativacao','parado'].filter(ligado);
   const off=CFR_ORDEM.filter(k=>!p[k]?.ativo).map(k=>CFR_PROC[k].nome.replace(/ \(.*/,'').toLowerCase()), cheios=ks.filter(k=>P.hoje[k]?.length), porDia={};
   (P.proximos||[]).forEach(x=>(porDia[x.dia]=porDia[x.dia]||[]).push(x));
   el.innerHTML=`<div class="cfr" style="padding-bottom:20px">
@@ -32858,14 +32872,30 @@ async function cobEnviarLote(trilha){
    HOJE, depois o tamanho do problema (carteira), depois o resultado do que já
    foi feito, e por último onde concentrar esforço.
    ──────────────────────────────────────────────────────────────────────── */
+// toda a dívida vencida, que o navegador não tem (ele só recebe 24 meses). null = não deu para ler
+async function cobLerCarteira(){ try{ const c=await ifCobAPI('cobranca.carteira'); COB_state.carteira=c.grupos?c:null; }catch(e){ console.error('[cobrança] carteira:',e.message); COB_state.carteira=null; } }
+const COB_IDADES={1:'até 15 dias',2:'16 a 30 dias',3:'31 a 60 dias',4:'61 a 90 dias',5:'91 dias a 1 ano',6:'1 a 5 anos',7:'mais de 5 anos'};
+const COB_GRUPOS=[['ativo','Clientes ativos'],['negativado','Negativados no IXC'],['ex_cliente','Ex-clientes'],['sem_contrato','Sem contrato na cópia do IXC']];
+function cobCarteiraTodaHtml(c){
+  const brl=negBRL, G=c.grupos||{}, soma=(g,fx)=>(c.faixas||[]).filter(x=>(!g||x.grupo===g)&&fx.includes(x.faixa)).reduce((s,x)=>s+Number(x.valor),0), L=COB_GRUPOS.filter(([k])=>G[k]);
+  const tudo=L.reduce((s,[k])=>({v:s.v+Number(G[k].valor),n:s.n+G[k].faturas}),{v:0,n:0}); if(!tudo.n) return '';
+  const lin=(nome,g,n,cl,v)=>`<tr${g?'':' style="font-weight:700"'}><td>${nome}</td><td>${cl}</td><td>${n}</td><td class="td-mono">${brl(soma(g,[1,2,3,4]))}</td><td class="td-mono">${brl(soma(g,[5,6]))}</td><td class="td-mono">${brl(soma(g,[7]))}</td><td class="td-mono"><b>${brl(v)}</b></td></tr>`;
+  return `<details class="cba-dia" style="margin-top:14px"><summary><b>Toda a dívida vencida, com quem já saiu</b><span>${brl(tudo.v)} em ${cbaN(tudo.n,'fatura','faturas')}</span></summary>
+    <div class="if-tabela-wrap" style="border:0;border-radius:0"><table class="if-tabela"><thead><tr><th>Situação</th><th>Clientes</th><th>Faturas</th><th>Até 90 dias</th><th>91 dias a 5 anos</th><th>Mais de 5 anos</th><th>Total</th></tr></thead>
+    <tbody>${L.map(([k,nome])=>lin(nome,k,G[k].faturas,G[k].clientes,Number(G[k].valor))).join('')}${lin('Total','',tudo.n,'',tudo.v)}</tbody></table></div>
+    <p class="cfr-nota" style="margin:0;padding:10px 15px">A cobrança automática só fala com clientes ativos. Dívida com mais de 5 anos não pode ir para o SPC nem para a Serasa.</p></details>`;
+}
 function cobRenderDashboard(){
-  if(COB_cfg().modo_score&&!COB_state.ensaio) return cbiEsperar('painel','Buscando a lista de hoje…',cobCarregarEnsaio,cobRenderDashboard);
+  const semLista=COB_cfg().modo_score&&!COB_state.ensaio;
+  if(semLista||COB_state.carteira===undefined) return cbiEsperar('painel',semLista?'Buscando a lista de hoje…':'Somando a carteira…',()=>Promise.all([semLista?cobCarregarEnsaio():null,COB_state.carteira===undefined?cobLerCarteira():null]),cobRenderDashboard);
   const brl=v=>'R$ '+(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const brlC=v=>v>=1000?'R$ '+(v/1000).toFixed(1).replace('.',',')+'k':brl(v);
   const hj=hoje();
   const cfg=COB_cfg();
   const log=window.IF_COB.log||[];
   const ok=log.filter(cobSaiu);
+
+  const porIdFat=new Map((IF_state.faturas||[]).map(f=>[String(f.id),f]));
 
   /* 1. AÇÃO DE HOJE — o que está esperando o operador */
   const filas={}; let totLib=0, totBloq=0, valLib=0;
@@ -32879,22 +32909,19 @@ function cobRenderDashboard(){
   const motivos={};
   Object.values(filas).forEach(f=>f.blo.forEach(i=>{motivos[i.bloqueio]=(motivos[i.bloqueio]||0)+1;}));
 
-  /* 2. CARTEIRA VENCIDA + AGING — o tamanho real do problema */
-  const perfis=ifPerfisFiltrados().filter(pf=>pf.grupo!=='cancelado');
-  const faixas={'1-15':{v:0,n:0},'16-30':{v:0,n:0},'31-60':{v:0,n:0},'60+':{v:0,n:0}};
-  let vencTotal=0, clientesVenc=new Set(), semCobranca={v:0,n:0}, comCobranca={v:0,n:0};
-  const cobradas=new Set(ok.map(x=>String(x.fatId)));
-  perfis.forEach(pf=>pf.fats.filter(f=>f.tipo==='vencida').forEach(f=>{
-    vencTotal+=f.valor; clientesVenc.add(pf.ixcId);
-    const d=f.diasVencida||0;
-    const k=d<=15?'1-15':d<=30?'16-30':d<=60?'31-60':'60+';
-    faixas[k].v+=f.valor; faixas[k].n++;
-    // Dívida que NUNCA recebeu cobrança é receita parada por falha de processo,
-    // não por inadimplência do cliente. É o número mais acionável do painel.
-    if(cobradas.has(String(f.id))){ comCobranca.v+=f.valor; comCobranca.n++; }
-    else { semCobranca.v+=f.valor; semCobranca.n++; }
-  }));
-  const maxFaixa=Math.max(1,...Object.values(faixas).map(x=>x.v));
+  /* 2. CARTEIRA VENCIDA dos clientes ATIVOS, com a idade. Quem já saiu entra na tabela
+     de baixo: junto, a dívida velha escondia o que dá para cobrar hoje. A conta vem do
+     servidor (todas as faturas); sem ele, a da tela (24 meses). */
+  const perfis=ifPerfisFiltrados().filter(pf=>pf.grupo!=='cancelado'), ativos=IF_state.perfis.filter(pf=>!['cancelado','negativado'].includes(pf.grupo));
+  const C=COB_state.carteira, depois=new Set(ok.filter(x=>{ const f=x.fatId!=null&&porIdFat.get(String(x.fatId)); return f&&f.venc&&cobDiaDe(x.quando)>f.venc; }).map(x=>String(x.fatId)));
+  const idades={}, at={valor:0,faturas:0,clientes:0,cobradas:0,valor_cobrado:0};
+  if(C){ Object.assign(at,C.grupos?.ativo||{}); (C.faixas||[]).filter(x=>x.grupo==='ativo').forEach(x=>{ idades[x.faixa]={v:Number(x.valor),n:x.faturas}; }); }
+  else{
+    const cl=new Set(); ativos.forEach(pf=>pf.fats.filter(f=>f.tipo==='vencida').forEach(f=>{
+      const d=f.diasVencida||0, k=d<=15?1:d<=30?2:d<=60?3:d<=90?4:d<=365?5:6; (idades[k]=idades[k]||{v:0,n:0}).v+=f.valor; idades[k].n++;
+      at.valor+=f.valor; at.faturas++; cl.add(pf.ixcId); if(depois.has(String(f.id))){ at.cobradas++; at.valor_cobrado+=f.valor; } })); at.clientes=cl.size; }
+  const vencTotal=Number(at.valor)||0, comCobranca={v:Number(at.valor_cobrado)||0,n:at.cobradas}, semCobranca={v:vencTotal-(Number(at.valor_cobrado)||0),n:at.faturas-at.cobradas};
+  const maxFaixa=Math.max(1,...Object.values(idades).map(x=>x.v));
 
   /* 3. RESULTADO — o que a operação produziu */
   const d7=new Date(Date.now()-7*864e5), d30=new Date(Date.now()-30*864e5);
@@ -32906,15 +32933,9 @@ function cobRenderDashboard(){
   const _MF=ifMensalFiltrado();
   const recupMes=_MF[_MF.length-1]?.recuperada||0;
 
-  // pagou até 7 dias depois de receber a cobrança
-  const porFat={}; perfis.forEach(pf=>pf.fats.forEach(f=>porFat[f.id]=f));
-  let conv=0, valConv=0;
-  env30.forEach(x=>{
-    const f=porFat[x.fatId]; if(!f||f.tipo!=='paga'||!f.pgto) return;
-    const dd=ifDiasEntre(String(x.quando).slice(0,10), f.pgto);
-    if(dd!=null&&dd>=0&&dd<=7){ conv++; valConv+=(f.recebido||f.valor); }
-  });
-  const taxaConv=env30.length?Math.round(conv/env30.length*100):0;
+  // pagou até 7 dias depois de receber a mensagem: cada fatura uma vez
+  const R=cobPagouDepois(30), pagas=R.linhas.filter(x=>x.por), veio={antes:0,dia:0,depois:0}; pagas.forEach(x=>{ veio[x.quando]+=x.valor; });
+  const valConv=veio.antes+veio.dia+veio.depois, taxaConv=R.linhas.length?Math.round(pagas.length/R.linhas.length*100):0;
 
   /* 4. PRIORIDADES — onde o esforço rende mais */
   const prior=filas.recuperacao.lib.slice().sort((a,b)=>
@@ -32931,7 +32952,7 @@ function cobRenderDashboard(){
 
   const alerta=[];
   if(cfg.pausar_tudo) alerta.push('⏸ <b>Cobrança pausada</b> na configuração — nenhuma mensagem sairá.');
-  if(semCobranca.n>0) alerta.push(`💸 <b>${brl(semCobranca.v)}</b> em ${semCobranca.n} fatura(s) vencida(s) que <b>nunca receberam cobrança</b>.`);
+  if(semCobranca.n>0) alerta.push(`💸 <b>${brl(semCobranca.v)}</b> em ${semCobranca.n} fatura(s) de <b>clientes ativos</b> ainda sem cobrança depois de vencer${cfg.recuperacao_desde?`. As que venceram antes de ${cobData(cfg.recuperacao_desde)} não entram no automático`:''}.`);
   if(falhas.length) alerta.push(`⚠️ <b>${falhas.length} envio(s) falharam</b> nos últimos 7 dias — verifique a conexão do WhatsApp.`);
   if(semAnexo.length) alerta.push(`📄 <b>${semAnexo.length} cobrança(s) foram sem o boleto ou sem o Pix</b> nos últimos 7 dias. O motivo está na aba Histórico.`);
   const semDono=[...(COB_state.fones?.values()||[])].filter(x=>!x.confirmado).length;
@@ -32960,36 +32981,36 @@ function cobRenderDashboard(){
       .map(([m,n])=>`<span>${m} <b>${n}</b></span>`).join('')}</div>`:''}
     <div class="cba-regras" data-cpr hidden></div>
 
-    <div class="cob-sec-tit">💰 Carteira vencida</div>
+    <div class="cob-sec-tit">💰 Carteira vencida dos clientes ativos</div>
     <div class="cob-grid-3">
       <div class="cob-box2">
         <div class="cob-b2-lab">Total em aberto vencido</div>
         <div class="cob-b2-val" style="color:var(--danger)">${brl(vencTotal)}</div>
-        <div class="cob-b2-sub">${clientesVenc.size} cliente(s) · ${comCobranca.n+semCobranca.n} fatura(s)</div>
+        <div class="cob-b2-sub">${at.clientes} cliente(s) · ${at.faturas} fatura(s)</div>
       </div>
       <div class="cob-box2">
-        <div class="cob-b2-lab">Já foi cobrado</div>
+        <div class="cob-b2-lab">Já cobrado depois de vencer</div>
         <div class="cob-b2-val" style="color:var(--accent)">${brl(comCobranca.v)}</div>
         <div class="cob-b2-sub">${vencTotal?Math.round(comCobranca.v/vencTotal*100):0}% da carteira vencida</div>
       </div>
       <div class="cob-box2 ${semCobranca.v>0?'destaque':''}">
-        <div class="cob-b2-lab">Ainda sem nenhuma cobrança</div>
+        <div class="cob-b2-lab">Ainda sem cobrança depois de vencer</div>
         <div class="cob-b2-val" style="color:${semCobranca.v>0?'#C40000':'#3C9D23'}">${brl(semCobranca.v)}</div>
-        <div class="cob-b2-sub">${semCobranca.n} fatura(s) — receita parada por processo, não por inadimplência</div>
+        <div class="cob-b2-sub">${semCobranca.n} fatura(s)${semCobranca.n?' para a equipe olhar':''}</div>
       </div>
     </div>
 
     <div class="cob-aging">
       <div class="cob-b2-lab" style="margin-bottom:10px">Idade da dívida — quanto mais velha, menor a chance de recuperar</div>
-      ${Object.entries(faixas).map(([k,x])=>`
+      ${Object.entries(COB_IDADES).filter(([k])=>k<4||idades[k]).map(([k,nome])=>{ const x=idades[k]||{v:0,n:0}; return `
         <div class="cob-ag-lin">
-          <span class="cob-ag-lbl">${k} dias</span>
-          <div class="cob-ag-bar"><div style="width:${Math.round(x.v/maxFaixa*100)}%;background:${
-            k==='1-15'?'#C40000':k==='16-30'?'#D00000':k==='31-60'?'#D00000':'#D00000'}"></div></div>
+          <span class="cob-ag-lbl">${nome}</span>
+          <div class="cob-ag-bar"><div style="width:${Math.round(x.v/maxFaixa*100)}%;background:${k==='1'?'#C40000':'#D00000'}"></div></div>
           <span class="cob-ag-val">${brlC(x.v)}</span>
           <span class="cob-ag-n">${x.n} fat.</span>
-        </div>`).join('')}
+        </div>`; }).join('')||'<div class="cob-b2-sub">Nenhuma fatura vencida.</div>'}
     </div>
+    ${C?cobCarteiraTodaHtml(C):'<div class="cob-nota" style="margin-top:10px">Não consegui ler a dívida de quem já saiu. Atualize daqui a pouco.</div>'}
 
     ${(()=>{
       const m=cobMeta(recupMes,vencTotal);
@@ -33026,16 +33047,18 @@ function cobRenderDashboard(){
       <div class="cob-box2"><div class="cob-b2-lab">Recuperado no mês</div>
         <div class="cob-b2-val" style="color:var(--accent)">${brl(recupMes)}</div>
         <div class="cob-b2-sub">faturas pagas com 15+ dias de atraso</div></div>
-      <div class="cob-box2"><div class="cob-b2-lab">Conversão em 7 dias</div>
-        <div class="cob-b2-val" style="color:${taxaConv>=30?'#3C9D23':taxaConv>=15?'#C40000':'#D00000'}">${taxaConv}%</div>
-        <div class="cob-b2-sub">${conv} de ${env30.length} cobranças dos últimos 30 dias</div></div>
-      <div class="cob-box2"><div class="cob-b2-lab">Valor trazido pela cobrança</div>
+      <div class="cob-box2"><div class="cob-b2-lab">Pagaram em até 7 dias</div>
+        <div class="cob-b2-val"${R.linhas.length?` style="color:${taxaConv>=30?'#3C9D23':taxaConv>=15?'#C40000':'#D00000'}"`:''}>${R.linhas.length?taxaConv+'%':'—'}</div>
+        <div class="cob-b2-sub">${pagas.length} de ${R.linhas.length} faturas avisadas de ${cbaDia(R.de)} a ${cbaDia(R.ate)}</div></div>
+      <div class="cob-box2"><div class="cob-b2-lab">Recebido depois da mensagem</div>
         <div class="cob-b2-val">${brl(valConv)}</div>
-        <div class="cob-b2-sub">pagou em até 7 dias após receber</div></div>
+        <div class="cob-b2-sub">antes de vencer ${brl(veio.antes)} · no dia ${brl(veio.dia)} · já vencidas ${brl(veio.depois)}</div></div>
       <div class="cob-box2"><div class="cob-b2-lab">Envios com falha (7d)</div>
         <div class="cob-b2-val" style="color:${falhas.length+semAnexo.length?'#D00000':'#3C9D23'}">${falhas.length+semAnexo.length}</div>
         <div class="cob-b2-sub">${falhas.length+semAnexo.length?`${falhas.length} não saíram · ${semAnexo.length} sem o boleto ou o Pix`:'nenhuma falha'}</div></div>
     </div>
+
+    <div class="cob-nota" style="margin-top:8px">Cada fatura conta uma vez, pela última mensagem antes de pagar. Pagar depois da mensagem não quer dizer que foi por causa dela.</div>
 
     <div class="cob-sec-tit">📅 Envios nos últimos 14 dias</div>
     <div class="cob-barras">${Object.entries(serie).map(([d,n])=>`
@@ -33538,16 +33561,16 @@ function cobRenderDesempenho(){
   const ef=ifEfetividadeRegua();
   const log=ifCobLog();
   const brlS=v=>'R$ '+(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
-  const por={}; log.forEach(x=>{const d=String(x.quando).slice(0,10); por[d]=(por[d]||0)+1;});
+  const por={}; log.forEach(x=>{const d=cobDiaDe(x.quando); por[d]=(por[d]||0)+1;});
   const ult=Object.keys(por).sort().slice(-14);
   cobCorpo().innerHTML=`
     <div class="if-painel-tit">📈 Efetividade por etapa</div>
     ${ef&&ef.length?`<div class="if-tabela-wrap"><table class="if-tabela">
-      <thead><tr><th>Etapa</th><th>Enviadas</th><th>Pagaram em 7 dias</th><th>Conversão</th><th>Recuperado</th></tr></thead>
+      <thead><tr><th>Etapa</th><th>Faturas</th><th>Pagaram em 7 dias</th><th>%</th><th>Antes de vencer</th><th>No dia</th><th>Já vencidas</th></tr></thead>
       <tbody>${ef.map(e=>`<tr><td><b>${ifH(e.nome)}</b></td><td>${e.enviadas}</td><td>${e.pagas7d}</td>
         <td style="font-weight:700;color:${e.taxa>=30?'#3C9D23':e.taxa>=15?'#FF8C2E':'#D00000'}">${e.taxa}%</td>
-        <td class="td-mono">${brlS(e.valor)}</td></tr>`).join('')}</tbody></table></div>
-      <div class="if-cli-sub" style="margin-top:8px">Etapa que não converte é mensagem que só desgasta o cliente — vale desativar em vez de manter.</div>`
+        <td class="td-mono">${brlS(e.antes)}</td><td class="td-mono">${brlS(e.dia)}</td><td class="td-mono">${brlS(e.depois)}</td></tr>`).join('')}</tbody></table></div>
+      <div class="if-cli-sub" style="margin-top:8px">Cada fatura conta uma vez, pela última mensagem antes de pagar, e só entram mensagens com 7 dias completos. Pagar depois da mensagem não quer dizer que foi por causa dela.</div>`
       :'<div class="if-cli-sub">Ainda não há envios suficientes para medir. Cada cobrança registrada alimenta este cálculo.</div>'}
     <div class="if-painel-tit" style="margin-top:22px">📅 Envios nos últimos dias</div>
     ${ult.length?`<div class="cob-barras">${ult.map(d=>{
@@ -33608,17 +33631,34 @@ function cobRenderHistorico(){
 
 // ── ANÁLISE NOVA 4: quem responde à cobrança (pagou ≤7d após cobrança ≥2x) ──
 function ifRespondeCobranca(){
-  const log=ifCobLog(); const resp={};
-  if(!log.length) return resp;
-  const porFat={}; IF_state.faturas.forEach(f=>porFat[f.id]=f);
-  const porCli={};
-  log.forEach(x=>{
-    const f=porFat[x.fatId]; if(!f||f.tipo!=='paga'||!f.pgto) return;
-    const dias=ifDiasEntre(String(x.quando).slice(0,10),f.pgto);
-    if(dias!=null&&dias>=0&&dias<=7) porCli[f.idCliente]=(porCli[f.idCliente]||0)+1;
-  });
+  const resp={}, porCli={};
+  if(!ifCobLog().length) return resp;
+  cobPagouDepois().linhas.forEach(x=>{ if(x.por) porCli[x.f.idCliente]=(porCli[x.f.idCliente]||0)+1; });
   Object.entries(porCli).forEach(([id,n])=>{ if(n>=2) resp[id]=n; });
   return resp;
+}
+
+/* O NOME DO CLIENTE NÃO VAI PARA A IA
+   No lugar dele vai um apelido ("Cliente 1"), e o nome volta só aqui, na tela. Serve
+   também para a pergunta digitada, se ela citar um cliente. */
+function ifApelidos(){
+  const nomes=[], sem=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  const de=n=>{ n=String(n||'').trim(); if(!nomes.includes(n)) nomes.push(n); return 'Cliente '+(nomes.indexOf(n)+1); };
+  return { de, volta:t=>String(t||'').replace(/\bcliente (\d+)\b/gi,(x,i)=>nomes[i-1]||x),
+    // tira da pergunta o nome de um cliente: duas ou mais palavras seguidas do nome dele, a começar pela primeira
+    tira:t=>{
+      const p=String(t||'').split(/(\s+)/);
+      for(let i=0;i<p.length;i+=2){
+        const w=sem(p[i]).replace(/[^a-z]/g,''); if(w.length<3) continue;
+        for(const pf of IF_state.perfis||[]){
+          const n=sem(pf.nome).split(/\s+/); if(n[0]!==w) continue;
+          let j=i, k=1; while(j+2<p.length&&(x=>n.indexOf(x,1)>0&&x)(sem(p[j+2]).replace(/[^a-z]/g,''))){ j+=2; k++; }
+          if(k<2) continue;
+          const fim=(p[j].match(/[^\p{L}]+$/u)||[''])[0]; p.splice(i,j-i+1,de(pf.nome)+fim); break;
+        }
+      }
+      return p.join('');
+    } };
 }
 
 // ── IA 1: Análise executiva (Dashboard/Gerencial) ──
@@ -33629,7 +33669,7 @@ async function ifAnaliseExecutiva(alvo){
   try{
     const M=ifMensalFiltrado(), P=ifPerfisAnalise(), atu=M[M.length-1], ant=M[M.length-2];
     const prev=ifPrevisao();
-    const topRisco=[...P].sort((a,b)=>a.sc.score-b.sc.score).slice(0,5).map(pf=>`${pf.nome} (score ${pf.sc.score}, R$${pf.p.valorVencido.toFixed(0)} vencido, bairro ${pf.bairro})`);
+    const ap=ifApelidos(), topRisco=[...P].sort((a,b)=>a.sc.score-b.sc.score).slice(0,5).map(pf=>`${ap.de(pf.nome)} (score ${pf.sc.score}, R$${pf.p.valorVencido.toFixed(0)} vencido, bairro ${pf.bairro})`);
     const porB={};P.forEach(pf=>{if(pf.p.valorVencido>0)porB[pf.bairro]=(porB[pf.bairro]||0)+pf.p.valorVencido;});
     const ef=ifEfetividadeRegua();
     // o mês atual está pela metade: a IA recebe isso dito, e a comparação justa
@@ -33649,7 +33689,7 @@ async function ifAnaliseExecutiva(alvo){
       efetividadeRegua:ef?ef.map(e=>`${e.nome}: ${e.taxa}% pagam em 7d (${e.enviadas} envios)`):'sem histórico de cobrança ainda'};
     const txt=await ifGroq(IF_GROQ_SYS,
       'Analise estes indicadores do provedor e produza uma ANÁLISE EXECUTIVA curta (máx 220 palavras): 1) diagnóstico do momento; 2) principal causa provável; 3) três ações práticas priorizadas para os próximos 7 dias, com foco em recuperar dinheiro sem desgastar clientes.\n\nDADOS:\n'+JSON.stringify(dados,null,1));
-    el.innerHTML=`<div class="if-ia-box"><div class="if-ia-tit">✨ Análise executiva — IA (Groq)</div><div class="if-ia-txt">${ifTextoIA(txt)}</div></div>`;
+    el.innerHTML=`<div class="if-ia-box"><div class="if-ia-tit">✨ Análise executiva — IA (Groq)</div><div class="if-ia-txt">${ifTextoIA(ap.volta(txt))}</div></div>`;
   }catch(e){ el.innerHTML=`<div class="if-ia-box erro">❌ ${ifH(e.message||e)}</div>`; }
 }
 
@@ -33660,7 +33700,7 @@ async function ifIAPerfil(ixcId){
   el.innerHTML='<div class="if-ia-box"><span class="diag-spinner"></span> Analisando o comportamento deste cliente…</div>';
   try{
     const dia=ifDiaPagamento(pf.fats);
-    const dados={nome:pf.nome, bairro:pf.bairro, plano:pf.plano, score:pf.sc.score,
+    const dados={plano:pf.plano, score:pf.sc.score,   // sem nome nem bairro: a IA não precisa saber quem é
       statusContrato:pf.sca.contrato, statusAcesso:pf.sca.acesso,
       mesesHistorico:pf.p.mesesHistorico, pagas:pf.p.nPagas, atrasos:pf.p.nAtrasos,
       atrasoMedioDias:pf.p.mediaAtraso, maiorAtraso:pf.p.maiorAtraso, seqEmDia:pf.p.seqEmDia,
@@ -33681,30 +33721,45 @@ async function ifIAMensagem(key, ixcId, btn){
   if(!pf||!base) return;
   const orig=btn.textContent; btn.disabled=true; btn.textContent='✨…';
   try{
-    const dia=ifDiaPagamento(pf.fats);
+    const dia=ifDiaPagamento(pf.fats), {molde,poe}=ifMoldeDaMensagem(base,pf.nome);
     const txt=await ifGroq(
       IF_GROQ_SYS+' Você escreve mensagens de WhatsApp de cobrança: humanas, curtas (máx 65 palavras), respeitosas, sem juridiquês, terminando com "— MoviOn Internet". Nunca ameace; incentive o pagamento pelo MoviApp (PIX).',
-      `Reescreva esta mensagem de cobrança personalizando para o perfil do cliente. Responda SOMENTE com a mensagem final.\n\nMensagem base: "${base}"\n\nPerfil: ${pf.nome.split(' ')[0]}, score ${pf.sc.score}, ${pf.p.nAtrasos} atrasos em ${pf.p.nPagas} faturas, tendência ${pf.p.tendencia}, ${pf.p.seqEmDia} pgtos seguidos em dia antes disso, costuma pagar ${dia?dia.janela:'sem padrão'}, segmento ${pf.seg.principal}.`,300);
-    const limpa=txt.trim().replace(/^["“]|["”]$/g,'');
+      `Reescreva esta mensagem de cobrança personalizando para o perfil do cliente. Responda SOMENTE com a mensagem final. As marcas entre chaves, como {nome} e {valor}, são trocadas depois: use cada uma exatamente como está, e não invente nome, valor nem data.\n\nMensagem base: "${molde}"\n\nPerfil: score ${pf.sc.score}, ${pf.p.nAtrasos} atrasos em ${pf.p.nPagas} faturas, tendência ${pf.p.tendencia}, ${pf.p.seqEmDia} pgtos seguidos em dia antes disso, costuma pagar ${dia?dia.janela:'sem padrão'}, segmento ${pf.seg.principal}.`,300);
+    const limpa=poe(txt.trim().replace(/^["“]|["”]$/g,''));
     if(limpa){ window._ifFilaMsgs[key]=limpa; navigator.clipboard?.writeText(limpa).catch(()=>{}); showToast('✨ Mensagem personalizada gerada (e copiada). O botão Enviar usará ela.'); }
     btn.textContent='✨ ok';
   }catch(e){ showToast('IA indisponível: '+(e.message||e),true); btn.textContent=orig; btn.disabled=false; }
+}
+/* A mensagem com marcas no lugar do nome, do valor, da data e do contrato. poe() troca
+   de volta e recusa a resposta da IA que perdeu alguma ou inventou outra. */
+function ifMoldeDaMensagem(base,nome){
+  const guarda={}, primeiro=String(nome||'').split(' ')[0]; let molde=String(base), rodape='';
+  molde=molde.replace(/\n\n📄 (?:Contrato|Fatura) [^\n]*$/,x=>{ rodape=x; return ''; });
+  const marca=(k,re)=>{ molde=molde.replace(re,x=>{ if(guarda[k]===undefined) guarda[k]=x; return guarda[k]===x?`{${k}}`:x; }); };
+  const esc=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  if(nome) marca('nome',new RegExp(esc(nome),'g')); if(primeiro&&guarda.nome===undefined) marca('nome',new RegExp(`(?<!\\p{L})${esc(primeiro)}(?!\\p{L})`,'gu'));
+  marca('valor',/R\$\s?[\d.]+,\d{2}/g); marca('data',/\b\d{2}\/\d{2}(?:\/\d{4})?\b/g);
+  return {molde, poe:t=>{
+    for(const k of Object.keys(guarda)) if(k!=='data'&&!t.includes(`{${k}}`)) throw new Error(`a IA devolveu a mensagem sem o ${k}. Tente de novo.`);
+    const r=t.replace(/\{(\w+)\}/g,(x,k)=>{ if(guarda[k]===undefined) throw new Error('a IA devolveu uma marca que não existe. Tente de novo.'); return guarda[k]; });
+    if((r.match(/R\$\s?[\d.]+,\d{2}/g)||[]).some(v=>v!==guarda.valor)) throw new Error('a IA mudou o valor. Tente de novo.');
+    return r+rodape; }};
 }
 
 // ── IA 4: fallback do chat (perguntas fora das regras locais) ──
 async function ifChatGroq(pergunta){
   const M=ifMensalFiltrado(), P=ifPerfisAnalise(), atu=M[M.length-1];
-  const ef=ifEfetividadeRegua();
+  const ef=ifEfetividadeRegua(), ap=ifApelidos(), pedida=ap.tira(pergunta);
   const ctx={recorte:IF_state.filtroStatus, clientes:P.length,
     mesAtualParcialAteODia:+hoje().slice(8,10),
     inadimplenciaMesPct:ifPct(atu.inadimpl), recebidaMesAteHoje:atu.recebida.toFixed(0), previstaMes:atu.prevista.toFixed(0),
     vencidoTotal:P.reduce((s,pf)=>s+pf.p.valorVencido,0).toFixed(0),
     serieInadimplencia12m:M.map(m=>m.mes.slice(5)+':'+ifPct(m.inadimpl)+'%').join(' '),
-    top10Risco:[...P].sort((a,b)=>a.sc.score-b.sc.score).slice(0,10).map(pf=>({nome:pf.nome,score:pf.sc.score,vencido:pf.p.valorVencido.toFixed(0),bairro:pf.bairro,probCancel:pf.prob.probCancel})),
+    top10Risco:[...P].sort((a,b)=>a.sc.score-b.sc.score).slice(0,10).map(pf=>({cliente:ap.de(pf.nome),score:pf.sc.score,vencido:pf.p.valorVencido.toFixed(0),bairro:pf.bairro,probCancel:pf.prob.probCancel})),
     segmentos:Object.entries(P.reduce((a,pf)=>{a[pf.seg.principal]=(a[pf.seg.principal]||0)+1;return a;},{})),
     efetividadeRegua:ef||'sem dados ainda'};
-  return await ifGroq(IF_GROQ_SYS+' Responda a pergunta do gestor usando o CONTEXTO. Se a resposta não estiver no contexto, diga o que seria preciso analisar. Máx 150 palavras.',
-    'PERGUNTA: '+pergunta+'\n\nCONTEXTO:\n'+JSON.stringify(ctx));
+  return ap.volta(await ifGroq(IF_GROQ_SYS+' Responda a pergunta do gestor usando o CONTEXTO. Se a resposta não estiver no contexto, diga o que seria preciso analisar. Máx 150 palavras.',
+    'PERGUNTA: '+pedida+'\n\nCONTEXTO:\n'+JSON.stringify(ctx)));
 }
 
 
