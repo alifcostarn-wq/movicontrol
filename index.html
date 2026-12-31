@@ -31115,7 +31115,7 @@ async function ifCobCarregar(forcar){
     risco_min:e.risco_min,risco_max:e.risco_max,hora_inicio:e.hora_inicio,hora_fim:e.hora_fim,
     grupos:e.grupos,dias_semana:e.dias_semana,observacao:e.observacao,
     anexar_boleto:e.anexar_boleto,anexar_pix:e.anexar_pix,tpl_bloqueado:e.tpl_bloqueado||''}));
-  window.IF_COB.log=(l.envios||[]).map(x=>({fatId:x.fatura_id,etapaId:x.etapa_id,
+  window.IF_COB.log=(l.envios||[]).map(x=>({id:x.id,fatId:x.fatura_id,etapaId:x.etapa_id,
     etapaNome:x.etapa_nome,cliente:x.cliente_nome,ixcId:x.cliente_ixc_id,contrato:x.contrato_ixc_id,fone:x.contato_fone,
     canal:x.canal,quando:x.enviado_em,valor:x.valor,status:x.status,erro:x.erro,
     // o que de fato foi junto: sem isto "enviado" não dizia se o boleto saiu
@@ -31508,12 +31508,20 @@ async function ifCobEnviar(key, ixcId, fatId, etapaId, btn){
     const fat=(pf.fats||[]).find(f=>String(f.id)===String(fatId));
     // vai pelo MoviTalk: entra na conversa do cliente, com confirmação de
     // entrega e leitura, e a resposta dele chega ao atendente com contexto
-    const r=await ifCobAPI('cobranca.enviar',{
+    const mandar=mais=>ifCobAPI('cobranca.enviar',{
       fone, texto:msg,
       fatura_id:String(fatId), etapa_id:String(etapaId), etapa_nome:etapa?.nome,
       cliente_ixc_id:String(ixcId), cliente_nome:pf.nome, contrato_ixc_id:fat?fat.idContrato:null,
       valor:fat?.valor??null, vencimento:fat?.venc??null, canal:'whatsapp',
-      anexar_boleto:etapa?.anexar_boleto===true, anexar_pix:etapa?.anexar_pix===true, faixa:etapa?.faixa||null});
+      anexar_boleto:etapa?.anexar_boleto===true, anexar_pix:etapa?.anexar_pix===true, faixa:etapa?.faixa||null, ...(mais||{})});
+    let r;
+    try{ r=await mandar(); }
+    catch(e){
+      // o IXC não deu o boleto ou o Pix: nada saiu, e quem decide é a pessoa
+      if(!e.resposta?.sem_anexo) throw e;
+      if(!confirm(e.message+'\n\nQuer mandar só o texto agora? (Cancelar: tente de novo daqui a pouco.)')){ btn.disabled=false; btn.textContent='💬 Enviar'; return; }
+      r=await mandar({so_texto:true});
+    }
     ifCobLogAdd({fatId, etapaId, etapaNome:etapa?.nome, cliente:pf.nome, ixcId:String(ixcId), contrato:fat?fat.idContrato:null, canal:'whatsapp',
       quando:new Date().toISOString(), boleto:r.boleto, pix:r.pix, anexoErro:r.anexo_erro});
     const linha=btn.closest('tr,.hb-item'); if(linha) linha.style.opacity='.35';
@@ -31521,6 +31529,9 @@ async function ifCobEnviar(key, ixcId, fatId, etapaId, btn){
       // outra máquina já cobrou esta etapa — a trava está no banco, não aqui
       btn.textContent='✓ Já enviado';
       showToast('Esta cobrança já havia sido enviada em outro acesso.');
+    }else if(r.incerto){
+      btn.textContent='⚠ Sem confirmação';
+      showToast('O WhatsApp demorou para responder. A mensagem pode ter chegado: confira a conversa antes de mandar de novo.', true);
     }else if(r.boleto===false||r.pix===false){
       // o texto saiu, o anexo não. Voltava como sucesso liso e o atendente
       // só descobria pelo cliente reclamando que não recebeu o boleto.
@@ -32799,9 +32810,11 @@ async function cobEnviarLote(trilha){
       if(e.resposta?.fechada){ pagas++; seguidas=0; }        // pagou no caminho: não é cobrado
       else{
         err++; seguidas++; console.error('[lote]',e.message);
-        const semIxc=e.resposta?.sem_conferencia;            // sem o IXC não dá para saber quem já pagou
-        if(seguidas>=(semIxc?2:3)){ pintar(i+1); parar=true;
-          showToast(semIxc?'O IXC não está respondendo: parei o envio para não cobrar quem já pagou.':'Três falhas seguidas: parei o envio. Última: '+e.message,true); break; }
+        const semIxc=e.resposta?.sem_conferencia, semAnexo=e.resposta?.sem_anexo;   // sem o IXC não dá para saber quem já pagou
+        if(seguidas>=(semIxc||semAnexo?2:3)){ pintar(i+1); parar=true;
+          showToast(semIxc?'O IXC não está respondendo: parei o envio para não cobrar quem já pagou.'
+            :semAnexo?'O IXC está demorando para dar o boleto e o Pix: parei o envio para ninguém receber só o texto. Tente de novo daqui a pouco.'
+            :'Três falhas seguidas: parei o envio. Última: '+e.message,true); break; }
       }
     }
     pintar(i+1);
@@ -32862,6 +32875,7 @@ function cobRenderDashboard(){
   const env7=ok.filter(x=>new Date(x.quando)>=d7);
   const env30=ok.filter(x=>new Date(x.quando)>=d30);
   const falhas=log.filter(x=>x.status==='erro'&&new Date(x.quando)>=d7);
+  const semAnexo=env7.filter(x=>x.boleto===false||x.pix===false);   // o texto foi, o boleto ou o Pix não
   const _MF=ifMensalFiltrado();
   const recupMes=_MF[_MF.length-1]?.recuperada||0;
 
@@ -32892,6 +32906,8 @@ function cobRenderDashboard(){
   if(cfg.pausar_tudo) alerta.push('⏸ <b>Cobrança pausada</b> na configuração — nenhuma mensagem sairá.');
   if(semCobranca.n>0) alerta.push(`💸 <b>${brl(semCobranca.v)}</b> em ${semCobranca.n} fatura(s) vencida(s) que <b>nunca receberam cobrança</b>.`);
   if(falhas.length) alerta.push(`⚠️ <b>${falhas.length} envio(s) falharam</b> nos últimos 7 dias — verifique a conexão do WhatsApp.`);
+  if(semAnexo.length) alerta.push(`📄 <b>${semAnexo.length} cobrança(s) foram sem o boleto ou sem o Pix</b> nos últimos 7 dias. O motivo está na aba Histórico.`);
+  if(COB_state.ensaio?.ixc_lento) alerta.push('⏳ O IXC está demorando para dar o boleto e o Pix. As cobranças de hoje esperam por ele e saem sozinhas.');
   if(totLib===0&&totBloq>0) alerta.push(`🚧 Toda a fila está travada (${totBloq} linha(s)). Motivo mais comum: ${Object.entries(motivos).sort((a,b)=>b[1]-a[1])[0][0]}.`);
 
   cobCorpo().innerHTML=`
@@ -32988,8 +33004,8 @@ function cobRenderDashboard(){
         <div class="cob-b2-val">${brl(valConv)}</div>
         <div class="cob-b2-sub">pagou em até 7 dias após receber</div></div>
       <div class="cob-box2"><div class="cob-b2-lab">Envios com falha (7d)</div>
-        <div class="cob-b2-val" style="color:${falhas.length?'#D00000':'#3C9D23'}">${falhas.length}</div>
-        <div class="cob-b2-sub">${falhas.length?'verifique a conexão do WhatsApp':'nenhuma falha'}</div></div>
+        <div class="cob-b2-val" style="color:${falhas.length+semAnexo.length?'#D00000':'#3C9D23'}">${falhas.length+semAnexo.length}</div>
+        <div class="cob-b2-sub">${falhas.length+semAnexo.length?`${falhas.length} não saíram · ${semAnexo.length} sem o boleto ou o Pix`:'nenhuma falha'}</div></div>
     </div>
 
     <div class="cob-sec-tit">📅 Envios nos últimos 14 dias</div>
@@ -33496,10 +33512,30 @@ function cobRenderDesempenho(){
    quando alguém dizia "o boleto não está chegando". */
 function cobSeloAnexos(x){
   if(x.status==='erro'||x.status==='sem_whatsapp') return '<span style="color:#9aa5b1">—</span>';
+  const [,eb,ep]=cobEntregaDe(x), visto=(ico,nome,e)=>`<span title="${nome}: ${e||'enviado'}">${ico}${e==='lido'||e==='entregue'?`<small style="color:${e==='lido'?'#1D9BF0':'#7b8794'}">✓✓</small>`:''}</span>`;
   const selo=(v,ok,nao)=> v===true?ok : v===false?nao : '';
-  const b=selo(x.boleto,'📄','<span style="color:var(--danger)" title="O boleto era para ir e não foi">📄✕</span>');
-  const p=selo(x.pix,'💠','<span style="color:var(--danger)" title="O Pix era para ir e não foi">💠✕</span>');
+  const b=selo(x.boleto,visto('📄','Boleto',eb),'<span style="color:var(--danger)" title="O boleto era para ir e não foi">📄✕</span>');
+  const p=selo(x.pix,visto('💠','Pix',ep),'<span style="color:var(--danger)" title="O Pix era para ir e não foi">💠✕</span>');
   return (b+' '+p).trim() || '<span style="color:#9aa5b1">só texto</span>';
+}
+/* Até onde chegou cada mensagem: o WhatsApp confirma quando o celular recebe
+   (entregue) e quando o cliente abre (lido). Buscado só para o que está na tela. */
+const cobEntregaDe=x=>(COB_state.entrega&&COB_state.entrega[x.id])||[];
+function cobSituacaoEnvio(x){
+  if(x.status==='sem_whatsapp') return '<span style="color:var(--danger)" title="O número não existe no WhatsApp. Corrija o cadastro no IXC e tire o cliente da lista de dispensa.">sem WhatsApp</span>';
+  if(x.status==='erro') return `<span style="color:var(--danger)" title="${ifH(x.erro||'')}">falhou</span>`;
+  const t=cobEntregaDe(x)[0];
+  return t==='lido'?'<span style="color:#1D9BF0" title="O cliente abriu a conversa e leu">✓✓ lido</span>'
+    :t==='entregue'?'<span style="color:var(--accent)" title="Chegou ao celular do cliente">✓✓ entregue</span>'
+    :'<span style="color:var(--accent)" title="Saiu daqui. O WhatsApp ainda não confirmou que chegou ao celular do cliente">✓ enviado</span>';
+}
+async function cobBuscarEntrega(log){
+  const ids=log.filter(x=>x.id&&cobSaiu(x)).map(x=>x.id), quais=ids[0]+':'+ids.length;
+  if(!ids.length||(COB_state.entregaDe===quais&&Date.now()-COB_state.entregaEm<60000)) return;
+  COB_state.entregaDe=quais; COB_state.entregaEm=Date.now();
+  try{ COB_state.entrega=(await ifCobAPI('cobranca.envios.entrega',{ids})).entrega||{}; }
+  catch(e){ COB_state.entregaDe=null; console.error('[cobrança] entrega:',e.message); return; }
+  if(COB_state.tab==='historico') cobRenderHistorico();
 }
 
 /* ── ABA HISTÓRICO ─────────────────────────────────────────────────────── */
@@ -33514,11 +33550,10 @@ function cobRenderHistorico(){
         <td>${new Date(x.quando).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</td>
         <td>${ifH(x.cliente||'—')}</td><td>${ifH(x.etapaNome||x.etapaId)}</td><td>${ifH(x.canal||'—')}</td>
         <td title="${ifH(x.anexoErro||'')}">${cobSeloAnexos(x)}</td>
-        <td>${x.status==='sem_whatsapp'?'<span style="color:var(--danger)" title="O número não existe no WhatsApp. Corrija o cadastro no IXC e tire o cliente da lista de dispensa.">sem WhatsApp</span>'
-          :x.status==='erro'?`<span style="color:var(--danger)" title="${ifH(x.erro||'')}">falhou</span>`
-          :'<span style="color:var(--accent)">enviado</span>'}</td>
+        <td>${cobSituacaoEnvio(x)}</td>
       </tr>`).join('')}</tbody></table></div>`
       :'<div class="if-cli-sub">Nenhuma cobrança registrada ainda.</div>'}`;
+  cobBuscarEntrega(log);
 }
 
 
