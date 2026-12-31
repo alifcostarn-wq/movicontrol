@@ -8349,6 +8349,14 @@ async function processosDaCobranca(e) {
     const m = movimento.get(k) || movimento.set(k, { pagou: null, cancelou: null }).get(k), maior = (a, b) => (b && (!a || b > a) ? b : a);
     if (x.status === 'C') m.cancelou = maior(m.cancelou, String(x.cancelado_em || '').slice(0, 10)); else m.pagou = maior(m.pagou, String(x.pago_em || '').slice(0, 10));
   }
+  /* Desde quando cada um está bloqueado: a última vez que a cópia viu o contrato passar
+     de liberado para bloqueado (registro do banco, a partir de 31/12/2026). */
+  const desde = new Map(), corte = a => /^C[AM]$/.test(String(a || ''));
+  for (const l of emLotes(cortados.map(c => String(c.ixc_id)).filter(x => /^\d+$/.test(x)), 100)) {
+    const h = await sb(e, `contratos_situacao_hist?ixc_contrato_id=in.(${l})&acesso_para=in.(CM,CA)&select=ixc_contrato_id,quando,acesso_de&order=quando.desc&limit=1000`).catch(err => { console.error('[cobranca] bloqueado desde:', err.message); return []; });
+    for (const x of h || []) if (!corte(x.acesso_de) && !desde.has(String(x.ixc_contrato_id))) desde.set(String(x.ixc_contrato_id), agoraDaCobranca(new Date(x.quando)).iso);
+  }
+  const presoCtr = new Set(cortados.map(c => String(c.ixc_id)));
   const avisados = new Map(), cobrancas = new Map();
   const vencidas = new Map(faturas.map(f => [String(f.id), f.vencimento]));
   for (const x of cobrancasQueContam(envios, vencidas, y => agoraDaCobranca(new Date(y.enviado_em)).iso)) { const c = String(x.cliente_ixc_id); cobrancas.set(c, (cobrancas.get(c) || 0) + 1); }
@@ -8357,7 +8365,7 @@ async function processosDaCobranca(e) {
     feitos: new Map((marcados || []).map(m => [`${m.processo}|${m.contrato_ixc_id}|${m.fatura_id}`, m])), tratos: new Map((tratos || []).map(t => [String(t.cliente_ixc_id), t])), negativados: new Set((negativados || []).filter(n => n.status === 'negativado').map(n => String(n.cliente_ixc_id))),
     // baixada ou descartada: não volta para a lista pela MESMA dívida; uma dívida nova conta do zero
     tratadas: (negativados || []).filter(n => n.status !== 'negativado').reduce((m, n) => { const k = String(n.cliente_ixc_id), s = m.get(k) || new Set(); (n.faturas || []).forEach(f => s.add(String(f))); return m.set(k, s); }, new Map()) });
-  const onde = new Map(clientes.map(c => [String(c.ixc_id), { cidade: c.cidade || null, bairro: c.bairro || null }])), poe = x => ({ ...x, ...(onde.get(x.cliente) || {}) });
+  const onde = new Map(clientes.map(c => [String(c.ixc_id), { cidade: c.cidade || null, bairro: c.bairro || null }])), poe = x => ({ ...x, ...(onde.get(x.cliente) || {}), ...(presoCtr.has(x.contrato) ? { bloqueado: true, bloqueado_desde: desde.get(x.contrato) || null } : {}) });
   return { dia: hoje, processos: processosDe(cfg), origem, lido_em, hoje: Object.fromEntries(Object.entries(r.hoje).map(([k, l]) => [k, l.map(poe)])), proximos: r.proximos.map(poe), antigas: r.antigas };
 }
 
