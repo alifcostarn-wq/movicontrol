@@ -232,8 +232,74 @@
       bairro: b ? { nome: b.nome, valor: b.valor, clientes: b.clientes.size, parte: total ? b.valor / total : 0 } : null };
   }
 
+  // ---------- BI (etapa 3) ----------
+  // faixas do valor do título, em centavos (o limite de cima fica de fora)
+  const FAIXAS_VALOR = [['Até R$ 79,99', 0, 8000], ['R$ 80 a R$ 99,99', 8000, 10000], ['R$ 100 a R$ 149,99', 10000, 15000], ['R$ 150 ou mais', 15000, Infinity]];
+  const faixaValor = v => Math.max(0, FAIXAS_VALOR.findIndex(([, a, b]) => v >= a && v < b));
+  /* Uma dimensão por mês: o recebido de cada grupo em cada um dos meses ms ('AAAA-MM').
+     rec: recebimentos ({ dia, valor }); chave: recebimento → nome do grupo. Grupos do maior para o menor. */
+  function matriz(rec, chave, ms) {
+    const idx = new Map(ms.map((m, i) => [m, i])), g = new Map(), tot = ms.map(() => 0), qtd = ms.map(() => 0);
+    for (const b of rec) {
+      const i = idx.get(b.dia.slice(0, 7)); if (i == null) continue;
+      const k = chave(b); let x = g.get(k);
+      if (!x) { x = { nome: k, total: 0, n: 0, cel: ms.map(() => ({ valor: 0, l: [] })) }; g.set(k, x); }
+      x.cel[i].valor += b.valor; x.cel[i].l.push(b); x.total += b.valor; x.n++; tot[i] += b.valor; qtd[i]++;
+    }
+    return { ms, grupos: [...g.values()].sort((a, b) => b.total - a.total || String(a.nome).localeCompare(String(b.nome))), tot, qtd, total: tot.reduce((a, b) => a + b, 0) };
+  }
+  /* O que explica a variação entre dois recortes (a: agora, b: antes): a diferença de cada grupo,
+     do maior impacto para o menor, e quanto veio da quantidade de recebimentos e do valor médio. */
+  function variacao(a, b, chave) {
+    const g = new Map(), pega = k => { let x = g.get(k); if (!x) { x = { nome: k, a: 0, b: 0, la: [], lb: [] }; g.set(k, x); } return x; };
+    for (const x of a) { const y = pega(chave(x)); y.a += x.valor; y.la.push(x); }
+    for (const x of b) { const y = pega(chave(x)); y.b += x.valor; y.lb.push(x); }
+    const l = [...g.values()].map(x => ({ ...x, d: x.a - x.b })).sort((x, y) => Math.abs(y.d) - Math.abs(x.d) || y.a - x.a || String(x.nome).localeCompare(String(y.nome)));
+    const A = l.reduce((s, x) => s + x.a, 0), B = l.reduce((s, x) => s + x.b, 0), na = a.length, nb = b.length, ma = na ? A / na : 0, mb = nb ? B / nb : 0;
+    // quantidade pelo valor médio de antes; o resto é o valor médio que mudou
+    const porQtd = nb ? (na - nb) * mb : A - B;
+    return { l, a: A, b: B, d: A - B, na, nb, ma, mb, porQtd, porMedia: A - B - porQtd };
+  }
+  /* Mapa de calor: o recebido de cada dia, mês a mês (dia que não existe ou ainda não chegou fica null).
+     O tom (1 a 5) é o lugar do dia entre os dias com entrada, para um dia muito forte não apagar os outros. */
+  function calor(rec, ms, hoje) {
+    const idx = new Map(ms.map((m, i) => [m, i])), l = ms.map(m => {
+      const fim = +fimDoMes(m).slice(8);
+      return { mes: m, total: 0, dias: Array.from({ length: 31 }, (_, d) => (d < fim && (!hoje || `${m}-${String(d + 1).padStart(2, '0')}` <= hoje) ? { dia: `${m}-${String(d + 1).padStart(2, '0')}`, valor: 0, l: [], tom: 0 } : null)) };
+    });
+    for (const b of rec) { const i = idx.get(b.dia.slice(0, 7)); if (i == null) continue; const c = l[i].dias[+b.dia.slice(8) - 1]; if (!c) continue; c.valor += b.valor; c.l.push(b); l[i].total += b.valor; }
+    const vs = l.flatMap(x => x.dias.filter(c => c && c.valor > 0).map(c => c.valor)).sort((a, b) => a - b), n = vs.length;
+    const ate = v => { let lo = 0, hi = n; while (lo < hi) { const md = (lo + hi) >> 1; if (vs[md] <= v) lo = md + 1; else hi = md; } return lo; };
+    for (const x of l) for (const c of x.dias) if (c && c.valor > 0) c.tom = Math.max(1, Math.ceil(5 * ate(c.valor) / n));
+    return { l, maior: n ? vs[n - 1] : 0, dias: n };
+  }
+  /* Safra dos vencimentos: dos títulos que vencem no mês m, quanto do valor foi pago antes do
+     vencimento, no dia, depois (até 5 dias, de 6 a 30 e mais de 30) e quanto falta, já vencido ou
+     ainda por vencer. Pelo valor do título, sem juros e multa (como na curva de pagamento). */
+  const ETAPAS = ['antes', 'noDia', 'ate5', 'ate30', 'mais30', 'atraso', 'aVencer'];
+  function safra(titulos, m, hoje) {
+    const s = { mes: m, valor: 0, n: 0, quitados: 0, resto: 0, prazo: null, l: {} }, H = num(hoje); let pd = 0, pp = 0;
+    for (const k of ETAPAS) { s[k] = 0; s.l[k] = []; }
+    for (const t of titulos) {
+      if (!t.venc.startsWith(m) || !conta(t)) continue;
+      s.valor += t.valor; s.n++;
+      const v = num(t.venc); let pago = 0;
+      for (const b of [...t.baixas].sort((x, y) => x.dia.localeCompare(y.dia))) {
+        const p = Math.min(t.valor - pago, abate(b)); if (p <= 0) continue; pago += p;
+        const d = num(b.dia) - v, k = d < 0 ? 'antes' : !d ? 'noDia' : d <= 5 ? 'ate5' : d <= 30 ? 'ate30' : 'mais30';
+        s[k] += p; s.l[k].push({ b, t, parte: p }); pd += d * p; pp += p;
+      }
+      const a = Math.max(0, Math.min(emAberto(t), t.valor - pago));
+      if (a > 0) { const k = v < H ? 'atraso' : 'aVencer'; s[k] += a; s.l[k].push({ t, parte: a }); }
+      if (pago >= t.valor - 1) s.quitados++;
+      s.resto += Math.max(0, t.valor - pago - a);
+    }
+    s.depois = s.ate5 + s.ate30 + s.mais30; s.emDia = s.antes + s.noDia; s.pago = s.emDia + s.depois; s.aberto = s.atraso + s.aVencer; s.prazo = pp ? pd / pp : null;
+    return s;
+  }
+
   const api = { KMIN, KMAX, GERAL, GRUPOS, num, data, mesMais, fimDoMes, semanaDe, abate, quitadoAte, conta, previsivel, curvas, resta, pagoAte, abertos, semana, prever, doDia, testar, cenarios, indicadores, carteira,
-    planoDe, mediana, meses, acumulado, concentracao };
+    planoDe, mediana, meses, acumulado, concentracao, FAIXAS_VALOR, faixaValor, matriz, variacao, calor, ETAPAS, safra };
   raiz.ReceberCalculos = api;
   if (typeof module === 'object' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
