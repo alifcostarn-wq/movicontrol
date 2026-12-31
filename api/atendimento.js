@@ -1924,6 +1924,8 @@ async function buscarAnexos(e, { faturaId, boleto, pix, ate = Infinity, todos = 
 async function mandarAnexos(e, ax, { fone, conversaId, faturaId, gravar, limiteQr, saiu = null }) {
   const r = { boleto: false, pix: false, waBoleto: null, waPix: null, anexos: 0, falhas: [] };
   const pausa = () => new Promise(x => setTimeout(x, 700));
+  // sem resposta a tempo não é recusa: pode ter chegado, e o robô não manda de novo sozinho
+  const falhou = (oque, err) => (/^Tempo esgotado/.test(String(err.message)) ? `WhatsApp não confirmou ${oque}: pode ter chegado` : `WhatsApp recusou ${oque}: ${String(err.message).slice(0, 90)}`);
   if (ax.pdf) {
     const leg = 'Boleto em PDF 📄';
     try {
@@ -1931,11 +1933,12 @@ async function mandarAnexos(e, ax, { fone, conversaId, faturaId, gravar, limiteQ
       const env = await waEnviarMidia(e, fone, {
         base64: ax.pdf, tipo: 'document', mimetype: 'application/pdf',
         nomeArquivo: `fatura-${faturaId}.pdf`, legenda: leg,
-      });
+        // na rodada automática o envio termina antes de a função ser cortada
+      }, limiteQr ? { ms: Math.min(45e3, Math.max(8e3, limiteQr + 8e3 - Date.now())) } : {});
       r.waBoleto = idDaEvolution(env);
       r.boleto = true;
     } catch (err) {
-      r.falhas.push('WhatsApp recusou o PDF: ' + String(err.message).slice(0, 90));
+      r.falhas.push(falhou('o PDF', err));
       console.error('[cobranca] envio pdf:', err.message);
     }
     // FORA do try acima de propósito: aquele catch escreve "WhatsApp recusou o
@@ -1958,7 +1961,7 @@ async function mandarAnexos(e, ax, { fone, conversaId, faturaId, gravar, limiteQ
       r.waPix = (r2.saidas.find(s => s.texto === ax.pix) || {}).wa || null;
       if (saiu) await saiu({ anexo_pix: true, wa_pix: r.waPix });
     } else {
-      r.falhas.push('WhatsApp recusou o Pix: ' + String(r2.erro.message).slice(0, 90));
+      r.falhas.push(falhou('o Pix', r2.erro));
       console.error('[cobranca] envio pix:', r2.erro.message);
     }
     for (const s of r2.saidas) { r.anexos++; await gravar(await mensagemDaSaida(e, conversaId, s)); }
@@ -7948,14 +7951,15 @@ async function conferirFatura(e, id, ms = 12000) {
    cliente não conta: com dois contratos, a mensagem de um valia pela do outro. */
 const ehCodigoPix = t => /^000201/.test(String(t || ''));
 /* As mensagens que o robô mandou nesta conversa e que não são de outra cobrança.
-   Cada envio guarda o id das suas (wa_id, wa_boleto, wa_pix). */
-async function mensagensDoEnvio(e, x, { ate = null, daEquipe = false } = {}) {
+   Cada envio guarda o id das suas (wa_id, wa_boleto, wa_pix). deTodos: também as da
+   equipe e as do robô do atendimento (o cliente pode ter pedido a 2ª via por lá). */
+async function mensagensDoEnvio(e, x, { ate = null, deTodos = false } = {}) {
   const de = new Date(Date.parse(x.enviado_em) - 5000).toISOString(), limite = ate ? `&created_at=lte.${new Date(ate).toISOString()}` : '';
   const [msgs, outros] = await Promise.all([
-    sb(e, `atend_mensagens?conversa_id=eq.${x.conversa_id}&direcao=eq.out&created_at=gte.${de}${limite}&select=wa_id,tipo,conteudo,autor_id,created_at&order=id.asc&limit=60`),
+    sb(e, `atend_mensagens?conversa_id=eq.${x.conversa_id}&direcao=${deTodos ? 'in.(out,bot)' : 'eq.out'}&created_at=gte.${de}${limite}&select=wa_id,tipo,conteudo,autor_id,created_at&order=id.asc&limit=100`),
     sb(e, `atend_cobranca_envios?conversa_id=eq.${x.conversa_id}&id=neq.${x.id}&enviado_em=gte.${new Date(Date.parse(x.enviado_em) - 864e5).toISOString()}&select=wa_id,wa_boleto,wa_pix&limit=60`)]);
   const alheias = new Set((outros || []).flatMap(o => [o.wa_id, o.wa_boleto, o.wa_pix]).filter(Boolean));
-  return (msgs || []).filter(m => !(m.wa_id && alheias.has(m.wa_id)) && (daEquipe || !m.autor_id));
+  return (msgs || []).filter(m => !(m.wa_id && alheias.has(m.wa_id)) && (deTodos || !m.autor_id));
 }
 // o que cada aviso pede: a etapa da régua, ou o aviso do modo por score ("m-3", "m7")
 function anexosDoAviso(x, regua, modos) {
@@ -8009,25 +8013,28 @@ async function liberarReservasOrfas(e, regua) {
    No mesmo dia, o robô busca de novo e manda só o que faltou, com a legenda de
    sempre. O de um dia anterior, nunca. Não vai para quem pagou no caminho, para
    quem está sendo atendido ou não quer receber, nem se o boleto ou o código já
-   apareceu na conversa depois do texto (a equipe mandou, ou a tentativa anterior
-   foi cortada logo depois de mandar). */
+   apareceu na conversa depois do texto (a equipe mandou, o cliente pediu a 2ª via, ou
+   a tentativa anterior foi cortada logo depois de mandar), nem se o WhatsApp só não
+   confirmou a tempo: esse pode ter chegado. */
 async function completarAnexos(e, { agora, prazo, bloqueado, atendendo }) {
   const r = { completados: 0, lento: false };
   const faltando = await sb(e, `atend_cobranca_envios?status=eq.enviado&canal=eq.automatico&enviado_em=gte.${inicioDoDiaISP(agora.iso)}&or=(anexo_boleto.is.false,anexo_pix.is.false)`
     + `&anexo_tentativas=lt.${COB_ANEXO_VEZES}&select=id,fatura_id,cliente_ixc_id,contato_fone,conversa_id,enviado_em,anexo_boleto,anexo_pix,anexo_erro,anexo_tentativas,anexo_tentado_em&order=anexo_tentativas.asc,id.asc&limit=50`) || [];
   for (const x of faltando) {
     if (Date.now() > prazo - 25e3) break;               // precisa caber: conferir, buscar e mandar
-    const quer = { boleto: x.anexo_boleto === false, pix: x.anexo_pix === false };
+    const duvida = String(x.anexo_erro || '').split(' | ').filter(y => /não confirmou o (PDF|Pix): pode ter chegado/.test(y)), incerto = oque => duvida.some(y => y.includes(oque));
+    const quer = { boleto: x.anexo_boleto === false && !incerto('o PDF'), pix: x.anexo_pix === false && !incerto('o Pix') };
     if (!x.conversa_id || !(quer.boleto || quer.pix) || Date.now() - Date.parse(x.anexo_tentado_em || x.enviado_em) < COB_ANEXO_PAUSA_MS) continue;
     if (bloqueado(x.contato_fone) || atendendo(String(x.cliente_ixc_id || ''), x.contato_fone)) continue;
     // toma a vez: só uma execução muda este número
     const vez = Number(x.anexo_tentativas) + 1, qual = `atend_cobranca_envios?id=eq.${x.id}`;
     const minha = await sb(e, `${qual}&anexo_tentativas=eq.${x.anexo_tentativas}`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: { anexo_tentativas: vez, anexo_tentado_em: new Date().toISOString() } });
     if (!Array.isArray(minha) || !minha.length) continue;
-    const anotar = corpo => sb(e, qual, { method: 'PATCH', prefer: 'return=minimal', body: corpo });
+    // a dúvida sobre o outro anexo fica anotada, senão ele iria de novo na próxima vez
+    const anotar = corpo => sb(e, qual, { method: 'PATCH', prefer: 'return=minimal', body: corpo.anexo_erro ? { ...corpo, anexo_erro: duvida.filter(y => !corpo.anexo_erro.includes(y)).concat(corpo.anexo_erro).join(' | ').slice(0, 400) } : corpo });
     const hora = `às ${agoraDaCobranca().hm.replace(':', 'h')}`, quais = b => [b.boleto && 'o boleto', b.pix && 'o Pix'].filter(Boolean).join(' e ');
 
-    const depois = (await mensagensDoEnvio(e, x, { daEquipe: true })).filter(m => Date.parse(m.created_at) >= Date.parse(x.enviado_em));
+    const depois = (await mensagensDoEnvio(e, x, { deTodos: true })).filter(m => Date.parse(m.created_at) >= Date.parse(x.enviado_em));
     const doc = quer.boleto && depois.find(m => m.tipo === 'documento'), cod = quer.pix && depois.find(m => ehCodigoPix(m.conteudo));
     if (doc || cod) {
       if (doc) quer.boleto = false;
@@ -8050,9 +8057,9 @@ async function completarAnexos(e, { agora, prazo, bloqueado, atendendo }) {
     if (foi.boleto || foi.pix) {
       r.completados++;
       const nota = `Foi depois do texto, ${hora}: ${quais(foi)}`;
-      await anotar({ anexo_erro: falta.boleto || falta.pix ? `${nota}. Ainda falta ${quais(falta)}: ${ax.falhas.concat(m.falhas).join(' | ')}`.slice(0, 400) : nota });
+      await anotar({ anexo_erro: falta.boleto || falta.pix ? `${nota}. Ainda falta ${quais(falta)} | ${ax.falhas.concat(m.falhas).join(' | ')}` : nota });
       console.log(`[cobranca auto] fatura ${x.fatura_id}: ${nota}`);
-    }
+    } else if (m.falhas.length) await anotar({ anexo_erro: m.falhas.join(' | ') });
     await new Promise(ok => setTimeout(ok, 3000));      // não emenda um cliente no outro
   }
   return r;

@@ -31545,6 +31545,9 @@ async function ifCobEnviar(key, ixcId, fatId, etapaId, btn){
     }else if(r.incerto){
       btn.textContent='⚠ Sem confirmação';
       showToast('O WhatsApp demorou para responder. A mensagem pode ter chegado: confira a conversa antes de mandar de novo.', true);
+    }else if((r.boleto===false||r.pix===false)&&(r.boleto!==false||cobAnexoIncerto(r.anexo_erro,'o PDF'))&&(r.pix!==false||cobAnexoIncerto(r.anexo_erro,'o Pix'))){
+      btn.textContent='⚠ Sem confirmação';
+      showToast(`Mensagem enviada. O WhatsApp não confirmou ${[r.boleto===false?'o boleto':null, r.pix===false?'o Pix':null].filter(Boolean).join(' e ')}: pode ter chegado. Confira a conversa antes de mandar de novo.`, true);
     }else if(r.boleto===false||r.pix===false){
       // o texto saiu, o anexo não. Voltava como sucesso liso e o atendente
       // só descobria pelo cliente reclamando que não recebeu o boleto.
@@ -33586,12 +33589,16 @@ function cobRenderDesempenho(){
 /* Selo do que foi junto com a mensagem. `null` = a etapa nem pedia aquele
    anexo; `false` = era para ir e NÃO foi — que é a informação que faltava
    quando alguém dizia "o boleto não está chegando". */
+const cobAnexoIncerto=(erro,arq)=>String(erro||'').includes('não confirmou '+arq+': pode ter chegado');
 function cobSeloAnexos(x){
   if(x.status==='erro'||x.status==='sem_whatsapp') return '<span style="color:#9aa5b1">—</span>';
   const [,eb,ep]=cobEntregaDe(x), visto=(ico,nome,e)=>`<span title="${nome}: ${e||'enviado'}">${ico}${e==='lido'||e==='entregue'?`<small style="color:${e==='lido'?'#1D9BF0':'#7b8794'}">✓✓</small>`:''}</span>`;
   const selo=(v,ok,nao)=> v===true?ok : v===false?nao : '';
-  const b=selo(x.boleto,visto('📄','Boleto',eb),'<span style="color:var(--danger)" title="O boleto era para ir e não foi">📄✕</span>');
-  const p=selo(x.pix,visto('💠','Pix',ep),'<span style="color:var(--danger)" title="O Pix era para ir e não foi">💠✕</span>');
+  // "✕" não foi, com o motivo; "?" o WhatsApp só não confirmou a tempo: pode ter chegado
+  const faltou=(ico,nome,arq)=>cobAnexoIncerto(x.anexoErro,arq)?`<span style="color:#C27A00" title="${nome}: o WhatsApp não confirmou a tempo. Pode ter chegado: confira na conversa.">${ico}?</span>`
+    :`<span style="color:var(--danger)" title="O ${nome} era para ir e não foi${x.anexoErro?': '+ifH(x.anexoErro):''}">${ico}✕</span>`;
+  const b=selo(x.boleto,visto('📄','Boleto',eb),faltou('📄','boleto','o PDF'));
+  const p=selo(x.pix,visto('💠','Pix',ep),faltou('💠','Pix','o Pix'));
   return (b+' '+p).trim() || '<span style="color:#9aa5b1">só texto</span>';
 }
 /* Até onde chegou cada mensagem: o WhatsApp confirma quando o celular recebe
