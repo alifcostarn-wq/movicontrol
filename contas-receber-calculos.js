@@ -298,8 +298,145 @@
     return s;
   }
 
+
+  // ---------- relatórios (etapa 4): os modelos e as linhas; colunas, ordem, Excel, CSV e PDF são os do Contas a Pagar ----------
+  // base 'venc': o título, pelo vencimento; base 'baixa': cada recebimento, no dia em que entrou. Colunas: s texto, d data, m centavos, n número.
+  const CATALOGO = [
+    { nome: 'Títulos por vencimento', texto: 'Todos os títulos do período, com o recebido e o que falta', icone: 'ReceiptText', base: 'venc', lado: 0 },
+    { nome: 'Em aberto', texto: 'Vencidos e a vencer que ainda não entraram', icone: 'Clock3', base: 'venc', lado: 0, so: 'aberto', saldo: true },
+    { nome: 'Somente em atraso', texto: 'O que passou do vencimento, com os dias de atraso', icone: 'CircleAlert', base: 'venc', lado: 0, so: 'atraso', saldo: true },
+    { nome: 'Clientes em atraso', texto: 'Quem deve, com o vencimento mais antigo e os dias', icone: 'Users', base: 'venc', lado: 0, grupo: 'devedor', so: 'atraso', saldo: true },
+    { nome: 'Tempo de atraso', texto: 'O que falta receber, por faixa de dias', icone: 'CalendarRange', base: 'venc', lado: 0, grupo: 'faixa', so: 'aberto', saldo: true },
+    { nome: 'Recebimentos realizados', texto: 'Cada recebimento, no dia em que entrou', icone: 'Banknote', base: 'baixa', lado: 1 },
+    { nome: 'Recebidos depois do vencimento', texto: 'O que entrou com atraso, com os dias e os juros', icone: 'CalendarClock', base: 'baixa', lado: 1, so: 'depois' },
+    { nome: 'Juros, multa e desconto', texto: 'Recebimentos que vieram com acréscimo ou desconto', icone: 'Percent', base: 'baixa', lado: 1, so: 'ajuste' },
+    { nome: 'Por banco', texto: 'Em qual conta o dinheiro entrou', icone: 'Landmark', base: 'baixa', lado: 1, grupo: 'banco' },
+    { nome: 'Por forma de pagamento', texto: 'Pix, boleto, dinheiro e cartão', icone: 'CreditCard', base: 'baixa', lado: 1, grupo: 'forma' },
+    { nome: 'Por plano de contas', texto: 'Mensalidade, meses anteriores, comodato e vendas', icone: 'Layers', base: 'baixa', lado: 1, grupo: 'plano' },
+    { nome: 'Dia a dia', texto: 'Quanto entrou em cada dia', icone: 'CalendarDays', base: 'baixa', lado: 1, grupo: 'dia' },
+    { nome: 'Por bairro', texto: 'Títulos, recebido e atraso de cada bairro', icone: 'MapPin', base: 'venc', lado: 2, grupo: 'bairro' },
+    { nome: 'Mês a mês', texto: 'Títulos e valores por mês de vencimento', icone: 'ChartSpline', base: 'venc', lado: 2, grupo: 'mes' },
+    { nome: 'Comparativo de recebimentos', texto: 'O período contra o anterior ou o ano passado, por forma de pagamento', icone: 'ChartColumn', base: 'baixa', lado: 2, grupo: 'comparar' },
+  ];
+  const CAMPOS = { banco: 'Banco', forma: 'Forma de pagamento', plano: 'Plano de contas', bairro: 'Bairro', situacao: 'Situação', tipo: 'Tipo de cobrança', internet: 'Internet' };
+  const FAIXAS_ATRASO = ['A vencer', '1 a 15 dias', '16 a 30 dias', '31 a 60 dias', 'Mais de 60 dias', 'Mais de 1 ano'];
+  const faixaAtraso = (venc, h) => { const d = num(h) - num(venc); return d <= 0 ? 0 : d <= 15 ? 1 : d <= 30 ? 2 : d <= 60 ? 3 : d <= 365 ? 4 : 5; };
+  const MES3 = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'], mesCurto = m => MES3[+m.slice(5, 7) - 1] + '/' + m.slice(0, 4);
+  const norm = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  // os mesmos textos do motor do Contas a Pagar, para a ordem por coluna entender ('12,5%', 'Novo', '—')
+  const pctTxt = (a, b) => (b ? (100 * a / b).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%' : '—');
+  const variacaoTxt = (v, antes) => (antes ? (v > antes ? '+' : '') + pctTxt(v - antes, antes) : v ? 'Novo' : '—');
+  const situacaoDe = (t, h) => (t.sit === 'C' ? 'Cancelado' : t.sit === 'R' ? 'Recebido' : t.venc < h ? 'Em atraso' : t.venc === h ? 'Vence hoje' : t.sit === 'P' ? 'Em parte' : 'A vencer');
+  const tipoDe = t => (t.tipo === '1' ? (t.prop ? 'Proporcional' : 'Mensalidade') : t.tipo === '2' ? 'Instalação ou mudança' : 'Venda');
+  /* As linhas que os relatórios usam: o título ou o recebimento, já com o nome do banco, da forma e do
+     plano (nomes: funções da tela). Cancelado fica de fora. Nos títulos, banco, forma e plano são os do
+     último recebimento; os dias de atraso contam até hoje (em aberto) ou até o pagamento. */
+  function registros(titulos, base, h, nomes) {
+    const out = [];
+    for (const t of titulos) {
+      if (t.sit === 'C') continue;
+      const ult = t.baixas[t.baixas.length - 1], ab = emAberto(t);
+      const comum = { t, n: t.n, cliente: t.cli.nome, bairro: t.cli.bairro, internet: t.cli.internet, que: t.que, tipo: tipoDe(t), contrato: t.contrato || '', venc: t.venc, situacao: situacaoDe(t, h) };
+      if (base === 'baixa') {
+        for (const b of t.baixas) out.push({ ...comum, item: b, data: b.dia, valor: b.valor, acr: b.acr || 0, desc: b.desc || 0, banco: nomes.banco(b.banco), forma: nomes.forma(b), baixa: nomes.baixa(t), plano: nomes.plano(b.plano), atraso: Math.max(0, num(b.dia) - num(t.venc)) });
+      } else {
+        out.push({ ...comum, item: t, data: t.venc, valor: t.valor, recebido: t.baixas.reduce((a, b) => a + b.valor, 0), aberto: ab, pagoEm: ult ? ult.dia : '',
+          banco: ult ? nomes.banco(ult.banco) : '', forma: ult ? nomes.forma(ult) : '', baixa: ult ? nomes.baixa(t) : '', plano: ult ? nomes.plano(ult.plano) : '',
+          atraso: ab > 0 ? Math.max(0, num(h) - num(t.venc)) : ult && t.sit === 'R' ? Math.max(0, num(ult.dia) - num(t.venc)) : 0 });
+      }
+    }
+    return out;
+  }
+  const SO = { aberto: x => x.aberto > 0, atraso: (x, h) => x.aberto > 0 && x.venc < h, depois: x => x.data > x.venc, ajuste: x => x.acr > 0 || x.desc > 0 };
+  const CHAVES = { banco: x => x.banco || 'Não informado', forma: x => x.forma || 'Não informada', plano: x => x.plano || 'Não informado', dia: x => x.data, bairro: x => x.bairro || 'Sem bairro',
+    mes: x => x.venc.slice(0, 7), faixa: (x, h) => faixaAtraso(x.venc, h), devedor: x => x.t.cli.id, situacao: x => x.situacao, tipo: x => x.tipo, internet: x => x.internet };
+  function agrupar(l, chave) { const m = new Map(); for (const x of l) { const k = chave(x); if (!m.has(k)) m.set(k, []); m.get(k).push(x); } return [...m].map(([nome, itens]) => ({ nome, itens })); }
+  const somaDe = (l, f) => l.reduce((a, x) => a + f(x), 0);
+  // um relatório pronto para a tela: cabeçalho, tipos, linhas (com os títulos ou recebimentos por trás) e rodapé
+  function relatorio(i, { regs, faixa, faixaAntes, cortes = {}, busca = '', hoje: h, temForma = true }) {
+    const r = CATALOGO[i], cx = r.base === 'baixa', so = r.so && SO[r.so], quer = norm(busca);
+    const pega = ([de, ate]) => regs[r.base].filter(x => x.data >= de && x.data <= ate && (!so || so(x, h)) && Object.entries(cortes).every(([k, v]) => String(CHAVES[k] ? CHAVES[k](x, h) : x[k] || '') === v)
+      && (!quer || norm([x.cliente, x.bairro, x.n, x.contrato, x.banco, x.forma, x.plano, x.que].join(' ')).includes(quer)));
+    const a = pega(faixa).sort((x, y) => x.data.localeCompare(y.data) || x.cliente.localeCompare(y.cliente, 'pt-BR')), antes = r.grupo === 'comparar' ? pega(faixaAntes) : [];
+    const total = somaDe(a, x => x.valor), recebido = cx ? total : somaDe(a, x => x.recebido), aberto = cx ? 0 : somaDe(a, x => x.aberto), atraso = cx ? 0 : somaDe(a, x => (x.venc < h ? x.aberto : 0));
+    let cab, tipos, linhas, rodape;
+    if (r.grupo === 'comparar') {
+      const k = temForma ? 'forma' : 'banco', ga = agrupar(a, CHAVES[k]), gb = new Map(agrupar(antes, CHAVES[k]).map(g => [g.nome, g.itens])), tb = somaDe(antes, x => x.valor);
+      cab = [CAMPOS[k], 'Recebimentos', 'Agora', 'Antes', 'Diferença', 'Variação', 'Parte do total']; tipos = ['s', 'n', 'm', 'm', 'm', 's', 's'];
+      const nomes = [...new Set([...ga.map(g => g.nome), ...gb.keys()])];
+      linhas = nomes.map(n => { const la = (ga.find(g => g.nome === n) || { itens: [] }).itens, lb = gb.get(n) || [], va = somaDe(la, x => x.valor), vb = somaDe(lb, x => x.valor);
+        return { itens: la.map(x => x.item), antes: lb.map(x => x.item), v: [n, la.length, va, vb, va - vb, variacaoTxt(va, vb), pctTxt(va, total)] }; }).sort((x, y) => y.v[2] - x.v[2] || y.v[3] - x.v[3]);
+      rodape = ['Total', a.length, total, tb, total - tb, variacaoTxt(total, tb), total ? '100%' : '—'];
+    } else if (r.grupo === 'devedor') {
+      cab = ['Cliente', 'Títulos', 'Em atraso', 'Vencimento mais antigo', 'Dias de atraso', 'Bairro', 'Internet', 'Parte do total']; tipos = ['s', 'n', 'm', 'd', 'n', 's', 's', 's'];
+      linhas = agrupar(a, CHAVES.devedor).map(g => { const l = g.itens, v = somaDe(l, x => x.aberto), velho = l.reduce((m, x) => (x.venc < m ? x.venc : m), l[0].venc), c = l[0];
+        return { itens: l.map(x => x.item), v: [c.cliente, l.length, v, velho, num(h) - num(velho), c.bairro, c.internet, pctTxt(v, aberto)] }; }).sort((x, y) => y.v[2] - x.v[2] || x.v[3].localeCompare(y.v[3]));
+      rodape = ['Total', a.length, aberto, '', '', '', '', aberto ? '100%' : '—'];
+    } else if (r.grupo) {
+      const titulo = { banco: 'Banco', forma: 'Forma de pagamento', plano: 'Plano de contas', dia: 'Dia', bairro: 'Bairro', mes: 'Mês', faixa: 'Atraso' }[r.grupo];
+      cab = cx ? [titulo, 'Recebimentos', 'Recebido', 'Parte do total', 'Até o vencimento', 'Depois do vencimento', 'Juros e multa', 'Valor médio'] : [titulo, 'Títulos', 'Valor', 'Recebido', 'Em aberto', 'Em atraso', 'Parte do total'];
+      tipos = cx ? [r.grupo === 'dia' ? 'd' : 's', 'n', 'm', 's', 'm', 'm', 'm', 'm'] : ['s', 'n', 'm', 'm', 'm', 'm', 's'];
+      const linha = (nome, g) => { const v = somaDe(g, x => x.valor);
+        return cx ? [nome, g.length, v, pctTxt(v, total), somaDe(g, x => (x.data <= x.venc ? x.valor : 0)), somaDe(g, x => (x.data > x.venc ? x.valor : 0)), somaDe(g, x => x.acr), g.length ? Math.round(v / g.length) : 0]
+          : [nome, g.length, v, somaDe(g, x => x.recebido), somaDe(g, x => x.aberto), somaDe(g, x => (x.venc < h ? x.aberto : 0)), r.saldo ? pctTxt(somaDe(g, x => x.aberto), aberto) : pctTxt(v, total)]; };
+      const gs = agrupar(a, x => CHAVES[r.grupo](x, h)), peso = g => somaDe(g.itens, r.saldo ? x => x.aberto : x => x.valor);
+      if (['faixa', 'mes', 'dia'].includes(r.grupo)) gs.sort((x, y) => (x.nome < y.nome ? -1 : 1)); else gs.sort((x, y) => peso(y) - peso(x));
+      linhas = gs.map(g => ({ itens: g.itens.map(x => x.item), ordem: g.nome, v: linha(r.grupo === 'faixa' ? FAIXAS_ATRASO[g.nome] : r.grupo === 'mes' ? mesCurto(g.nome) : g.nome, g.itens) }));
+      rodape = linha('Total', a);
+    } else if (cx) {
+      cab = ['Cliente', 'Recebido em', 'Valor recebido', 'Juros e multa', 'Desconto', 'Banco', 'Forma', 'Baixa', 'Plano de contas', 'Vencimento', 'Dias de atraso', 'O que é', 'Bairro', 'Nº'];
+      tipos = ['s', 'd', 'm', 'm', 'm', 's', 's', 's', 's', 'd', 'n', 's', 's', 'n'];
+      linhas = a.map(x => ({ itens: [x.item], v: [x.cliente, x.data, x.valor, x.acr, x.desc, x.banco, x.forma, x.baixa, x.plano, x.venc, x.atraso, x.que, x.bairro, +x.n] }));
+      rodape = ['Total', '', total, somaDe(a, x => x.acr), somaDe(a, x => x.desc)];
+    } else {
+      cab = ['Cliente', 'Vencimento', 'Situação', 'Valor', 'Recebido', 'Em aberto', 'Dias de atraso', 'O que é', 'Bairro', 'Internet', 'Contrato', 'Recebido em', 'Banco', 'Forma', 'Nº'];
+      tipos = ['s', 'd', 's', 'm', 'm', 'm', 'n', 's', 's', 's', 's', 'd', 's', 's', 'n'];
+      linhas = a.map(x => ({ itens: [x.item], v: [x.cliente, x.venc, x.situacao, x.valor, x.recebido, x.aberto, x.atraso, x.que, x.bairro, x.internet, x.contrato, x.pagoEm, x.banco, x.forma, +x.n] }));
+      rodape = ['Total', '', '', total, recebido, aberto];
+    }
+    return { ...r, i, cab, tipos, linhas, rodape, itens: a, antes, total, recebido, aberto, atraso, cx, totalAntes: somaDe(antes, x => x.valor),
+      clientes: new Set(a.map(x => x.t.cli.id)).size, depois: cx ? somaDe(a, x => (x.data > x.venc ? x.valor : 0)) : 0 };
+  }
+
+  // ---------- checagens (etapa 4) ----------
+  /* Cliente com dois títulos de mensalidade do mesmo contrato vencendo no mesmo mês (sem proporcional):
+     pode ser cobrança em dobro. Mais de um título no mês por contratos diferentes, instalação, venda ou
+     proporcional é normal e só entra na conta dos "normais". */
+  function duplicados(titulos) {
+    const v = titulos.filter(t => t.sit !== 'C'), porMes = agrupar(v, t => t.cli.id + '|' + t.venc.slice(0, 7)).filter(g => g.itens.length > 1);
+    const casos = [];
+    let normais = 0;
+    for (const g of porMes) {
+      const suspeitos = agrupar(g.itens.filter(t => t.tipo === '1' && !t.prop), t => t.contrato || '').filter(x => x.itens.length > 1);
+      if (!suspeitos.length) { normais++; continue; }
+      for (const s of suspeitos) {
+        const l = [...s.itens].sort((a, b) => a.venc.localeCompare(b.venc) || (a.emissao || '').localeCompare(b.emissao || '') || a.n.localeCompare(b.n));
+        const pagos = l.filter(t => t.sit === 'R').length, abertos = l.filter(t => emAberto(t) > 0).length;
+        casos.push({ cli: l[0].cli, contrato: s.nome, mes: l[0].venc.slice(0, 7), titulos: l, valor: somaDe(l, t => t.valor), pagos, abertos, todosPagos: pagos === l.length });
+      }
+    }
+    casos.sort((a, b) => b.mes.localeCompare(a.mes) || a.cli.nome.localeCompare(b.cli.nome, 'pt-BR'));
+    return { casos, normais };
+  }
+  /* Recebimento em conta do IXC que não tem banco no MoviOne (banco 0 ou negativo na leitura da tela):
+     fica fora do Livro Diário e do saldo dos bancos. Um grupo por conta. */
+  function semBanco(baixas) {
+    return agrupar(baixas.filter(b => !(b.banco > 0)), b => b.banco).map(g => ({ banco: g.nome, l: g.itens, valor: somaDe(g.itens, b => b.valor),
+      de: g.itens.reduce((m, b) => (b.dia < m ? b.dia : m), g.itens[0].dia), ate: g.itens.reduce((m, b) => (b.dia > m ? b.dia : m), g.itens[0].dia) })).sort((a, b) => b.valor - a.valor);
+  }
+  /* As linhas do IXC no Livro Diário (recebimento e tarifa), por dia: [dia, banco, nome do banco, linhas,
+     conciliadas, recebido, tarifa] → um dia com os bancos dele. Hoje ainda não tem extrato: não conta. */
+  function conciliacao(linhas, h) {
+    const dias = agrupar(linhas.map(([dia, banco, nome, n, conc, rec, tar]) => ({ dia, banco, nome, n, conc, rec, tar })), x => x.dia).map(g => {
+      const n = somaDe(g.itens, x => x.n), conc = somaDe(g.itens, x => x.conc);
+      return { dia: g.nome, bancos: g.itens.sort((a, b) => a.banco - b.banco), n, conc, rec: somaDe(g.itens, x => x.rec), tar: somaDe(g.itens, x => x.tar), falta: n - conc, hoje: g.nome >= h };
+    }).sort((a, b) => b.dia.localeCompare(a.dia));
+    return { dias, pendentes: dias.filter(d => d.falta > 0 && !d.hoje), conciliados: dias.filter(d => !d.falta).length };
+  }
+
   const api = { KMIN, KMAX, GERAL, GRUPOS, num, data, mesMais, fimDoMes, semanaDe, abate, quitadoAte, conta, previsivel, curvas, resta, pagoAte, abertos, semana, prever, doDia, testar, cenarios, indicadores, carteira,
-    planoDe, mediana, meses, acumulado, concentracao, FAIXAS_VALOR, faixaValor, matriz, variacao, calor, ETAPAS, safra };
+    planoDe, mediana, meses, acumulado, concentracao, FAIXAS_VALOR, faixaValor, matriz, variacao, calor, ETAPAS, safra,
+    CATALOGO, CAMPOS, CHAVES, FAIXAS_ATRASO, faixaAtraso, registros, relatorio, pctTxt, variacaoTxt, mesCurto, duplicados, semBanco, conciliacao };
   raiz.ReceberCalculos = api;
   if (typeof module === 'object' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

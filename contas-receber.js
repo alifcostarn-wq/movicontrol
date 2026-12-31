@@ -49,10 +49,20 @@
     Briefcase: '<path d="M12 12h.01"/><path d="M16 6V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/><path d="M22 13a18.15 18.15 0 0 1-20 0"/><rect width="20" height="14" x="2" y="6" rx="2"/>',
     ChartPie: '<path d="M21 12c.552 0 1.005-.449.95-.998a10 10 0 0 0-8.953-8.951c-.55-.055-.998.398-.998.95v8a1 1 0 0 0 1 1z"/><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/>',
     Clock3: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6h4"/>',
+    Percent: '<line x1="19" x2="5" y1="5" y2="19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/>',
+    Layers: '<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"/><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"/>',
+    ChartColumn: '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
+    FolderOpen: '<path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>',
+    ListChecks: '<path d="M13 5h8"/><path d="M13 12h8"/><path d="M13 19h8"/><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/>',
+    Settings2: '<path d="M14 17H5"/><path d="M19 7h-9"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>',
+    Download: '<path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/>',
+    Printer: '<path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/>',
+    SlidersHorizontal: '<path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/>',
+    FileText: '<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>',
     Calculator: '<rect width="16" height="20" x="4" y="2" rx="2"/><line x1="8" x2="16" y1="6" y2="6"/><line x1="16" x2="16" y1="14" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/>',
   };
-  const ABAS = [['Dashboard', 'LayoutDashboard'], ['Títulos', 'ReceiptText'], ['Recebimentos', 'CalendarCheck'], ['Calendário', 'CalendarRange'], ['Em atraso', 'CircleAlert'], ['Projeção', 'ChartSpline'], ['Indicadores', 'Gauge'], ['BI', 'ChartPie'], ['Lançados à mão', 'Pencil']];
-  const [PAINEL, TITULOS, DIAS, CAL, ATRASO, PROJ, KPI, BI, MANUAL] = ABAS.keys();
+  const ABAS = [['Dashboard', 'LayoutDashboard'], ['Títulos', 'ReceiptText'], ['Recebimentos', 'CalendarCheck'], ['Calendário', 'CalendarRange'], ['Em atraso', 'CircleAlert'], ['Projeção', 'ChartSpline'], ['Indicadores', 'Gauge'], ['BI', 'ChartPie'], ['Relatórios', 'FileText'], ['Checagens', 'ShieldCheck'], ['Lançados à mão', 'Pencil']];
+  const [PAINEL, TITULOS, DIAS, CAL, ATRASO, PROJ, KPI, BI, REL, CHECA, MANUAL] = ABAS.keys();
   // a última faixa (dívida com mais de 1 ano) não entra no total "Em atraso"
   const UM_ANO = 365, FAIXAS = [['1 a 15 dias', 1, 15], ['16 a 30 dias', 16, 30], ['31 a 60 dias', 31, 60], ['Mais de 60 dias', 61, UM_ANO], ['Mais de 1 ano', UM_ANO + 1, 1e6]], ANTIGA = FAIXAS.length - 1;
   const TOM = { Recebido: 'verde', 'Em atraso': 'verm', 'Vence hoje': 'lar', 'Em parte': 'azul', 'A vencer': 'cinza', Cancelado: 'cinza' };
@@ -74,7 +84,8 @@
   let F = null, jan = null, HOJE = '', falha = '', pedindo = null;
   const E = { aba: 0, mes: '', busca: '', sit: 'Todas', banco: '', venc: ['', ''], pago: ['', ''], linhas: 40, tudo: false, ord: 'venc', desce: true, faixa: -1, buscaA: '', ordemA: 'valor', linhasA: 25, lendo: false, dias: 30, pDia: '', fora: new Set(),
     porOnde: 'banco', cal: 'rec', rv: 'dias', per: ['', ''], forma: '', plano: '', baixa: '', extra: '', ordR: 'dia', linhasR: 50,
-    biLente: 'rec', biDim: 'forma', biBase: 'ant', biMeses: 12 };
+    biLente: 'rec', biDim: 'forma', biBase: 'ant', biMeses: 12,
+    rel: 0, relModo: 0, relDatas: null, relAnoAntes: false, relBusca: '', relCol: -1, relDesce: false, relPag: 0, relTam: 15, relGraf: '', relFora: {}, relCortes: {} };
 
   // ---------- peças ----------
   const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -152,8 +163,8 @@
 
   // listas que se abrem ao tocar num número
   let guardados = [];
-  const guarda = (nome, itens, nota = '') => guardados.push({ nome, itens, nota }) - 1;
-  const abre = (nome, itens, miolo, cls = '', extra = '', nota = '') => (itens.length ? bt('lista', guarda(nome, itens, nota), miolo, cls, extra) : `<span class="cpg-b cpg-parado ${cls}" ${extra}>${miolo}</span>`);
+  const guarda = (nome, itens, nota = '', inteiro = false) => guardados.push({ nome, itens, nota, inteiro }) - 1;
+  const abre = (nome, itens, miolo, cls = '', extra = '', nota = '', inteiro = false) => (itens.length ? bt('lista', guarda(nome, itens, nota, inteiro), miolo, cls, extra) : `<span class="cpg-b cpg-parado ${cls}" ${extra}>${miolo}</span>`);
 
   // ---------- moldura ----------
   function topo() {
@@ -171,7 +182,7 @@
     if (E.aba === MANUAL) { el.innerHTML = topo() + `<section class="cpg-corpo">${manual()}</section>`; return centra(el); }
     if (!F) { el.innerHTML = topo() + `<section class="cpg-corpo"><article class="cpg-cx">${falha ? `<div class="cpg-vazio">${ic('CircleAlert', 24)}<span>Não deu para abrir: ${esc(falha)}</span>${bt('denovo', '', 'Tentar de novo', 'cpg-claro')}</div>` : `<div class="cpg-vazio cr-abrindo">${ic('RefreshCw', 24)}<span>Abrindo os recebimentos…</span></div>`}</article></section>`; return centra(el); }
     const ativo = el.contains(document.activeElement) ? document.activeElement : null, foco = ativo ? ativo.dataset.f : '', cur = ativo && ativo.type === 'search' ? ativo.selectionStart : null;
-    el.innerHTML = topo() + `<section class="cpg-corpo">${[painel, titulos, porDia, calendario, emAtraso, projecao, indicadores, biTela][E.aba]()}</section>`;
+    el.innerHTML = topo() + `<section class="cpg-corpo">${[painel, titulos, porDia, calendario, emAtraso, projecao, indicadores, biTela, relatorios, checagens][E.aba]()}</section>`;
     centra(el);
     const volta = foco ? el.querySelector(`[data-f="${CSS.escape(foco)}"]`) : null;
     if (volta) { volta.focus({ preventScroll: true }); if (cur != null) volta.setSelectionRange(cur, cur); }
@@ -182,7 +193,7 @@
     const desde = F ? F.diario_desde : VIRADA, antes = hoje() < desde, dia = br(desde), vespera = br(diaMais(desde, -1));
     return `<div class="cpg-aviso">${ic('Info', 20)}<span>${antes ? `<b>Até ${vespera}, continue lançando aqui, como hoje.</b> A partir de ${dia}, os recebimentos dos clientes vêm do IXC sozinhos.` : `<b>Use só para o que não passa pelo IXC.</b> Desde ${dia}, os recebimentos dos clientes entram sozinhos: lançar aqui contaria duas vezes.`}</span></div>`;
   }
-  function ir(aba, muda = {}) { Object.assign(E, { aba, busca: '', sit: 'Todas', banco: '', venc: ['', ''], pago: ['', ''], linhas: 40, tudo: false, faixa: -1, buscaA: '', per: ['', ''], forma: '', plano: '', baixa: '', extra: '', linhasR: 50 }, muda); fechar(); if (aba === MANUAL && typeof renderContas === 'function') try { renderContas(); } catch (e) { console.warn('contas', e); } desenhar(); window.scrollTo(0, 0); }
+  function ir(aba, muda = {}) { if (aba === CHECA && !chk.lendo) chk = { dados: null, erro: '', lendo: false, em: '' }; Object.assign(E, { aba, busca: '', sit: 'Todas', banco: '', venc: ['', ''], pago: ['', ''], linhas: 40, tudo: false, faixa: -1, buscaA: '', per: ['', ''], forma: '', plano: '', baixa: '', extra: '', linhasR: 50 }, muda); fechar(); if (aba === MANUAL && typeof renderContas === 'function') try { renderContas(); } catch (e) { console.warn('contas', e); } desenhar(); window.scrollTo(0, 0); }
 
   // ---------- dashboard ----------
   const ONDA = Array.from({ length: 16 }, (_, k) => `<path d="M1 ${58 + k * 1.5} C45 ${65 - k * 2} 60 ${3 + k * 4} 96 ${21 + k * 2} S141 ${5 + k * 5} 154 ${2 + k * 2}" stroke="currentColor" stroke-opacity="${(.42 - k * .021).toFixed(3)}" stroke-width="1.25"/>`).join('');
@@ -803,6 +814,208 @@
       linhas: gs.map(g => [g.nome, ...g.cel.map(c => c.valor), g.total, mz.total ? Math.round(1000 * g.total / mz.total) / 10 : '']), rodape: ['Total', ...mz.tot, mz.total, 100] };
   }
 
+  // ---------- relatórios: os modelos de contas-receber-calculos.js, com a saída do Contas a Pagar (colunas, ordem, Excel, CSV e PDF) ----------
+  const GRUPOS_REL = [['Títulos', 'roxo'], ['Recebimentos', 'verde'], ['Análises', 'azul']];
+  const VER_REC = [['banco', 'Banco'], ['forma', 'Forma de pagamento'], ['plano', 'Plano de contas'], ['bairro', 'Bairro']], VER_TIT = [['situacao', 'Situação'], ['tipo', 'Tipo de cobrança'], ['bairro', 'Bairro'], ['internet', 'Internet']];
+  let rel = null, regsMemo = { v: null };
+  // as linhas de títulos e de recebimentos, uma vez por leitura do IXC
+  function regs() {
+    if (regsMemo.v !== F.versao) {
+      const nomes = { banco: id => banco(id).nome, forma: b => (F.temForma ? formaDe(b)[0] : ''), plano: c => (c ? nomePlano(c) : ''), baixa: t => BAIXA[t.forma] || '' };
+      regsMemo = { v: F.versao, venc: C.registros(F.titulos, 'venc', HOJE, nomes), baixa: C.registros(F.titulos, 'baixa', HOJE, nomes) };
+    }
+    return regsMemo;
+  }
+  const faixaRel = () => D.intervalo(E.mes, E.relModo, E.relDatas), faixaAntesRel = () => D.anterior(faixaRel(), E.relModo, E.relAnoAntes), textoFaixa = f => br(f[0]) + ' a ' + br(f[1]);
+  const verPor = r => (r.cx ? VER_REC.filter(([k]) => k !== 'forma' || F.temForma) : VER_TIT);
+  const SEM_FORMA = ['Forma', 'Baixa'];
+  function montaRel() {
+    rel = C.relatorio(E.rel, { regs: regs(), faixa: faixaRel(), faixaAntes: faixaAntesRel(), cortes: E.relCortes, busca: E.relBusca, hoje: HOJE, temForma: F.temForma });
+    if (E.relCol >= 0 && E.relCol < rel.cab.length) rel.linhas = D.ordenar(rel.linhas, E.relCol, E.relDesce, rel.cab[E.relCol]);
+    const fora = E.relFora[E.rel] || [];
+    rel.cols = rel.cab.map((_, i) => i).filter(i => !i || (!fora.includes(i) && (F.temForma || !SEM_FORMA.includes(rel.cab[i]))));
+    return rel;
+  }
+  const mostra = (v, t) => (v === '' || v == null ? '—' : t === 'm' ? din(v) : t === 'd' ? br(v) : esc(v));
+  const clRel = i => ('mn'.includes(rel.tipos[i]) || rel.cab[i] === 'Variação' || rel.cab[i] === 'Parte do total' ? 'n' : '');
+  function relTabela() {
+    const { cab, tipos, linhas, cols, rodape, grupo, saldo, cx } = rel, n = linhas.length;
+    if (!n) return vazio('Nada neste período. Mude as datas, a busca ou os filtros.');
+    E.relPag = Math.max(0, Math.min(E.relPag, Math.floor((n - 1) / E.relTam))); const i0 = E.relPag * E.relTam, i1 = Math.min(n, i0 + E.relTam), inteiro = !cx && !saldo;
+    // a primeira coluna abre o título, o recebimento (o título dele) ou a lista do grupo
+    const primeira = l => { const t = mostra(l.v[0], tipos[0]); if (!l.itens.length) return t; if (!grupo) return bt('titulo', (l.itens[0].t || l.itens[0]).n, t, 'cpg-elo');
+      return abre(grupo === 'devedor' ? l.v[0] : `${tipos[0] === 'd' ? br(l.v[0]) : l.v[0]} · ${rel.nome}`, l.itens, t, 'cpg-elo', '', '', inteiro); };
+    const cel = (l, i) => (i === 0 ? primeira(l) : cab[i] === 'Situação' && l.v[i] ? selo(l.v[i], TOM[l.v[i]]) : cab[i] === 'Internet' && l.v[i] ? selo(l.v[i], TOM_NET[l.v[i]]) : mostra(l.v[i], tipos[i]));
+    return `<div class="cpg-rola cpg-alto"><table class="cpg-tab cpg-rel cr-rel"><thead><tr>${cols.map(i => `<th class="${clRel(i)}" aria-sort="${i === E.relCol ? (E.relDesce ? 'descending' : 'ascending') : 'none'}">${bt('relOrdena', i, esc(cab[i]) + (i === E.relCol ? (E.relDesce ? ' ↓' : ' ↑') : ''), 'cpg-ord')}</th>`).join('')}</tr></thead>
+      <tbody>${linhas.slice(i0, i1).map(l => `<tr>${cols.map(i => `<td class="${clRel(i)}">${cel(l, i)}</td>`).join('')}</tr>`).join('')}</tbody>
+      <tfoot><tr>${cols.map(i => `<td class="${clRel(i)}">${rodape[i] === '' || rodape[i] == null ? '' : i ? mostra(rodape[i], tipos[i]) : esc(rodape[i])}</td>`).join('')}</tr></tfoot></table></div>
+      <div class="cpg-pag"><span>${i0 + 1} a ${i1} de ${n.toLocaleString('pt-BR')} · O total soma todas as páginas</span><div class="cpg-lado">${sel('relTam', [10, 15, 30, 50], E.relTam, 'Linhas por página')}${bt('relPag', -1, ic('ChevronLeft'), 'cpg-bi', `aria-label="Página anterior" ${E.relPag ? '' : 'disabled'}`)}${bt('relPag', 1, ic('ChevronRight'), 'cpg-bi', `aria-label="Próxima página" ${i1 < n ? '' : 'disabled'}`)}</div></div>`;
+  }
+  // barras de um "ver por": cada grupo abre a lista dele
+  function barrasRel(gs, nome, inteiro) {
+    gs = gs.filter(g => g.valor > 0).sort((a, b) => b.valor - a.valor); const total = soma(gs, g => g.valor); if (!total) return vazio('Sem valores neste período.');
+    return `<div class="cpg-barras">${gs.slice(0, 6).map(g => abre(`${g.nome} · ${nome}`, g.l.map(x => x.item), `<span>${esc(g.nome)}</span><b>${din(g.valor)}</b><small>${C.pctTxt(g.valor, total)}</small><em><i style="width:${100 * g.valor / gs[0].valor}%;background:var(--cpg-p)"></i></em>`, 'cpg-barra', '', '', inteiro)).join('')}</div>${gs.length > 6 ? `<p class="cpg-nota cr-rel-n">E mais ${gs.length - 6}. A tabela traz todos.</p>` : ''}`;
+  }
+  const gruposDe = (l, chave, f) => { const m = new Map(); for (const x of l) { const k = chave(x); if (!m.has(k)) m.set(k, []); m.get(k).push(x); } return [...m].map(([nome, g]) => ({ nome, l: g, valor: soma(g, f) })); };
+  function relCorpo() {
+    const r = montaRel(), comp = r.grupo === 'comparar', n = x => x.toLocaleString('pt-BR');
+    const q = comp ? [['Agora', din(r.total)], ['Antes', din(r.totalAntes)], ['Diferença', din(r.total - r.totalAntes)], ['Variação', esc(C.variacaoTxt(r.total, r.totalAntes))]]
+      : r.cx ? [['Recebido', din(r.total)], ['Recebimentos', n(r.itens.length)], ['Clientes', n(r.clientes)], ['Depois do vencimento', din(r.depois)]]
+        : r.saldo ? [['Títulos', n(r.itens.length)], ['Clientes', n(r.clientes)], ['Em aberto', din(r.aberto)], ['Em atraso', din(r.atraso)]]
+          : [['Títulos', n(r.itens.length)], ['Valor', din(r.total)], ['Recebido', din(r.recebido)], ['Em aberto', din(r.aberto)]];
+    let graf = '';
+    if (r.itens.length) {
+      const opc = verPor(r), k = opc.some(o => o[0] === E.relGraf) ? E.relGraf : opc[0][0], f = r.saldo ? x => x.aberto : x => x.valor, inteiro = !r.cx && !r.saldo, nomeK = opc.find(o => o[0] === k)[1];
+      const ch = x => String(x[k] || (k === 'bairro' ? 'Sem bairro' : 'Não informado'));
+      const partes = r.cx ? [{ nome: 'Até o vencimento', l: r.itens.filter(x => x.data <= x.venc) }, { nome: 'Depois do vencimento', l: r.itens.filter(x => x.data > x.venc) }].map(g => ({ ...g, valor: soma(g.l, x => x.valor) }))
+        : r.saldo ? [{ nome: 'Em atraso', l: r.itens.filter(x => x.venc < HOJE) }, { nome: 'A vencer', l: r.itens.filter(x => x.venc >= HOJE) }].map(g => ({ ...g, valor: soma(g.l, x => x.aberto) }))
+          : [{ nome: 'Recebido', l: r.itens.filter(x => x.recebido > 0), valor: r.recebido }, { nome: 'Em aberto', l: r.itens.filter(x => x.aberto > 0), valor: r.aberto }];
+      graf = `<div class="cpg-g2">${caixa((r.saldo ? 'Em aberto' : r.cx ? 'Recebido' : 'Títulos') + ' por ' + nomeK.toLowerCase(), barrasRel(gruposDe(r.itens, ch, f), r.nome, inteiro), sel('relGraf', opc, k, 'Ver por'))}${caixa(r.cx ? 'Prazo dos recebimentos' : r.saldo ? 'Atraso' : 'Recebido e em aberto', barrasRel(partes, r.nome, inteiro))}</div>`;
+    }
+    return `<article class="cpg-cx cpg-numeros">${q.map(([t, v]) => `<div><small>${t}</small><b>${v}</b></div>`).join('')}</article>${graf}${caixa('Detalhes', relTabela(), bt('relColunas', '', ic('Settings2', 16) + 'Colunas', 'cpg-claro') + bt('relCsv', '', ic('Download', 16) + 'CSV', 'cpg-claro') + bt('relXls', '', ic('FileSpreadsheet', 16) + 'Excel', 'cpg-claro') + bt('relPdf', '', ic('Printer', 16) + 'PDF', 'cpg-claro'))}`;
+  }
+  function relatorios() {
+    const r = C.CATALOGO[E.rel], f = faixaRel(), base = r.base === 'baixa' ? 'Pelo dia do recebimento' : 'Pelo vencimento', nc = Object.keys(E.relCortes).length, comp = r.grupo === 'comparar';
+    // a tela guarda 12 meses (e tudo o que está em aberto); o IXC tem recebimentos desde o primeiro mês do espelho
+    const antes = r.base === 'baixa' ? (f[0] < inicio() ? `O IXC só tem recebimentos desde ${br(inicio())}.` : '') : f[0] < F.desde ? `Antes de ${br(F.desde)}, só os títulos ainda em aberto.` : '';
+    return `<div class="cpg-tit cr-rel-topo"><div class="cpg-lado">${bt('catalogo', '', ic('FolderOpen', 17) + `Todos os ${C.CATALOGO.length}`, 'cpg-forte')}${sel('rel', C.CATALOGO.map((c, i) => [i, c.nome]), E.rel, 'Relatório')}${bt('meus', '', ic('ListChecks', 17) + 'Meus relatórios', 'cpg-claro')}</div>
+      <div class="cpg-lado">${sel('relModo', D.PERIODOS.map((p, i) => [i, p]), E.relModo, 'Período')}${E.relModo === 5 ? bi('relDatasVer', '', 'CalendarRange', 'Mudar as datas', 'cpg-claro') : ''}${bt('relFiltros', '', ic('SlidersHorizontal', 16) + 'Filtros' + (nc ? ` (${nc})` : ''), 'cpg-claro')}</div></div>
+      <div class="cpg-cond"><span>${ic('CalendarDays', 16)}${base} · ${textoFaixa(f)}</span>${Object.entries(E.relCortes).map(([k, v]) => bt('relTiraCorte', k, esc(v) + ic('X', 13), 'cpg-corte', `aria-label="Tirar o filtro ${esc(C.CAMPOS[k] || k)}: ${esc(v)}"`)).join('')}${nc || E.relModo ? elo('relLimpa', '', 'Limpar') : ''}${comp ? `<span class="cpg-compara">Comparar com ${sel('relAnoAntes', [['', 'Período anterior'], ['1', 'Mesmo período do ano passado']], E.relAnoAntes ? '1' : '', 'Comparar com')}<small>${textoFaixa(faixaAntesRel())}</small></span>` : ''}${antes ? `<span class="cr-cond-n">${antes}</span>` : ''}</div>
+      <div class="cpg-tit"><div><h2>${esc(r.nome)}</h2><small>${esc(r.texto)}</small></div>${procura('relBusca', E.relBusca, 'Cliente, bairro, nº ou contrato')}</div><div id="cr-rel" class="cpg-corpo">${relCorpo()}</div>`;
+  }
+  const relDados = () => ({ cab: rel.cols.map(i => rel.cab[i]), tipos: rel.cols.map(i => rel.tipos[i]), linhas: rel.linhas.map(l => rel.cols.map(i => l.v[i])), rodape: rel.cols.map(i => rel.rodape[i] ?? '') });
+  const relTexto = () => [textoFaixa(faixaRel()), rel.grupo === 'comparar' ? 'contra ' + textoFaixa(faixaAntesRel()) : '', ...Object.entries(E.relCortes).map(([k, v]) => (C.CAMPOS[k] || k) + ': ' + v), E.relBusca ? 'Busca: ' + E.relBusca : '', 'Tirado em ' + br(HOJE)].filter(Boolean).join(' · ');
+  const nomeRel = () => 'MoviOne-receber-' + D.norm(rel.nome).replace(/[^a-z0-9]+/g, '-') + '-' + (E.relModo ? faixaRel().join('-a-') : E.mes);
+  // PDF: a impressão do navegador, numa folha só com o relatório (o mesmo papel do Contas a Pagar)
+  function imprimir() {
+    const { cab, tipos, linhas, rodape } = relDados(); if (!linhas.length) return avisa('Não há linhas para imprimir.', true);
+    document.getElementById('cpg-papel')?.remove(); const p = document.createElement('div'); p.id = 'cpg-papel'; p.className = cab.length > 8 ? 'larga' : '';
+    const cl = i => ('mn'.includes(tipos[i]) || cab[i] === 'Variação' || cab[i] === 'Parte do total' ? 'n' : tipos[i] === 'd' ? 'd' : ''), cel = (v, i) => esc(v === '' || v == null ? '' : tipos[i] === 'm' ? reais(v) : tipos[i] === 'd' ? br(v) : v);
+    p.innerHTML = `<h1>${esc(rel.nome)}</h1><p>Contas a receber · ${esc(relTexto())}</p><table><thead><tr>${cab.map((c, i) => `<th class="${cl(i)}">${esc(c)}</th>`).join('')}</tr></thead><tbody>${linhas.map(l => `<tr>${l.map((v, i) => `<td class="${cl(i)}">${cel(v, i)}</td>`).join('')}</tr>`).join('')}</tbody><tfoot><tr>${cab.map((_, i) => `<td class="${cl(i)}">${i ? cel(rodape[i], i) : 'Total'}</td>`).join('')}</tr></tfoot></table>`;
+    document.body.appendChild(p); document.body.classList.add('cpg-imprime');
+    const fim = () => { document.body.classList.remove('cpg-imprime'); p.remove(); window.removeEventListener('afterprint', fim); }; window.addEventListener('afterprint', fim); window.print();
+  }
+  const catalogo = () => janela('Relatórios', GRUPOS_REL.map(([g, tom], k) => `<h3 class="cpg-sub">${g}</h3><div class="cpg-cat">${C.CATALOGO.map((r, i) => (r.lado === k ? bt('relatorio', i, `${bola(r.icone, tom)}<span>${esc(r.nome)}<small>${esc(r.texto)}</small></span>`, i === E.rel ? 'on' : '') : '')).join('')}</div>`).join(''), 'cpg-larga');
+  const colunasRel = () => janela('Colunas do relatório', `<div class="cpg-cols2">${rel.cab.map((c, i) => (F.temForma || !SEM_FORMA.includes(c) ? `<label><input type="checkbox" name="c" value="${i}" ${rel.cols.includes(i) ? 'checked' : ''} ${i ? '' : 'disabled'}>${esc(c)}</label>` : '')).join('')}</div><p class="cpg-nota">Excel, CSV e PDF saem com as colunas marcadas e todas as linhas.</p><div class="cpg-botoes">${bt('fecha', '', 'Voltar', 'cpg-claro')}${bt('relColAplica', '', 'Aplicar', 'cpg-forte')}</div>`);
+  function filtrosRel() {
+    const r = C.CATALOGO[E.rel], l = regs()[r.base], campos = Object.entries(C.CAMPOS).filter(([k]) => k !== 'forma' || F.temForma);
+    const valores = k => [...new Set(l.map(x => String(C.CHAVES[k](x, HOJE))))].sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }));
+    janela('Filtros do relatório', `<div class="cpg-form">${campos.map(([k, n]) => `<label class="cpg-l"><span>${n}</span><select class="cpg-campo" name="${k}"><option value="">Todos</option>${valores(k).map(v => `<option value="${esc(v)}"${E.relCortes[k] === v ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></label>`).join('')}</div>
+      <p class="cpg-nota">Valem em todos os relatórios. Nos de títulos, banco, forma e plano são os do último recebimento; nos de recebimento, os de cada um.</p><div class="cpg-botoes">${bt('fecha', '', 'Voltar', 'cpg-claro')}${bt('relFiltra', '', 'Aplicar', 'cpg-forte')}</div>`);
+  }
+  const datasRel = () => { const [a, b] = E.relDatas || faixaRel(), campo = (n, k, v) => `<label class="cpg-l"><span>${n}</span><input class="cpg-campo" type="date" name="${k}" value="${v}" required></label>`;
+    janela('Escolher datas', `<div class="cpg-form">${campo('De', 'de', a)}${campo('Até', 'ate', b)}</div><p class="cpg-erro" role="alert"></p><div class="cpg-botoes">${bt('fecha', '', 'Voltar', 'cpg-claro')}${bt('relDatasOk', '', 'Aplicar', 'cpg-forte')}</div>`); };
+
+  // "Meus relatórios": gravados no banco (receber_relatorios), cada pessoa vê só os seus, em qualquer computador
+  let meus = null;                                                          // null: ainda não leu; texto: não deu para ler
+  async function lerMeus() {
+    try {
+      const { data, error } = await sbClient.from('receber_relatorios').select('id,nome,config,criado_em').order('criado_em', { ascending: false }); if (error) throw error;
+      meus = (data || []).filter(m => m && typeof m.nome === 'string' && m.config && C.CATALOGO[m.config.rel]);
+    } catch (e) { meus = /receber_relatorios|PGRST205|42P01/.test(String(e && ((e.code || '') + ' ' + (e.message || '')))) ? 'Os relatórios salvos ainda não estão disponíveis no banco.' : 'Não deu para ler os relatórios salvos agora.'; }
+  }
+  const periodoDe = c => (c.relModo === 5 && Array.isArray(c.relDatas) ? textoFaixa(c.relDatas) : D.PERIODOS[c.relModo] || D.PERIODOS[0]);
+  async function janMeus() {
+    const t = 'Meus relatórios';
+    if (meus === null || typeof meus === 'string') { janela(t, `<div class="cpg-vazio cr-abrindo">${ic('RefreshCw', 24)}<span>Abrindo os relatórios salvos…</span></div>`); await lerMeus(); if (!jan || !jan.open || jan.getAttribute('aria-label') !== t) return; }
+    const erro = typeof meus === 'string' ? meus : '', l = erro ? [] : meus;
+    janela(t, `<p class="cpg-nota cr-cima">Salva o relatório com o período, os filtros, as colunas, a busca e a ordem. Fica gravado no MoviOne só para você e abre em qualquer computador. O período acompanha o mês escolhido.</p>
+      <div class="cpg-meu"><label class="cpg-l"><span>Nome</span><input class="cpg-campo" type="text" name="nome" maxlength="50" placeholder="Ex.: Pix da semana"></label>${bt('meuSalva', '', 'Salvar o atual', 'cpg-forte', erro ? 'disabled' : '')}</div><p class="cpg-erro" role="alert">${esc(erro)}</p>
+      <h3 class="cpg-sub">Salvos</h3>${l.map((m, i) => `<div class="cpg-pagto">${bt('meuAbre', i, `<span><b>${esc(m.nome)}</b><small>${esc(C.CATALOGO[m.config.rel].nome)} · ${esc(periodoDe(m.config))}</small></span>`, 'cpg-item')}${bi('meuTira', i, 'X', 'Tirar dos salvos')}</div>`).join('') || (erro ? '' : '<p class="cpg-nota">Nenhum ainda.</p>')}`);
+  }
+  async function meuSalva() {
+    const campo = jan.querySelector('input[name="nome"]'), nome = String((campo && campo.value) || '').trim(), erro = x => { jan.querySelector('.cpg-erro').textContent = x; };
+    if (!nome) return erro('Dê um nome.'); if (meus.some(m => D.norm(m.nome) === D.norm(nome))) return erro('Já existe um com esse nome.');
+    const config = { rel: E.rel, relModo: E.relModo, relDatas: E.relModo === 5 ? E.relDatas : null, relAnoAntes: E.relAnoAntes, relCortes: { ...E.relCortes }, relBusca: E.relBusca, relCol: E.relCol, relDesce: E.relDesce, relTam: E.relTam, relGraf: E.relGraf, relFora: E.relFora[E.rel] || [] };
+    try {
+      const { data, error } = await sbClient.from('receber_relatorios').insert({ nome, config }).select('id,nome,config,criado_em'); if (error) throw error;
+      meus = [(data && data[0]) || { nome, config }, ...meus]; avisa('Relatório salvo em Meus relatórios.'); janMeus();
+    } catch (e) { erro(/23505|duplicate/.test(String(e && ((e.code || '') + ' ' + (e.message || '')))) ? 'Já existe um com esse nome.' : 'Não deu para salvar agora. Tente de novo.'); }
+  }
+  // o que vem do banco passa pelos mesmos limites da tela
+  function meuAbre(i) {
+    const m = (Array.isArray(meus) ? meus : [])[+i]; if (!m) return; const c = m.config, datas = Array.isArray(c.relDatas) && c.relDatas.length === 2 && c.relDatas.every(d => /^\d{4}-\d{2}-\d{2}$/.test(d)) ? c.relDatas : null;
+    const modo = Number.isInteger(c.relModo) && c.relModo >= 0 && c.relModo <= 5 ? c.relModo : 0, cortes = Object.fromEntries(Object.entries(c.relCortes || {}).filter(([k, v]) => C.CAMPOS[k] && typeof v === 'string'));
+    Object.assign(E, { rel: c.rel, relModo: modo === 5 && !datas ? 0 : modo, relDatas: datas, relAnoAntes: !!c.relAnoAntes, relCortes: cortes, relBusca: typeof c.relBusca === 'string' ? c.relBusca.slice(0, 80) : '', relCol: Number.isInteger(c.relCol) ? c.relCol : -1, relDesce: !!c.relDesce,
+      relTam: [10, 15, 30, 50].includes(c.relTam) ? c.relTam : 15, relGraf: typeof c.relGraf === 'string' ? c.relGraf : '', relPag: 0 });
+    E.relFora[c.rel] = Array.isArray(c.relFora) ? c.relFora.filter(Number.isInteger) : [];
+    fechar(); if (E.aba !== REL) ir(REL); else desenhar();
+  }
+  async function meuTira(i) {
+    const m = (Array.isArray(meus) ? meus : [])[+i]; if (!m) return;
+    try { if (m.id) { const { error } = await sbClient.from('receber_relatorios').delete().eq('id', m.id); if (error) throw error; } meus = meus.filter(x => x !== m); janMeus(); } catch (e) { avisa('Não deu para tirar agora. Tente de novo.', true); }
+  }
+
+  // ---------- checagens: o que vale conferir com o IXC (as do banco vêm de ixc_receber_checagens) ----------
+  let chk = { dados: null, erro: '', lendo: false, em: '' };
+  async function lerChecagens() {
+    if (chk.lendo) return; chk.lendo = true;
+    try { const { data, error } = await sbClient.rpc('ixc_receber_checagens'); if (error) throw error; chk = { dados: data || {}, erro: '', lendo: false, em: new Date().toISOString() }; }
+    catch (e) { chk = { dados: null, erro: /ixc_receber_checagens|PGRST202|42883/.test(String(e && ((e.code || '') + ' ' + (e.message || '')))) ? 'As checagens do banco ainda não estão disponíveis.' : String((e && e.message) || e).slice(0, 160), lendo: false, em: '' }; }
+    if (E.aba === CHECA && naTela()) desenhar();
+  }
+  const semNome = n => nomeBom(n) || 'Cliente sem cadastro no MoviOne';
+  const linkTit = (n, t) => (F.porN.has(String(n)) ? bt('titulo', n, t, 'cpg-elo') : t);
+  const tabelaChk = (cab, linhas, nums = []) => `<div class="cpg-rola"><table class="cpg-tab cr-chk-t"><thead><tr>${cab.map((c, i) => `<th class="${nums.includes(i) ? 'n' : ''}">${c}</th>`).join('')}</tr></thead><tbody>${linhas.map(l => `<tr>${l.map((c, i) => `<td class="${nums.includes(i) ? 'n' : ''}">${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  const resto = (n, max) => (n > max ? `<p class="cpg-nota cr-chk-n">E mais ${n - max}. A planilha traz todos.</p>` : '');
+  const caixaChk = (t, estado, corpo) => `<article class="cpg-cx cr-chk"><div class="cpg-cx-t"><h2>${t}</h2><div class="cpg-lado">${estado}</div></div>${corpo}</article>`;
+  // o que cada checagem achou, numa lista só (a planilha e o resumo usam)
+  function achados() {
+    const d = chk.dados || {}, out = { semBaixa: [], semBanco: C.semBanco(recBi()), dup: C.duplicados(F.titulos), estornos: [], todosEstornos: [], conc: C.conciliacao(d.diario || [], HOJE) };
+    out.semBaixa = (d.sem_baixa || []).map(([n, nome, venc, valor, baixado, reneg, contrato]) => ({ n: String(n), nome: semNome(nome), venc, valor: +valor || 0, baixado, reneg: !!reneg, contrato: contrato || '' }));
+    out.todosEstornos = (d.estornos || []).map(([k, n, nome, dia, quando, valor, bc, st]) => ({ k, n: String(n), nome: semNome(nome), dia, quando: quando || '', valor: +valor || 0, banco: +bc || 0, st }));
+    out.estornos = out.todosEstornos.filter(x => x.quando.startsWith(E.mes));
+    return out;
+  }
+  function checagens() {
+    if (!chk.dados && !chk.erro && !chk.lendo) lerChecagens();
+    const a = achados(), d = chk.dados, conferir = [d && a.semBaixa.some(x => !x.reneg), a.semBanco.length, a.dup.casos.length, d && a.conc.pendentes.length].filter(Boolean).length;
+    const banco = !d ? (chk.erro ? `<div class="cpg-aviso cpg-falta">${ic('TriangleAlert', 20)}<span><b>${esc(chk.erro)}</b> As checagens que dependem dele ficam de fora; as outras usam a leitura da tela.</span>${bt('chkDeNovo', '', 'Tentar de novo', 'cpg-claro')}</div>` : '') : '';
+    const espera = t => `<article class="cpg-cx cr-chk"><div class="cpg-cx-t"><h2>${t}</h2></div><div class="cpg-vazio cr-abrindo">${ic('RefreshCw', 24)}<span>Conferindo no banco…</span></div></article>`;
+    const semDado = t => caixaChk(t, selo('Sem dados', 'cinza'), `<p class="cpg-nota cr-chk-n">Não deu para conferir agora.</p>`);
+    const pelaBase = (t, f) => (d ? f() : chk.lendo || !chk.erro ? espera(t) : semDado(t));
+    return `<div class="cpg-cond cr-chk-topo"><span>${ic('ShieldCheck', 16)}${d || chk.erro ? (conferir ? `${qt(conferir, 'checagem tem', 'checagens têm')} algo para conferir` : 'Nada para conferir') : 'Conferindo…'}${chk.em ? ` · conferido às ${horaDe(chk.em)}` : ''}</span><span class="cpg-lado">${bt('chkDeNovo', '', ic('RefreshCw', 16) + 'Conferir de novo', 'cpg-claro', chk.lendo ? 'disabled' : '')}${bt('planilha', 'checagens', ic('FileSpreadsheet', 16) + 'Excel', 'cpg-claro')}</span></div>${banco}
+      ${pelaBase('Título recebido sem recebimento', () => chkSemBaixa(a))}${chkSemBanco(a)}${chkDuplicados(a)}${pelaBase('Estornos do mês', () => chkEstornos(a))}${pelaBase('Dia com linha do IXC sem conciliar', () => chkConciliacao(a))}`;
+  }
+  function chkSemBaixa(a) {
+    const l = a.semBaixa, ver = l.filter(x => !x.reneg), est = ver.length ? selo(qt(ver.length, 'para conferir', 'para conferir'), 'lar') : l.length ? selo(qt(l.length, 'renegociado', 'renegociados'), 'azul') : selo('Tudo certo', 'verde');
+    const desde = chk.dados.desde ? br(chk.dados.desde) : '';
+    return caixaChk('Título recebido sem recebimento', est, `<p class="cpg-nota cr-chk-n">O IXC marca o título como recebido, mas não há nenhum recebimento ligado a ele${desde ? ` (baixas desde ${desde})` : ''}: o valor não entra no caixa nem no Livro Diário. Renegociado é normal, porque a dívida passou para outros títulos. Os outros vale abrir no IXC.</p>${l.length ? tabelaChk(['Cliente', 'Nº', 'Vencimento', 'Valor', 'Baixado em', 'Motivo provável'], l.slice(0, 20).map(x => [esc(x.nome), linkTit(x.n, esc(x.n)), br(x.venc), din(x.valor), br(x.baixado), x.reneg ? selo('Renegociado', 'azul') : selo('Baixado sem dinheiro', 'lar')]), [3]) + resto(l.length, 20) : ''}`);
+  }
+  function chkSemBanco(a) {
+    const l = a.semBanco;
+    return caixaChk('Recebimento em conta do IXC sem banco no MoviOne', l.length ? selo(qt(l.length, 'conta sem banco', 'contas sem banco'), 'lar') : selo('Tudo certo', 'verde'), l.length
+      ? `<p class="cpg-nota cr-chk-n">Esse dinheiro fica fora do Livro Diário e do saldo dos bancos até a conta do IXC ser ligada a um banco do MoviOne. Peça ao administrador para ligar.</p>${tabelaChk(['Conta do IXC', 'Recebimentos', 'Valor', 'Primeiro', 'Último'], l.map(g => [abre(banco(g.banco).nome, g.l, esc(banco(g.banco).nome), 'cpg-elo'), g.l.length, din(g.valor), br(g.de), br(g.ate)]), [1, 2])}`
+      : `<p class="cpg-nota cr-chk-n">Todos os recebimentos que a tela tem (desde ${br(inicio())}) entraram em conta do IXC ligada a um banco do MoviOne.</p>`);
+  }
+  function chkDuplicados(a) {
+    const { casos, normais } = a.dup, mostra = casos.slice(0, 20);
+    return caixaChk('Cliente com dois títulos no mesmo mês', casos.length ? selo(qt(casos.length, 'caso', 'casos'), 'lar') : selo('Tudo certo', 'verde'),
+      `<p class="cpg-nota cr-chk-n">Duas mensalidades do mesmo contrato vencendo no mesmo mês, sem proporcional, nos últimos 12 meses e no que está em aberto. Pode ser cobrança em dobro.</p>${casos.length ? tabelaChk(['Cliente', 'Contrato', 'Mês', 'Títulos', 'Valor', 'O que conferir'], mostra.map(c => [esc(c.cli.nome), esc(c.contrato || '—'), rotulo(c.mes), abre(`${c.cli.nome} · ${rotulo(c.mes).toLowerCase()}`, c.titulos, c.titulos.map(t => esc(t.n)).join(', '), 'cpg-elo', '', '', true), din(c.valor),
+        c.todosPagos ? selo('Pagou os dois: veja se pagou em dobro', 'lar') : c.abertos ? selo(`${qt(c.abertos, 'em aberto', 'em aberto')}: veja se cobrou em dobro`, 'lar') : selo('Confira no IXC', 'cinza')]), [4]) + resto(casos.length, 20) : ''}${normais ? `<p class="cpg-nota cr-chk-n">Outros ${qt(normais, 'cliente tem', 'clientes têm')} mais de um título no mesmo mês por contratos diferentes, instalação, venda ou proporcional, o que é normal.</p>` : ''}`);
+  }
+  function chkEstornos(a) {
+    const l = a.estornos, meses = agrupa(a.todosEstornos, x => x.quando.slice(0, 7)).sort((x, y) => y.nome.localeCompare(x.nome)), agora = { R: ['Recebido de novo', 'verde'], P: ['Em parte', 'azul'], A: ['Em aberto', 'lar'], C: ['Cancelado', 'cinza'] };
+    const linha = x => [esc(x.nome), linkTit(x.n, esc(x.n)), x.k === 'b' ? `Recebimento de ${br(x.dia)} desfeito${x.banco ? ' · ' + esc(banco(x.banco).nome) : ''}` : 'Recebimento estornado no IXC', din(x.valor), x.k === 'b' ? `Desfeito em ${br(x.quando)}` : `Última mudança em ${br(x.quando)}`, selo(...(agora[x.st] || ['—', 'cinza']))];
+    return caixaChk('Estornos do mês', l.length ? selo(`${qt(l.length, 'estorno', 'estornos')} em ${nomeMes(E.mes)}`, 'azul') : selo(`Nenhum em ${nomeMes(E.mes)}`, 'verde'),
+      `<p class="cpg-nota cr-chk-n">Recebimento que o IXC desfez e título que o IXC marca como estornado, pelo mês escolhido. No título estornado vale o dia da última mudança dele, que costuma ser o novo pagamento.</p>${l.length ? tabelaChk(['Cliente', 'Nº', 'O que houve', 'Valor', 'Quando', 'Agora'], l.slice(0, 20).map(linha), [3]) + resto(l.length, 20) : ''}${meses.length ? `<div class="cr-chk-meses"><small>Nos últimos 12 meses:</small>${meses.map(g => bt('chkMes', g.nome, `${curto(g.nome)} · ${g.l.length}`, 'cpg-corte' + (g.nome === E.mes ? ' on' : ''), `aria-pressed="${g.nome === E.mes}"`)).join('')}</div>` : ''}`);
+  }
+  function chkConciliacao(a) {
+    const c = a.conc, linhas = [], dias = c.dias.filter(x => x.falta > 0 || x.hoje).slice(0, 30);
+    for (const x of dias) for (const b of x.bancos) linhas.push([br(x.dia), esc(b.nome || banco(b.banco).nome), `${b.conc} de ${b.n}`, din(b.rec), b.tar ? din(b.tar) : '—', x.hoje ? selo('Hoje: o extrato ainda não fechou', 'cinza') : b.conc < b.n ? selo('Falta conciliar', 'lar') : selo('Conciliado', 'verde')]);
+    const est = c.pendentes.length ? selo(qt(c.pendentes.length, 'dia para conciliar', 'dias para conciliar'), 'lar') : c.dias.length ? selo('Tudo conciliado', 'verde') : selo('Sem linhas ainda', 'cinza');
+    return caixaChk('Dia com linha do IXC sem conciliar', est, `<p class="cpg-nota cr-chk-n">Desde ${br(chk.dados.diario_desde || F.diario_desde)}, cada dia do IXC vira uma linha por banco e plano de contas no Livro Diário, mais a tarifa do boleto. Conciliar é conferir essas linhas com o extrato do banco, em Bancos.${c.conciliados ? ` ${qt(c.conciliados, 'dia já está conciliado', 'dias já estão conciliados')}.` : ''}</p>${linhas.length ? tabelaChk(['Dia', 'Banco', 'Linhas conciliadas', 'Recebido', 'Tarifa', 'Situação'], linhas, [3, 4]) : ''}<div class="cr-chk-fim">${bt('chkBancos', '', ic('Landmark', 16) + 'Abrir Bancos', 'cpg-claro')}</div>`);
+  }
+  function planilhaChecagens() {
+    const a = achados(), l = [];
+    for (const x of a.semBaixa) l.push(['Título recebido sem recebimento', x.nome, x.n, x.venc, x.valor, x.reneg ? 'Renegociado' : 'Baixado sem dinheiro' + (x.baixado ? ' em ' + br(x.baixado) : '')]);
+    for (const g of a.semBanco) for (const b of g.l) l.push(['Recebimento em conta do IXC sem banco', b.t.cli.nome, b.t.n, b.dia, b.valor, banco(g.banco).nome]);
+    for (const c of a.dup.casos) for (const t of c.titulos) l.push(['Cliente com dois títulos no mesmo mês', c.cli.nome, t.n, t.venc, t.valor, `Contrato ${c.contrato || '—'} · ${situacao(t)}`]);
+    for (const x of a.estornos) l.push(['Estorno do mês', x.nome, x.n, x.quando, x.valor, x.k === 'b' ? `Recebimento de ${br(x.dia)} desfeito` : 'Título estornado no IXC']);
+    for (const x of a.conc.pendentes) for (const b of x.bancos) if (b.conc < b.n) l.push(['Dia sem conciliar', b.nome || banco(b.banco).nome, '', x.dia, b.rec, `${b.n - b.conc} de ${b.n} linhas sem conciliar`]);
+    return { titulo: 'Checagens do Contas a Receber', descricao: `Posição de ${br(HOJE)} · estornos de ${rotulo(E.mes).toLowerCase()}`, arquivo: 'checagens', sufixo: HOJE, cab: ['Checagem', 'Cliente ou conta', 'Nº do título', 'Data', 'Valor', 'Detalhe'], tipos: ['s', 's', 's', 'd', 'm', 's'], linhas: l, rodape: ['', '', '', '', soma(l, x => x[4]), ''] };
+  }
+
   // ---------- janelas ----------
   function janela(titulo, corpo, cls = '') {
     if (!jan) { jan = document.createElement('dialog'); document.body.append(jan); jan.addEventListener('click', e => { if (e.target === jan) fechar(); else clique(e); }); }
@@ -822,9 +1035,9 @@
   // a lista atrás de um número: recebimentos (têm o título em .t) ou títulos em aberto
   function verLista(i) {
     const g = guardados[+i]; if (!g || !g.itens.length) return;
-    const receb = !!g.itens[0].t, l = [...g.itens].sort((a, b) => (receb ? b.valor - a.valor : a.venc.localeCompare(b.venc) || aberto(b) - aberto(a))), v = x => (receb ? x.valor : aberto(x)), c = l[0].cli;
+    const receb = !!g.itens[0].t, l = [...g.itens].sort((a, b) => (receb ? b.valor - a.valor : a.venc.localeCompare(b.venc) || aberto(b) - aberto(a))), v = x => (receb || g.inteiro ? x.valor : aberto(x)), c = l[0].cli;
     // a lista de um cliente (Em atraso: a janela tem o nome dele) ou de quem vence num dia (calendário)
-    const varios = !receb && (g.nome !== c.nome || new Set(l.map(t => t.cli.id)).size > 1), quando = t => (t.venc < HOJE ? `venceu ${br(t.venc)} · ${qt(dias(t.venc, HOJE), 'dia', 'dias')}` : t.venc === HOJE ? 'vence hoje' : `vence ${br(t.venc)}`);
+    const varios = !receb && (g.nome !== c.nome || new Set(l.map(t => t.cli.id)).size > 1), quando = t => (g.inteiro && !aberto(t) ? (t.sit === 'R' ? `recebido${pagoEm(t) ? ' em ' + br(pagoEm(t)) : ''}` : situacao(t).toLowerCase()) : t.venc < HOJE ? `venceu ${br(t.venc)} · ${qt(dias(t.venc, HOJE), 'dia', 'dias')}` : t.venc === HOJE ? 'vence hoje' : `vence ${br(t.venc)}`);
     janela(g.nome, `<p class="cpg-nota cr-cima">${receb ? qt(l.length, 'recebimento', 'recebimentos') : qt(l.length, 'título', 'títulos')} · <b>${din(soma(l, v))}</b>${receb || varios ? '' : ` · ${esc(c.bairro)} · internet ${c.internet.toLowerCase()}`}</p>${g.nota ? `<p class="cpg-nota cr-cima">${esc(g.nota)}</p>` : ''}${l.slice(0, 80).map(x => { const t = receb ? x.t : x; return bt('titulo', t.n, `${receb ? bolaBanco(x.banco) : bola('ReceiptText', TOM[situacao(t)])}<span><b>${esc(receb || varios ? t.cli.nome : t.que)}</b><small>${receb ? `${esc(t.que)} · venc. ${curta(t.venc)}${F.temForma ? ' · ' + esc(formaDe(x)[0]) : ''}` : varios ? `${esc(t.que)} · ${quando(t)}` : quando(t)}</small></span><b>${din(v(x))}</b>`, 'cpg-item'); }).join('')}${l.length > 80 ? `<p class="cpg-nota cr-cima">E mais ${l.length - 80}. A planilha traz todos.</p>` : ''}`);
   }
   /* Os contratos por trás da previsão do mês, por dia de vencimento (lidos do banco na hora). */
@@ -858,10 +1071,11 @@
 
   // ---------- planilhas ----------
   const EXCEL = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-  function baixar(conteudo, nome) { const a = document.createElement('a'); a.download = nome; a.href = URL.createObjectURL(new Blob([conteudo], { type: EXCEL })); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+  function baixar(conteudo, nome, tipo = EXCEL) { const a = document.createElement('a'); a.download = nome; a.href = URL.createObjectURL(new Blob([conteudo], { type: tipo })); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
   function planilha(v) {
     let p;
     if (E.aba === BI) p = planilhaBi(v);
+    else if (E.aba === CHECA) p = planilhaChecagens();
     else if (E.aba === TITULOS) {
       const l = filtrados(); p = { titulo: 'Títulos a receber', descricao: E.tudo ? 'Todos os meses' : temData() ? 'Com os filtros da tela' : 'Vencimento em ' + rotulo(E.mes), arquivo: 'titulos', cab: ['Nº', 'Cliente', 'Bairro', 'O que é', 'Contrato', 'Vencimento', 'Pagamento', 'Banco', 'Valor', 'Recebido', 'Em aberto', 'Situação'], tipos: ['s', 's', 's', 's', 's', 'd', 'd', 's', 'm', 'm', 'm', 's'],
         linhas: l.map(t => [t.n, t.cli.nome, t.cli.bairro, t.que, t.contrato, t.venc, pagoEm(t), t.baixas.length ? banco(t.baixas.at(-1).banco).nome : '', t.valor, recebido(t), aberto(t), situacao(t)]), rodape: ['', '', '', '', '', '', '', '', soma(l, t => t.valor), soma(l, recebido), soma(l, aberto), ''] };
@@ -881,7 +1095,7 @@
       const l = quemDeve().flatMap(x => x.l.map(t => [x.cli.nome, x.cli.bairro, x.cli.internet, t.que, t.n, t.venc, dias(t.venc, HOJE), aberto(t)])); p = { titulo: 'Clientes em atraso', descricao: 'Posição de ' + br(HOJE), arquivo: 'em-atraso', cab: ['Cliente', 'Bairro', 'Internet', 'O que é', 'Nº do título', 'Vencimento', 'Dias', 'Em aberto'], tipos: ['s', 's', 's', 's', 's', 'd', 'n', 'm'], linhas: l, rodape: ['', '', '', '', '', '', '', soma(l, x => x[7])] };
     }
     if (!p.linhas.length) return avisa('Não há linhas para exportar.', true);
-    baixar(D.planilha({ ...p, aba: 'Contas a receber' }), `MoviOne-receber-${p.arquivo}-${E.aba === ATRASO || E.aba === PROJ ? HOJE : E.aba === DIAS && E.rv === 'lista' && temPer() ? (E.per[0] || F.desde) + '-a-' + (E.per[1] || HOJE) : E.mes}.xlsx`);
+    baixar(D.planilha({ ...p, aba: 'Contas a receber' }), `MoviOne-receber-${p.arquivo}-${p.sufixo ? p.sufixo : E.aba === ATRASO || E.aba === PROJ ? HOJE : E.aba === DIAS && E.rv === 'lista' && temPer() ? (E.per[0] || F.desde) + '-a-' + (E.per[1] || HOJE) : E.mes}.xlsx`);
   }
 
   // ---------- comandos ----------
@@ -897,6 +1111,23 @@
     rv: v => { if (E.aba !== DIAS) return ir(DIAS, { rv: v }); E.rv = v; E.linhasR = 50; desenhar(); }, per: k => { E.per = atalho(k); E.linhasR = 50; desenhar(); }, limparR: () => ir(DIAS, { rv: 'lista' }), maisR: () => { E.linhasR += 50; desenhar(); },
     proj7: () => { E.dias = 7; E.pDia = ''; ir(PROJ); },
     biLente: v => { E.biLente = v; desenhar(); }, biMes: v => { E.mes = v; desenhar(); }, biVence: v => { E.mes = v; ir(TITULOS); },
+    // relatórios
+    catalogo, relatorio: v => { Object.assign(E, { rel: +v, relCol: -1, relDesce: false, relBusca: '', relPag: 0 }); fechar(); if (E.aba !== REL) ir(REL); else desenhar(); },
+    relOrdena: v => { const c = +v; E.relDesce = E.relCol === c ? !E.relDesce : rel.tipos[c] !== 's'; E.relCol = c; E.relPag = 0; desenhar(); }, relPag: v => { E.relPag += +v; desenhar(); },
+    relColunas: colunasRel, relColAplica: () => { const fica = [...jan.querySelectorAll('input[name="c"]:checked')].map(x => +x.value); E.relFora[E.rel] = rel.cab.map((_, i) => i).filter(i => i && !fica.includes(i)); if (E.relFora[E.rel].includes(E.relCol)) E.relCol = -1; fechar(); desenhar(); },
+    relFiltros: filtrosRel, relFiltra: () => { const c = {}; jan.querySelectorAll('select[name]').forEach(x => { if (x.value) c[x.name] = x.value; }); Object.assign(E, { relCortes: c, relPag: 0 }); fechar(); desenhar(); },
+    relTiraCorte: k => { const c = { ...E.relCortes }; delete c[k]; Object.assign(E, { relCortes: c, relPag: 0 }); desenhar(); }, relLimpa: () => { Object.assign(E, { relCortes: {}, relModo: 0, relDatas: null, relAnoAntes: false, relPag: 0 }); desenhar(); },
+    relDatasVer: datasRel, relDatasOk: () => { const a = jan.querySelector('[name="de"]').value, b = jan.querySelector('[name="ate"]').value; if (!a || !b || a > b) { jan.querySelector('.cpg-erro').textContent = 'A primeira data tem de vir antes da última.'; return; } Object.assign(E, { relDatas: [a, b], relModo: 5, relPag: 0 }); fechar(); desenhar(); },
+    relCsv: () => { const d = relDados(); if (!d.linhas.length) return avisa('Não há linhas para exportar.', true); baixar(D.csv(d.cab, d.linhas.map(l => l.map((v, i) => D.texto(v, d.tipos[i])))), nomeRel() + '.csv', 'text/csv;charset=utf-8'); },
+    relXls: () => { const d = relDados(); if (!d.linhas.length) return avisa('Não há linhas para exportar.', true); baixar(D.planilha({ titulo: rel.nome, descricao: relTexto(), ...d, aba: 'Contas a receber' }), nomeRel() + '.xlsx'); },
+    relPdf: imprimir, meus: janMeus, meuSalva, meuAbre, meuTira,
+    // checagens
+    chkDeNovo: () => { chk = { dados: null, erro: '', lendo: false, em: '' }; desenhar(); }, chkMes: m => { E.mes = m; desenhar(); }, chkBancos: () => { if (typeof navTo === 'function') navTo('bancos', null); },
+  };
+  // as listas de escolha que não são só "guardar o valor e redesenhar"
+  const MUDA = {
+    rel: v => ACOES.relatorio(v), relTam: v => { Object.assign(E, { relTam: +v || 15, relPag: 0 }); desenhar(); }, relGraf: v => { E.relGraf = v; desenhar(); }, relAnoAntes: v => { E.relAnoAntes = v === '1'; desenhar(); },
+    relModo: v => { if (+v === 5) { if (!E.relDatas) E.relDatas = faixaRel(); Object.assign(E, { relModo: 5, relPag: 0 }); desenhar(); return datasRel(); } Object.assign(E, { relModo: +v, relDatas: null, relPag: 0 }); desenhar(); },
   };
   function clique(e) { const b = e.target.closest('[data-cr]'); if (!b || b.disabled) return; ACOES[b.dataset.cr]?.(b.dataset.v); }
   // data digitada: vale quando está completa; a lista se refaz sem tirar a pessoa do campo
@@ -905,8 +1136,8 @@
   function ouvir(el) {
     el.addEventListener('click', clique);
     el.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('tr[data-cr]')) { e.preventDefault(); clique(e); } });
-    el.addEventListener('input', e => { const k = e.target.dataset.cri; if (k) { E[k] = e.target.value; E.linhas = 40; E.linhasA = 25; E.linhasR = 50; desenhar(); } });
-    el.addEventListener('change', e => { const k = e.target.dataset.crm; if (k) { E[k] = k === 'tudo' ? e.target.value === '1' : e.target.value; E.linhas = 40; E.linhasR = 50; desenhar(); } else if (e.target.dataset.crd) mudaData(e.target); });
+    el.addEventListener('input', e => { const k = e.target.dataset.cri; if (k) { E[k] = e.target.value; E.linhas = 40; E.linhasA = 25; E.linhasR = 50; E.relPag = 0; desenhar(); } });
+    el.addEventListener('change', e => { const k = e.target.dataset.crm; if (k && MUDA[k]) MUDA[k](e.target.value); else if (k) { E[k] = k === 'tudo' ? e.target.value === '1' : e.target.value; E.linhas = 40; E.linhasR = 50; desenhar(); } else if (e.target.dataset.crd) mudaData(e.target); });
     el.addEventListener('keyup', e => { if (e.target.dataset.crd) mudaData(e.target); });                 // apagar pelo teclado não dispara o change
     el.addEventListener('focusout', e => { const c = e.target; if (c.dataset.crd) { if (c.validity && c.validity.badInput) c.value = ''; mudaData(c); } });
   }
@@ -935,5 +1166,5 @@
     if (oque === 'Recebidos') ir(DIAS); else if (oque === 'Hoje') ir(TITULOS, { sit: 'Em aberto', venc: [h, h] }); else if (oque === 'Semana') ir(TITULOS, { sit: 'Em aberto', venc: [diaMais(h, 1), diaMais(h, 7)] }); else if (oque === 'Atraso') ir(ATRASO); else ir(TITULOS, { sit: 'Em aberto' });
     E.mes = m; desenhar();
   }
-  window.ContasReceber = { abrir, ir, ver, carregar, nomeBom, redesenhar: () => { if (!naTela()) return; if (E.aba === MANUAL && typeof renderContas === 'function') renderContas(); }, abas: { PAINEL, TITULOS, DIAS, CAL, ATRASO, PROJ, KPI, BI, MANUAL } };
+  window.ContasReceber = { abrir, ir, ver, carregar, nomeBom, redesenhar: () => { if (!naTela()) return; if (E.aba === MANUAL && typeof renderContas === 'function') renderContas(); }, abas: { PAINEL, TITULOS, DIAS, CAL, ATRASO, PROJ, KPI, BI, REL, CHECA, MANUAL } };
 })();
