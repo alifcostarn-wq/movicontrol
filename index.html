@@ -32577,7 +32577,7 @@ function cprLinha(x,k){
   const av=k==='bloqueio'?(x.avisado?`Avisado do bloqueio em ${cprNoAr(x.avisado)}`:'<span class="sem">Ainda não foi avisado do bloqueio</span>'):x.n>1?`${x.n} faturas vencidas`:`Venceu em ${cbaDia(x.vencimento)}`;
   const at=[x.contrato,x.fatura,x.cliente].map(ifArg).join(','), pode=podeEditarTela('cobranca');
   const ac=k==='carta'?`<button type="button" class="btn" onclick="cprCarta(${ifArg(x.contrato)})">Gerar PDF</button>${pode?`<button type="button" class="btn" onclick="cprMarcar('carta',${at},this)">Já enviei</button>`:''}`:k==='rescisao'&&pode?`<button type="button" class="btn" onclick="cprMarcar('rescisao',${at},this)">Já encerrei</button>`:k==='negativacao'?`<button type="button" class="btn" onclick="cobTab('negativacao')">Abrir</button>`:'';
-  return `<div class="cpr-l">${quem}<span><b style="color:var(--text)">${cbaN(x.dias,'dia','dias')}</b> de atraso<small>${av}</small>${preso}</span><span class="v">${brlTxt(x.total)}</span><span class="ac">${ac}</span></div>`;
+  return `<div class="cpr-l">${quem}<span><b style="color:var(--text)">${cbaN(x.dias,'dia','dias')}</b> de atraso<small>${av}</small>${preso}${x.pagou_depois?`<small style="white-space:normal;color:var(--text)">⚠ Pagou outras depois ${x.n>1?'da mais antiga':'desta'}, a última em ${br(x.pagou_depois)}. Veja no IXC se não faltou dar baixa.</small>`:''}</span><span class="v">${brlTxt(x.total)}</span><span class="ac">${ac}</span></div>`;
 }
 const cprLida=P=>P.lido_em?new Date(P.lido_em).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}).replace(', ',' às '):'—';
 function cprDesenhar(){
@@ -33263,6 +33263,8 @@ function negPodeDesde(r){ const a=negAvisado(r); if(!a) return ''; const d=new D
 function negCard(x,i){
   const ciclo=negCiclo(x.pf.ixcId);
   const st=x.reg?NEG_ST[x.reg.status]:null;
+  // paga as outras e só esta ficou: pode ser baixa que faltou, e negativar quem pagou dá processo
+  const pagouDepois=(x.pf.fats||[]).filter(f=>f.tipo==='paga'&&f.pgto&&f.venc>x.geradora.venc&&(!f.idContrato||!x.geradora.idContrato||f.idContrato===x.geradora.idContrato)).map(f=>f.pgto).sort().pop();
   return `<div class="neg-card">
     <div class="neg-card-topo">
       <div style="flex:1">
@@ -33293,6 +33295,7 @@ function negCard(x,i){
         </div>`).join('')}</div>`
         :'<div class="if-cli-sub">Nenhuma cobrança registrada — <b>não negative</b> antes de cobrar.</div>'}
     </details>
+    ${pagouDepois?`<div class="if-cli-sub" style="margin-top:10px;font-size:12px;color:var(--text)">⚠ Pagou outras faturas depois desta, a última em ${negData(pagouDepois)}. Antes de avisar ou negativar, veja no IXC se não faltou dar baixa.</div>`:''}
 
     <div class="neg-acoes">
       <button class="btn" onclick="negCarta(${i})">📄 Gerar carta de notificação</button>
@@ -33408,10 +33411,13 @@ async function negAviso(i){
   let msg; try{ msg=await negTexto(x); }catch(e){ showToast('Não consegui ler o texto do aviso: '+e.message,true); return; }
   if(!confirm(`Enviar o aviso para ${x.pf.nome}?\n\n"${msg}"\n\nA data fica registrada como prova. O texto e o prazo ficam na aba Configuração.`)) return;
   try{
-    await ifCobAPI('cobranca.enviar',{fone,texto:msg,
+    const r=await ifCobAPI('cobranca.enviar',{fone,texto:msg,
       fatura_id:String(x.geradora.id),etapa_id:String(etapa.id),etapa_nome:etapa.nome,
       cliente_ixc_id:String(x.pf.ixcId),cliente_nome:x.pf.nome,valor:x.geradora.valor,contrato_ixc_id:x.geradora.idContrato??null,
       vencimento:x.geradora.venc,canal:'negativacao'});
+    // a data do aviso é prova: só fica registrada quando dá para dizer que ele saiu
+    if(r.incerto){ showToast('O WhatsApp demorou para responder. Veja na conversa se o aviso chegou. Se chegou, clique de novo em "Enviar aviso prévio" para registrar: ele não vai outra vez.',true); return; }
+    if(r.duplicado&&!confirm(`Este aviso já tinha saído${r.enviado_em?' em '+new Date(r.enviado_em).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):''} e não foi de novo.\n\nEle está na conversa do cliente? OK registra o aviso, e o prazo conta a partir de agora.`)) return;
     await ifCobAPI('cobranca.negativacao.salvar',{
       cliente_ixc_id:String(x.pf.ixcId),cliente_nome:x.pf.nome,fone:x.pf.fone,
       valor:x.total,dias:x.dias,faturas:x.faturas.map(f=>String(f.id)),status:'avisado',

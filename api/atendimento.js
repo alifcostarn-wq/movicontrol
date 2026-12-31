@@ -8400,6 +8400,14 @@ async function processosDaCobranca(e) {
     feitos: new Map((marcados || []).map(m => [`${m.processo}|${m.contrato_ixc_id}|${m.fatura_id}`, m])), tratos: new Map((tratos || []).map(t => [String(t.cliente_ixc_id), t])), negativados: new Set((negativados || []).filter(n => n.status === 'negativado').map(n => String(n.cliente_ixc_id))),
     // baixada ou descartada: não volta para a lista pela MESMA dívida; uma dívida nova conta do zero
     tratadas: (negativados || []).filter(n => n.status !== 'negativado').reduce((m, n) => { const k = String(n.cliente_ixc_id), s = m.get(k) || new Set(); (n.faturas || []).forEach(f => s.add(String(f))); return m.set(k, s); }, new Map()) });
+  /* Quem paga as outras e tem uma antiga em aberto pode ser só baixa que faltou no IXC:
+     a lista diz, para ninguém bloquear nem negativar por uma fatura já paga. */
+  const noPrazo = ['bloqueio', 'reducao', 'carta', 'rescisao', 'negativacao'].flatMap(k => r.hoje[k] || []), pagas = new Map();
+  for (const l of emLotes([...new Set(noPrazo.map(x => x.contrato))].filter(x => /^\d+$/.test(x)), 100)) {
+    const p = await sb(e, `ixc_areceber?ixc_contrato_id=in.(${l})&removido=is.false&status=eq.R&pago_em=not.is.null&vencimento=gt.${noPrazo.map(x => x.vencimento).sort()[0]}&select=ixc_contrato_id,vencimento,pago_em&order=pago_em.desc&limit=1000`).catch(err => { console.error('[cobranca] pagou depois:', err.message); return []; });
+    for (const x of p || []) { const k = String(x.ixc_contrato_id); pagas.set(k, (pagas.get(k) || []).concat(x)); }
+  }
+  for (const x of noPrazo) x.pagou_depois = (pagas.get(x.contrato) || []).filter(y => y.vencimento > x.vencimento).map(y => String(y.pago_em).slice(0, 10)).sort().pop() || null;
   const onde = new Map(clientes.map(c => [String(c.ixc_id), { cidade: c.cidade || null, bairro: c.bairro || null }])), poe = x => ({ ...x, ...(onde.get(x.cliente) || {}), ...(presoCtr.has(x.contrato) ? { bloqueado: true, bloqueado_desde: desde.get(x.contrato) || null } : {}) });
   return { dia: hoje, processos: processosDe(cfg), origem, lido_em, velha: velha === true, hoje: Object.fromEntries(Object.entries(r.hoje).map(([k, l]) => [k, l.map(poe)])), proximos: r.proximos.map(poe), antigas: r.antigas };
 }
@@ -10548,7 +10556,7 @@ async function handler(req, res) {
       if (body.processos) {
         const [p, g] = await Promise.all([processosDaCobranca(e), regrasDaCobranca(e)]);
         return res.status(200).json({ ok: true, dia: p.dia, origem: p.origem, lido_em: p.lido_em, velha: p.velha, avisos: g.avisos, antigas: p.antigas.map(x => [x.contrato, x.vencimento, x.n]), proximos: p.proximos.map(x => [x.dia, x.processo, x.contrato, x.dias]),
-          hoje: Object.fromEntries(Object.entries(p.hoje).map(([k, l]) => [k, l.map(x => [x.contrato, x.dias, x.n, x.avisado ? 1 : 0])])) });
+          hoje: Object.fromEntries(Object.entries(p.hoje).map(([k, l]) => [k, l.map(x => [x.contrato, x.dias, x.n, x.avisado ? 1 : 0, x.pagou_depois ? 1 : 0])])) });
       }
       const r = await ensaioCobranca(e, { dias: body.dias, ajustes: body.ajustes });
       const motivos = {}; r.segurar.forEach(x => { motivos[x.motivo] = (motivos[x.motivo] || 0) + 1; });
