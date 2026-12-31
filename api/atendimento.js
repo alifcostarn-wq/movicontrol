@@ -59,7 +59,7 @@ import { escolherCobrancas, ensaiarDias, feriadoDoDia, janelaAberta, FALA_DE_BLO
 import { escreverTextos, conferirTexto } from './_cobranca_ia.js';
 import { analisar, historicoDe, LOTE as ANALISE_LOTE, REFAZ_DIAS, VALE_DIAS } from './_cobranca_analista.js';
 import { processosDe, diaDoBloqueio, aplicarRegras, aplicarAutomatico, oQueMudou, filaDosProcessos, conferirRegras, LEI, CONFERIDO_EM, ORDEM as COB_PROCESSOS } from './_cobranca_regras.js';
-import { mudouNaRegua, mudouNoModo, mudouNosTextos, textoNovo, rascunhosDaIa, mudouNoCliente, mudouNoNaoPerturbe, mudouNaNegativacao, mudouNoProcesso } from './_cobranca_hist.js';
+import { mudouNaRegua, mudouNoModo, mudouNosTextos, textoNovo, rascunhosDaIa, mudouNoCliente, mudouNoFone, mudouNoNaoPerturbe, mudouNaNegativacao, mudouNoProcesso } from './_cobranca_hist.js';
 import { FAIXAS, faturaDaBase, linhaDoIxc, perfilDoCliente, scoreDe, probAtraso, faixaDoScore, conferirComPassado, chanceNaCurva, somaMeses } from './_score.js';
 import { abrirMensagem, ehAvisoTecnico, textoDoCliente, tipoDaMensagem, descreverMensagem, nomeDoTipo, edicaoTrancada, abrirEdicao, versaoEmAlta, precisaMandarAberta } from './_wa_conteudo.js';
 
@@ -6532,8 +6532,9 @@ async function entregarCobranca(e, o) {
     });
     // fica no histórico como as outras mudanças. Já dispensado antes: só a data mudaria
     const tinha = await sbUm(e, `atend_cobranca_optout?contato_fone=eq.${encodeURIComponent(o.fone)}&select=motivo,criado_em`).catch(() => null);
+    // quem pediu para não receber já está na lista com o motivo dele: não se troca por este
     const repetida = !!tinha && /^Número sem WhatsApp/.test(String(tinha.motivo || ''));
-    await mudarCobranca(e, { id: null, nome: 'Sistema' }, repetida ? [] : mudouNoNaoPerturbe(o.fone, tinha, dispensa), dispensar, { urgente: true })
+    if (!tinha || repetida) await mudarCobranca(e, { id: null, nome: 'Sistema' }, repetida ? [] : mudouNoNaoPerturbe(o.fone, tinha, dispensa), dispensar, { urgente: true })
       .catch(err => console.error('[cobranca] dispensa:', err.message));
     console.error(`[cobranca] o número do cliente ${o.ixcId || '?'} não tem WhatsApp — retirado da régua até corrigirem o cadastro`);
   }
@@ -7820,6 +7821,46 @@ async function faturasEmAberto(e, inicio, fim) {
     .map(f => ({ id: String(f.id), cliente: String(f.id_cliente || ''), contrato: contratoDaFatura(f), vencimento: String(f.data_vencimento).slice(0, 10), valor: numeroIXC(f.valor), aberto: valorEmAbertoIXC(f) })) };
 }
 
+/* DE QUEM É O TELEFONE
+   Quando o mesmo número está no cadastro de dois clientes ativos com CPF diferente,
+   a cobrança de um pode chegar ao outro, com nome e valor. Ela espera a equipe
+   confirmar de quem é (fone_confirmado; trocou o número no cadastro, confirma de novo). */
+async function telefonesRepetidos(e) {
+  const [rep, conf] = await Promise.all([sb(e, 'rpc/cobranca_fones_repetidos', { method: 'POST', body: {} }),
+    sb(e, 'atend_cobranca_clientes?fone_confirmado=not.is.null&select=cliente_ixc_id,fone_confirmado&limit=1000')]);
+  const outros = new Map((rep || []).map(x => [String(x.ixc_id), x.outros || []])), certo = new Map((conf || []).map(x => [String(x.cliente_ixc_id), variantesFone(x.fone_confirmado)]));
+  const confirmado = (cli, fone) => variantesFone(fone).some(v => (certo.get(String(cli)) || []).includes(v));
+  return { outros, confirmado, semDono: (cli, fone) => outros.has(String(cli)) && !confirmado(cli, fone) };
+}
+// para a tela: cada cliente nessa situação, os outros donos e se já foi confirmado
+async function telefonesDeMaisDeUm(e) {
+  const rep = await telefonesRepetidos(e), ids = [...rep.outros.keys()].filter(x => /^\d+$/.test(x));
+  if (!ids.length) return [];
+  const l = await sb(e, `clientes?ixc_id=in.(${ids.join(',')})&select=ixc_id,whatsapp,tel1&limit=1000`);
+  return (l || []).map(c => ({ cliente: String(c.ixc_id), outros: rep.outros.get(String(c.ixc_id)), final: foneDaCobranca(c).slice(-4), confirmado: rep.confirmado(c.ixc_id, foneDaCobranca(c)) }));
+}
+// a cobrança usa este número (o mesmo da função do banco)
+const foneDaCobranca = c => normalizarFone((c && (c.whatsapp || c.tel1)) || '');
+
+/* Antes de mandar pela tela: quem pediu para não receber não recebe, e o telefone
+   tem de ser o do cadastro daquele cliente, e só dele (ou já confirmado). */
+async function impedeEnvio(e, { fone, cliente }) {
+  const formas = variantesFone(fone);
+  const [linha, nao, c] = await Promise.all([sbUm(e, 'atend_cobranca_config?id=eq.1&select=dados'),
+    sbUm(e, `atend_cobranca_optout?contato_fone=in.(${formas.join(',')})&select=motivo&limit=1`),
+    cliente ? sbUm(e, `clientes?ixc_id=eq.${encodeURIComponent(cliente)}&select=whatsapp,tel1,tel2&limit=1`) : null]);
+  const semWhats = !!nao && /^Número sem WhatsApp/.test(String(nao.motivo || ''));
+  if (semWhats) return { nao_perturbe: true, error: 'Este número não tem WhatsApp. Corrija o telefone no IXC. Nada foi enviado.' };
+  if (nao && !(linha && linha.dados && linha.dados.respeitar_optout === false)) return { nao_perturbe: true, error: 'Este cliente está na lista "não perturbe". Nada foi enviado.' };
+  if (!c) return null;
+  const dele = [c.whatsapp, c.tel1, c.tel2].filter(Boolean).flatMap(variantesFone);
+  if (!formas.some(f => dele.includes(f))) return { outro_fone: true, error: 'O telefone deste cliente mudou no cadastro. Atualize a tela. Nada foi enviado.' };
+  const rep = await telefonesRepetidos(e);
+  if (!rep.semDono(cliente, fone)) return null;
+  const quem = rep.outros.get(String(cliente)).map(x => x.nome);
+  return { fone_repetido: true, outros: quem, error: `Este telefone também está no cadastro de ${quem.join(' e ')}. Confirme de quem é antes de cobrar. Nada foi enviado.` };
+}
+
 /* Tudo o que as regras precisam, só dos clientes com fatura na janela. Pedir a
    base inteira não serve: a API devolve no máximo 1.000 linhas por vez, e o
    cliente que ficava depois delas não tinha telefone e era pulado calado. */
@@ -7839,16 +7880,17 @@ async function dadosDaCobranca(e, { cfg, regua, agora, feriados = [], ate = 0, c
     return (await Promise.all(lotes.map(l => sb(e, caminho(l))))).flat().filter(Boolean);
   };
   const desde90 = new Date(agora.ms - 90 * 864e5).toISOString();
-  const [contratos, clientes, perfis, envios, optout, abertas, combinados, analises] = await Promise.all([
+  const [contratos, clientes, perfis, envios, optout, abertas, combinados, repetidos, analises] = await Promise.all([
     por(150, l => `clientes_contratos?ixc_cliente_id=in.(${l})&select=ixc_id,ixc_cliente_id,status_contrato,status_acesso,plano&limit=1000`),
     por(150, l => `clientes?ixc_id=in.(${l})&select=ixc_id,nome,razao,nome_social,whatsapp,tel1&limit=1000`),
     por(150, l => `atend_cobranca_perfis?ixc_id=in.(${l})&select=*&limit=1000`),
-    por(50, l => `atend_cobranca_envios?cliente_ixc_id=in.(${l})&status=eq.enviado&enviado_em=gte.${desde90}&select=fatura_id,etapa_id,cliente_ixc_id,contrato_ixc_id,enviado_em,faixa&order=enviado_em.desc&limit=1000`),
+    por(50, l => `atend_cobranca_envios?cliente_ixc_id=in.(${l})&status=eq.enviado&enviado_em=gte.${desde90}&select=fatura_id,etapa_id,cliente_ixc_id,contrato_ixc_id,contato_fone,enviado_em,faixa&order=enviado_em.desc&limit=1000`),
     sb(e, 'atend_cobranca_optout?select=contato_fone'),
     // com alguém da equipe na conversa, a cobrança espera
     sb(e, 'atend_conversas?coluna=in.(fila,atendimento)&deleted_at=is.null&select=contato_fone,cliente_ixc_id&limit=1000'),
     // o que a equipe combinou com cada um: outro modo, sem automático, ou "paga até dia X"
     sb(e, 'atend_cobranca_clientes?select=cliente_ixc_id,modo,combinado_ate&limit=1000'),
+    telefonesRepetidos(e),
     // quem a IA viu que paga sozinho; sem a lista, todos recebem
     comAnalise ? sb(e, `atend_cobranca_analises?analisado_em=gte.${new Date(agora.ms - VALE_DIAS * 864e5).toISOString()}&select=cliente_ixc_id,pular&limit=1000`).catch(err => { console.error('[cobrança] análise da IA:', err.message); return []; }) : [],
   ]);
@@ -7865,6 +7907,7 @@ async function dadosDaCobranca(e, { cfg, regua, agora, feriados = [], ate = 0, c
       cadastros: new Map(clientes.map(c => [String(c.ixc_id), { nome: nomeCliente(c), fone: normalizarFone(c.whatsapp || c.tel1 || '') }])),
       perfis: new Map(perfis.map(p => [String(p.ixc_id), { ...p, fone: normalizarFone(p.fone || '') }])),
       bloqueado: fone => variantesFone(fone).some(v => fora.has(v)),
+      repetido: repetidos.semDono, outrosDonos: repetidos.outros,
       atendendo: (cli, fone) => falandoId.has(cli) || variantesFone(fone).some(v => falando.has(v)),
     },
   };
@@ -7880,7 +7923,7 @@ async function conferirFatura(e, id, ms = 12000) {
   const st = String(f.status || '').toUpperCase();
   if (st === 'R') return { aberta: false, motivo: 'paga', em: String(f.pagamento_data || '').slice(0, 10) || null };
   if (st !== 'A' && st !== 'P') return { aberta: false, motivo: 'cancelada' };
-  return { aberta: true, aberto: valorEmAbertoIXC(f), face: numeroIXC(f.valor), vencimento: String(f.data_vencimento || '').slice(0, 10) };
+  return { aberta: true, aberto: valorEmAbertoIXC(f), face: numeroIXC(f.valor), vencimento: String(f.data_vencimento || '').slice(0, 10), cliente: String(f.id_cliente || '') };
 }
 
 /* RESERVAS ÓRFÃS
@@ -8345,7 +8388,7 @@ async function ensaioCobranca(e, { dias = 7, ajustes = {} } = {}) {
     dias: r.dias.map(x => ({ ...x, enviar: x.enviar.map(linha) })),
     // prontas para hoje e paradas (feriado, hora, limite): só a fila manual usa
     presas: r.presas ? r.presas.map(x => ({ ...linha(x), motivo: x.motivo, motivo_texto: motivo(x) })) : [],
-    segurar: r.segurar.map(x => ({ ...x, motivo_texto: motivo(x) })),
+    segurar: r.segurar.map(x => ({ ...x, motivo_texto: motivo(x), ...(x.motivo === 'telefone_repetido' ? { outros: (d.base.outrosDonos.get(x.cliente) || []).map(y => y.nome) } : {}) })),
   };
 }
 
@@ -12334,8 +12377,9 @@ async function handler(req, res) {
         const cfg = await sbUm(e, 'atend_cobranca_config?id=eq.1&select=dados');
         const opt = await sb(e, 'atend_cobranca_optout?select=*&order=criado_em.desc&limit=500');
         // o combinado com cada cliente: a fila manual da tela também respeita
-        const tratos = await sb(e, 'atend_cobranca_clientes?or=(modo.not.is.null,combinado_ate.not.is.null)&select=cliente_ixc_id,modo,combinado_ate&limit=1000').catch(() => []);
-        return res.status(200).json({ ok: true, config: (cfg && cfg.dados) || {}, optout: opt || [], tratos: tratos || [] });
+        const [tratos, fones] = await Promise.all([sb(e, 'atend_cobranca_clientes?or=(modo.not.is.null,combinado_ate.not.is.null)&select=cliente_ixc_id,modo,combinado_ate&limit=1000').catch(() => []),
+          telefonesDeMaisDeUm(e).catch(err => { console.error('[cobranca] telefones repetidos:', err.message); return []; })]);
+        return res.status(200).json({ ok: true, config: (cfg && cfg.dados) || {}, optout: opt || [], tratos: tratos || [], fones });
       }
 
       case 'cobranca.config.salvar': {
@@ -12421,7 +12465,10 @@ async function handler(req, res) {
           itens.push(...l);
           if (l.length < 1000) break;
         }
-        return res.status(200).json({ ok: true, envios: itens });
+        // número sem WhatsApp: uma linha por telefone, com quantas vezes foi tentado
+        const sem = await sb(e, `atend_cobranca_envios?select=id,fatura_id,etapa_id,etapa_nome,cliente_nome,cliente_ixc_id,contrato_ixc_id,contato_fone,canal,enviado_em,valor,status&status=eq.sem_whatsapp${filtro}&order=enviado_em.desc,id.desc&limit=1000`) || [], porFone = new Map();
+        for (const x of sem) { const a = porFone.get(x.contato_fone); if (a) a.vezes++; else porFone.set(x.contato_fone, { ...x, vezes: 1 }); }
+        return res.status(200).json({ ok: true, envios: itens, sem_whatsapp: [...porFone.values()] });
       }
 
       // até onde chegou cada cobrança: [texto, boleto, Pix], cada um enviado, entregue ou lido
@@ -12453,6 +12500,11 @@ async function handler(req, res) {
         if (jaFoi && !body.forcar) {
           return res.status(200).json({ ok: true, duplicado: true, enviado_em: jaFoi.enviado_em });
         }
+        const cliente = body.cliente_ixc_id ? String(body.cliente_ixc_id) : null;
+        if (body.somente_registrar !== true) {
+          const nao = await impedeEnvio(e, { fone, cliente });
+          if (nao) return res.status(200).json({ ok: false, ...nao });
+        }
         // A tela pode estar aberta desde cedo: quem pagou no caminho não é cobrado.
         // (registro do que já foi mandado por fora e reenvio pedido de propósito passam)
         if (body.somente_registrar !== true && body.forcar !== true && /^\d+$/.test(faturaId)) {
@@ -12467,6 +12519,7 @@ async function handler(req, res) {
             return res.status(200).json({ ok: false, fechada: true, motivo: c.motivo,
               error: c.motivo === 'paga' ? `Esta fatura já foi paga${quando}. Nada foi enviado.` : 'Esta fatura não está mais em aberto no IXC. Nada foi enviado.' });
           }
+          if (cliente && c.cliente && c.cliente !== cliente) return res.status(200).json({ ok: false, outro_cliente: true, error: 'Esta fatura é de outro cliente no IXC. Atualize a tela. Nada foi enviado.' });
         }
         try {
           const r = await entregarCobranca(e, {
@@ -12521,6 +12574,18 @@ async function handler(req, res) {
         await mudarCobranca(e, user, mudouNoCliente(era, novo, quem && quem.nome), () => sb(e, 'atend_cobranca_clientes?on_conflict=cliente_ixc_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
           body: { ...novo, atualizado_em: new Date().toISOString(), atualizado_por: user.id } }));
         return res.status(200).json({ ok: true });
+      }
+      // a equipe conferiu: o telefone que também está em outro cadastro é deste cliente
+      case 'cobranca.fone.confirmar': {
+        if (user.cobrancaSoVer) return res.status(403).json({ ok: false, error: 'Seu usuário só pode ver a Cobrança, sem alterar.' });
+        const id = String(body.cliente_ixc_id || '').trim(); if (!/^\d+$/.test(id)) return res.status(400).json({ ok: false, error: 'cliente inválido.' });
+        const [c, era] = await Promise.all([sbUm(e, `clientes?ixc_id=eq.${id}&select=nome,razao,nome_social,whatsapp,tel1&limit=1`), sbUm(e, `atend_cobranca_clientes?cliente_ixc_id=eq.${id}&select=fone_confirmado`)]);
+        const fone = foneDaCobranca(c), fica = !body.desfazer;
+        if (fica && !fone) return res.status(400).json({ ok: false, error: 'Este cliente está sem telefone no cadastro.' });
+        const estava = !!(era && era.fone_confirmado) && variantesFone(era.fone_confirmado).includes(fone);
+        await mudarCobranca(e, user, mudouNoFone(id, nomeCliente(c), estava, fica), () => sb(e, 'atend_cobranca_clientes?on_conflict=cliente_ixc_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+          body: { cliente_ixc_id: id, fone_confirmado: fica ? fone : null, atualizado_em: new Date().toISOString(), atualizado_por: user.id } }));
+        return res.status(200).json({ ok: true, confirmado: fica });
       }
       case 'cobranca.modos': {
         const [modos, textos, c] = await Promise.all([sb(e, 'atend_cobranca_modos?select=faixa,passos,intervalo_dias,max_mes,tom&order=faixa.asc'),

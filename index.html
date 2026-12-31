@@ -3673,6 +3673,9 @@ body.dark-mode .cba-dia .cba-et.dia{background:rgba(60,157,35,.22);color:#9BE07F
 .cbi-chip.min{padding:2px 8px;font-size:11px;gap:5px}.cbi-chip.min .cbi-p{width:7px;height:7px}
 .cbi-dir{text-align:right}
 .cbi-aviso{font-size:12px;color:var(--text3);padding:12px 16px}
+.cbi-fone{margin:14px 0 0;padding:10px 13px;border:1px solid rgba(240,180,41,.65);background:rgba(240,180,41,.13);border-radius:12px;font-size:12.5px;line-height:1.55}
+.cbi-fone.ok{border-color:var(--border);background:none}
+.cbi-fone .btn{margin:8px 0 0;display:block}
 .cbi-linha{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 2px}
 .cbi-dia{display:inline-flex;flex-direction:column;align-items:center;gap:3px;min-width:62px;padding:8px 9px;border:1px solid var(--border);border-radius:12px;background:var(--surface);color:var(--text);font-family:inherit;cursor:pointer}
 .cbi-dia b{font-size:12.5px;font-weight:700;white-space:nowrap}.cbi-dia small{font-size:10.5px;color:var(--text3);white-space:nowrap}
@@ -31115,9 +31118,10 @@ async function ifCobCarregar(forcar){
     risco_min:e.risco_min,risco_max:e.risco_max,hora_inicio:e.hora_inicio,hora_fim:e.hora_fim,
     grupos:e.grupos,dias_semana:e.dias_semana,observacao:e.observacao,
     anexar_boleto:e.anexar_boleto,anexar_pix:e.anexar_pix,tpl_bloqueado:e.tpl_bloqueado||''}));
-  window.IF_COB.log=(l.envios||[]).map(x=>({id:x.id,fatId:x.fatura_id,etapaId:x.etapa_id,
+  // os números sem WhatsApp vêm à parte, uma linha por telefone (não são cobrança feita)
+  window.IF_COB.log=(l.envios||[]).concat(l.sem_whatsapp||[]).sort((a,b)=>a.enviado_em<b.enviado_em?1:-1).map(x=>({id:x.id,fatId:x.fatura_id,etapaId:x.etapa_id,
     etapaNome:x.etapa_nome,cliente:x.cliente_nome,ixcId:x.cliente_ixc_id,contrato:x.contrato_ixc_id,fone:x.contato_fone,
-    canal:x.canal,quando:x.enviado_em,valor:x.valor,status:x.status,erro:x.erro,
+    canal:x.canal,quando:x.enviado_em,valor:x.valor,status:x.status,erro:x.erro,vezes:x.vezes,
     // o que de fato foi junto: sem isto "enviado" não dizia se o boleto saiu
     boleto:x.anexo_boleto,pix:x.anexo_pix,anexoErro:x.anexo_erro}));
   window.IF_COB.carregado=true;
@@ -31306,6 +31310,7 @@ function ifFilaCobranca(trilhaAlvo){
       else if(dias>0&&ate&&ate>=hj) bloqueio='Combinou pagar até '+ate.split('-').reverse().join('/');
       else if(!fone) bloqueio='Cliente sem telefone';
       else if(cfg.respeitar_optout!==false && cobFormas(fone).some(x=>optout.has(x))) bloqueio='Está na lista "não perturbe"';
+      else if(cobSemDono(pf.ixcId)) bloqueio='O telefone também está no cadastro de outro cliente: confirme de quem é';
       else if(trilha==='recuperacao'&&cfg.recuperacao_desde&&f.venc<cfg.recuperacao_desde) bloqueio='Venceu antes da data de início ('+cfg.recuperacao_desde.split('-').reverse().join('/')+')';
       else if(preso&&!tplPreso&&/bloque/i.test(etapa.tpl)) bloqueio='Já está bloqueado, e a etapa não tem texto para isso';
       else if(feriado) bloqueio='Hoje é feriado: '+feriado;
@@ -31463,7 +31468,7 @@ async function ifRenderCobranca(trilha){
               <td class="if-cob-acoes">
                 ${it.bloqueio?`<span class="cob-bloq" title="Regra da régua ou da configuração">🚫 ${it.bloqueio}</span>`:''}
                 <button class="btn if-btn-wpp" ${fone&&!it.bloqueio?'':'disabled'} onclick="ifCobEnviar('${key}','${it.pf.ixcId}','${it.fat.id}','${e.id}',this)">💬 Enviar</button>
-                ${fone&&it.msg?`<a class="btn" style="font-size:10.5px;text-decoration:none" target="_blank" href="https://wa.me/${fone}?text=${encodeURIComponent(it.msg)}" onclick="ifCobRegistrar('${key}','${it.pf.ixcId}','${it.fat.id}','${e.id}','wa.me')">↗ wa.me</a>`:''}
+                ${fone&&it.msg&&!it.bloqueio?`<a class="btn" style="font-size:10.5px;text-decoration:none" target="_blank" href="https://wa.me/${fone}?text=${encodeURIComponent(it.msg)}" onclick="ifCobRegistrar('${key}','${it.pf.ixcId}','${it.fat.id}','${e.id}','wa.me')">↗ wa.me</a>`:''}
                 ${it.msg?`<button class="btn" style="font-size:10.5px;color:var(--azul-txt)" title="Personalizar mensagem com IA" onclick="ifIAMensagem('${key}','${it.pf.ixcId}',this)">✨</button>
                 <button class="btn" style="font-size:10.5px" onclick="navigator.clipboard.writeText(window._ifFilaMsgs['${key}']||'');showToast('Mensagem copiada!')">📋</button>
                 <button class="btn" style="font-size:10.5px" onclick="ifCobRegistrar('${key}','${it.pf.ixcId}','${it.fat.id}','${e.id}','manual');this.closest('tr').style.opacity='.35';this.disabled=true">✓</button>`:''}
@@ -31514,13 +31519,16 @@ async function ifCobEnviar(key, ixcId, fatId, etapaId, btn){
       cliente_ixc_id:String(ixcId), cliente_nome:pf.nome, contrato_ixc_id:fat?fat.idContrato:null,
       valor:fat?.valor??null, vencimento:fat?.venc??null, canal:'whatsapp',
       anexar_boleto:etapa?.anexar_boleto===true, anexar_pix:etapa?.anexar_pix===true, faixa:etapa?.faixa||null, ...(mais||{})});
-    let r;
-    try{ r=await mandar(); }
+    let r=null; const mais={};
+    while(!r) try{ r=await mandar(mais); }
     catch(e){
+      const x=e.resposta||{}; let segue=false;
       // o IXC não deu o boleto ou o Pix: nada saiu, e quem decide é a pessoa
-      if(!e.resposta?.sem_anexo) throw e;
-      if(!confirm(e.message+'\n\nQuer mandar só o texto agora? (Cancelar: tente de novo daqui a pouco.)')){ btn.disabled=false; btn.textContent='💬 Enviar'; return; }
-      r=await mandar({so_texto:true});
+      if(x.sem_anexo) segue=mais.so_texto=confirm(e.message+'\n\nQuer mandar só o texto agora? (Cancelar: tente de novo daqui a pouco.)');
+      // o telefone é de mais de um cadastro: só segue se a pessoa disser que é dele
+      else if(x.fone_repetido) segue=await cobConfirmarFone(ixcId,false,true);
+      else throw e;
+      if(!segue){ btn.disabled=false; btn.textContent='💬 Enviar'; return; }
     }
     ifCobLogAdd({fatId, etapaId, etapaNome:etapa?.nome, cliente:pf.nome, ixcId:String(ixcId), contrato:fat?fat.idContrato:null, canal:'whatsapp',
       quando:new Date().toISOString(), boleto:r.boleto, pix:r.pix, anexoErro:r.anexo_erro});
@@ -31549,7 +31557,7 @@ async function ifCobEnviar(key, ixcId, fatId, etapaId, btn){
       showToast(e.message); return;
     }
     btn.disabled=false; btn.textContent='💬 Enviar';
-    if(e.resposta?.sem_conferencia){ showToast(e.message,true); return; }
+    if(e.resposta){ const x=e.resposta; if(x.sem_conferencia||x.nao_perturbe||x.outro_fone||x.outro_cliente){ showToast(e.message,true); return; } }
     showToast('Falha no envio: '+(e.message||e)+'. Use o botão wa.me como alternativa.',true);
   }
 }
@@ -31878,6 +31886,7 @@ async function cobCarregarConfig(){
   COB_state.config = j.config || {};
   COB_state.optout = j.optout || [];
   COB_state.tratos = new Map((j.tratos||[]).map(t=>[String(t.cliente_ixc_id),t]));   // o que a equipe combinou com cada um
+  COB_state.fones = new Map((j.fones||[]).map(x=>[String(x.cliente),x]));             // telefone que também está em outro cadastro
 }
 // grava só o que mudou; o servidor confere, registra quem mudou e devolve como ficou.
 // confirmou: a data de corte só muda depois do sim da pessoa (sem isso ele recusa)
@@ -32073,12 +32082,28 @@ async function cobRenderAuto(){
     ${cbaForaHtml(ver)}`;
   cprResumo();
 }
+/* O mesmo telefone no cadastro de dois clientes: a cobrança de um pode chegar ao
+   outro, com nome e valor. Ela espera alguém da equipe dizer de quem é. */
+const cobSemDono=id=>{ const x=COB_state.fones?.get(String(id)); return x&&!x.confirmado?x:null; };
+const cobOutros=x=>(x?.outros||[]).map(o=>o.nome||o).join(' e ');
+async function cobConfirmarFone(id,desfazer,quieto){
+  if(soVerBarra('cobranca')) return false;
+  id=String(id); const x=COB_state.fones?.get(id)||{}, nome=IF_state.porId?.[id]?.nome||COB_state.intel?.por.get(id)?.nome||'este cliente';
+  if(!confirm(desfazer?`Voltar a esperar a confirmação do telefone de ${nome}?\n\nAs cobranças dele param até alguém confirmar.`
+    :`O telefone${x.final?' com final '+x.final:''} é mesmo de ${nome}?\n\nEle também está no cadastro de ${cobOutros(x)||'outro cliente'}. A cobrança diz o nome e o valor da fatura: confirme com o cliente antes.`)) return false;
+  try{ await ifCobAPI('cobranca.fone.confirmar',{cliente_ixc_id:id,desfazer:!!desfazer}); }
+  catch(e){ showToast('Não consegui gravar: '+e.message,true); return false; }
+  await cobCarregarConfig().catch(()=>{}); cobZerar();
+  showToast(desfazer?'As cobranças deste cliente voltaram a esperar.':'Confirmado. As cobranças deste cliente voltam a sair.');
+  if(!quieto){ const jan=document.getElementById('cbi-jan'); cobRenderTudo(); if(jan) cbiAbrir(id); }
+  return true;
+}
 function cbaForaHtml(e){
   const por=new Map(); (e.segurar||[]).forEach(x=>{ if(!por.has(x.motivo)) por.set(x.motivo,[]); por.get(x.motivo).push(x); });
   if(!por.size) return '';
   return `<div class="cba-tit"><h3>Ficam de fora hoje <small>e por quê</small></h3></div>
     <div class="cba-dias">${[...por.values()].sort((x,y)=>y.length-x.length).map(l=>`<details class="cba-dia fora"><summary><b>${ifH(l[0].motivo_texto)}</b><span>${cbaN(l.length,'fatura','faturas')}</span></summary>
-      <div class="cba-linhas">${l.map(x=>`<div class="cba-linha"><div class="cba-l"><b>${ifH(x.nome)}</b><span>vence${x.dias>0?`u ${cbaDia(x.vencimento)} (${x.dias} dia${x.dias===1?'':'s'})`:` ${cbaDia(x.vencimento)}`}</span><span class="cba-v">${brlTxt(x.valor)}</span></div></div>`).join('')}</div></details>`).join('')}</div>`;
+      <div class="cba-linhas">${l.map(x=>`<div class="cba-linha"><div class="cba-l"><b>${ifH(x.nome)}</b><span>vence${x.dias>0?`u ${cbaDia(x.vencimento)} (${x.dias} dia${x.dias===1?'':'s'})`:` ${cbaDia(x.vencimento)}`}</span><span class="cba-v">${brlTxt(x.valor)}</span></div>${x.outros?`<p>📱 Também no cadastro de ${ifH(x.outros.join(' e '))}. ${podeEditarTela('cobranca')?`<button type="button" class="cba-link" onclick="cobConfirmarFone(${ifArg(x.cliente)})">é dele, confirmar</button>`:''}</p>`:''}</div>`).join('')}</div></details>`).join('')}</div>`;
 }
 const CBA_CONFIRMA={
   auto_faturamento:[n=>`Ligar o envio automático antes de vencer e no dia?\n\nNos próximos 7 dias sairiam ${n} mensagens.`,()=>'Desligar os lembretes?\n\nOs clientes deixam de receber o aviso antes de vencer e no dia do vencimento.'],
@@ -32194,8 +32219,8 @@ async function cbiEsperar(aba, frase, ler, desenhar){
 }
 
 /* ---- aba Clientes: score, previsão e a lista ---- */
-const CBI_VER={'':'Todos os clientes',preve:'Devem atrasar nos próximos 15 dias',piora:'Pioraram nos últimos meses',vencido:'Com fatura vencida',bloqueado:'Bloqueados',combinado:'Combinaram pagar',sem:'Sem aviso automático',ia_pula:'🧠 Pagam sozinhos: não precisam do lembrete antes',ia_venc:'🧠 Vale oferecer outro vencimento'};
-const cbiPassa={ia_pula:c=>cbiAnalise(c.ixc_id)?.pular===true,ia_venc:c=>cbiAnalise(c.ixc_id)?.dia_sugerido>0,piora:c=>c.tendencia==='piora',vencido:c=>c.vencido>0,bloqueado:c=>c.grupo==='bloqueado',combinado:c=>!!cbiCombinou(c.ixc_id),sem:c=>cbiModo(c)===0,preve:c=>c.chance_3>=50&&cbiVence().has(String(c.ixc_id))};
+const CBI_VER={'':'Todos os clientes',preve:'Devem atrasar nos próximos 15 dias',piora:'Pioraram nos últimos meses',vencido:'Com fatura vencida',bloqueado:'Bloqueados',combinado:'Combinaram pagar',sem:'Sem aviso automático',fone:'📱 Telefone também em outro cadastro',ia_pula:'🧠 Pagam sozinhos: não precisam do lembrete antes',ia_venc:'🧠 Vale oferecer outro vencimento'};
+const cbiPassa={fone:c=>!!COB_state.fones?.has(String(c.ixc_id)),ia_pula:c=>cbiAnalise(c.ixc_id)?.pular===true,ia_venc:c=>cbiAnalise(c.ixc_id)?.dia_sugerido>0,piora:c=>c.tendencia==='piora',vencido:c=>c.vencido>0,bloqueado:c=>c.grupo==='bloqueado',combinado:c=>!!cbiCombinou(c.ixc_id),sem:c=>cbiModo(c)===0,preve:c=>c.chance_3>=50&&cbiVence().has(String(c.ixc_id))};
 // cliente → quanto vence nos próximos 15 dias
 function cbiVence(){
   if(COB_state.vence?.de===IF_state.faturas) return COB_state.vence.por;
@@ -32261,7 +32286,7 @@ function cbiListar(){
   const filtro=v.modo||v.ver||b;
   el.innerHTML=`<div class="cbi-lista"><div class="cbi-cab"><span>${cbaN(l.length,'cliente','clientes')}${filtro?` <button type="button" class="cba-link" onclick="COB_state.cli=null;cbiRenderClientes()">limpar filtros</button>`:''}</span><span>Score</span><span>Modo</span><span>Passa de 3 dias</span><span>Costuma pagar</span><span class="cbi-dir">Mensalidade</span></div>
     ${l.slice(0,v.ate).map(c=>{ const pf=IF_state.porId?.[c.ixc_id], cb=cbiCombinou(c.ixc_id);
-      return `<button type="button" class="cbi-lin" onclick="cbiAbrir(${ifArg(c.ixc_id)})"><span class="q"><b>${ifH(c.nome)}</b><small>${v.ver.startsWith('ia_')?ifH(v.ver==='ia_venc'?`costuma pagar perto do dia ${cbiAnalise(c.ixc_id).dia_sugerido}`:cbiAnalise(c.ixc_id).leitura):cb?`combinou pagar até ${cbaDia(cb)}`:ifH([c.grupo==='bloqueado'?'bloqueado':'',c.vencido>0?`${brlTxt(c.vencido)} vencidos`:'',pf?.bairro&&pf.bairro!=='—'?pf.bairro:''].filter(Boolean).join(' · ')||'nada vencido')}</small></span>
+      return `<button type="button" class="cbi-lin" onclick="cbiAbrir(${ifArg(c.ixc_id)})"><span class="q"><b>${ifH(c.nome)}</b><small>${v.ver==='fone'?(x=>ifH(`${x.confirmado?'telefone confirmado':'falta confirmar o telefone'} · também de ${cobOutros(x)}`))(COB_state.fones.get(String(c.ixc_id))):v.ver.startsWith('ia_')?ifH(v.ver==='ia_venc'?`costuma pagar perto do dia ${cbiAnalise(c.ixc_id).dia_sugerido}`:cbiAnalise(c.ixc_id).leitura):cb?`combinou pagar até ${cbaDia(cb)}`:ifH([c.grupo==='bloqueado'?'bloqueado':'',c.vencido>0?`${brlTxt(c.vencido)} vencidos`:'',pf?.bairro&&pf.bairro!=='—'?pf.bairro:''].filter(Boolean).join(' · ')||'nada vencido')}</small></span>
         <span class="cbi-sc" style="--mc:${CBI_COR[c.faixa]}"><b>${c.score}</b><span class="cbi-barra"><i style="width:${c.score}%"></i></span></span>
         <span>${cbiChip(cbiModo(c),1)}</span><span class="cbi-num" data-r="passa de 3 dias">${cbiPct(c.chance_3)}</span><span data-r="costuma pagar">${cbiCostuma(c)}</span><span class="cbi-num cbi-dir">${brlTxt(c.valor_medio)}</span></button>`; }).join('')||'<div class="cbi-aviso">Nenhum cliente com esse filtro.</div>'}
     ${l.length>v.ate?`<div class="cbi-aviso"><button type="button" class="btn" onclick="cbiCli().ate+=120;cbiListar()">Mostrar mais ${Math.min(120,l.length-v.ate)}</button></div>`:''}</div>`;
@@ -32282,6 +32307,7 @@ async function cbiAbrir(id){
           <p>${c.chance_3==null?'':`De cada 100 faturas de clientes com este score, <b>${c.chance_3}</b> passam de 3 dias de atraso e <b>${c.chance_15}</b> passam de 15. `}${c.n_pagas?`Este cliente costuma pagar <b>${cbiCostuma(c)}</b>.`:'Cliente novo, ainda sem pagamentos para analisar.'}</p></div></div>
       <ul class="cbi-fatos" aria-label="Por que este score">${(c.fatores||[]).map(([d,x])=>`<li><b>${d>0?'+':''}${d}</b><span>${ifH(x)}</span></li>`).join('')||'<li><b>✓</b><span>Nenhum ponto perdido: histórico sem atraso.</span></li>'}</ul>
       ${cbiAnaliseHtml(id)}
+      ${(x=>!x?'':`<div class="cbi-fone${x.confirmado?' ok':''}">📱 O telefone com final <b>${ifH(x.final)}</b> também está no cadastro de <b>${ifH(cobOutros(x))}</b>. ${x.confirmado?'A equipe confirmou que é deste cliente.':'As cobranças deste cliente esperam até alguém confirmar de quem é.'} ${pode?`<button type="button" class="${x.confirmado?'cba-link':'btn'}" onclick="cobConfirmarFone(${ifArg(id)},${x.confirmado})">${x.confirmado?'desfazer':'É dele, confirmar'}</button>`:''}</div>`)(COB_state.fones?.get(id))}
       <div class="cba-tit"><h3>Como cobrar este cliente</h3></div>
       <div class="cbi-campos">
         <label>Modo de cobrança<select id="cbi-modo" ${pode?'':'disabled'}><option value="">Pelo score (${CBI_NOME[c.faixa]})</option>${[1,2,3,4].map(f=>`<option value="${f}" ${t.modo===f?'selected':''}>Sempre "${CBI_NOME[f]}"</option>`).join('')}<option value="0" ${t.modo===0?'selected':''}>Sem aviso automático</option></select></label>
@@ -32782,11 +32808,11 @@ async function cobEnviarLote(trilha){
 
   const btn=document.getElementById('cob-lote'); if(btn){btn.disabled=true;btn.textContent='Enviando…';}
   const prog=document.getElementById('cob-lote-prog');
-  let ok=0, dup=0, err=0, pagas=0, seguidas=0, parar=false;
+  let ok=0, dup=0, err=0, pagas=0, puladas=0, seguidas=0, parar=false;
   const pintar=(i)=>{ if(!prog) return;
     prog.innerHTML=`<div class="cob-prog">
       <div class="cob-prog-bar"><div style="width:${Math.round(i/lote.length*100)}%"></div></div>
-      <div class="cob-prog-txt">${i} de ${lote.length} · ✅ ${ok} enviadas${dup?` · ↻ ${dup} já enviadas antes`:''}${pagas?` · 💚 ${pagas} já pagas`:''}${err?` · ❌ ${err} falharam`:''}
+      <div class="cob-prog-txt">${i} de ${lote.length} · ✅ ${ok} enviadas${dup?` · ↻ ${dup} já enviadas antes`:''}${pagas?` · 💚 ${pagas} já pagas`:''}${puladas?` · ⏭ ${puladas} puladas`:''}${err?` · ❌ ${err} falharam`:''}
         <button class="btn" style="font-size:10.5px;margin-left:10px" onclick="window._cobParar=true">Parar</button></div>
     </div>`; };
   window._cobParar=false; pintar(0);
@@ -32808,6 +32834,7 @@ async function cobEnviarLote(trilha){
       seguidas=0;
     }catch(e){
       if(e.resposta?.fechada){ pagas++; seguidas=0; }        // pagou no caminho: não é cobrado
+      else if(e.resposta?.nao_perturbe||e.resposta?.fone_repetido||e.resposta?.outro_fone||e.resposta?.outro_cliente){ puladas++; seguidas=0; }   // este cliente não recebe; os outros seguem
       else{
         err++; seguidas++; console.error('[lote]',e.message);
         const semIxc=e.resposta?.sem_conferencia, semAnexo=e.resposta?.sem_anexo;   // sem o IXC não dá para saber quem já pagou
@@ -32820,7 +32847,7 @@ async function cobEnviarLote(trilha){
     pintar(i+1);
     if(i<lote.length-1 && !window._cobParar) await new Promise(r=>setTimeout(r,seg*1000));
   }
-  if(seguidas<2) showToast(`${parar?'Interrompido':'Concluído'}: ${ok} enviada(s)${pagas?`, ${pagas} já paga(s)`:''}${err?`, ${err} falha(s)`:''}.`, err>0);
+  if(seguidas<2) showToast(`${parar?'Interrompido':'Concluído'}: ${ok} enviada(s)${pagas?`, ${pagas} já paga(s)`:''}${puladas?`, ${puladas} pulada(s): não perturbe ou telefone a conferir`:''}${err?`, ${err} falha(s)`:''}.`, err>0);
   await ifCobCarregar(true); cobZerar();
   await cobCarregarConfig().catch(()=>{});   // número sem WhatsApp entrou na lista "não perturbe"
   cobRenderTudo();
@@ -32907,6 +32934,8 @@ function cobRenderDashboard(){
   if(semCobranca.n>0) alerta.push(`💸 <b>${brl(semCobranca.v)}</b> em ${semCobranca.n} fatura(s) vencida(s) que <b>nunca receberam cobrança</b>.`);
   if(falhas.length) alerta.push(`⚠️ <b>${falhas.length} envio(s) falharam</b> nos últimos 7 dias — verifique a conexão do WhatsApp.`);
   if(semAnexo.length) alerta.push(`📄 <b>${semAnexo.length} cobrança(s) foram sem o boleto ou sem o Pix</b> nos últimos 7 dias. O motivo está na aba Histórico.`);
+  const semDono=[...(COB_state.fones?.values()||[])].filter(x=>!x.confirmado).length;
+  if(semDono) alerta.push(`📱 <b>${semDono} cliente(s)</b> têm um telefone que também está em outro cadastro. As cobranças deles esperam alguém confirmar de quem é. <button type="button" class="cba-link" style="margin:0" onclick="cbiFiltro('ver','fone')">ver quem</button>`);
   if(COB_state.ensaio?.ixc_lento) alerta.push('⏳ O IXC está demorando para dar o boleto e o Pix. As cobranças de hoje esperam por ele e saem sozinhas.');
   if(totLib===0&&totBloq>0) alerta.push(`🚧 Toda a fila está travada (${totBloq} linha(s)). Motivo mais comum: ${Object.entries(motivos).sort((a,b)=>b[1]-a[1])[0][0]}.`);
 
@@ -33442,12 +33471,23 @@ function negCarta(i){
 }
 
 /* ── ABA NÃO PERTURBE ──────────────────────────────────────────────────── */
+/* Dois grupos que pedem coisas diferentes: quem pediu para não receber (respeitar) e
+   o número que não existe no WhatsApp (corrigir no IXC). */
 function cobRenderNaoPerturbe(){
-  const l=COB_state.optout||[];
+  const l=COB_state.optout||[], semWhats=o=>/^Número sem WhatsApp/.test(o.motivo||''), pediram=l.filter(o=>!semWhats(o)), pode=podeEditarTela('cobranca');
+  const porFone=new Map(); Object.values(IF_state.porId||{}).forEach(pf=>cobFormas(pf.fone).forEach(f=>{ if(f&&!porFone.has(f)) porFone.set(f,pf); }));
+  const dono=o=>IF_state.porId?.[o.cliente_ixc_id]||cobFormas(o.contato_fone).map(f=>porFone.get(f)).find(Boolean);
+  const quem=o=>{ const pf=dono(o); return pf?`<b>${ifH(pf.nome)}</b> <span class="if-cli-sub" style="display:inline">código ${ifH(pf.ixcId)}</span>`:o.cliente_ixc_id?`código ${ifH(o.cliente_ixc_id)}`:'—'; };
+  // com o número novo no cadastro a cobrança volta sozinha: a lista é por telefone
+  const situacao=o=>{ const pf=dono(o); if(!pf||['cancelado','negativado'].includes(pf.grupo)) return [2,'sem contrato ativo','#7b8794'];
+    return cobFormas(pf.fone).some(f=>cobFormas(o.contato_fone).includes(f))?[0,'corrigir o telefone no IXC','var(--danger)']:[1,'já tem outro telefone: a cobrança voltou','var(--accent)']; };
+  const errados=l.filter(semWhats).map(o=>({o,s:situacao(o)})).sort((a,b)=>a.s[0]-b.s[0]), falta=errados.filter(x=>!x.s[0]).length;
+  const tirar=o=>pode?`<button class="btn" style="font-size:10.5px" onclick="cobDelOptout(${ifArg(o.contato_fone)})">remover</button>`:'';
+  const dia=o=>new Date(o.criado_em).toLocaleDateString('pt-BR');
   cobCorpo().innerHTML=`
     <div class="if-painel-tit">🔕 Não perturbe</div>
     <div class="if-cli-sub" style="margin-bottom:12px">
-      Clientes nesta lista não entram na régua automática. Use quando a pessoa pedir para não receber
+      Clientes nesta lista não recebem cobrança, nem automática nem pela tela. Use quando a pessoa pedir para não receber
       cobrança por WhatsApp — registrar o pedido protege a empresa e evita denúncia.
     </div>
     <div class="cob-box" style="max-width:520px">
@@ -33458,14 +33498,23 @@ function cobRenderNaoPerturbe(){
         <button class="btn if-btn-primario" onclick="cobAddOptout()">Adicionar</button>
       </div>
     </div>
-    ${l.length?`<div class="if-tabela-wrap" style="margin-top:14px"><table class="if-tabela">
-      <thead><tr><th>Telefone</th><th>Motivo</th><th>Desde</th><th></th></tr></thead>
-      <tbody>${l.map(o=>`<tr>
+    <div class="cba-tit"><h3>Pediram para não receber <small>${pediram.length}</small></h3></div>
+    ${pediram.length?`<div class="if-tabela-wrap"><table class="if-tabela">
+      <thead><tr><th>Cliente</th><th>Telefone</th><th>Motivo</th><th>Desde</th><th></th></tr></thead>
+      <tbody>${pediram.map(o=>`<tr><td>${quem(o)}</td>
         <td class="td-mono">${ifH(o.contato_fone)}</td><td>${ifH(o.motivo||'—')}</td>
-        <td>${new Date(o.criado_em).toLocaleDateString('pt-BR')}</td>
-        <td><button class="btn" style="font-size:10.5px" onclick="cobDelOptout(${ifArg(o.contato_fone)})">remover</button></td>
+        <td>${dia(o)}</td><td>${tirar(o)}</td>
       </tr>`).join('')}</tbody></table></div>`
-      :'<div class="if-cli-sub" style="margin-top:12px">Ninguém na lista.</div>'}`;
+      :'<div class="if-cli-sub">Ninguém pediu.</div>'}
+    <div class="cba-tit"><h3>Telefone sem WhatsApp <small>${errados.length}${falta?` · ${falta} para corrigir`:''}</small></h3></div>
+    ${errados.length?`<div class="if-cli-sub" style="margin-bottom:8px">O WhatsApp disse que o número não existe. Corrija o telefone no IXC: com o número novo, a cobrança volta sozinha.</div>
+      <div class="if-tabela-wrap"><table class="if-tabela">
+      <thead><tr><th>Cliente</th><th>Telefone</th><th>O que fazer</th><th>Desde</th><th></th></tr></thead>
+      <tbody>${errados.map(({o,s})=>`<tr><td>${quem(o)}</td>
+        <td class="td-mono">${ifH(o.contato_fone)}</td><td style="color:${s[2]}">${s[1]}</td>
+        <td>${dia(o)}</td><td>${tirar(o)}</td>
+      </tr>`).join('')}</tbody></table></div>`
+      :'<div class="if-cli-sub">Nenhum.</div>'}`;
 }
 async function cobAddOptout(){
   if(soVerBarra('cobranca')) return;
@@ -33522,7 +33571,7 @@ function cobSeloAnexos(x){
    (entregue) e quando o cliente abre (lido). Buscado só para o que está na tela. */
 const cobEntregaDe=x=>(COB_state.entrega&&COB_state.entrega[x.id])||[];
 function cobSituacaoEnvio(x){
-  if(x.status==='sem_whatsapp') return '<span style="color:var(--danger)" title="O número não existe no WhatsApp. Corrija o cadastro no IXC e tire o cliente da lista de dispensa.">sem WhatsApp</span>';
+  if(x.status==='sem_whatsapp') return `<span style="color:var(--danger)" title="O número não existe no WhatsApp. Corrija o telefone no IXC: com o número novo, a cobrança volta sozinha.">sem WhatsApp${x.vezes>1?` (${x.vezes} tentativas)`:''}</span>`;
   if(x.status==='erro') return `<span style="color:var(--danger)" title="${ifH(x.erro||'')}">falhou</span>`;
   const t=cobEntregaDe(x)[0];
   return t==='lido'?'<span style="color:#1D9BF0" title="O cliente abriu a conversa e leu">✓✓ lido</span>'

@@ -158,6 +158,8 @@ const sortear = (l, fatura, dias) => l[(Number(String(fatura).replace(/\D/g, '')
 export const MOTIVOS = {
   sem_telefone: 'Cliente sem telefone no cadastro',
   nao_perturbe: 'Está na lista "não perturbe"',
+  telefone_repetido: 'O telefone também está no cadastro de outro cliente: confirme de quem é',
+  muitas_no_dia: 'Três ou mais faturas para o mesmo telefone hoje: fale de todas de uma vez',
   sem_contrato: 'Não tem contrato ativo (ex-cliente)',
   negativado: 'Contrato negativado no IXC',
   em_atendimento: 'Está sendo atendido no MoviTalk agora',
@@ -188,6 +190,7 @@ export const MOTIVOS = {
      perfis:     Map cliente → retrato de risco (atend_cobranca_perfis)
      envios:     o que já saiu (90 dias)
      bloqueado:  fone → está no "não perturbe"?
+     repetido:   (cliente, fone) → o telefone também é de outro cliente e ninguém confirmou?
      atendendo:  (cliente, fone) → está sendo atendido agora?
      agora:      {iso, semana, hm, ms} no fuso de quem recebe
      soDia:      ensaio: não olha a hora, só o dia da semana
@@ -197,8 +200,10 @@ export const MOTIVOS = {
      feriados:   os cadastrados no horário do MoviTalk (os nacionais já estão aqui)
      bloqueiaEm: o dia de atraso em que a internet é bloqueada, pela aba Configuração
                  (null = bloqueio desligado; sem dizer, não olha) */
+// o mesmo telefone, com ou sem o 55 e o 9º dígito: DDD + os 8 últimos
+const chaveFone = f => { const d = String(f || '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, ''); return d.length >= 10 ? d.slice(0, 2) + d.slice(-8) : d; };
 export const FALA_DE_BLOQUEIO = /pode ser bloquead|poder[áa] ser bloquead|vai ser bloquead|ser[áa] bloquead/i;
-export function escolherCobrancas({ faturas, contratos, cadastros, perfis, envios, bloqueado, atendendo, regua, cfg, trilhas, agora, soDia = false, modos = null, textos = null, tratos = null, semLembrete = null, feriados = [], bloqueiaEm = undefined }) {
+export function escolherCobrancas({ faturas, contratos, cadastros, perfis, envios, bloqueado, repetido = null, atendendo, regua, cfg, trilhas, agora, soDia = false, modos = null, textos = null, tratos = null, semLembrete = null, feriados = [], bloqueiaEm = undefined }) {
   const hoje = agora.iso, ligadas = new Set(trilhas), etapas = [...(regua || [])].filter(e => e.ativo !== false).sort((a, b) => a.dias - b.dias);
   const daTrilha = t => etapas.filter(e => (e.trilha || 'recuperacao') === t);
   const riscoAtivo = ligadas.has('risco') && daTrilha('risco').length > 0;
@@ -226,7 +231,9 @@ export function escolherCobrancas({ faturas, contratos, cadastros, perfis, envio
   // cliente de um contrato só, é dele. Sem como saber, não trava contrato nenhum.
   const feitas = new Set(), ult = {}, noMes = {}, nCob = {}, ctrDaFatura = new Map(lista.map(f => [String(f.id), f.contrato || '']));
   const daFatura = new Map();               // fatura → a última mensagem dela e o modo em que saiu
+  const foneHoje = new Map();               // telefone → quantas cobranças já recebeu hoje
   for (const x of envios || []) {
+    if (x.contato_fone && diaDaqui(Date.parse(x.enviado_em)) === hoje) { const k = chaveFone(x.contato_fone); foneHoje.set(k, (foneHoje.get(k) || 0) + 1); }
     feitas.add(x.fatura_id + '|' + x.etapa_id);
     const t = Date.parse(x.enviado_em), a = daFatura.get(String(x.fatura_id));
     if (!a || t >= a.t) daFatura.set(String(x.fatura_id), { t, faixa: x.faixa ?? (a && a.faixa) ?? null, modo: /^m-?\d+$/.test(String(x.etapa_id)) });
@@ -317,6 +324,8 @@ export function escolherCobrancas({ faturas, contratos, cadastros, perfis, envio
       // daqui para baixo o impedimento é do cliente (ou do contrato), não da fatura
       if (!fone) { fora(f, etapa, dias, trilha, 'sem_telefone'); break; }
       if (cfg.respeitar_optout !== false && bloqueado(fone)) { fora(f, etapa, dias, trilha, 'nao_perturbe'); break; }
+      // a mensagem diz o nome e o valor: não vai para um número que pode ser de outra pessoa
+      if (repetido && repetido(cli, fone)) { fora(f, etapa, dias, trilha, 'telefone_repetido'); break; }
       if (ult[chave] && (agora.ms - ult[chave]) / 864e5 < esperaEntre(intervalo, dias)) { fora(f, etapa, dias, trilha, 'intervalo'); continue; }
       if (maximo > 0 && (noMes[chave] || 0) >= maximo) { fora(f, etapa, dias, trilha, 'limite_mes'); break; }
       if (atendendo(cli, fone)) { fora(f, etapa, dias, trilha, 'em_atendimento'); break; }
@@ -326,7 +335,17 @@ export function escolherCobrancas({ faturas, contratos, cadastros, perfis, envio
       break;                                   // uma por contrato a cada rodada
     }
   }
-  return { enviar, segurar, adiadas, clientes: doCliente.size, contratos: grupos.size };
+  /* No máximo duas cobranças por dia no mesmo telefone (quem tem dois contratos recebe
+     uma de cada, e cada uma diz de qual é). Com três ou mais, nenhuma sai: melhor a
+     equipe falar de todas de uma vez do que uma fila de mensagens. */
+  const porFone = new Map(); enviar.forEach(x => { const k = chaveFone(x.fone); porFone.set(k, (porFone.get(k) || 0) + 1); });
+  const demais = x => { const k = chaveFone(x.fone); return (foneHoje.get(k) || 0) + porFone.get(k) > 2; };
+  const sai = [];
+  for (const x of enviar) {
+    if (demais(x)) segurar.push({ faixa: x.faixa, texto: x.montar(x.valor), fatura: x.fatura, cliente: x.cliente, contrato: x.contrato || null, nome: x.nome, etapa: x.etapa.etapa_id, etapa_nome: x.etapa.nome, trilha: x.trilha, dias: x.dias, valor: x.valor, vencimento: x.vencimento, motivo: 'muitas_no_dia' });
+    else sai.push(x);
+  }
+  return { enviar: sai, segurar, adiadas, clientes: doCliente.size, contratos: grupos.size };
 }
 
 /* Os próximos dias, supondo que ninguém pague até lá: é o máximo que pode sair.
@@ -346,7 +365,7 @@ export function ensaiarDias(base, { dias = 7, feriados = [] } = {}) {
     const cabe = feriado || encerrado ? [] : r.enviar.slice(0, Math.max(0, i ? teto : teto - (base.enviadasHoje || 0)));
     // as de hoje que estão prontas e não saem: feriado, fora da hora ou limite do dia
     if (!i) presas = r.enviar.slice(cabe.length).map(x => ({ ...x, motivo: feriado ? 'feriado' : encerrado ? 'fora_da_hora' : 'limite_dia' })).concat(r.adiadas.map(x => ({ ...x, motivo: 'fora_da_hora' })));
-    cabe.forEach(x => envios.push({ fatura_id: x.fatura, etapa_id: x.etapa.etapa_id, cliente_ixc_id: x.cliente, contrato_ixc_id: x.contrato, enviado_em: new Date(agora.ms).toISOString(), faixa: x.faixa }));
+    cabe.forEach(x => envios.push({ fatura_id: x.fatura, etapa_id: x.etapa.etapa_id, cliente_ixc_id: x.cliente, contrato_ixc_id: x.contrato, contato_fone: x.fone, enviado_em: new Date(agora.ms).toISOString(), faixa: x.faixa }));
     saida.push({ dia, semana, feriado, sem_expediente: semExpediente, encerrado, enviar: cabe, passam_do_limite: feriado || encerrado ? 0 : r.enviar.length - cabe.length });
   }
   return { dias: saida, segurar, presas };

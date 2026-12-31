@@ -55,6 +55,9 @@ export const rascunhosDaIa = (faixa, n) => (n ? [[`Textos do grupo "${GRUPO[faix
 const COMO = v => (vazio(v) ? 'conforme o score' : Number(v) === 0 ? 'sem aviso automático' : `como "${GRUPO[v]}"`);
 export const mudouNoCliente = (antes, depois, nome) => comparar([['modo', 'como cobrar', COMO], ['combinado_ate', 'combinou pagar até', dataBr], ['obs', 'observação', txt]], antes || {}, depois, `Cliente ${nome ? `${nome} ` : ''}(código ${depois.cliente_ixc_id})`);
 
+// o telefone que também está em outro cadastro: a equipe disse de quem é
+export const mudouNoFone = (id, nome, era, fica) => (era === fica ? [] : [[`Cliente ${nome ? `${nome} ` : ''}(código ${id}): telefone que também está em outro cadastro`, era ? 'confirmado como dele' : 'sem confirmar', fica ? 'confirmado como dele' : 'sem confirmar']]);
+
 /* ---------- "não perturbe" ---------- */
 export function mudouNoNaoPerturbe(fone, antes, depois) {
   if (antes && depois && txt(antes.motivo) === txt(depois.motivo)) return [];
