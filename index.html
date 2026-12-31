@@ -3770,7 +3770,8 @@ body.dark-mode .cba-dia .cba-et.dia{background:rgba(60,157,35,.22);color:#9BE07F
 .cfr-bloco h4{margin:0 0 10px;font-size:13.5px;font-weight:700;color:var(--text)}
 .cfr-nota{margin:10px 0 0;font-size:12px;line-height:1.5;color:var(--text3)}
 .cfr-hist{margin:0;padding:0;list-style:none;font-size:12.5px;color:var(--text2)}.cfr-hist li{padding:9px 0;line-height:1.5}.cfr-hist li+li{border-top:1px solid var(--border)}
-.cfr-hist b{color:var(--text)}.cfr-hist time{color:var(--text3)}
+.cfr-hist b{color:var(--text)}.cfr-hist time{color:var(--text3)}.cfr-hist li{overflow-wrap:anywhere}
+.cfr-tx summary{cursor:pointer}.cfr-tx p{margin:6px 0 0;padding-left:14px;white-space:pre-line}.cfr-tx.mais{margin-top:8px;font-size:12.5px;color:var(--text2)}
 .cfr-salvar{position:sticky;bottom:10px;z-index:5;display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin-top:18px;padding:11px 14px;border:1px solid var(--border);border-radius:16px;background:var(--surface);box-shadow:0 10px 30px -12px rgba(0,0,0,.35);font-size:13px;color:var(--text)}
 .cfr-salvar span{flex:1;min-width:180px}.cfr-salvar[hidden]{display:none}
 .cpr-lista{border:1px solid var(--border);border-radius:16px;background:var(--surface);overflow:hidden}
@@ -31867,12 +31868,12 @@ async function cobCarregarConfig(){
   COB_state.optout = j.optout || [];
   COB_state.tratos = new Map((j.tratos||[]).map(t=>[String(t.cliente_ixc_id),t]));   // o que a equipe combinou com cada um
 }
-async function cobSalvarConfig(patch){
+// grava só o que mudou; o servidor confere, registra quem mudou e devolve como ficou.
+// confirmou: a data de corte só muda depois do sim da pessoa (sem isso ele recusa)
+async function cobSalvarConfig(patch,confirmou){
   if(soVerBarra('cobranca')) return;
-  await cobCarregarConfig();   // outra pessoa pode ter mudado algo com esta tela aberta
-  const novo = Object.assign({}, COB_cfg(), patch||{});
-  await ifCobAPI('cobranca.config.salvar', { config: novo });
-  COB_state.config = novo;
+  const r=await ifCobAPI('cobranca.config.salvar', { config: patch||{}, ...(confirmou?{confirmou:true}:{}) });
+  await cobCarregarConfig().catch(()=>{ COB_state.config=r.config||Object.assign({},COB_cfg(),patch); });
 }
 
 /* A base sai do espelho do IXC que o banco já guarda (atualizado a cada 15 min):
@@ -32030,7 +32031,7 @@ async function cobRenderAuto(){
         `<b>${nAntes}</b> ${cbaSai(nAntes,cfg.auto_faturamento)}`)}
       ${cartao('auto_recuperacao','🎯','Depois de vencer',`${cfg.modo_score?'Nos dias de cada grupo de score':cbaPrazos(false)}. Para quando o cliente paga.`,
         `<b>${nDepois}</b> ${cbaSai(nDepois,cfg.auto_recuperacao)}`,
-        `<label class="cba-desde">Só faturas que vencem a partir de <input type="date" id="cba-desde" value="${ifH(cfg.recuperacao_desde||hoje())}" ${adm?'':'disabled'} ${cfg.auto_recuperacao?'onchange="cobMudarInicio(this.value)"':''}></label>`)}
+        `<label class="cba-desde">Só faturas que vencem a partir de <input type="date" id="cba-desde" value="${ifH(cfg.recuperacao_desde||hoje())}" ${adm?'':'disabled'} ${cfg.auto_recuperacao?'onkeydown="cobInicioTecla(event)" oninput="cobInicioEspera(this)" onblur="cobMudarInicio(this)"':''}></label>`)}
       ${cfg.modo_score?'':cartao('lembrete_todos','⏰','Lembrete também para quem costuma atrasar',
         cfg.lembrete_todos?'Todo cliente recebe o lembrete antes de vencer.':'Desligado, quem costuma atrasar só recebe no dia do vencimento.',
         cfg.lembrete_todos?'<b>✓</b> ninguém fica sem lembrete':`<b>${semLembrete}</b> ${semLembrete===1?'cliente ficaria':'clientes ficariam'} sem lembrete nos próximos 7 dias`)}
@@ -32071,7 +32072,7 @@ function cbaForaHtml(e){
 const CBA_CONFIRMA={
   auto_faturamento:[n=>`Ligar o envio automático antes de vencer e no dia?\n\nNos próximos 7 dias sairiam ${n} mensagens.`,()=>'Desligar os lembretes?\n\nOs clientes deixam de receber o aviso antes de vencer e no dia do vencimento.'],
   lembrete_todos:[n=>`Mandar o lembrete antes de vencer também para quem costuma atrasar?\n\nNos próximos 7 dias seriam mais ${n} mensagens.`,()=>'Deixar de lembrar quem costuma atrasar?\n\nEsses clientes voltam a receber só no dia do vencimento.'],
-  auto_recuperacao:[n=>`Ligar a cobrança automática depois do vencimento?\n\nNos próximos 7 dias sairiam ${n} mensagens. Veja a lista em "Com tudo ligado" antes de confirmar.`,()=>'Desligar a cobrança automática depois do vencimento?'],
+  auto_recuperacao:[(n,desde)=>`Ligar a cobrança automática depois do vencimento?\n\nSó faturas que vencem a partir de ${cobData(desde)}. Nos próximos 7 dias sairiam ${n} mensagens. Veja a lista em "Com tudo ligado" antes de confirmar.`,()=>'Desligar a cobrança automática depois do vencimento?'],
   modo_score:[n=>`Ligar um jeito para cada score?\n\nQuem tem score baixo passa a receber mais avisos, com os textos do grupo dele. Nos próximos 7 dias sairiam ${n} mensagens (como está hoje, ${cbaLista(COB_state.ensaio).length}).${cobSemTexto()}`,()=>'Voltar à régua única?\n\nTodos os clientes voltam a receber os mesmos avisos.'],
   ia_lembrete:[n=>`Deixar a IA decidir quem recebe antes de vencer?\n\n${n===1?'1 cliente que paga sozinho passa':`${n} clientes que pagam sozinhos passam`} a receber só o aviso do dia. Quem atrasar volta a ser avisado.`,()=>'Voltar a mandar o lembrete antes de vencer para todos?'],
   pausar_tudo:[()=>'Pausar toda a cobrança?\n\nNenhuma mensagem sai até você voltar.',()=>'Voltar a enviar?'],
@@ -32087,19 +32088,57 @@ async function cobLigar(chave){
   if(window._usuario?.perfil!=='admin'){ showToast('Só administradores ligam ou desligam o envio automático.',true); return; }
   const cfg=COB_cfg(), liga=!cfg[chave], ja=new Set(cbaLista(COB_state.ensaio).map(cbaChave));
   const mais=chave==='ia_lembrete'?COB_state.ensaio?.ia?.sem_lembrete||0:chave==='modo_score'?cbaLista(COB_state.ensaioModo).length:cbaLista(COB_state.ensaioTudo).filter(x=>chave==='auto_recuperacao'?x.trilha==='recuperacao':chave==='lembrete_todos'?x.dias<0&&!ja.has(cbaChave(x)):x.trilha!=='recuperacao').length;
-  if(!confirm(CBA_CONFIRMA[chave][liga?0:1](mais))) return;
+  // ligar depois do vencimento: a pergunta diz a data do campo e conta com ela
+  const ligaDepois=chave==='auto_recuperacao'&&liga, desde=ligaDepois?document.getElementById('cba-desde')?.value||'':null; let n=mais;
+  if(ligaDepois){
+    if(desde!==cfg.recuperacao_desde&&!cobDataVale(desde)){ showToast(COB_DATA_ERRO,true); return; }
+    if(desde!==(cfg.recuperacao_desde||hoje())){
+      try{ n=cbaLista(await ifCobAPI('cobranca.ensaio',{dias:7,ajustes:{auto_recuperacao:true,ajustar_por_habito:false,recuperacao_desde:desde}})).filter(x=>x.trilha==='recuperacao').length; }
+      catch(e){ showToast('Não consegui ver quantas mensagens sairiam, então nada mudou: '+e.message,true); return; }
+    }
+  }
+  if(!confirm(CBA_CONFIRMA[chave][liga?0:1](n,desde))) return;
   const patch={[chave]:liga}; COB_state.verTudo=COB_state.verModo=false;
   // todos no mesmo prazo: a folga para quem paga sempre com atraso empurraria o aviso para depois do bloqueio
-  if(chave==='auto_recuperacao'&&liga) Object.assign(patch,{recuperacao_desde:document.getElementById('cba-desde')?.value||hoje(),ajustar_por_habito:false});
-  try{ await cobSalvarConfig(patch); cobZerar(); showToast(liga?'Ligado.':'Desligado.'); }
+  if(ligaDepois) Object.assign(patch,{recuperacao_desde:desde,ajustar_por_habito:false});
+  try{ await cobSalvarConfig(patch,ligaDepois); cobZerar(); showToast(liga?'Ligado.':'Desligado.'); }
   catch(e){ showToast('Não consegui salvar: '+e.message,true); }
   cobRenderTudo();
 }
-async function cobMudarInicio(v){
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(v)) return;
-  try{ await cobSalvarConfig({recuperacao_desde:v}); cobZerar(); showToast('Início salvo.'); }
-  catch(e){ showToast('Não consegui salvar: '+e.message,true); }
-  cobRenderTudo();
+/* A DATA DE CORTE decide quem começa a ser cobrado. O campo avisa "mudou" a cada
+   número digitado, com datas pela metade (01/01/0202, 01/12 em vez de 01/01), e
+   gravar a cada aviso soltaria cobrança de fatura antiga. Ela só vale inteira, quando
+   a pessoa sai do campo, aperta Enter, para de digitar ou escolhe no calendário, e
+   depois do sim a uma pergunta com a data de antes, a nova e o que muda. Sem o sim,
+   volta a de antes. */
+const cobData=iso=>String(iso||'').split('-').reverse().join('/');
+const cobDataVale=v=>/^20\d{2}-\d{2}-\d{2}$/.test(v||'')&&Math.abs(ifDiasEntre(v,hoje())??999)<=366;
+const COB_DATA_ERRO='A data de início precisa ser um dia completo, a até um ano de hoje.';
+function cobInicioTecla(ev){ COB_state.inicioTecla=Date.now(); if(ev.key==='Enter'){ ev.preventDefault(); cobMudarInicio(ev.target); } }
+function cobInicioEspera(el){
+  clearTimeout(COB_state.inicioT);
+  const digitando=Date.now()-(COB_state.inicioTecla||0)<1000;   // no calendário não há tecla: pergunta logo
+  COB_state.inicioT=setTimeout(()=>{ if(cobDataVale(el.value)) cobMudarInicio(el); },digitando?2500:matchMedia('(pointer:coarse)').matches?1800:250);
+}
+async function cobMudarInicio(el){
+  clearTimeout(COB_state.inicioT);
+  const cfg=COB_cfg(), era=cfg.recuperacao_desde||hoje(), v=el.value;
+  if(COB_state.inicioVem||!cfg.auto_recuperacao||v===era||!document.body.contains(el)) return;
+  if(!cobDataVale(v)){ el.value=era; showToast(`${COB_DATA_ERRO} Continua ${cobData(era)}.`,true); return; }
+  COB_state.inicioVem=true; el.disabled=true;
+  try{
+    const e=await ifCobAPI('cobranca.ensaio',{dias:7,ajustes:{recuperacao_desde:v}});
+    if(!document.body.contains(el)) return;   // trocou de aba enquanto a conta vinha: nada muda
+    const antes=COB_state.ensaio, vao=x=>new Set(cbaLista(x).map(cbaChave)), fora=x=>new Set((x?.segurar||[]).filter(y=>y.motivo==='antes_do_inicio').map(y=>y.fatura)), so=(a,b)=>[...a].filter(k=>!b.has(k)).length;
+    const mais=so(vao(e),vao(antes)), menos=so(vao(antes),vao(e)), entram=so(fora(antes),fora(e)), saem=so(fora(e),fora(antes));
+    const linhas=[entram?`${cbaN(entram,'fatura que hoje fica','faturas que hoje ficam')} de fora ${entram===1?'passa':'passam'} a ser ${entram===1?'cobrada':'cobradas'}.`:'',saem?`${cbaN(saem,'fatura deixa','faturas deixam')} de ser ${saem===1?'cobrada':'cobradas'}.`:'',
+      mais||menos?`Nos próximos 7 dias: ${[mais?cbaN(mais,'mensagem','mensagens')+' a mais':'',menos?cbaN(menos,'mensagem','mensagens')+' a menos':''].filter(Boolean).join(' e ')}.`:'Nos próximos 7 dias, as mensagens são as mesmas.'].filter(Boolean);
+    if(!confirm(`Mudar a data de início da cobrança depois do vencimento?\n\nHoje: só faturas que vencem a partir de ${cobData(era)}.\nNova: a partir de ${cobData(v)}.\n\n${linhas.join('\n')}`)){ el.value=era; return; }
+    try{ await cobSalvarConfig({recuperacao_desde:v},true); cobZerar(); showToast('Data de início salva.'); }
+    catch(x){ showToast('Não consegui salvar: '+x.message,true); }
+    cobRenderTudo();
+  }catch(x){ el.value=era; showToast(`Não consegui ver o que mudaria, então a data continua ${cobData(era)}: ${x.message}`,true); }
+  finally{ COB_state.inicioVem=false; el.disabled=false; }
 }
 
 /* ── COBRANÇA INTELIGENTE ──────────────────────────────────────────────────
@@ -32346,6 +32385,19 @@ const CFR_PROC={
 const CFR_ORDEM=['reducao','bloqueio','carta','rescisao','negativacao'];
 const CFR_VALE={sempre:'Vale para a MoviOn',referencia:'Só para provedor maior',cuidado:'Confira antes'};
 const cfrAdm=()=>cbiAdm()&&podeEditarTela('cobranca');
+/* O que já mudou na Cobrança: quem, quando, como era e como ficou, de todas as abas.
+   Mensagem comprida abre embaixo, inteira. */
+function cfrLinhas(l){
+  const um=m=>{ const a=m[1]==null?null:String(m[1]||'vazio'), d=String(m[2]||'vazio'), nome=`<b>${ifH(m[0])}</b>`;
+    return a===null?`<div>${nome}: ${ifH(d)}</div>`:a.length+d.length>140?`<details class="cfr-tx"><summary>${nome}: ver como era e como ficou</summary><p><b>Antes:</b> ${ifH(a)}</p><p><b>Agora:</b> ${ifH(d)}</p></details>`:`<div>${nome}: de ${ifH(a)} para ${ifH(d)}</div>`; };
+  const t=(l||[]).map(um); return t.length>10?`${t.slice(0,8).join('')}<details class="cfr-tx"><summary>ver mais ${t.length-8} mudanças desta vez</summary>${t.slice(8).join('')}</details>`:t.join('');
+}
+function cfrHistorico(l){
+  if(!l) return '<p class="cfr-nota" style="margin:0">Não consegui ler o histórico agora. Abra a aba de novo em instantes.</p>';
+  if(!l.length) return '<p class="cfr-nota" style="margin:0">Nenhuma mudança ainda. Tudo o que mudar na Cobrança fica registrado aqui, com quem mudou e quando.</p>';
+  const li=h=>`<li><time>${new Date(h.quando).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}).replace(', ',' às ')}</time>${h.quem_nome?` · ${ifH(h.quem_nome)}`:''}${cfrLinhas(h.mudancas)}</li>`, ul=x=>`<ul class="cfr-hist">${x.map(li).join('')}</ul>`;
+  return ul(l.slice(0,20))+(l.length>20?`<details class="cfr-tx mais"><summary>ver as ${l.length-20} anteriores</summary>${ul(l.slice(20))}</details>`:'');
+}
 async function cfrLer(){ const r=await ifCobAPI('cobranca.regras'); COB_state.regras=r; COB_state.regrasEd={proc:JSON.parse(JSON.stringify(r.processos)),envio:{},mudou:false}; COB_state.config=r.config||COB_state.config; }
 async function cobRenderConfig(){
   if(!COB_state.regras){ await cbiEsperar('config','Lendo as regras…',cfrLer,cfrDesenhar); return; }
@@ -32406,7 +32458,7 @@ function cfrDesenhar(){
     <div class="cfr-tit"><h3>O que vale para tudo</h3><p>Textos conferidos nas páginas oficiais em ${ifH(R.conferido_em||'')}. Mudança grande de prazo, confirme com o seu advogado.</p></div>
     <div class="cfr-bloco">${cfrLei(R.lei?.geral,true)}</div>
     <div class="cfr-tit"><h3>Histórico de mudanças</h3></div>
-    <div class="cfr-bloco">${(R.historico||[]).length?`<ul class="cfr-hist">${R.historico.map(h=>`<li><time>${new Date(h.quando).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}).replace(', ',' às ')}</time>${h.quem_nome?` · ${ifH(h.quem_nome)}`:''}${(h.mudancas||[]).map(m=>`<br><b>${ifH(m[0])}</b>: de ${ifH(m[1]||'vazio')} para ${ifH(m[2]||'vazio')}`).join('')}</li>`).join('')}</ul>`:'<p class="cfr-nota" style="margin:0">Nenhuma mudança ainda. Tudo o que for salvo aqui fica registrado, com quem mudou e quando.</p>'}</div>
+    <div class="cfr-bloco">${cfrHistorico(R.historico)}</div>
     <div class="cfr-salvar" id="cfr-salvar" ${ed.mudou?'':'hidden'}><span id="cfr-msg">Você mudou as regras. Elas só valem depois de salvar.</span><button type="button" class="btn" onclick="cfrDesfazer()">Desfazer</button><button type="button" class="btn if-btn-primario" id="cfr-bt" onclick="cfrSalvar()">Salvar regras</button></div>
   </div>`;
 }

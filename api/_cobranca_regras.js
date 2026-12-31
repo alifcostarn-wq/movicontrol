@@ -22,6 +22,7 @@ const inteiro = (v, min, max) => { if (v === '' || v == null) return null; const
 export const AVISO_NEGATIVAR = '{nome}, este é um aviso antes de negativar. A MoviOn tem {total} em aberto no seu nome, e a fatura mais antiga venceu em {vencimento}, há {dias} dias. Se não for pago em {prazo} dias, seu nome pode ir para o cadastro de devedores ({orgao}). Já pagou? Mande o comprovante por aqui. Quer combinar um jeito de pagar? É só responder. — MoviOn Internet';
 const CAMPOS_AVISO = ['nome', 'primeiro_nome', 'total', 'valor', 'vencimento', 'dias', 'prazo', 'orgao'];
 
+export const dataBr = v => { const s = String(v ?? '').slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s.split('-').reverse().join('/') : ''; };
 const reais = v => { if (v === '' || v == null) return null; const n = Math.round(Number(v) * 100) / 100; return Number.isFinite(n) && n >= 0 && n <= 100000 ? n : null; };
 
 /* Os processos como estão na configuração. O que ainda não foi decidido fica
@@ -85,16 +86,47 @@ export function aplicarRegras(atual = {}, novo = {}) {
   return erros.length ? { erros } : { dados };
 }
 
+/* O AUTOMÁTICO: ligar, desligar e a data de corte passam pela mesma conferência.
+   A tela manda só o que mudou; a que ficou aberta desde antes manda a configuração
+   inteira, e dela só conta o que está diferente do que está gravado. As regras de
+   envio passam pelos limites de aplicarRegras; o resto só muda na aba Configuração.
+   A data de corte decide quem começa a ser cobrado: só vale completa, a até um ano
+   de hoje, e quando a tela diz que a pessoa confirmou. */
+export const AUTOMATICO = { auto_faturamento: 'Automático: antes de vencer e no dia', auto_recuperacao: 'Automático: depois de vencer', auto_risco: 'Automático: quem tende a atrasar', lembrete_todos: 'Automático: lembrete para quem costuma atrasar',
+  modo_score: 'Automático: um jeito para cada score', ia_lembrete: 'Automático: a IA decide quem recebe antes de vencer', auto_negativacao: 'Automático: negativação' };
+// dia que existe no calendário (31/02 e ano 0202, de quem ainda está digitando, não)
+const diaReal = v => { const s = String(v ?? ''), t = /^20\d{2}-\d{2}-\d{2}$/.test(s) ? new Date(s + 'T12:00:00Z') : null; return !!t && !isNaN(t) && t.toISOString().slice(0, 10) === s; };
+export const dataDeCorte = (v, hoje) => diaReal(v) && Math.abs(diasEntre(v, hoje)) <= 366;
+export function aplicarAutomatico(atual = {}, novo = {}, { hoje, confirmou = false } = {}) {
+  const erros = [], dados = { ...atual }, envio = {}, mudou = Object.entries(novo).filter(([k, v]) => JSON.stringify(v ?? null) !== JSON.stringify(atual[k] ?? null));
+  for (const [k, v] of mudou) {
+    if (k === 'recuperacao_desde') {
+      if (!confirmou) erros.push('A data de início não mudou: a página está desatualizada. Recarregue (F5) e tente de novo.');
+      else if (!dataDeCorte(v, hoje)) erros.push('A data de início precisa ser um dia completo, a até um ano de hoje.');
+      else dados[k] = v;
+    } else if (k in AUTOMATICO || k === 'pausar_tudo' || k === 'ajustar_por_habito') { if (typeof v === 'boolean') dados[k] = v; else erros.push(`${AUTOMATICO[k] || k}: só pode ficar ligado ou desligado.`); }
+    else if (k in ENVIO) envio[k] = v;
+    else if (k in atual || k === 'processos' || k === 'bloqueia_em') erros.push('Prazos e processos mudam na aba Configuração.');
+    // o que sobra é chave que o banco nunca teve (um padrão da tela antiga): não entra
+  }
+  // sem data de corte, ligar a cobrança depois do vencimento iria atrás de toda fatura antiga
+  if (dados.auto_recuperacao === true && atual.auto_recuperacao !== true && !diaReal(dados.recuperacao_desde)) erros.push('Diga a partir de que vencimento cobrar.');
+  if (erros.length) return { erros: [...new Set(erros)] };
+  return Object.keys(envio).length ? aplicarRegras(dados, { envio }) : { dados };
+}
+
 /* O que mudou, em palavras, para o histórico: [["Bloqueio da internet", "10 dias", "12 dias"], …] */
 const sn = v => (v ? 'ligado' : 'desligado'), dd = v => (v == null ? 'sem prazo' : `${v} dia${v === 1 ? '' : 's'}`);
 const SEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 export function oQueMudou(antes = {}, depois = {}) {
   const a = processosDe(antes), d = processosDe(depois), saida = [], poe = (nome, x, y) => { if (String(x) !== String(y)) saida.push([nome, String(x), String(y)]); };
+  for (const [k, nome] of Object.entries(AUTOMATICO)) poe(nome, sn(antes[k]), sn(depois[k]));
+  poe('Automático: só faturas que vencem a partir de', dataBr(antes.recuperacao_desde) || 'sem data', dataBr(depois.recuperacao_desde) || 'sem data');
   for (const k of ORDEM) { poe(NOMES[k], sn(a[k].ativo), sn(d[k].ativo)); poe(`${NOMES[k]}: prazo`, dd(a[k].dias), dd(d[k].dias)); }
   poe('Bloqueio: avisar antes', dd(a.bloqueio.avisar), dd(d.bloqueio.avisar)); poe('Bloqueio: poupar fim de semana e feriado', sn(a.bloqueio.poupar), sn(d.bloqueio.poupar)); poe('Carta: prazo para pagar', dd(a.carta.prazo), dd(d.carta.prazo));
   poe('Negativação: valor mínimo', 'R$ ' + a.negativacao.valor, 'R$ ' + d.negativacao.valor); poe('Negativação: cobranças antes', a.negativacao.cobrancas, d.negativacao.cobrancas); poe('Negativação: aviso antes', dd(a.negativacao.aviso), dd(d.negativacao.aviso)); poe('Negativação: órgão', a.negativacao.orgao, d.negativacao.orgao);
-  if (a.negativacao.texto !== d.negativacao.texto) saida.push(['Negativação: texto do aviso', 'o anterior', 'outro texto']);
-  const E = [['hora_inicio', 'Envio: começa'], ['hora_fim', 'Envio: para'], ['cooldown_dias', 'Envio: dias entre mensagens'], ['max_por_cliente_mes', 'Envio: máximo por mês'], ['valor_minimo', 'Envio: valor mínimo'], ['limite_diario', 'Envio: limite por dia'], ['intervalo_segundos', 'Envio: segundos entre mensagens'], ['empresa_razao', 'Empresa: nome'], ['empresa_cnpj', 'Empresa: CNPJ'], ['empresa_endereco', 'Empresa: endereço'], ['meta_valor', 'Meta em reais'], ['meta_percentual', 'Meta em %'], ['meta_tipo', 'Tipo de meta']];
+  poe('Negativação: texto do aviso', a.negativacao.texto, d.negativacao.texto);
+  const E = [['hora_inicio', 'Envio: começa'], ['hora_fim', 'Envio: para'], ['cooldown_dias', 'Envio: dias entre mensagens'], ['max_por_cliente_mes', 'Envio: máximo por mês'], ['valor_minimo', 'Envio: valor mínimo'], ['limite_diario', 'Envio: limite por dia'], ['intervalo_segundos', 'Envio: segundos entre mensagens'], ['empresa_razao', 'Empresa: nome'], ['empresa_cnpj', 'Empresa: CNPJ'], ['meta_tipo', 'Meta: em valor ou em porcentagem'], ['meta_valor', 'Meta: valor'], ['meta_percentual', 'Meta: porcentagem'], ['empresa_endereco', 'Empresa: endereço'], ['meta_valor', 'Meta em reais'], ['meta_percentual', 'Meta em %'], ['meta_tipo', 'Tipo de meta']];
   for (const [k, nome] of E) poe(nome, antes[k] ?? '', depois[k] ?? '');
   for (const [k, nome] of [['respeitar_optout', 'Respeitar "não perturbe"'], ['pausar_tudo', 'Tudo pausado'], ['ajustar_por_habito', 'Esperar quem sempre atrasa pouco'], ['feriados_pausa', 'Não enviar em feriado'], ['meta_ativa', 'Acompanhar meta']]) poe(nome, sn(antes[k]), sn(depois[k]));
   const sem = l => (l || []).map(x => SEM[x]).join(', '); poe('Envio: dias da semana', sem(antes.dias_semana), sem(depois.dias_semana));
@@ -168,7 +200,7 @@ function proximoLivre(iso, p, feriados) { let d = somaDias(iso, 1); for (let i =
 
 /* A configuração confere com o resto? Devolve avisos: { nivel: 'ruim'|'atencao'|'ok', processo, texto }.
      textos: os aprovados [{faixa, dias, situacao, texto}] · modos: [{faixa, passos}] */
-const GRUPO = { 1: 'Paga em dia', 2: 'Às vezes esquece', 3: 'Costuma atrasar', 4: 'Risco alto' };
+export const GRUPO = { 1: 'Paga em dia', 2: 'Às vezes esquece', 3: 'Costuma atrasar', 4: 'Risco alto' };
 export function conferirRegras(cfg, { textos = [], modos = [] } = {}) {
   const p = processosDe(cfg), avisos = [], diz = (nivel, processo, texto) => avisos.push({ nivel, processo, texto });
   if (p.bloqueio.ativo && p.bloqueio.dias) {

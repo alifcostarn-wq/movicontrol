@@ -58,7 +58,8 @@ import { corpoAbrirOs, osDoClienteNoPainel, textoIxc } from './_ixc_os.js';
 import { escolherCobrancas, ensaiarDias, feriadoDoDia, janelaAberta, FALA_DE_BLOQUEIO, MOTIVOS as MOTIVOS_COBRANCA } from './_cobranca.js';
 import { escreverTextos, conferirTexto } from './_cobranca_ia.js';
 import { analisar, historicoDe, LOTE as ANALISE_LOTE, REFAZ_DIAS, VALE_DIAS } from './_cobranca_analista.js';
-import { processosDe, diaDoBloqueio, aplicarRegras, oQueMudou, filaDosProcessos, conferirRegras, LEI, CONFERIDO_EM, ORDEM as COB_PROCESSOS } from './_cobranca_regras.js';
+import { processosDe, diaDoBloqueio, aplicarRegras, aplicarAutomatico, oQueMudou, filaDosProcessos, conferirRegras, LEI, CONFERIDO_EM, ORDEM as COB_PROCESSOS } from './_cobranca_regras.js';
+import { mudouNaRegua, mudouNoModo, mudouNosTextos, textoNovo, rascunhosDaIa, mudouNoCliente, mudouNoNaoPerturbe, mudouNaNegativacao, mudouNoProcesso } from './_cobranca_hist.js';
 import { FAIXAS, faturaDaBase, linhaDoIxc, perfilDoCliente, scoreDe, probAtraso, faixaDoScore, conferirComPassado, chanceNaCurva, somaMeses } from './_score.js';
 import { abrirMensagem, ehAvisoTecnico, textoDoCliente, tipoDaMensagem, descreverMensagem, nomeDoTipo, edicaoTrancada, abrirEdicao, versaoEmAlta, precisaMandarAberta } from './_wa_conteudo.js';
 
@@ -6465,14 +6466,18 @@ async function entregarCobranca(e, o) {
   // cadastro e tirar de lá pelo painel.
   const semWhats = /"exists"\s*:\s*false/.test(erroBruto);
   if (semWhats) {
-    await sb(e, 'atend_cobranca_optout?on_conflict=contato_fone', {
-      method: 'POST',
-      headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-      body: {
-        contato_fone: o.fone, cliente_ixc_id: o.ixcId || null,
-        motivo: `Número sem WhatsApp (recusado em ${new Date().toISOString().slice(0, 10)}). Corrija o cadastro no IXC e remova desta lista.`,
-      },
-    }).catch(err => console.error('[cobranca] dispensa:', err.message));
+    const dispensa = {
+      contato_fone: o.fone, cliente_ixc_id: o.ixcId || null,
+      motivo: `Número sem WhatsApp (recusado em ${new Date().toISOString().slice(0, 10)}). Corrija o cadastro no IXC e remova desta lista.`,
+    };
+    const dispensar = () => sb(e, 'atend_cobranca_optout?on_conflict=contato_fone', {
+      method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: dispensa,
+    });
+    // fica no histórico como as outras mudanças. Já dispensado antes: só a data mudaria
+    const tinha = await sbUm(e, `atend_cobranca_optout?contato_fone=eq.${encodeURIComponent(o.fone)}&select=motivo,criado_em`).catch(() => null);
+    const repetida = !!tinha && /^Número sem WhatsApp/.test(String(tinha.motivo || ''));
+    await mudarCobranca(e, { id: null, nome: 'Sistema' }, repetida ? [] : mudouNoNaoPerturbe(o.fone, tinha, dispensa), dispensar, { urgente: true })
+      .catch(err => console.error('[cobranca] dispensa:', err.message));
     console.error(`[cobranca] ${nome} (${o.fone}) não tem WhatsApp — retirado da régua até corrigirem o cadastro`);
   }
 
@@ -8090,6 +8095,24 @@ async function conferirScoreComIxc(e) {
 }
 
 // as regras como estão valendo, e o que não combina entre elas e os textos aprovados
+/* TODA MUDANÇA NA COBRANÇA FICA REGISTRADA: quem, quando, como estava e como ficou
+   (a lista no fim da aba Configuração). O registro entra ANTES da mudança: se ele não
+   entrar, nada muda, e a tela diz. Se der erro ao gravar, o registro fica, com o aviso:
+   a mudança pode ter valido e só a resposta se perdeu.
+   urgente: pausar tudo e dispensar número sem WhatsApp não esperam pelo registro.
+   As contas do que mudou: oQueMudou (api/_cobranca_regras.js) e api/_cobranca_hist.js. */
+async function mudarCobranca(e, user, mudancas, gravar, { urgente = false } = {}) {
+  if (!mudancas || !mudancas.length) return gravar();
+  let linha;
+  try { linha = await sbUm(e, 'atend_cobranca_regras_hist', { method: 'POST', headers: { Prefer: 'return=representation' }, body: { quem: (user && user.id) || null, quem_nome: (user && user.nome) || null, mudancas } }); }
+  catch (err) { console.error('[cobrança] histórico:', err.message); if (!urgente) throw new Error('Não consegui registrar a mudança no histórico, então nada foi alterado. Tente de novo em instantes.'); }
+  try { return await gravar(); }
+  catch (err) {
+    if (linha && linha.id) await sb(e, `atend_cobranca_regras_hist?id=eq.${linha.id}`, { method: 'PATCH', prefer: 'return=minimal', body: { mudancas: [...mudancas, ['Deu erro ao gravar', null, 'confira se esta mudança valeu']] } }).catch(x => console.error('[cobrança] histórico:', x.message));
+    throw err;
+  }
+}
+
 async function regrasDaCobranca(e) {
   const [{ cfg }, modos, textos] = await Promise.all([configDaCobranca(e), sb(e, 'atend_cobranca_modos?select=faixa,passos&order=faixa.asc').catch(() => []),
     sb(e, 'atend_cobranca_textos?status=eq.aprovado&select=faixa,dias,situacao,texto&limit=1000').catch(() => [])]);
@@ -8124,7 +8147,7 @@ async function processosDaCobranca(e) {
 
 /* Os textos de um modo, escritos pela IA: entram como rascunho. Só o que uma
    pessoa aprovar na tela vai para cliente. */
-async function criarTextosDoModo(e, faixa, userId) {
+async function criarTextosDoModo(e, faixa, user) {
   const [modo, c, ja] = await Promise.all([sbUm(e, `atend_cobranca_modos?faixa=eq.${Number(faixa) || 0}&select=faixa,passos`), sbUm(e, 'atend_cobranca_config?id=eq.1&select=dados,previsao'),
     sb(e, `atend_cobranca_textos?faixa=eq.${Number(faixa) || 0}&status=neq.recusado&select=dias,situacao,texto&order=id.desc&limit=80`)]);
   if (!modo || !(modo.passos || []).length) throw new Error('Este modo não tem avisos.');
@@ -8132,7 +8155,7 @@ async function criarTextosDoModo(e, faixa, userId) {
   const falta = sit => modo.passos.filter(p => (sit === 'normal' || p.dias > 0) && !(ja || []).some(t => Number(t.dias) === Number(p.dias) && t.situacao === sit));
   const normais = falta('normal'), presos = falta('bloqueado'), so = normais.length + presos.length > 0;
   const r = await escreverTextos({ faixa: Number(modo.faixa), passos: modo.passos, ...(so ? { normais, presos } : {}), previsao: c && c.previsao, bloqueiaEm: diaDoBloqueio((c && c.dados) || {}) || 0, evitar: (ja || []).map(x => x.texto), chave: e.GROQ });
-  const criados = r.certos.length ? await sb(e, 'atend_cobranca_textos', { method: 'POST', headers: { Prefer: 'return=representation' }, body: r.certos.map(t => ({ ...t, origem: 'ia', status: 'rascunho', criado_por: userId })) }) : [];
+  const criados = r.certos.length ? await mudarCobranca(e, user, rascunhosDaIa(Number(modo.faixa), r.certos.length), () => sb(e, 'atend_cobranca_textos', { method: 'POST', headers: { Prefer: 'return=representation' }, body: r.certos.map(t => ({ ...t, origem: 'ia', status: 'rascunho', criado_por: (user && user.id) || null })) })) : [];
   return { criados: criados || [], recusados: r.recusados };
 }
 
@@ -10241,7 +10264,7 @@ async function handler(req, res) {
       if (body.score === 'ixc') return res.status(200).json({ ok: true, ...(await conferirScoreComIxc(e)) });
       if (body.score === 'refazer') return res.status(200).json(await atualizarPerfisDeCobranca(e, { forcar: true }));
       // rascunhos da IA: ficam esperando uma pessoa aprovar na tela
-      if (body.textos_do_modo) { const t = await criarTextosDoModo(e, Number(body.textos_do_modo), null); return res.status(200).json({ ok: true, criados: t.criados.length, recusados: t.recusados }); }
+      if (body.textos_do_modo) { const t = await criarTextosDoModo(e, Number(body.textos_do_modo), { id: null, nome: 'Sistema' }); return res.status(200).json({ ok: true, criados: t.criados.length, recusados: t.recusados }); }
       // quem está no prazo de cada processo e o que a Configuração avisa
       if (body.processos) {
         const [p, g] = await Promise.all([processosDaCobranca(e), regrasDaCobranca(e)]);
@@ -12060,31 +12083,34 @@ async function handler(req, res) {
         const numero = v => (v != null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : null);
         const lista = v => (Array.isArray(v) && v.length ? v : null);
         const mantidos = new Set(etapas.map(x => String(x.etapa_id)));
-        for (const a of (atuais || [])) {
-          if (!mantidos.has(String(a.etapa_id))) {
-            await sb(e, `atend_cobranca_regua?etapa_id=eq.${encodeURIComponent(a.etapa_id)}`,
-              { method: 'DELETE', prefer: 'return=minimal' });
+        const novas = etapas.map((x, i) => ({
+          etapa_id: String(x.etapa_id), dias: Number(x.dias) || 0,
+          nome: String(x.nome), tpl: String(x.tpl),
+          cor: x.cor || null, ativo: x.ativo !== false,
+          tpl_bloqueado: String(campo(x, 'tpl_bloqueado', '') || '').trim() || null,
+          canal: campo(x, 'canal', null) || 'whatsapp',
+          valor_min: numero(campo(x, 'valor_min', null)), valor_max: numero(campo(x, 'valor_max', null)),
+          grupos: lista(campo(x, 'grupos', null)),
+          risco_min: numero(campo(x, 'risco_min', null)), risco_max: numero(campo(x, 'risco_max', null)),
+          hora_inicio: campo(x, 'hora_inicio', null) || null, hora_fim: campo(x, 'hora_fim', null) || null,
+          dias_semana: lista(campo(x, 'dias_semana', null)),
+          observacao: campo(x, 'observacao', null) || null, ordem: i,
+          anexar_boleto: campo(x, 'anexar_boleto', false) === true, anexar_pix: campo(x, 'anexar_pix', false) === true,
+          trilha: ['faturamento', 'risco', 'recuperacao', 'negativacao'].includes(campo(x, 'trilha', null)) ? campo(x, 'trilha', null) : 'recuperacao',
+          updated_at: new Date().toISOString(), updated_by: user.id,
+        }));
+        await mudarCobranca(e, user, mudouNaRegua(atuais, novas), async () => {
+          for (const a of (atuais || [])) {
+            if (!mantidos.has(String(a.etapa_id))) {
+              await sb(e, `atend_cobranca_regua?etapa_id=eq.${encodeURIComponent(a.etapa_id)}`,
+                { method: 'DELETE', prefer: 'return=minimal' });
+            }
           }
-        }
-        await sb(e, 'atend_cobranca_regua?on_conflict=etapa_id', {
-          method: 'POST',
-          headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-          body: etapas.map((x, i) => ({
-            etapa_id: String(x.etapa_id), dias: Number(x.dias) || 0,
-            nome: String(x.nome), tpl: String(x.tpl),
-            cor: x.cor || null, ativo: x.ativo !== false,
-            tpl_bloqueado: String(campo(x, 'tpl_bloqueado', '') || '').trim() || null,
-            canal: campo(x, 'canal', null) || 'whatsapp',
-            valor_min: numero(campo(x, 'valor_min', null)), valor_max: numero(campo(x, 'valor_max', null)),
-            grupos: lista(campo(x, 'grupos', null)),
-            risco_min: numero(campo(x, 'risco_min', null)), risco_max: numero(campo(x, 'risco_max', null)),
-            hora_inicio: campo(x, 'hora_inicio', null) || null, hora_fim: campo(x, 'hora_fim', null) || null,
-            dias_semana: lista(campo(x, 'dias_semana', null)),
-            observacao: campo(x, 'observacao', null) || null, ordem: i,
-            anexar_boleto: campo(x, 'anexar_boleto', false) === true, anexar_pix: campo(x, 'anexar_pix', false) === true,
-            trilha: ['faturamento', 'risco', 'recuperacao', 'negativacao'].includes(campo(x, 'trilha', null)) ? campo(x, 'trilha', null) : 'recuperacao',
-            updated_at: new Date().toISOString(), updated_by: user.id,
-          })),
+          await sb(e, 'atend_cobranca_regua?on_conflict=etapa_id', {
+            method: 'POST',
+            headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+            body: novas,
+          });
         });
         return res.status(200).json({ ok: true, total: etapas.length });
       }
@@ -12110,7 +12136,7 @@ async function handler(req, res) {
         const agora = new Date().toISOString();
         const existente = await sbUm(e,
           `atend_cobranca_negativacao?cliente_ixc_id=eq.${encodeURIComponent(ixcId)}` +
-          `&status=in.(elegivel,avisado,negativado)&select=id`);
+          `&status=in.(elegivel,avisado,negativado)&select=*`);
         const corpo = {
           cliente_ixc_id: ixcId, cliente_nome: body.cliente_nome || null,
           contato_fone: body.fone ? normalizarFone(body.fone) : null,
@@ -12133,13 +12159,11 @@ async function handler(req, res) {
         if (status === 'negativado') corpo.negativado_em = agora;
         if (status === 'baixado')    corpo.baixado_em = agora;
 
-        if (existente) {
-          await sb(e, `atend_cobranca_negativacao?id=eq.${existente.id}`,
-            { method: 'PATCH', prefer: 'return=minimal', body: corpo });
-        } else {
-          await sb(e, 'atend_cobranca_negativacao',
-            { method: 'POST', prefer: 'return=minimal', body: { ...corpo, criado_por: user.id } });
-        }
+        await mudarCobranca(e, user, mudouNaNegativacao(existente, corpo), () => (existente
+          ? sb(e, `atend_cobranca_negativacao?id=eq.${existente.id}`,
+            { method: 'PATCH', prefer: 'return=minimal', body: corpo })
+          : sb(e, 'atend_cobranca_negativacao',
+            { method: 'POST', prefer: 'return=minimal', body: { ...corpo, criado_por: user.id } })));
         return res.status(200).json({ ok: true });
       }
 
@@ -12156,20 +12180,24 @@ async function handler(req, res) {
         if (!user.admin) return res.status(403).json({ ok: false, error: 'Apenas administradores.' });
         const dados = body.config && typeof body.config === 'object' ? body.config : null;
         if (!dados) return res.status(400).json({ ok: false, error: 'config inválida.' });
-        // junta com o que está gravado: uma tela aberta desde antes não apaga o que não conhece
-        const atual = await sbUm(e, 'atend_cobranca_config?id=eq.1&select=dados');
-        await sb(e, 'atend_cobranca_config?id=eq.1', {
+        // junta com o que está gravado: uma tela aberta desde antes não apaga o que não conhece.
+        // A conferência é a mesma da aba Configuração, e a data de corte só muda com a confirmação da tela
+        const linha = await sbUm(e, 'atend_cobranca_config?id=eq.1&select=dados'), atual = (linha && linha.dados) || {};
+        const r = aplicarAutomatico(atual, dados, { hoje: agoraDaCobranca().iso, confirmou: body.confirmou === true });
+        if (r.erros) return res.status(400).json({ ok: false, error: r.erros.join(' '), erros: r.erros });
+        const mudancas = oQueMudou(atual, r.dados);
+        await mudarCobranca(e, user, mudancas, () => sb(e, 'atend_cobranca_config?id=eq.1', {
           method: 'PATCH', prefer: 'return=minimal',
-          body: { dados: { ...((atual && atual.dados) || {}), ...dados }, updated_at: new Date().toISOString(), updated_by: user.id },
-        });
-        return res.status(200).json({ ok: true });
+          body: { dados: r.dados, updated_at: new Date().toISOString(), updated_by: user.id },
+        }), { urgente: mudancas.length === 1 && r.dados.pausar_tudo === true && atual.pausar_tudo !== true });
+        return res.status(200).json({ ok: true, config: r.dados });
       }
 
       /* AS REGRAS DO MÓDULO (aba Configuração): processos, prazos, envio e o que a
          lei diz de cada um. As contas ficam em api/_cobranca_regras.js. */
       case 'cobranca.regras': {
-        const [r, hist] = await Promise.all([regrasDaCobranca(e), sb(e, 'atend_cobranca_regras_hist?select=quando,quem_nome,mudancas&order=quando.desc&limit=20').catch(() => [])]);
-        return res.status(200).json({ ok: true, ...r, lei: LEI, conferido_em: CONFERIDO_EM, historico: hist || [] });
+        const [r, hist] = await Promise.all([regrasDaCobranca(e), sb(e, 'atend_cobranca_regras_hist?select=quando,quem_nome,mudancas&order=quando.desc,id.desc&limit=200').catch(err => { console.error('[cobrança] ler o histórico:', err.message); return null; })]);
+        return res.status(200).json({ ok: true, ...r, lei: LEI, conferido_em: CONFERIDO_EM, historico: hist });   // null: não deu para ler (a tela diz, em vez de "nenhuma mudança")
       }
       case 'cobranca.regras.salvar': {
         if (user.cobrancaSoVer) return res.status(403).json({ ok: false, error: 'Seu usuário só pode ver a Cobrança, sem alterar.' });
@@ -12178,8 +12206,7 @@ async function handler(req, res) {
         const r = aplicarRegras(atual, { processos: body.processos && typeof body.processos === 'object' ? body.processos : null, envio: body.envio && typeof body.envio === 'object' ? body.envio : null });
         if (r.erros) return res.status(400).json({ ok: false, error: r.erros.join(' '), erros: r.erros });
         const mudancas = oQueMudou(atual, r.dados);
-        await sb(e, 'atend_cobranca_config?id=eq.1', { method: 'PATCH', prefer: 'return=minimal', body: { dados: r.dados, updated_at: new Date().toISOString(), updated_by: user.id } });
-        if (mudancas.length) await sb(e, 'atend_cobranca_regras_hist', { method: 'POST', prefer: 'return=minimal', body: { quem: user.id, quem_nome: user.nome || null, mudancas } }).catch(err => console.error('[cobrança] histórico das regras:', err.message));
+        await mudarCobranca(e, user, mudancas, () => sb(e, 'atend_cobranca_config?id=eq.1', { method: 'PATCH', prefer: 'return=minimal', body: { dados: r.dados, updated_at: new Date().toISOString(), updated_by: user.id } }));
         return res.status(200).json({ ok: true, processos: processosDe(r.dados), mudancas });
       }
 
@@ -12191,9 +12218,11 @@ async function handler(req, res) {
         if (user.cobrancaSoVer) return res.status(403).json({ ok: false, error: 'Seu usuário só pode ver a Cobrança, sem alterar.' });
         const processo = String(body.processo || ''), contrato = String(body.contrato || ''), fatura = String(body.fatura || ''), cliente = String(body.cliente || '');
         if (!COB_PROCESSOS.includes(processo) || ![contrato, fatura, cliente].every(x => /^\d+$/.test(x))) return res.status(400).json({ ok: false, error: 'Escolha inválida.' });
-        if (body.desfazer) await sb(e, `atend_cobranca_andamentos?processo=eq.${processo}&contrato_ixc_id=eq.${contrato}&fatura_id=eq.${fatura}`, { method: 'DELETE', prefer: 'return=minimal' });
-        else await sb(e, 'atend_cobranca_andamentos?on_conflict=processo,contrato_ixc_id,fatura_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-          body: { processo, contrato_ixc_id: contrato, cliente_ixc_id: cliente, fatura_id: fatura, feito_em: new Date().toISOString(), feito_por: user.id, feito_por_nome: user.nome || null } });
+        const qual = `atend_cobranca_andamentos?processo=eq.${processo}&contrato_ixc_id=eq.${contrato}&fatura_id=eq.${fatura}`;
+        const tinha = await sbUm(e, `${qual}&select=feito_em,feito_por_nome`);
+        await mudarCobranca(e, user, mudouNoProcesso({ processo, contrato, fatura }, tinha, !body.desfazer), () => (body.desfazer ? sb(e, qual, { method: 'DELETE', prefer: 'return=minimal' })
+          : sb(e, 'atend_cobranca_andamentos?on_conflict=processo,contrato_ixc_id,fatura_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+            body: { processo, contrato_ixc_id: contrato, cliente_ixc_id: cliente, fatura_id: fatura, feito_em: new Date().toISOString(), feito_por: user.id, feito_por_nome: user.nome || null } })));
         return res.status(200).json({ ok: true });
       }
 
@@ -12201,19 +12230,19 @@ async function handler(req, res) {
         if (user.cobrancaSoVer) return res.status(403).json({ ok: false, error: 'Seu usuário só pode ver a Cobrança, sem alterar.' });
         const fone = normalizarFone(String(body.fone || ''));
         if (!fone) return res.status(400).json({ ok: false, error: 'fone obrigatório.' });
+        const tinha = await sbUm(e, `atend_cobranca_optout?contato_fone=eq.${fone}&select=motivo,criado_em`);
         if (body.remover) {
-          await sb(e, `atend_cobranca_optout?contato_fone=eq.${fone}`, { method: 'DELETE', prefer: 'return=minimal' });
+          await mudarCobranca(e, user, mudouNoNaoPerturbe(fone, tinha, null), () => sb(e, `atend_cobranca_optout?contato_fone=eq.${fone}`, { method: 'DELETE', prefer: 'return=minimal' }));
           return res.status(200).json({ ok: true, removido: true });
         }
-        await sb(e, 'atend_cobranca_optout?on_conflict=contato_fone', {
-          method: 'POST',
-          headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-          body: {
-            contato_fone: fone,
-            cliente_ixc_id: body.cliente_ixc_id ? String(body.cliente_ixc_id) : null,
-            motivo: body.motivo || null, criado_por: user.id,
-          },
-        });
+        const novo = {
+          contato_fone: fone,
+          cliente_ixc_id: body.cliente_ixc_id ? String(body.cliente_ixc_id) : null,
+          motivo: body.motivo || null, criado_por: user.id,
+        };
+        await mudarCobranca(e, user, mudouNoNaoPerturbe(fone, tinha, novo), () => sb(e, 'atend_cobranca_optout?on_conflict=contato_fone', {
+          method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: novo,
+        }));
         return res.status(200).json({ ok: true });
       }
 
@@ -12306,8 +12335,10 @@ async function handler(req, res) {
         if (modo !== null && ![0, 1, 2, 3, 4].includes(modo)) return res.status(400).json({ ok: false, error: 'modo inválido.' });
         if (ate && !/^\d{4}-\d{2}-\d{2}$/.test(ate)) return res.status(400).json({ ok: false, error: 'data inválida.' });
         if (ate && Date.parse(ate + 'T12:00:00Z') > Date.now() + 90 * 864e5) return res.status(400).json({ ok: false, error: 'A data combinada pode ser no máximo daqui a 90 dias.' });
-        await sb(e, 'atend_cobranca_clientes?on_conflict=cliente_ixc_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-          body: { cliente_ixc_id: id, modo, combinado_ate: ate, obs, atualizado_em: new Date().toISOString(), atualizado_por: user.id } });
+        const [era, quem] = await Promise.all([sbUm(e, `atend_cobranca_clientes?cliente_ixc_id=eq.${id}&select=modo,combinado_ate,obs`), sbUm(e, `atend_cobranca_perfis?ixc_id=eq.${id}&select=nome`).catch(() => null)]);
+        const novo = { cliente_ixc_id: id, modo, combinado_ate: ate, obs };
+        await mudarCobranca(e, user, mudouNoCliente(era, novo, quem && quem.nome), () => sb(e, 'atend_cobranca_clientes?on_conflict=cliente_ixc_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+          body: { ...novo, atualizado_em: new Date().toISOString(), atualizado_por: user.id } }));
         return res.status(200).json({ ok: true });
       }
       case 'cobranca.modos': {
@@ -12325,13 +12356,14 @@ async function handler(req, res) {
           return res.status(400).json({ ok: false, error: 'Os avisos vão de 15 dias antes a 90 dias depois, no máximo 20, sem repetir o dia.' });
         if (passos.filter(p => p.dias < 0).length > 1) return res.status(400).json({ ok: false, error: 'Antes do vencimento, no máximo um lembrete. Tire um dos dias de antes.' });
         const intervalo = Math.min(Math.max(Math.round(Number(body.intervalo_dias)) || 1, 1), 15), max = Math.min(Math.max(Math.round(Number(body.max_mes)) || 6, 1), 20);
-        await sb(e, 'atend_cobranca_modos?on_conflict=faixa', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: { faixa, passos, intervalo_dias: intervalo, max_mes: max, updated_at: new Date().toISOString(), updated_by: user.id } });
+        const era = await sbUm(e, `atend_cobranca_modos?faixa=eq.${faixa}&select=passos,intervalo_dias,max_mes`), novo = { faixa, passos, intervalo_dias: intervalo, max_mes: max };
+        await mudarCobranca(e, user, mudouNoModo(era, novo), () => sb(e, 'atend_cobranca_modos?on_conflict=faixa', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: { ...novo, updated_at: new Date().toISOString(), updated_by: user.id } }));
         return res.status(200).json({ ok: true });
       }
       case 'cobranca.textos.criar': {
         if (user.cobrancaSoVer) return res.status(403).json({ ok: false, error: 'Seu usuário só pode ver a Cobrança, sem alterar.' });
         if (!user.admin) return res.status(403).json({ ok: false, error: 'Apenas administradores.' });
-        try { return res.status(200).json({ ok: true, ...(await criarTextosDoModo(e, Number(body.faixa), user.id)) }); }
+        try { return res.status(200).json({ ok: true, ...(await criarTextosDoModo(e, Number(body.faixa), user)) }); }
         catch (err) { return res.status(200).json({ ok: false, error: 'A IA não conseguiu agora: ' + String(err.message).slice(0, 160) }); }
       }
       // aprovar, recusar ou mudar textos (de um em um ou vários de uma vez)
@@ -12341,7 +12373,8 @@ async function handler(req, res) {
         const agora = new Date().toISOString(), quem = { decidido_em: agora, decidido_por: user.id };
         if (Array.isArray(body.ids)) {
           const ids = body.ids.map(Number).filter(Number.isInteger).slice(0, 200); if (!ids.length || !['aprovado', 'recusado', 'rascunho'].includes(body.status)) return res.status(400).json({ ok: false, error: 'escolha inválida.' });
-          await sb(e, `atend_cobranca_textos?id=in.(${ids.join(',')})`, { method: 'PATCH', prefer: 'return=minimal', body: { status: body.status, ...quem } });
+          const eram = await sb(e, `atend_cobranca_textos?id=in.(${ids.join(',')})&select=id,faixa,dias,situacao,texto,status&order=id.asc`);
+          await mudarCobranca(e, user, mudouNosTextos(eram, { status: body.status }), () => sb(e, `atend_cobranca_textos?id=in.(${ids.join(',')})`, { method: 'PATCH', prefer: 'return=minimal', body: { status: body.status, ...quem } }));
           return res.status(200).json({ ok: true, total: ids.length });
         }
         const texto = String(body.texto || '').trim(), faixa = Number(body.faixa), dias = Number(body.dias), situacao = body.situacao === 'bloqueado' ? 'bloqueado' : 'normal';
@@ -12350,8 +12383,9 @@ async function handler(req, res) {
         const erros = conferirTexto(texto.replace(/\s*—\s*MoviOn Internet\s*$/, ''), { dias, situacao }).filter(x => /campo que não existe|chave solta|sem o nome|sem o valor|curto|comprido|antes de vencer|antes do dia/.test(x));
         if (erros.length) return res.status(400).json({ ok: false, error: 'Este texto não pode ir assim: ' + erros.join(', ') + '.' });
         const linha = { faixa, dias, situacao, texto, origem: 'pessoa', status: 'aprovado', ...quem };
-        const r = Number(body.id) ? await sb(e, `atend_cobranca_textos?id=eq.${Number(body.id)}`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: linha })
-          : await sb(e, 'atend_cobranca_textos', { method: 'POST', headers: { Prefer: 'return=representation' }, body: { ...linha, criado_por: user.id } });
+        const era = Number(body.id) ? await sbUm(e, `atend_cobranca_textos?id=eq.${Number(body.id)}&select=id,faixa,dias,situacao,texto,status`) : null;
+        const r = await mudarCobranca(e, user, era ? mudouNosTextos([era], linha) : Number(body.id) ? [] : textoNovo(linha), () => (Number(body.id) ? sb(e, `atend_cobranca_textos?id=eq.${Number(body.id)}`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: linha })
+          : sb(e, 'atend_cobranca_textos', { method: 'POST', headers: { Prefer: 'return=representation' }, body: { ...linha, criado_por: user.id } })));
         return res.status(200).json({ ok: true, texto: Array.isArray(r) ? r[0] : r });
       }
 
@@ -12373,15 +12407,14 @@ async function handler(req, res) {
         if (Array.isArray(body.regua) && body.regua.length) {
           const atual = await sb(e, 'atend_cobranca_regua?select=etapa_id&limit=1');
           if (!atual || !atual.length) {           // só importa se estiver vazia
-            await sb(e, 'atend_cobranca_regua?on_conflict=etapa_id', {
-              method: 'POST',
-              headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-              body: body.regua.map(x => ({
-                etapa_id: String(x.etapa_id ?? x.id), dias: Number(x.dias) || 0,
-                nome: String(x.nome || 'Etapa'), tpl: String(x.tpl || ''),
-                cor: x.cor || null, ativo: x.ativo !== false, updated_by: user.id,
-              })),
-            });
+            const novas = body.regua.map(x => ({
+              etapa_id: String(x.etapa_id ?? x.id), dias: Number(x.dias) || 0,
+              nome: String(x.nome || 'Etapa'), tpl: String(x.tpl || ''),
+              cor: x.cor || null, ativo: x.ativo !== false, updated_by: user.id,
+            }));
+            await mudarCobranca(e, user, mudouNaRegua([], novas), () => sb(e, 'atend_cobranca_regua?on_conflict=etapa_id', {
+              method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: novas,
+            }));
             regua = body.regua.length;
           }
         }
