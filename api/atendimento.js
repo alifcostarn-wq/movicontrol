@@ -304,7 +304,7 @@ async function monitorWhatsapp(e) {
 }
 
 async function evoPost(e, rota, corpo, ms = 30000, tentativas = 3, diagnostico = true) {
-  let ultimo = null;
+  let ultimo = null, duvida = false;      // duvida: parou de esperar ou a conexão caiu no meio, e a mensagem pode ter saído
   for (let i = 1; i <= tentativas; i++) {
     try {
       const r = await fetchComPrazo(`${e.EVO_URL}/${rota}/${e.EVO_INST}`, {
@@ -314,10 +314,10 @@ async function evoPost(e, rota, corpo, ms = 30000, tentativas = 3, diagnostico =
       }, ms);
       const txt = await r.text();
       if (r.ok) { try { return JSON.parse(txt); } catch { return { raw: txt }; } }
-      ultimo = `Evolution ${r.status}: ${txt.slice(0, 250)}`;
+      ultimo = `Evolution ${r.status}: ${txt.slice(0, 250)}`; duvida = false;
       if (!evoFalhaTemporaria(txt) || i === tentativas) break;
     } catch (err) {
-      ultimo = String(err.message);
+      ultimo = String(err.message); duvida = !evoNaoRecebeu(err);
       if (!evoFalhaTemporaria(ultimo) || i === tentativas) break;
     }
     await new Promise(r2 => setTimeout(r2, i * 2500));   // espera crescente
@@ -342,7 +342,7 @@ async function evoPost(e, rota, corpo, ms = 30000, tentativas = 3, diagnostico =
       + 'Nenhuma mensagem sai enquanto isso. Reconecte lendo o QR Code em '
       + 'Configurações › Integrações.');
   }
-  throw new Error(ultimo || 'Falha no envio.');
+  throw Object.assign(new Error(ultimo || 'Falha no envio.'), { duvida });
 }
 
 async function waEnviar(e, fone, texto, opts = {}) {
@@ -1925,7 +1925,7 @@ async function mandarAnexos(e, ax, { fone, conversaId, faturaId, gravar, limiteQ
   const r = { boleto: false, pix: false, waBoleto: null, waPix: null, anexos: 0, falhas: [] };
   const pausa = () => new Promise(x => setTimeout(x, 700));
   // sem resposta a tempo não é recusa: pode ter chegado, e o robô não manda de novo sozinho
-  const falhou = (oque, err) => (/^Tempo esgotado/.test(String(err.message)) ? `WhatsApp não confirmou ${oque}: pode ter chegado` : `WhatsApp recusou ${oque}: ${String(err.message).slice(0, 90)}`);
+  const falhou = (oque, err) => (err.duvida ? `WhatsApp não confirmou ${oque}: pode ter chegado` : `WhatsApp recusou ${oque}: ${String(err.message).slice(0, 90)}`);
   if (ax.pdf) {
     const leg = 'Boleto em PDF 📄';
     try {
@@ -6485,7 +6485,7 @@ async function entregarCobranca(e, o) {
       // Sem resposta a tempo não é recusa: a mensagem pode ter chegado. Dar por
       // perdida liberaria a etapa, e o cliente leria a mesma cobrança duas vezes.
       // Fica na conversa como "enviando": o eco do WhatsApp confirma.
-      if (/^Tempo esgotado/.test(erroBruto)) { incerto = true; falhas.push('O WhatsApp demorou para responder: a mensagem pode ter chegado'); console.error('[cobranca] texto sem confirmação:', erroBruto); }
+      if (err.duvida) { incerto = true; falhas.push('O WhatsApp demorou para responder: a mensagem pode ter chegado'); console.error('[cobranca] texto sem confirmação:', erroBruto); }
       else erro = erroBruto.slice(0, 250);
     }
     if (!erro) await gravar(incerto ? { conteudo: o.texto, status: 'enviando', erro: 'O WhatsApp demorou para responder. Confira no celular se chegou antes de reenviar.' } : { conteudo: o.texto, wa_id: idDaEvolution(env) });
@@ -7515,6 +7515,15 @@ async function avisarMovimentosContas(e) {
 const AVISO_ATE = 21 * 60;
 const passouDaHora = (minutos, alvo) => minutos > Math.max(AVISO_ATE, alvo + 60);
 
+/* O WhatsApp responde? Consultar um número passa pela mesma conexão do envio e não
+   manda nada a ninguém. */
+async function whatsappResponde(e, fone) {
+  try {
+    const r = await fetchComPrazo(`${e.EVO_URL}/chat/whatsappNumbers/${e.EVO_INST}`, { method: 'POST',
+      headers: { 'Content-Type': 'application/json', apikey: e.EVO_KEY }, body: JSON.stringify({ numbers: [numeroWa(fone)] }) }, 8000);
+    return r.ok;
+  } catch (err) { console.error('[cobranca auto] WhatsApp sem responder:', err.message); return false; }
+}
 /* Quem sabe é o monitor (uma linha no banco), não custa uma ida à Evolution.
    Se ele não olhou há pouco, não vale como resposta: segue e tenta. */
 async function whatsappForaDoAr(e) {
@@ -7810,16 +7819,16 @@ async function faturasEmAberto(e, inicio, fim) {
   const c = await sbUm(e, 'ixc_sync_config?select=receber_em&limit=1').catch(() => null);
   const lida = Date.parse((c && c.receber_em) || '');
   if (Number.isFinite(lida) && Date.now() - lida < ESPELHO_VELHO_MS) {
-    const l = await sb(e, `ixc_areceber?status=in.(A,P)&removido=is.false&aberto=gt.0&vencimento=gte.${inicio}&vencimento=lte.${fim}`
-      + '&select=id,ixc_cliente_id,ixc_contrato_id,vencimento,valor,aberto&order=vencimento.asc,id.asc&limit=1000');
-    return { origem: 'espelho', lido_em: c.receber_em, faturas: (l || []).map(f => ({ id: String(f.id), cliente: String(f.ixc_cliente_id || ''),
+    const l = [];
+    for (let de = 0; ; de += 1000) {          // o banco devolve no máximo 1.000 por vez
+      const parte = await sb(e, `ixc_areceber?status=in.(A,P)&removido=is.false&aberto=gt.0&vencimento=gte.${inicio}&vencimento=lte.${fim}`
+        + `&select=id,ixc_cliente_id,ixc_contrato_id,vencimento,valor,aberto&order=vencimento.asc,id.asc&limit=1000&offset=${de}`) || [];
+      l.push(...parte); if (parte.length < 1000) break;
+    }
+    return { origem: 'espelho', lido_em: c.receber_em, faturas: l.map(f => ({ id: String(f.id), cliente: String(f.ixc_cliente_id || ''),
       contrato: String(f.ixc_contrato_id || ''), vencimento: f.vencimento, valor: Number(f.valor), aberto: Number(f.aberto) })) };
   }
-  const d = await ixc(e, 'fn_areceber', {
-    qtype: 'fn_areceber.data_vencimento', query: inicio, oper: '>=',
-    sortname: 'fn_areceber.data_vencimento', sortorder: 'asc', rp: '5000',
-  });
-  return { origem: 'ixc', lido_em: new Date().toISOString(), faturas: emAbertoDoIxc(faturasDaResposta(d), fim) };
+  return { origem: 'ixc', lido_em: new Date().toISOString(), faturas: emAbertoDoIxc(await faturasDoIxc(e, 'fn_areceber.data_vencimento', inicio, '>='), fim) };
 }
 // resposta sem a lista é erro do IXC, e não "ninguém deve"
 function faturasDaResposta(d) {
@@ -7830,22 +7839,24 @@ function faturasDaResposta(d) {
 const emAbertoDoIxc = (l, fim) => l.filter(f => /^\d+$/.test(String(f.id)) && !['R', 'C'].includes(String(f.status || '').toUpperCase()) && String(f.data_vencimento || '').slice(0, 10) <= fim)
   .map(f => ({ id: String(f.id), cliente: String(f.id_cliente || ''), contrato: contratoDaFatura(f), vencimento: String(f.data_vencimento).slice(0, 10), valor: numeroIXC(f.valor), aberto: valorEmAbertoIXC(f) }))
   .filter(f => f.aberto > 0);
-/* TODAS as vencidas, direto no IXC: só as em aberto (A) e as pagas em parte (P), página
-   por página até o total que ele informa. Pedir "vencimento desde 2010" trazia as 5 mil
-   mais antigas de mais de 7 mil: as de hoje ficavam de fora, e quem devia aparecia em
-   "Religar". Se não vier tudo, é erro: lista pela metade não serve para bloquear. */
+/* Página por página até o total que o IXC informa, em ordem de id (pela data, as do mesmo
+   dia trocam de lugar entre uma página e outra). Se não vier tudo, é erro: lista pela
+   metade não serve para cobrar nem para bloquear. */
+async function faturasDoIxc(e, qtype, query, oper) {
+  const l = new Map(); let primeira = null;
+  for (let pagina = 1; ; pagina++) {
+    const d = await ixc(e, 'fn_areceber', { qtype, query, oper, page: String(pagina), rp: '1000', sortname: 'fn_areceber.id', sortorder: 'asc' });
+    const r = faturasDaResposta(d), total = Number(d.total) || 0; r.forEach(f => l.set(String(f.id), f));
+    if (l.size >= total) return [...l.values()];
+    if (!r.length || String(r[0].id) === primeira || pagina >= 10) throw new Error(`O IXC entregou ${l.size} de ${total} faturas.`);
+    primeira = String(r[0].id);
+  }
+}
+/* TODAS as vencidas, direto no IXC: só as em aberto (A) e as pagas em parte (P). Pedir
+   "vencimento desde 2010" trazia só as mais antigas: as de hoje ficavam de fora, e quem
+   devia aparecia em "Religar". */
 async function vencidasNoIxc(e, fim) {
-  const ler = async situacao => {
-    const l = new Map(); let primeira = null;
-    for (let pagina = 1; ; pagina++) {
-      const d = await ixc(e, 'fn_areceber', { qtype: 'fn_areceber.status', query: situacao, oper: '=', page: String(pagina), rp: '1000', sortname: 'fn_areceber.id', sortorder: 'asc' });
-      const r = faturasDaResposta(d), total = Number(d.total) || 0; r.forEach(f => l.set(String(f.id), f));
-      if (l.size >= total) return [...l.values()];
-      if (!r.length || String(r[0].id) === primeira || pagina >= 10) throw new Error(`O IXC entregou ${l.size} de ${total} faturas em aberto.`);
-      primeira = String(r[0].id);
-    }
-  };
-  const [a, p] = await Promise.all(['A', 'P'].map(ler));
+  const [a, p] = await Promise.all(['A', 'P'].map(x => faturasDoIxc(e, 'fn_areceber.status', x, '=')));
   return { origem: 'ixc', lido_em: new Date().toISOString(), faturas: emAbertoDoIxc(a.concat(p), fim) };
 }
 
@@ -8033,6 +8044,9 @@ async function liberarReservasOrfas(e, regua) {
   return orfas.length;
 }
 
+// o texto, o PDF ou o Pix que o WhatsApp não confirmou (a anotação fica em anexo_erro)
+const FICOU_EM_DUVIDA = /pode ter chegado/;
+
 /* SÓ O ANEXO QUE FALTOU
    O texto saiu, e o boleto ou o Pix não (o IXC não deu, ou a rodada foi cortada).
    No mesmo dia, o robô busca de novo e manda só o que faltou, com a legenda de
@@ -8042,12 +8056,12 @@ async function liberarReservasOrfas(e, regua) {
    a tentativa anterior foi cortada logo depois de mandar), nem se o WhatsApp só não
    confirmou a tempo: esse pode ter chegado. */
 async function completarAnexos(e, { agora, prazo, bloqueado, atendendo }) {
-  const r = { completados: 0, lento: false };
+  const r = { completados: 0, lento: false, semResposta: false };
   const faltando = await sb(e, `atend_cobranca_envios?status=eq.enviado&canal=eq.automatico&enviado_em=gte.${inicioDoDiaISP(agora.iso)}&or=(anexo_boleto.is.false,anexo_pix.is.false)`
-    + `&anexo_tentativas=lt.${COB_ANEXO_VEZES}&select=id,fatura_id,cliente_ixc_id,contato_fone,conversa_id,enviado_em,anexo_boleto,anexo_pix,anexo_erro,anexo_tentativas,anexo_tentado_em&order=anexo_tentativas.asc,id.asc&limit=50`) || [];
+    + `&anexo_tentativas=lt.${COB_ANEXO_VEZES}&select=id,fatura_id,cliente_ixc_id,contato_fone,conversa_id,enviado_em,wa_id,texto,anexo_boleto,anexo_pix,anexo_erro,anexo_tentativas,anexo_tentado_em&order=anexo_tentativas.asc,id.asc&limit=50`) || [];
   for (const x of faltando) {
     if (Date.now() > prazo - 25e3) break;               // precisa caber: conferir, buscar e mandar
-    const duvida = String(x.anexo_erro || '').split(' | ').filter(y => /não confirmou o (PDF|Pix): pode ter chegado/.test(y)), incerto = oque => duvida.some(y => y.includes(oque));
+    let duvida = String(x.anexo_erro || '').split(' | ').filter(y => FICOU_EM_DUVIDA.test(y)); const incerto = oque => duvida.some(y => y.includes(`não confirmou ${oque}`));
     const quer = { boleto: x.anexo_boleto === false && !incerto('o PDF'), pix: x.anexo_pix === false && !incerto('o Pix') };
     if (!x.conversa_id || !(quer.boleto || quer.pix) || Date.now() - Date.parse(x.anexo_tentado_em || x.enviado_em) < COB_ANEXO_PAUSA_MS) continue;
     if (bloqueado(x.contato_fone) || atendendo(String(x.cliente_ixc_id || ''), x.contato_fone)) continue;
@@ -8060,6 +8074,9 @@ async function completarAnexos(e, { agora, prazo, bloqueado, atendendo }) {
     const hora = `às ${agoraDaCobranca().hm.replace(':', 'h')}`, quais = b => [b.boleto && 'o boleto', b.pix && 'o Pix'].filter(Boolean).join(' e ');
 
     const depois = (await mensagensDoEnvio(e, x, { deTodos: true })).filter(m => Date.parse(m.created_at) >= Date.parse(x.enviado_em));
+    // o WhatsApp confirmou o texto depois: a cobrança ganha o id dele (é por ele que a tela mostra "entregue" e "lido")
+    const txt = !x.wa_id && depois.find(m => m.wa_id && String(m.conteudo || '').trim() === String(x.texto || '').trim());
+    if (txt) { duvida = duvida.filter(y => !/a mensagem pode ter chegado/.test(y)); await anotar({ wa_id: txt.wa_id }); }
     const doc = quer.boleto && depois.find(m => m.tipo === 'documento'), cod = quer.pix && depois.find(m => ehCodigoPix(m.conteudo));
     if (doc || cod) {
       if (doc) quer.boleto = false;
@@ -8085,6 +8102,7 @@ async function completarAnexos(e, { agora, prazo, bloqueado, atendendo }) {
       await anotar({ anexo_erro: falta.boleto || falta.pix ? `${nota}. Ainda falta ${quais(falta)} | ${ax.falhas.concat(m.falhas).join(' | ')}` : nota });
       console.log(`[cobranca auto] fatura ${x.fatura_id}: ${nota}`);
     } else if (m.falhas.length) await anotar({ anexo_erro: m.falhas.join(' | ') });
+    if (FICOU_EM_DUVIDA.test(m.falhas.join(' | '))) { r.semResposta = true; break; }
     await new Promise(ok => setTimeout(ok, 3000));      // não emenda um cliente no outro
   }
   return r;
@@ -8099,7 +8117,7 @@ const esperaOIxc = (cfg, etapa, agora) => minutosDe(agora.hm) < Math.min(COB_ESP
    Quem recebe, em que etapa e com que texto sai de escolherCobrancas (a mesma
    função do ensaio que a tela mostra). Aqui fica o que é da entrega: horário,
    feriado, teto do dia, ritmo, reconferir o pagamento e registrar. */
-async function cobrancaAutomatica(e, { forcar = false } = {}) {
+async function cobrancaAutomatica(e, { forcar = false, desde = Date.now() } = {}) {
   const { cfg, feriados } = await configDaCobranca(e);
   const trilhas = COB_TRILHAS_AUTO.filter(k => cfg['auto_' + k] === true);
   if (!trilhas.length) return { ok: true, auto: 'desligado' };
@@ -8139,6 +8157,10 @@ async function cobrancaAutomatica(e, { forcar = false } = {}) {
   const descansar = async () => { if (!forcar) await definirTrava(e, 'cobranca', COB_OCIOSA_S); };
   // sem WhatsApp cada tentativa viraria uma linha de erro, para cada cliente, a cada rodada
   if (await whatsappForaDoAr(e)) { await descansar(); return { ok: true, auto: 'WhatsApp fora do ar' }; }
+  // ele deixou alguém em dúvida nas últimas 2 horas: antes de arriscar outro cliente, vê se voltou
+  const emDuvida = (await sb(e, `atend_cobranca_envios?status=eq.enviado&canal=eq.automatico&anexo_erro=not.is.null&enviado_em=gte.${new Date(Date.now() - 2 * 3600e3).toISOString()}&select=contato_fone,anexo_erro&limit=100`)
+    .catch(() => null) || []).filter(x => FICOU_EM_DUVIDA.test(String(x.anexo_erro || '')));
+  if (emDuvida.length && !(await whatsappResponde(e, emDuvida[0].contato_fone))) { await descansar(); return { ok: true, auto: 'WhatsApp sem responder', em_duvida: emDuvida.length }; }
 
   let orfasLiberadas = 0;
   try { orfasLiberadas = await liberarReservasOrfas(e, regua); }
@@ -8156,8 +8178,9 @@ async function cobrancaAutomatica(e, { forcar = false } = {}) {
   let duplicados = 0, semIxc = 0, semWhats = 0;
   const pausa = ms => new Promise(r => setTimeout(r, ms));
   const intervalo = Math.max(1, Number(cfg.intervalo_segundos ?? 8)) * 1000;
-  const prazo = Date.now() + COB_ORCAMENTO_MS;
-  let faltouTempo = false, maiorEntrega = 0, comecou = false, semAnexo = 0, seguidas = 0, ixcLento = false;
+  // a função é cortada aos 60 s: o que já foi gasto antes desta linha também conta
+  const prazo = Math.min(Date.now() + COB_ORCAMENTO_MS, desde + COB_ORCAMENTO_MS + 3e3);
+  let faltouTempo = false, maiorEntrega = 0, comecou = false, semAnexo = 0, seguidas = 0, ixcLento = false, semResposta = false;
   // Com o IXC lento, cada rodada começa por um cliente diferente. Sempre do começo,
   // duas faturas que nunca dão boleto segurariam todas as outras.
   const lento = enviar.length > 2 && await sbUm(e, `api_travas?chave=eq.cobranca_anexo&ate=gt.${new Date().toISOString()}&select=chave`).catch(() => null);
@@ -8223,6 +8246,8 @@ async function cobrancaAutomatica(e, { forcar = false } = {}) {
       if (rc && rc.duplicado) { duplicados++; continue; }
       enviados.push({ cliente: x.nome, contrato: x.contrato || null, etapa: x.etapa.nome, trilha: x.trilha });
       restanteHoje--; semWhats = 0;
+      // o WhatsApp não confirmou: insistir deixaria um cliente em dúvida atrás do outro
+      if (rc && (rc.incerto || FICOU_EM_DUVIDA.test(String(rc.anexoErro || '')))) { semResposta = true; break; }
       // o registro do envio já foi gravado por entregarCobranca: se a função
       // morrer durante esta espera, ninguém é cobrado de novo
       await pausa(intervalo);            // ritmo humano: rajada queima o número
@@ -8236,18 +8261,21 @@ async function cobrancaAutomatica(e, { forcar = false } = {}) {
   // COB_OCIOSA_S. O que muda nesse meio-tempo (prazo entre mensagens que vence,
   // fatura nova) espera no máximo isso.
   let completados = 0;
-  if (!ixcLento && semIxc < 2) {
-    try { const c = await completarAnexos(e, { agora, prazo, ...d.base }); completados = c.completados; }
+  if (!ixcLento && !semResposta && semIxc < 2) {
+    try { const c = await completarAnexos(e, { agora, prazo, ...d.base }); completados = c.completados; semResposta = c.semResposta; }
     catch (err) { console.error('[cobranca auto] anexos que faltaram:', err.message); }
   }
-  if (ixcLento) {
+  if (semResposta) {
+    // volta em 10 minutos; se ele travar de novo, em 20, 30… até 1 hora
+    if (!forcar) await definirTrava(e, 'cobranca', Math.min(6, emDuvida.length + 1) * 600);
+  } else if (ixcLento) {
     await definirTrava(e, 'cobranca_anexo', 1800);       // a tela avisa, e a próxima começa por outro
     if (!forcar) await definirTrava(e, 'cobranca', COB_LENTO_S);
   } else if (!enviados.length && !faltouTempo && !duplicados) await descansar();
   const porMotivo = {}; segurar.forEach(s => { porMotivo[s.motivo] = (porMotivo[s.motivo] || 0) + 1; });
   return { ok: true, auto: 'ok', enviados: enviados.length, detalhe: enviados.slice(0, 20), segurados: porMotivo, mudaram: mudaram.slice(0, 20),
            cobradas_pelo_saldo: parciais.slice(0, 20), orfas_liberadas: orfasLiberadas, sem_ixc: semIxc,
-           sem_anexo: semAnexo, ixc_lento: ixcLento, anexos_completados: completados,
+           sem_anexo: semAnexo, ixc_lento: ixcLento, anexos_completados: completados, whatsapp_sem_resposta: semResposta,
            duplicados, clientes_na_janela: clientes, contratos_na_janela: contratos, faturas_de: d.origem, retrato_dias: Math.round(idadeDias),
            retrato_velho: retratoVelho, continua: faltouTempo };
 }
@@ -9325,7 +9353,7 @@ async function tratarCron(e) {
   let auto = null;
   // antes da rodada: o score e o modo de cada cliente, uma vez por dia
   try { await atualizarPerfisDeCobranca(e); } catch (err) { console.error('[cobranca] score do dia:', err.message); }
-  try { auto = await cobrancaAutomatica(e); }
+  try { auto = await cobrancaAutomatica(e, { desde: inicioCiclo }); }
   catch (err) { console.error('[cobranca auto]', err.message); auto = { erro: err.message }; }
   etapa('cobranca');
 
@@ -10284,7 +10312,7 @@ function emSegundoPlano(promessa) {
 // recebido e estar publicando —, então quem decide é a confirmação.
 function evoNaoRecebeu(err) {
   const cod = String(err?.cause?.code || err?.code || '');
-  return /^(ECONNREFUSED|ENOTFOUND|EAI_AGAIN|UND_ERR_CONNECT_TIMEOUT)$/.test(cod)
+  return /^(ECONNREFUSED|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH|ENETUNREACH|ERR_INVALID_URL|UND_ERR_CONNECT_TIMEOUT)$/.test(cod)
     || /certificate|self.signed/i.test(String(err?.cause?.message || err?.message || ''));
 }
 
@@ -10586,7 +10614,7 @@ async function handler(req, res) {
       const r = await cobrancaAutomatica(e);      // só números na resposta: o banco guarda por algumas horas
       // feriado ou limite do dia: perguntar de novo em 2 minutos não muda nada
       if (r.auto === 'feriado' || r.auto === 'limite diário atingido') await definirTrava(e, 'cobranca', COB_OCIOSA_S);
-      return res.status(200).json({ ok: true, auto: r.auto, enviados: r.enviados || 0, duplicados: r.duplicados || 0, sem_ixc: r.sem_ixc || 0, sem_anexo: r.sem_anexo || 0, completados: r.anexos_completados || 0, continua: r.continua === true });
+      return res.status(200).json({ ok: true, auto: r.auto, enviados: r.enviados || 0, duplicados: r.duplicados || 0, sem_ixc: r.sem_ixc || 0, sem_anexo: r.sem_anexo || 0, completados: r.anexos_completados || 0, sem_resposta: r.whatsapp_sem_resposta ? 1 : 0, continua: r.continua === true });
     }
 
     /* Ponto (NexoPonto): a batida do moviTec que entra no ponto, o resumo do dia e

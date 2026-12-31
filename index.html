@@ -29035,6 +29035,8 @@ function renderIntel(){
     </div>`;
 }
 
+// lidas do IXC em ordem de id: pela data, as do mesmo dia trocam de lugar entre as páginas, e uma se perde
+const ifPorVencimento=l=>[...new Map((l||[]).map(r=>[String(r.id),r])).values()].sort((a,b)=>String(a.data_vencimento||'').localeCompare(String(b.data_vencimento||''))||Number(a.id)-Number(b.id));
 async function ifAnalisar(){
   const el=document.getElementById('if-conteudo');
   el.innerHTML=`<div class="if-hero"><div class="if-hero-inner">
@@ -29049,9 +29051,9 @@ async function ifAnalisar(){
     const chamados=ifCarregarChamados(); // em paralelo com as faturas
     const resp=await buscarTudoIXC(cfg,'fn_areceber',{
       qtype:'fn_areceber.data_emissao', query:corte, oper:'>=',
-      sortname:'fn_areceber.data_vencimento', sortorder:'asc', rp:'1000'
+      sortname:'fn_areceber.id', sortorder:'asc', rp:'1000'
     });
-    const regs=resp.registros||[];
+    const regs=ifPorVencimento(resp.registros);
     if(!regs.length) throw new Error('O IXC não retornou faturas no período. Verifique a integração.');
     document.getElementById('if-load-msg').textContent=`Analisando ${regs.length.toLocaleString('pt-BR')} faturas…`;
     IF_state.chamados=await chamados;
@@ -31935,9 +31937,9 @@ async function cobCarregarBase(msgEl){
     if(!cfg.proxyUrl) throw new Error('Configure a integração IXC em Configurações.');
     const resp = await buscarTudoIXC(cfg,'fn_areceber',{
       qtype:'fn_areceber.data_emissao', query:ifAddMeses(hoje().slice(0,7),-24)+'-01', oper:'>=',
-      sortname:'fn_areceber.data_vencimento', sortorder:'asc', rp:'1000'
+      sortname:'fn_areceber.id', sortorder:'asc', rp:'1000'
     });
-    regs = resp.registros||[]; origem='ixc';
+    regs = ifPorVencimento(resp.registros); origem='ixc';
     if(!regs.length) throw new Error('O IXC não retornou faturas no período. Verifique a integração.');
   }
   IF_state.chamados = await chamados;
@@ -32832,7 +32834,7 @@ async function cobEnviarLote(trilha){
 
   const btn=document.getElementById('cob-lote'); if(btn){btn.disabled=true;btn.textContent='Enviando…';}
   const prog=document.getElementById('cob-lote-prog');
-  let ok=0, dup=0, err=0, pagas=0, puladas=0, seguidas=0, parar=false;
+  let ok=0, dup=0, err=0, pagas=0, puladas=0, seguidas=0, parar=false, semResposta=false;
   const pintar=(i)=>{ if(!prog) return;
     prog.innerHTML=`<div class="cob-prog">
       <div class="cob-prog-bar"><div style="width:${Math.round(i/lote.length*100)}%"></div></div>
@@ -32856,6 +32858,9 @@ async function cobEnviarLote(trilha){
       ifCobLogAdd({fatId:it.fat.id,etapaId:it.etapa.id,etapaNome:it.etapa.nome,
         cliente:it.pf.nome,ixcId:String(it.pf.ixcId),contrato:it.fat.idContrato??null,canal:'lote',quando:new Date().toISOString()});
       seguidas=0;
+      // o WhatsApp travou: insistir deixaria um cliente em dúvida atrás do outro
+      if(r.incerto||/pode ter chegado/.test(r.anexo_erro||'')){ pintar(i+1); parar=semResposta=true;
+        showToast(`O WhatsApp demorou para responder: parei o envio em ${i+1} de ${lote.length}. A mensagem de ${it.pf.nome} pode ter chegado: confira na conversa.`,true); break; }
     }catch(e){
       if(e.resposta?.fechada){ pagas++; seguidas=0; }        // pagou no caminho: não é cobrado
       else if(e.resposta?.nao_perturbe||e.resposta?.fone_repetido||e.resposta?.outro_fone||e.resposta?.outro_cliente){ puladas++; seguidas=0; }   // este cliente não recebe; os outros seguem
@@ -32871,7 +32876,7 @@ async function cobEnviarLote(trilha){
     pintar(i+1);
     if(i<lote.length-1 && !window._cobParar) await new Promise(r=>setTimeout(r,seg*1000));
   }
-  if(seguidas<2) showToast(`${parar?'Interrompido':'Concluído'}: ${ok} enviada(s)${pagas?`, ${pagas} já paga(s)`:''}${puladas?`, ${puladas} pulada(s): não perturbe ou telefone a conferir`:''}${err?`, ${err} falha(s)`:''}.`, err>0);
+  if(seguidas<2&&!semResposta) showToast(`${parar?'Interrompido':'Concluído'}: ${ok} enviada(s)${pagas?`, ${pagas} já paga(s)`:''}${puladas?`, ${puladas} pulada(s): não perturbe ou telefone a conferir`:''}${err?`, ${err} falha(s)`:''}.`, err>0);
   await ifCobCarregar(true); cobZerar();
   await cobCarregarConfig().catch(()=>{});   // número sem WhatsApp entrou na lista "não perturbe"
   cobRenderTudo();
@@ -33416,7 +33421,7 @@ async function negAviso(i){
       cliente_ixc_id:String(x.pf.ixcId),cliente_nome:x.pf.nome,valor:x.geradora.valor,contrato_ixc_id:x.geradora.idContrato??null,
       vencimento:x.geradora.venc,canal:'negativacao'});
     // a data do aviso é prova: só fica registrada quando dá para dizer que ele saiu
-    if(r.incerto){ showToast('O WhatsApp demorou para responder. Veja na conversa se o aviso chegou. Se chegou, clique de novo em "Enviar aviso prévio" para registrar: ele não vai outra vez.',true); return; }
+    if(r.incerto){ showToast('O WhatsApp demorou para responder. Veja na conversa se o aviso chegou; se não chegou, mande o texto por lá. Depois clique de novo em "Enviar aviso prévio": ele só registra a data, não manda outra vez.',true); return; }
     if(r.duplicado&&!confirm(`Este aviso já tinha saído${r.enviado_em?' em '+new Date(r.enviado_em).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):''} e não foi de novo.\n\nEle está na conversa do cliente? OK registra o aviso, e o prazo conta a partir de agora.`)) return;
     await ifCobAPI('cobranca.negativacao.salvar',{
       cliente_ixc_id:String(x.pf.ixcId),cliente_nome:x.pf.nome,fone:x.pf.fone,
@@ -33616,6 +33621,7 @@ function cobSituacaoEnvio(x){
   if(x.status==='sem_whatsapp') return `<span style="color:var(--danger)" title="O número não existe no WhatsApp. Corrija o telefone no IXC: com o número novo, a cobrança volta sozinha.">sem WhatsApp${x.vezes>1?` (${x.vezes} tentativas)`:''}</span>`;
   if(x.status==='erro') return `<span style="color:var(--danger)" title="${ifH(x.erro||'')}">falhou</span>`;
   const t=cobEntregaDe(x)[0];
+  if(!t&&/a mensagem pode ter chegado/.test(x.anexoErro||'')) return '<span style="color:#C27A00" title="O WhatsApp demorou para responder. A mensagem pode ter chegado: confira na conversa. O robô não manda de novo.">⚠ sem confirmação</span>';
   return t==='lido'?'<span style="color:#1D9BF0" title="O cliente abriu a conversa e leu">✓✓ lido</span>'
     :t==='entregue'?'<span style="color:var(--accent)" title="Chegou ao celular do cliente">✓✓ entregue</span>'
     :'<span style="color:var(--accent)" title="Saiu daqui. O WhatsApp ainda não confirmou que chegou ao celular do cliente">✓ enviado</span>';
