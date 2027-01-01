@@ -224,8 +224,33 @@ function montarTexto(texto, vars) {
 // ============================================================================
 // SUPABASE (REST com service role — sem dependência de pacote)
 // ============================================================================
+/* NENHUMA PERGUNTA AO BANCO ESPERA PARA SEMPRE
+   Em 01/01/2027, às 13h, uma rodada da cobrança passou os 60 s inteiros parada na
+   primeira leitura, e a função foi cortada: o pedido nem chegou ao banco (o provável é a
+   conexão guardada da vez anterior, que já tinha caído). Cortada assim logo depois de
+   uma mensagem sair, sem anotar, a rodada seguinte mandaria a mesma coisa de novo.
+   O banco corta qualquer comando em 8 s: sem resposta em 12 s é conexão perdida, não
+   consulta demorada. A LEITURA é perguntada mais uma vez, em conexão nova. A gravação,
+   nunca: pode ter sido feita e só a resposta se perder. */
+const BANCO_PRAZO_MS = 12e3;
+async function pedirAoBanco(url, opts = {}) {
+  const leitura = !opts.method || opts.method === 'GET';
+  for (let vez = 1; ; vez++) {
+    try {
+      const r = await fetch(url, { ...opts, signal: AbortSignal.timeout(BANCO_PRAZO_MS) });
+      return { ok: r.ok, status: r.status, txt: await r.text() };
+    } catch (err) {
+      const parou = err.name === 'TimeoutError' || err.name === 'AbortError';
+      console.error(`[banco] sem resposta (${parou ? 'tempo' : 'conexão'}): ${opts.method || 'GET'} ${String(url).split('?')[0].split('/v1/').pop()}`);
+      if (leitura && vez === 1) continue;
+      if (!leitura && !parou) throw err;
+      throw Object.assign(new Error('O banco de dados não respondeu. Tente de novo.'), { status: 503, semBanco: true });
+    }
+  }
+}
+
 async function sb(e, path, opts = {}) {
-  const r = await fetch(`${e.SUPA_URL}/rest/v1/${path}`, {
+  const r = await pedirAoBanco(`${e.SUPA_URL}/rest/v1/${path}`, {
     method: opts.method || 'GET',
     headers: {
       apikey: e.SRV,
@@ -236,9 +261,8 @@ async function sb(e, path, opts = {}) {
     },
     body: opts.body ? JSON.stringify(opts.body) : undefined,
   });
-  const txt = await r.text();
   let data = null;
-  try { data = txt ? JSON.parse(txt) : null; } catch { data = txt; }
+  try { data = r.txt ? JSON.parse(r.txt) : null; } catch { data = r.txt; }
   if (!r.ok) throw new Error(`Supabase ${r.status}: ${typeof data === 'string' ? data : JSON.stringify(data)}`);
   return data;
 }
@@ -470,15 +494,8 @@ async function consertarSemTelefone(e, aplicar) {
   return feitas;
 }
 
-/* MENSAGENS QUE CHEGARAM COM O SISTEMA FORA DO AR
-   Em 06–07/12/2026 a Vercel pausou a conta (plano gratuito estourado) e o
-   webhook da Evolution recebeu "402" a noite toda: o que os clientes mandaram
-   não entrou no MoviTalk. A Evolution guarda o histórico, então aqui o que faltou
-   entra pelo mesmo caminho do webhook, em modo recuperação: com o horário
-   original, sem robô e sem nada que fale com o cliente, e a conversa vai para a
-   fila humana com um recado. Só mensagens RECEBIDAS de contato (não grupo, não
-   status); já existente (mesmo wa_id) é pulada, então pode rodar de novo. */
-async function recuperarMensagens(e, { desde, ate, importar = false, prazoAte = Date.now() + 45000 }) {
+// O histórico que a Evolution guarda entre duas horas: o que chegou e o que saiu. Erro é erro: nunca vira "não há mensagens".
+async function historicoDoWhatsapp(e, desde, ate) {
   if (!e.EVO_URL || !e.EVO_KEY || !e.EVO_INST) throw new Error('Evolution não configurada.');
   const registros = [];
   for (let pagina = 1; pagina <= 50; pagina++) {
@@ -489,11 +506,25 @@ async function recuperarMensagens(e, { desde, ate, importar = false, prazoAte = 
     }, 20000);
     if (!r.ok) throw new Error(`Evolution ${r.status}: ${(await r.text()).slice(0, 160)}`);
     const j = await r.json().catch(() => null);
-    const lote = Array.isArray(j?.messages?.records) ? j.messages.records : (Array.isArray(j) ? j : []);
+    const lote = Array.isArray(j?.messages?.records) ? j.messages.records : (Array.isArray(j) ? j : null);
+    if (!lote) throw new Error('a Evolution respondeu sem a lista de mensagens');
     registros.push(...lote);
     const paginas = Number(j?.messages?.pages) || 0;
     if (lote.length < 100 || (paginas && pagina >= paginas)) break;
   }
+  return registros;
+}
+
+/* MENSAGENS QUE CHEGARAM COM O SISTEMA FORA DO AR
+   Em 06–07/12/2026 a Vercel pausou a conta (plano gratuito estourado) e o
+   webhook da Evolution recebeu "402" a noite toda: o que os clientes mandaram
+   não entrou no MoviTalk. A Evolution guarda o histórico, então aqui o que faltou
+   entra pelo mesmo caminho do webhook, em modo recuperação: com o horário
+   original, sem robô e sem nada que fale com o cliente, e a conversa vai para a
+   fila humana com um recado. Só mensagens RECEBIDAS de contato (não grupo, não
+   status); já existente (mesmo wa_id) é pulada, então pode rodar de novo. */
+async function recuperarMensagens(e, { desde, ate, importar = false, prazoAte = Date.now() + 45000 }) {
+  const registros = await historicoDoWhatsapp(e, desde, ate);
   const quando = x => Date.parse(horaDaMensagemWa(x) || '') || 0;
   const recebidas = registros.filter(x => x && x.key && x.key.id && !x.key.fromMe
     && /@(s\.whatsapp\.net|lid)$/.test(String(x.key.remoteJid || ''))
@@ -1108,10 +1139,11 @@ function mensagensDoPix(pix, qr = null) {
 // passa: ele já manda a imagem antes). `limite`: hora em que a rodada acaba —
 // a imagem só vai se couber no que sobra.
 // corte: hora em que tudo tem de ter terminado. O código é o que conta: a imagem e a
-// orientação sempre deixam tempo para ele
-async function waEnviarPix(e, fone, pix, pausa, { qr = null, corte = Infinity } = {}) {
+// orientação sempre deixam tempo para ele. jaOrientou: a imagem (ou a orientação) já tinha
+// ido, e só o código faltou: vai só ele
+async function waEnviarPix(e, fone, pix, pausa, { qr = null, corte = Infinity, jaOrientou = false } = {}) {
   const saidas = [];
-  const img = qr ? imagemDoQr(qr) : null;
+  const img = qr && !jaOrientou ? imagemDoQr(qr) : null;
   const msQr = Math.min(QR_EXTRA.ms, corte - 6e3 - Date.now());
   if (img && msQr >= 3e3) {
     try {
@@ -1119,7 +1151,7 @@ async function waEnviarPix(e, fone, pix, pausa, { qr = null, corte = Infinity } 
       saidas.push({ texto: PIX_ORIENTACAO_QR, wa: idDaEvolution(r), imagem: img });
     } catch (err) { console.error('[pix] imagem do QR:', err.message); }
   }
-  if (!saidas.length && corte - 6e3 - Date.now() >= 3e3) {
+  if (!saidas.length && !jaOrientou && corte - 6e3 - Date.now() >= 3e3) {
     try {
       const r = await waEnviar(e, fone, PIX_ORIENTACAO, { limite: corte - 6e3 });
       saidas.push({ texto: PIX_ORIENTACAO, wa: idDaEvolution(r) });
@@ -1440,14 +1472,14 @@ function r2Cliente(e) {
    dinheiro: no R2 a escrita é operação de classe A e custa cerca de dez vezes
    mais que a leitura. Num dia de cobrança em massa, a maioria dos boletos se
    repete. */
-async function r2Guardar(e, chave, bytes, contentType) {
+async function r2Guardar(e, chave, bytes, contentType, signal) {
   const { cli, base } = r2Cliente(e);
   const url = `${base}/${chave}`;
   try {
-    const ja = await cli.fetch(url, { method: 'HEAD' });
+    const ja = await cli.fetch(url, { method: 'HEAD', signal });
     if (ja.ok) return { chave, reaproveitado: true };
   } catch { /* não deu para conferir: segue e grava */ }
-  const r = await cli.fetch(url, { method: 'PUT', headers: { 'Content-Type': contentType }, body: bytes });
+  const r = await cli.fetch(url, { method: 'PUT', headers: { 'Content-Type': contentType }, body: bytes, signal });
   if (!r.ok) throw new Error(`R2 ${r.status}: ${(await r.text()).slice(0, 160)}`);
   return { chave, reaproveitado: false };
 }
@@ -1460,7 +1492,8 @@ async function r2Assinar(e, chave, segundos = 3600) {
   return assinado.url;
 }
 
-async function guardarMidia(e, conversaId, waId, arq) {
+// prazoMs: quanto pode demorar para subir (conta só o envio, não a compressão). Sem ele, espera o que for
+async function guardarMidia(e, conversaId, waId, arq, prazoMs = 0) {
   // Comprime ANTES de subir. O anexo fica guardado enquanto a conversa
   // existir: o que entra aqui grande fica grande para sempre. Foto mandada
   // como documento (o WhatsApp não recomprime essas) chega com os 5-8 MB da
@@ -1481,14 +1514,14 @@ async function guardarMidia(e, conversaId, waId, arq) {
     // dois níveis de pasta pelo começo do hash: milhares de arquivos num
     // prefixo só deixam qualquer listagem do bucket impraticável
     const chave = `midia/${hash.slice(0, 2)}/${hash.slice(2, 4)}/${hash}.${ext}`;
-    const r = await r2Guardar(e, chave, otim.bytes, otim.mimetype);
+    const r = await r2Guardar(e, chave, otim.bytes, otim.mimetype, prazoMs ? AbortSignal.timeout(prazoMs) : undefined);
     if (r.reaproveitado) console.log(`[midia] já existia no R2, não ocupou espaço novo: ${chave}`);
     return R2_PREFIXO + chave;
   }
 
   const caminho = `conversas/${conversaId}/${Date.now()}-${(waId || 'sem-id').slice(-12)}.${ext}`;
   const r = await fetch(`${e.SUPA_URL}/storage/v1/object/atendimento/${caminho}`, {
-    method: 'POST',
+    method: 'POST', signal: prazoMs ? AbortSignal.timeout(prazoMs) : undefined,
     headers: { apikey: e.SRV, Authorization: `Bearer ${e.SRV}`, 'Content-Type': otim.mimetype },
     body: otim.bytes,
   });
@@ -1505,11 +1538,14 @@ async function guardarMidia(e, conversaId, waId, arq) {
    16 de 16 recebidos do cliente, todos guardados.
 
    NUNCA derruba o envio: a mensagem já saiu para o cliente quando esta função
-   roda. Guardar é conveniência do painel; falhar aqui vira log e nada mais. */
+   roda. Guardar é conveniência do painel; falhar aqui vira log e nada mais. Nem
+   o atrasa: quem chama ainda vai anotar na conversa o que saiu, e é essa anotação
+   que impede de mandar de novo. Passou do prazo, fica sem a cópia. */
+const COPIA_PRAZO_MS = 8e3;
 async function guardarSaida(e, conversaId, waId, base64, mimetype) {
   if (!conversaId || !base64) return null;
   try {
-    return await guardarMidia(e, conversaId, waId || 'saida', { base64, mimetype });
+    return await guardarMidia(e, conversaId, waId || 'saida', { base64, mimetype }, COPIA_PRAZO_MS);
   } catch (err) {
     console.error('[midia saida] não consegui guardar a cópia:', err.message);
     return null;
@@ -1964,7 +2000,7 @@ async function mandarAnexos(e, ax, { fone, conversaId, faturaId, gravar, corte =
   if (ax.pix) {
     await pausa();
     // a imagem do QR é um extra: não ir não é falha da cobrança (o que conta é o código)
-    const r2 = await waEnviarPix(e, fone, ax.pix, pausa, { qr: ax.qr, corte });
+    const r2 = await waEnviarPix(e, fone, ax.pix, pausa, { qr: ax.qr, corte, jaOrientou: ax.jaOrientou === true });
     if (r2.ok) {
       r.pix = true;
       r.waPix = (r2.saidas.find(s => s.texto === ax.pix) || {}).wa || null;
@@ -6509,8 +6545,10 @@ async function entregarCobranca(e, o) {
     }
   }
 
+  // Daqui em diante a mensagem JÁ SAIU: uma falha do banco vira log, e o registro é
+  // fechado mesmo assim (é o id da mensagem nele que impede de cobrar de novo).
   if (!erro && !o.somenteRegistrar && c) {
-    for (const msg of porGravar) await inserir(msg);
+    for (const msg of porGravar) await inserir(msg).catch(err => { if (!/\b409\b|23505/.test(err.message)) console.error('[cobranca] mensagem, 2ª tentativa:', err.message); });
     const patch = {
       ultima_msg: 'Cobrança: ' + o.texto.slice(0, 160),
       ultima_msg_em: new Date().toISOString(), updated_by: o.userId || null,
@@ -6520,7 +6558,7 @@ async function entregarCobranca(e, o) {
     // do ciclo de inatividade), conversa em andamento continua com quem está
     // atendendo. Só o resumo da lista é atualizado.
     if (!c.cliente_ixc_id && o.ixcId) patch.cliente_ixc_id = o.ixcId;
-    await sb(e, `atend_conversas?id=eq.${c.id}`, { method: 'PATCH', prefer: 'return=minimal', body: patch });
+    await sb(e, `atend_conversas?id=eq.${c.id}`, { method: 'PATCH', prefer: 'return=minimal', body: patch }).catch(err => console.error('[cobranca] conversa:', err.message));
   }
 
   // O anexo que era para ir e não foi vira ERRO VISÍVEL, não silêncio. Foi
@@ -8006,7 +8044,14 @@ async function mensagensDoEnvio(e, x, { ate = null, deTodos = false } = {}) {
     sb(e, `atend_mensagens?conversa_id=eq.${x.conversa_id}&direcao=${deTodos ? 'in.(out,bot)' : 'eq.out'}&created_at=gte.${de}${limite}&select=wa_id,tipo,conteudo,autor_id,created_at&order=id.asc&limit=100`),
     sb(e, `atend_cobranca_envios?conversa_id=eq.${x.conversa_id}&id=neq.${x.id}&enviado_em=gte.${new Date(Date.parse(x.enviado_em) - 864e5).toISOString()}&select=wa_id,wa_boleto,wa_pix&limit=60`)]);
   const alheias = new Set((outros || []).flatMap(o => [o.wa_id, o.wa_boleto, o.wa_pix]).filter(Boolean));
-  return (msgs || []).filter(m => !(m.wa_id && alheias.has(m.wa_id)) && (deTodos || !m.autor_id));
+  // a imagem do QR (ou a orientação) que ficou sem o código: cada código é da última que
+  // saiu antes dele. Com dois contratos, a imagem de um não vale pela do outro
+  const soltas = new Set(); let solta = null;
+  for (const m of [...(msgs || [])].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))) {
+    if ([PIX_ORIENTACAO_QR, PIX_ORIENTACAO].includes(String(m.conteudo || '').trim())) { soltas.add(m); solta = m; }
+    else if (ehCodigoPix(m.conteudo)) { soltas.delete(solta); solta = null; }
+  }
+  return (msgs || []).filter(m => !(m.wa_id && alheias.has(m.wa_id)) && (deTodos || !m.autor_id)).map(m => (soltas.has(m) ? { ...m, semCodigo: true } : m));
 }
 // o que cada aviso pede: a etapa da régua, ou o aviso do modo por score ("m-3", "m7")
 function anexosDoAviso(x, regua, modos) {
@@ -8015,16 +8060,63 @@ function anexosDoAviso(x, regua, modos) {
   const modo = (modos || []).find(y => Number(y.faixa) === Number(x.faixa)), p = ((modo && modo.passos) || []).find(y => Number(y.dias) === Number(m[1])) || {};
   return { boleto: p.boleto === true, pix: p.pix === true };
 }
-async function liberarReservasOrfas(e, regua) {
+/* O QUE SAIU DE VERDADE, CONFERIDO NO WHATSAPP
+   Uma cobrança pode sair sem ninguém anotar: o banco parou logo depois do envio, ou a
+   função foi cortada. Para a régua parecia "nada saiu", e o cliente recebia a mesma
+   coisa de novo. Antes de repetir, o robô olha o histórico do WhatsApp na hora daquele
+   envio (quando) e acha as mensagens DESTA cobrança: o texto dela, o boleto com o número
+   da fatura e o Pix, na conversa daquele número. */
+async function saidasDaCobranca(e, x, quando) {
+  const lista = (await historicoDoWhatsapp(e, quando - 60e3, quando + 5 * 60e3)).filter(m => m && m.key && m.key.id && m.key.fromMe);
+  const pdf = `fatura-${x.fatura_id}.pdf`, texto = String(x.texto || '').trim(), numeros = variantesFone(x.contato_fone);
+  const tipo = m => {
+    const t = textoDaMensagem(m.message), { msg } = abrirMensagem(m.message);
+    if (msg.documentMessage) return String(msg.documentMessage.fileName || '') === pdf ? 'documento' : null;
+    if (msg.imageMessage) return t === PIX_ORIENTACAO_QR ? 'imagem' : null;
+    return t && (t === texto || t === PIX_ORIENTACAO || ehCodigoPix(t)) ? 'texto' : null;
+  };
+  // contato que o WhatsApp só mostra pelo identificador: a conversa é a que tem o texto ou o boleto desta cobrança
+  const conversas = new Set(lista.filter(m => semTelefone(foneDoAviso(m)) && (textoDaMensagem(m.message) === texto || tipo(m) === 'documento')).map(m => m.key.remoteJid));
+  const dele = m => { const f = foneDoAviso(m); return semTelefone(f) ? conversas.has(m.key.remoteJid) : numeros.includes(f); };
+  return lista.filter(m => dele(m) && tipo(m)).map(m => ({ wa_id: String(m.key.id), tipo: tipo(m), conteudo: textoDaMensagem(m.message), ms: Date.parse(horaDaMensagemWa(m) || '') || quando }));
+}
+/* O que a conversa não tem entra nela, na hora em que saiu: é a prova que a régua lê, e o
+   atendente passa a ver o que o cliente recebeu. Se o WhatsApp ou o banco não responde, dá
+   erro: sem a prova, quem chama não manda de novo. Mas não para sempre: se o histórico
+   seguir falhando por 2 horas, vale a regra de antes (o que a conversa do MoviTalk mostra),
+   senão uma cobrança que nunca saiu ficaria presa, e o anexo que faltou também. */
+const HISTORICO_ESPERA_MS = 2 * 3600e3;
+async function trazerDoWhatsapp(e, x, quando) {
+  const saidas = await saidasDaCobranca(e, x, quando);
+  if (!saidas.length) return 0;
+  const ja = new Set((await sb(e, `atend_mensagens?wa_id=in.(${encodeURIComponent(saidas.map(m => `"${m.wa_id.replace(/["\\]/g, '')}"`).join(','))})&select=wa_id`) || []).map(m => String(m.wa_id)));
+  const faltam = saidas.filter(m => !ja.has(m.wa_id)).sort((a, b) => a.ms - b.ms);
+  for (const m of faltam) {
+    await sb(e, 'atend_mensagens', { method: 'POST', prefer: 'return=minimal', body: {
+      conversa_id: x.conversa_id, direcao: 'out', autor_id: null, status: 'enviado', tipo: m.tipo, conteudo: m.conteudo, wa_id: m.wa_id,
+      created_at: new Date(Math.min(Math.max(m.ms, quando), quando + 100e3)).toISOString(),
+    } }).catch(err => { if (!/\b409\b|23505/.test(err.message)) throw err; });
+  }
+  if (faltam.length) console.error(`[cobranca auto] envio ${x.id}: ${faltam.length} mensagem(ns) tinham saído sem anotação; o WhatsApp confirmou`);
+  return faltam.length;
+}
+async function liberarReservasOrfas(e, regua, ateQuando = Infinity) {
   const corteOrfa = new Date(Date.now() - 15 * 60000).toISOString();
   const suspeitas = await sb(e,
     `atend_cobranca_envios?status=eq.enviado&canal=eq.automatico&wa_id=is.null&anexo_erro=is.null` +
-    `&enviado_em=lt.${corteOrfa}&select=id,conversa_id,enviado_em,etapa_id,faixa,texto&limit=50`);
+    `&enviado_em=lt.${corteOrfa}&select=id,fatura_id,contato_fone,conversa_id,enviado_em,etapa_id,faixa,texto&limit=50`);
   if (!suspeitas || !suspeitas.length) return 0;
   const modos = suspeitas.some(x => /^m-?\d+$/.test(String(x.etapa_id))) ? await sb(e, 'atend_cobranca_modos?select=faixa,passos') : [];
   const orfas = [];
   for (const x of suspeitas) {
     if (!x.conversa_id) { orfas.push(x.id); continue; }   // nem conversa houve
+    if (Date.now() > ateQuando) break;                    // as outras ficam para a próxima rodada
+    // o que saiu e ninguém anotou. Sem a resposta do WhatsApp, espera: não se cobra de novo no escuro
+    try { await trazerDoWhatsapp(e, x, Date.parse(x.enviado_em)); }
+    catch (err) {
+      console.error(`[cobranca auto] envio ${x.id}: não deu para conferir no WhatsApp —`, err.message);
+      if (Date.now() - Date.parse(x.enviado_em) < HISTORICO_ESPERA_MS) continue;
+    }
     const msgs = (await mensagensDoEnvio(e, x, { ate: Date.parse(x.enviado_em) + 120000 })).filter(m => m.conteudo === x.texto || m.tipo === 'documento' || ehCodigoPix(m.conteudo));
     if (!msgs.length) { orfas.push(x.id); continue; }
     // A cobrança saiu e a rodada morreu antes de fechar o livro. Não se cobra
@@ -8076,6 +8168,14 @@ async function completarAnexos(e, { agora, prazo, corte, bloqueado, atendendo })
     const quer = { boleto: x.anexo_boleto === false && !incerto('o PDF'), pix: x.anexo_pix === false && !incerto('o Pix') };
     if (!x.conversa_id || !(quer.boleto || quer.pix) || Date.now() - Date.parse(x.anexo_tentado_em || x.enviado_em) < COB_ANEXO_PAUSA_MS) continue;
     if (bloqueado(x.contato_fone) || atendendo(String(x.cliente_ixc_id || ''), x.contato_fone)) continue;
+    // já tentou antes: aquela vez pode ter saído sem ninguém anotar
+    if (Number(x.anexo_tentativas) > 0) {
+      try { await trazerDoWhatsapp(e, x, Date.parse(x.anexo_tentado_em)); }
+      catch (err) {
+        console.error(`[cobranca auto] anexo da fatura ${x.fatura_id}: não deu para conferir no WhatsApp —`, err.message);
+        if (Date.now() - Date.parse(x.anexo_tentado_em) < HISTORICO_ESPERA_MS) continue;
+      }
+    }
     // toma a vez: só uma execução muda este número
     const vez = Number(x.anexo_tentativas) + 1, qual = `atend_cobranca_envios?id=eq.${x.id}`;
     const minha = await sb(e, `${qual}&anexo_tentativas=eq.${x.anexo_tentativas}`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: { anexo_tentativas: vez, anexo_tentado_em: new Date().toISOString() } });
@@ -8103,6 +8203,7 @@ async function completarAnexos(e, { agora, prazo, corte, bloqueado, atendendo })
 
     const ax = await buscarAnexos(e, { faturaId: x.fatura_id, ...quer, ate: Math.min(Date.now() + 20e3, corte - 15e3) });
     if (!ax.pdf && !ax.pix) { if (ax.esperar || ax.semTempo) { r.lento = ax.esperar; break; } continue; }
+    ax.jaOrientou = depois.some(m => m.semCodigo);
     const gravar = msg => sb(e, 'atend_mensagens', { method: 'POST', prefer: 'return=minimal', body: { conversa_id: x.conversa_id, direcao: 'out', autor_id: null, status: 'enviado', ...msg } })
       .catch(err => console.error('[cobranca] mensagem:', err.message));
     const m = await mandarAnexos(e, ax, { fone: x.contato_fone, conversaId: x.conversa_id, faturaId: x.fatura_id, gravar, corte, saiu: anotar });
@@ -8174,7 +8275,7 @@ async function cobrancaAutomatica(e, { forcar = false, desde = Date.now() } = {}
   if (emDuvida.length && !(await whatsappResponde(e, emDuvida[0].contato_fone))) { await descansar(); return { ok: true, auto: 'WhatsApp sem responder', em_duvida: emDuvida.length }; }
 
   let orfasLiberadas = 0;
-  try { orfasLiberadas = await liberarReservasOrfas(e, regua); }
+  try { orfasLiberadas = await liberarReservasOrfas(e, regua, desde + 20e3); }
   catch (err) { console.error('[cobranca auto] órfãs:', err.message); }
 
   let d;
@@ -9659,12 +9760,13 @@ async function autenticar(e, req) {
 
   let userId = null;
   try {
-    const r = await fetch(`${e.SUPA_URL}/auth/v1/user`, {
+    const r = await pedirAoBanco(`${e.SUPA_URL}/auth/v1/user`, {
       headers: { apikey: e.SRV, Authorization: `Bearer ${token}` },
     });
     if (!r.ok) throw new Error('sessão inválida');
-    userId = (await r.json()).id;
-  } catch {
+    userId = JSON.parse(r.txt).id;
+  } catch (falha) {
+    if (falha.semBanco) throw falha;          // não é a sessão que venceu: o 401 tiraria a pessoa da tela
     const err = new Error('Sessão inválida ou expirada.'); err.status = 401; throw err;
   }
 
@@ -10080,12 +10182,13 @@ async function tecnicoDoToken(e, req) {
 
   let userId = null;
   try {
-    const r = await fetch(`${e.SUPA_URL}/auth/v1/user`, {
+    const r = await pedirAoBanco(`${e.SUPA_URL}/auth/v1/user`, {
       headers: { apikey: e.SRV, Authorization: `Bearer ${token}` },
     });
     if (!r.ok) throw new Error('sessão inválida');
-    userId = (await r.json()).id;
-  } catch {
+    userId = JSON.parse(r.txt).id;
+  } catch (falha) {
+    if (falha.semBanco) throw falha;          // não é a sessão que venceu: o 401 tiraria a pessoa da tela
     const err = new Error('Sessão inválida ou expirada.'); err.status = 401; throw err;
   }
 
@@ -10602,6 +10705,16 @@ async function handler(req, res) {
       if (body.whatsapp) {
         const ult = await sbUm(e, 'atend_cobranca_envios?status=eq.enviado&select=contato_fone&order=id.desc&limit=1'), t0 = Date.now(), responde = !!ult && await whatsappResponde(e, ult.contato_fone);
         return res.status(200).json({ ok: true, responde, ms: Date.now() - t0 });
+      }
+      // o histórico do WhatsApp mostra o que saiu? Compara com as últimas cobranças anotadas:
+      // [envio, texto achado, boleto achado, Pix achado, mensagens dela]
+      if (body.saidas) {
+        const ult = await sb(e, `atend_cobranca_envios?status=eq.enviado&canal=eq.automatico&wa_id=not.is.null&select=id,fatura_id,contato_fone,enviado_em,texto,wa_id,wa_boleto,wa_pix&order=id.desc&limit=${Math.min(Math.max(Number(body.saidas) || 5, 1), 12)}`) || [], l = [];
+        for (const x of ult) {
+          try { const ids = new Set((await saidasDaCobranca(e, x, Date.parse(x.enviado_em))).map(m => m.wa_id)), tem = id => (id ? (ids.has(id) ? 1 : 0) : null); l.push([x.id, tem(x.wa_id), tem(x.wa_boleto), tem(x.wa_pix), ids.size]); }
+          catch (err) { l.push([x.id, String(err.message).slice(0, 80)]); }
+        }
+        return res.status(200).json({ ok: true, saidas: l });
       }
       const r = await ensaioCobranca(e, { dias: body.dias, ajustes: body.ajustes, direto: body.direto === true });
       const motivos = {}; r.segurar.forEach(x => { motivos[x.motivo] = (motivos[x.motivo] || 0) + 1; });

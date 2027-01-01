@@ -67,6 +67,7 @@ async function enviar() {
       method: 'POST',
       headers: { apikey: chave, Authorization: `Bearer ${chave}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ p_itens: itens }),
+      signal: AbortSignal.timeout(5000),          // nem segura a função se o banco não responder
     });
   } catch { /* medir nunca derruba nada */ }
 }
